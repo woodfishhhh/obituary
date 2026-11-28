@@ -1,8 +1,9 @@
 package app
 
 import (
-	"errors"
+	"context"
 
+	"github.com/woodfishhhh/obituary/internal/core/extres"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
@@ -14,35 +15,73 @@ type ProposalView struct {
 	Blocked string `json:"blocked,omitempty"`
 }
 
+type availabilityKey struct {
+	kind   string
+	target docker.Target
+}
+
 func ProposalViews(svc *lifecycle.Service, proposals []ledger.Proposal) []ProposalView {
 	views := make([]ProposalView, 0, len(proposals))
-	checked := map[docker.Target]string{}
+	checked := map[availabilityKey]string{}
 	for _, p := range lifecycle.ExistingProposals(proposals) {
 		view := ProposalView{Proposal: p}
 		for _, c := range p.Candidates {
-			if c.Kind != ledger.KindContainer || c.Container == nil {
+			if !c.IsExternal() {
 				continue
 			}
-			target := docker.Target{}
-			if c.Container.Target != nil {
-				target = *c.Container.Target
-			}
-			blocked, ok := checked[target]
-			if !ok {
-				err := docker.ErrUnavailable
-				if svc.Docker != nil {
-					_, err = svc.Docker.ListIDs(docker.WithTarget(svc.Store.Context(), c.Container.Target))
-				}
-				if errors.Is(err, docker.ErrUnavailable) {
-					blocked = "docker-unavailable"
-				}
-				checked[target] = blocked
-			}
-			if blocked != "" {
+			if blocked := proposalCandidateBlocked(svc, c, checked); blocked != "" {
 				view.Blocked = blocked
 			}
 		}
 		views = append(views, view)
 	}
 	return views
+}
+
+func proposalCandidateBlocked(svc *lifecycle.Service, c ledger.Candidate, checked map[availabilityKey]string) string {
+	key, ctx := candidateAvailabilityContext(svc, c)
+	if blocked, ok := checked[key]; ok {
+		return blocked
+	}
+	doc := proposalDoctor(svc, c.Kind)
+	var blocked string
+	if doc != nil {
+		blocked, _ = doc.Available(ctx)
+	}
+	checked[key] = blocked
+	return blocked
+}
+
+func candidateAvailabilityContext(svc *lifecycle.Service, c ledger.Candidate) (availabilityKey, context.Context) {
+	ctx := context.Background()
+	if svc != nil {
+		ctx = svc.Store.Context()
+	}
+	key := availabilityKey{kind: c.Kind}
+	if c.Container != nil && c.Container.Target != nil {
+		key.target = *c.Container.Target
+		ctx = docker.WithTarget(ctx, c.Container.Target)
+	} else if c.Volume != nil {
+		key.target = c.Volume.Target
+		ctx = docker.WithTarget(ctx, &c.Volume.Target)
+	}
+	return key, ctx
+}
+
+func proposalDoctor(svc *lifecycle.Service, kind string) extres.Doctor {
+	if svc != nil {
+		if prov, ok := svc.Provider(kind); ok {
+			if doc, ok := prov.(extres.Doctor); ok {
+				return doc
+			}
+			return nil
+		}
+	}
+	if kind == docker.KindContainer {
+		return docker.NewContainerProvider(nil)
+	}
+	if kind == docker.KindDockerVolume {
+		return docker.NewVolumeProvider(nil)
+	}
+	return nil
 }

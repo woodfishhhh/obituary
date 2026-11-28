@@ -1,6 +1,7 @@
 package auto
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/core/extres"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
@@ -186,5 +188,87 @@ func TestContainerDiscoveryUnavailable(t *testing.T) {
 		if rows, err := r.engine.ContainerLeftovers(r.root, "session"); err != nil || len(rows) != 0 {
 			t.Fatal(rows, err)
 		}
+	}
+}
+
+type stubDiscovererProvider struct {
+	extres.Provider
+	kind       string
+	candidates []extres.Candidate
+	calls      int
+	lastWindow extres.SessionWindow
+}
+
+func (s *stubDiscovererProvider) Kind() string { return s.kind }
+func (s *stubDiscovererProvider) Discover(_ context.Context, w extres.SessionWindow) ([]extres.Candidate, error) {
+	s.calls++
+	s.lastWindow = w
+	return s.candidates, nil
+}
+
+func TestFinishDispatchesCustomDiscovererAndRequiresEvidence(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real Git repository")
+	}
+	r := newRepo(t)
+	r.ask()
+	now := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	r.engine.Svc.Now = func() time.Time { return now }
+	r.engine.Svc.Docker = nil
+
+	if err := r.engine.Snapshot(r.root, "sess-custom"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+
+	// No providers registered: Finish skips external discovery cleanly.
+	if notices, err := r.engine.Finish(r.root, "sess-custom"); err != nil || len(notices) != 0 {
+		t.Fatalf("no providers Finish = %+v err=%v", notices, err)
+	}
+
+	target := &docker.Target{Context: "stub", Endpoint: "memory://stub", DaemonID: "stub-d1", OSType: "linux"}
+	goodID := docker.Identity{Target: target, ID: strings.Repeat("1", 64), ShortID: strings.Repeat("1", 12), Name: "attributed", Created: now.Add(-time.Minute)}
+	noReasonID := docker.Identity{Target: target, ID: strings.Repeat("2", 64), ShortID: strings.Repeat("2", 12), Name: "no-reason", Created: now.Add(-time.Minute)}
+	noProjectID := docker.Identity{Target: target, ID: strings.Repeat("3", 64), ShortID: strings.Repeat("3", 12), Name: "no-project", Created: now.Add(-time.Minute)}
+	oldID := docker.Identity{Target: target, ID: strings.Repeat("4", 64), ShortID: strings.Repeat("4", 12), Name: "too-old", Created: now.Add(-2 * time.Hour)}
+	zeroCreatedAtOldID := docker.Identity{Target: target, ID: strings.Repeat("5", 64), ShortID: strings.Repeat("5", 12), Name: "zero-createdat-old", Created: now.Add(-2 * time.Hour)}
+	bothZeroID := docker.Identity{Target: target, ID: strings.Repeat("6", 64), ShortID: strings.Repeat("6", 12), Name: "both-zero"}
+	relProjectID := docker.Identity{Target: target, ID: strings.Repeat("7", 64), ShortID: strings.Repeat("7", 12), Name: "relative-project", Created: now.Add(-time.Minute)}
+
+	disc := &stubDiscovererProvider{
+		kind: ledger.KindContainer,
+		candidates: []extres.Candidate{
+			{Credential: docker.EncodeContainerCredential(goodID), Project: r.root, Reason: "stub workspace bind", CreatedAt: goodID.Created},
+			{Credential: docker.EncodeContainerCredential(noReasonID), Project: r.root, Reason: "", CreatedAt: noReasonID.Created},
+			{Credential: docker.EncodeContainerCredential(noProjectID), Project: "", Reason: "missing project", CreatedAt: noProjectID.Created},
+			{Credential: docker.EncodeContainerCredential(oldID), Project: r.root, Reason: "predates session", CreatedAt: oldID.Created},
+			{Credential: docker.EncodeContainerCredential(zeroCreatedAtOldID), Project: r.root, Reason: "zero createdAt predates session"},
+			{Credential: docker.EncodeContainerCredential(bothZeroID), Project: r.root, Reason: "both timestamps zero"},
+			{Credential: docker.EncodeContainerCredential(relProjectID), Project: ".", Reason: "relative project path", CreatedAt: relProjectID.Created},
+		},
+	}
+	nonDocker := &stubDiscovererProvider{
+		kind: "podman-sandbox",
+		candidates: []extres.Candidate{
+			{Credential: extres.Credential{Kind: "podman-sandbox", Key: "podman:1", Display: "podman:sb"}, Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
+		},
+	}
+	r.engine.Svc.Providers = map[string]extres.Provider{
+		disc.kind:      disc,
+		nonDocker.kind: nonDocker,
+	}
+
+	notices, err := r.engine.Finish(r.root, "sess-custom")
+	if err != nil {
+		t.Fatalf("Finish with custom discoverers: %v", err)
+	}
+	if disc.calls != 1 || nonDocker.calls != 1 {
+		t.Fatalf("expected both discoverers invoked once: disc=%d nonDocker=%d", disc.calls, nonDocker.calls)
+	}
+	if disc.lastWindow.Project != r.root || disc.lastWindow.Session != "sess-custom" {
+		t.Fatalf("unexpected SessionWindow: %+v", disc.lastWindow)
+	}
+	if len(notices) != 1 || len(notices[0].Proposal.Candidates) != 1 || notices[0].Proposal.Candidates[0].Container.ID != goodID.ID {
+		t.Fatalf("expected only attributed in-window candidate proposed, got %+v", notices)
 	}
 }

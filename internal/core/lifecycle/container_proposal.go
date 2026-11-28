@@ -79,8 +79,16 @@ func (s *Service) verifyContainerCandidate(c Candidate) (docker.Identity, error)
 	if err != nil {
 		return docker.Identity{}, err
 	}
-	if obs.Verdict != extres.VerdictPresent && obs.Verdict != extres.VerdictReclaimed {
+	switch obs.Verdict {
+	case extres.VerdictPresent, extres.VerdictReclaimed:
+	case extres.VerdictNotFound:
 		return docker.Identity{}, docker.ErrNotFound
+	case extres.VerdictIdentity:
+		return docker.Identity{}, docker.ErrIdentity
+	case extres.VerdictUnavailable:
+		return docker.Identity{}, docker.ErrUnavailable
+	default:
+		return docker.Identity{}, docker.ErrUnavailable
 	}
 	if obs.Updated != nil {
 		if decoded, decErr := docker.DecodeContainerCredential(*obs.Updated); decErr == nil {

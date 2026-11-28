@@ -19,6 +19,17 @@ import (
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
 
+// DefaultProviders returns the built-in external-resource providers without
+// touching configuration or the data directory, so read-only callers such as
+// `obit doctor` can still run provider diagnostics when config or OBIT_HOME fails.
+func DefaultProviders() map[string]extres.Provider {
+	dockerClient := docker.CLI{}
+	return map[string]extres.Provider{
+		ledger.KindContainer:    docker.NewContainerProvider(dockerClient),
+		ledger.KindDockerVolume: docker.NewVolumeProvider(dockerClient),
+	}
+}
+
 // Open builds the service for the current user's data directory.
 func Open() (*lifecycle.Service, error) {
 	home, err := userdirs.Data()
@@ -29,14 +40,10 @@ func Open() (*lifecycle.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	dockerClient := docker.CLI{}
 	svc := &lifecycle.Service{
-		Docker: dockerClient,
-		Providers: map[string]extres.Provider{
-			ledger.KindContainer:    docker.NewContainerProvider(dockerClient),
-			ledger.KindDockerVolume: docker.NewVolumeProvider(dockerClient),
-		},
-		Store: ledger.Store{Home: home}, Guard: Guard(home), FS: winfs.FS{},
+		Docker:    docker.CLI{},
+		Providers: DefaultProviders(),
+		Store:     ledger.Store{Home: home}, Guard: Guard(home), FS: winfs.FS{},
 		Mode: cfg.Graveyard.Mode, Retention: cfg.Graveyard.Retention(), GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
 		WatchStableWindow: cfg.Watch.Stability(), WatchFileProposals: cfg.Watch.FileExpiry == "propose", SessionSummary: cfg.Hooks.SessionSummary,
 		SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,

@@ -11,7 +11,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/i18n"
 )
 
-var chinese = diagnostics{i18n.NewLocalizer(i18n.Chinese), false}
+var chinese = diagnostics{Localizer: i18n.NewLocalizer(i18n.Chinese), machine: false}
 
 func summaryOf(lang diagnostics, checks []DoctorCheck, note reportNote) string {
 	var out bytes.Buffer

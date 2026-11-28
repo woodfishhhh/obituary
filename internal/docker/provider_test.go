@@ -404,7 +404,7 @@ func TestVolumeProviderContractAndInvariants(t *testing.T) {
 	}
 	var phases []string
 	artifact, err := prov.Bury(ctx, cred, extres.MutateHooks{
-		PrepareGraveDir: func(int64) (string, func(), error) {
+		PrepareGraveDir: func() (string, func(), error) {
 			return graveDir, func() { _ = os.RemoveAll(graveDir) }, nil
 		},
 		BeforeSend: func(phase string, raw json.RawMessage) error {
@@ -423,8 +423,15 @@ func TestVolumeProviderContractAndInvariants(t *testing.T) {
 		t.Fatalf("phases = %v, want [archived removed]", phases)
 	}
 
-	// Resurrect verifies archive digest and restores volume contents.
-	if err := prov.Resurrect(ctx, cred, artifact, extres.MutateHooks{}); err != nil {
+	// Resurrect refuses without a root-confined OpenGrave hook (MINOR-1).
+	if err := prov.Resurrect(ctx, cred, artifact, extres.MutateHooks{}); err == nil || !strings.Contains(err.Error(), "root-confined grave opener") {
+		t.Fatalf("expected OpenGrave refusal, got %v", err)
+	}
+
+	openArchive := func() (io.ReadSeekCloser, error) { return os.Open(artifact.Path) }
+
+	// Resurrect verifies archive digest and restores volume contents via OpenGrave.
+	if err := prov.Resurrect(ctx, cred, artifact, extres.MutateHooks{OpenGrave: openArchive}); err != nil {
 		t.Fatalf("Resurrect: %v", err)
 	}
 	if !bytes.Equal(client.restored, payload) {
@@ -432,13 +439,16 @@ func TestVolumeProviderContractAndInvariants(t *testing.T) {
 	}
 
 	// Resurrect refuses when a volume with the original name already exists.
-	if err := prov.Resurrect(ctx, cred, artifact, extres.MutateHooks{}); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if err := prov.Resurrect(ctx, cred, artifact, extres.MutateHooks{OpenGrave: openArchive}); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("expected existing volume refusal, got %v", err)
 	}
 
-	// Purge requires digest and invokes BeforeSend("purge").
+	// Purge requires digest and a non-nil BeforeSend hook (MINOR-2).
 	if err := prov.Purge(ctx, cred, extres.GraveArtifact{}, extres.MutateHooks{}); err == nil {
 		t.Fatal("expected Purge to reject empty digest")
+	}
+	if err := prov.Purge(ctx, cred, artifact, extres.MutateHooks{}); err == nil || !strings.Contains(err.Error(), "removal hook") {
+		t.Fatalf("expected Purge to reject nil BeforeSend, got %v", err)
 	}
 	purged := false
 	err = prov.Purge(ctx, cred, artifact, extres.MutateHooks{

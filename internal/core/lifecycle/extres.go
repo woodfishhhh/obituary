@@ -4,7 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/extres"
@@ -15,15 +16,51 @@ type containerIDsLister interface {
 	ListIDs(context.Context, extres.Credential) ([]string, error)
 }
 
-type volumeStreamRestorer interface {
-	EnsureAbsent(context.Context, extres.Credential) error
-	ResurrectFrom(context.Context, extres.Credential, io.ReadSeeker, string) error
+type localGraveArchiveProvider interface {
+	UsesLocalGraveArchive() bool
+}
+
+func usesLocalGraveArchive(kind string, prov extres.Provider) bool {
+	if lp, ok := prov.(localGraveArchiveProvider); ok {
+		return lp.UsesLocalGraveArchive()
+	}
+	return kind == KindDockerVolume
+}
+
+// Provider returns the active external-resource provider for kind, honoring
+// explicit Providers registrations, overridden Docker clients, and fallback
+// Docker wiring.
+func (s *Service) Provider(kind string) (extres.Provider, bool) {
+	return s.provider(kind)
+}
+
+// ProviderKinds returns the deterministic sorted list of external-resource
+// kinds currently active on s.
+func (s *Service) ProviderKinds() []string {
+	if s == nil {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(s.Providers)+2)
+	for kind := range s.Providers {
+		if _, ok := s.provider(kind); ok {
+			seen[kind] = struct{}{}
+		}
+	}
+	for _, kind := range []string{KindContainer, KindDockerVolume} {
+		if _, ok := s.provider(kind); ok {
+			seen[kind] = struct{}{}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func (s *Service) provider(kind string) (extres.Provider, bool) {
+	if s == nil || kind == "" {
+		return nil, false
+	}
 	if p, ok := s.Providers[kind]; ok && p != nil {
-		if adapted, ok := s.adaptOverriddenDockerProvider(kind, p); ok {
-			return adapted, true
+		if adapted, overridden := s.adaptOverriddenDockerProvider(kind, p); overridden {
+			return adapted, adapted != nil
 		}
 		return p, true
 	}
@@ -44,7 +81,7 @@ func (s *Service) provider(kind string) (extres.Provider, bool) {
 // registered kind. Callers that only set Service.Docker fall through to legacy
 // Docker call sites so existing mutation anchors remain live.
 func (s *Service) explicitProvider(kind string) (extres.Provider, bool) {
-	if s.Providers[kind] == nil {
+	if s == nil || s.Providers[kind] == nil {
 		return nil, false
 	}
 	return s.provider(kind)
@@ -69,10 +106,10 @@ func (s *Service) adaptContainerProvider(p extres.Provider) (extres.Provider, bo
 		return nil, false
 	}
 	cli, ok := cp.Client().(docker.CLI)
-	if !ok {
+	if !ok || cli != (docker.CLI{}) {
 		return nil, false
 	}
-	if cur, ok := s.Docker.(docker.CLI); ok && cur == cli {
+	if cur, ok := s.Docker.(docker.CLI); ok && cur == (docker.CLI{}) {
 		return nil, false
 	}
 	return docker.NewContainerProvider(s.Docker), true
@@ -84,15 +121,15 @@ func (s *Service) adaptVolumeProvider(p extres.Provider) (extres.Provider, bool)
 		return nil, false
 	}
 	cli, ok := vp.Client().(docker.CLI)
-	if !ok {
+	if !ok || cli != (docker.CLI{}) {
 		return nil, false
 	}
-	if cur, ok := s.Docker.(docker.CLI); ok && cur == cli {
+	if cur, ok := s.Docker.(docker.CLI); ok && cur == (docker.CLI{}) {
 		return nil, false
 	}
 	vc, ok := s.Docker.(docker.VolumeClient)
 	if !ok || vc == nil {
-		return nil, false
+		return nil, true
 	}
 	return docker.NewVolumeProvider(vc), true
 }
@@ -276,4 +313,60 @@ func burialVolumeArtifact(b Burial) extres.GraveArtifact {
 		HolderID:     b.VolumeHolderID,
 		EventStarted: started,
 	}
+}
+
+// ExternalResourceRecords projects persisted ledger state into read-only
+// stdlib snapshots for extres.Doctor implementations without exposing ledger.
+func ExternalResourceRecords(st State) []extres.ResourceRecord {
+	var out []extres.ResourceRecord
+	for _, it := range st.Items {
+		out = appendItemRecords(out, it)
+	}
+	for _, b := range st.Burials {
+		out = appendBurialRecords(out, b)
+	}
+	for _, p := range st.Proposals {
+		for _, c := range p.Candidates {
+			if c.Container != nil {
+				out = append(out, extres.ResourceRecord{Scope: "proposal", ID: p.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*c.Container)})
+			}
+		}
+	}
+	for _, p := range st.ContainerIntents {
+		if p.Item != nil && p.Item.Container != nil {
+			out = append(out, extres.ResourceRecord{Scope: "intent", ID: p.Item.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*p.Item.Container)})
+		}
+		if p.Burial != nil && p.Burial.Container != nil {
+			out = append(out, extres.ResourceRecord{Scope: "intent", ID: p.Burial.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*p.Burial.Container)})
+		}
+	}
+	return out
+}
+
+func appendItemRecords(out []extres.ResourceRecord, it Item) []extres.ResourceRecord {
+	if it.Container != nil {
+		out = append(out, extres.ResourceRecord{Scope: "item", ID: it.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*it.Container)})
+	}
+	if it.Volume != nil || it.Kind == KindDockerVolume {
+		cred := extres.Credential{Kind: KindDockerVolume, Display: it.Path}
+		if it.Volume != nil {
+			cred = docker.EncodeVolumeCredential(*it.Volume)
+		}
+		out = append(out, extres.ResourceRecord{Scope: "item", ID: it.ID, Kind: KindDockerVolume, Credential: cred})
+	}
+	return out
+}
+
+func appendBurialRecords(out []extres.ResourceRecord, b Burial) []extres.ResourceRecord {
+	if b.Container != nil {
+		out = append(out, extres.ResourceRecord{Scope: "burial", ID: b.ID, Kind: KindContainer, Grave: b.Grave, Credential: docker.EncodeContainerCredential(*b.Container)})
+	}
+	if b.Volume != nil || b.Kind == KindDockerVolume {
+		cred := extres.Credential{Kind: KindDockerVolume, Display: b.Path}
+		if b.Volume != nil {
+			cred = docker.EncodeVolumeCredential(*b.Volume)
+		}
+		out = append(out, extres.ResourceRecord{Scope: "burial", ID: b.ID, Kind: KindDockerVolume, Grave: b.Grave, Credential: cred})
+	}
+	return out
 }

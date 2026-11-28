@@ -76,6 +76,11 @@ func (p *VolumeProvider) RequireElapsedRetention() bool { return true }
 // ExcludeFromRecycleMode implements extres.RetentionPolicy.
 func (p *VolumeProvider) ExcludeFromRecycleMode() bool { return true }
 
+// UsesLocalGraveArchive reports that Docker volume burials store their tar
+// archive in Obituary's root-confined graveyard directory and delegate removal
+// to MutateHooks.BeforeSend.
+func (p *VolumeProvider) UsesLocalGraveArchive() bool { return true }
+
 // Validate checks that cred carries a supported Linux local Docker volume identity.
 func (p *VolumeProvider) Validate(cred extres.Credential) error {
 	v, err := DecodeVolumeCredential(cred)
@@ -148,7 +153,7 @@ func (p *VolumeProvider) Bury(ctx context.Context, saved extres.Credential, hook
 	if hooks.PrepareGraveDir == nil {
 		return extres.GraveArtifact{}, errors.New("volume burial requires a grave directory hook")
 	}
-	dir, cleanup, err := hooks.PrepareGraveDir(0)
+	dir, cleanup, err := hooks.PrepareGraveDir()
 	if err != nil {
 		return extres.GraveArtifact{}, err
 	}
@@ -263,12 +268,16 @@ func (p *VolumeProvider) ResurrectFrom(ctx context.Context, saved extres.Credent
 	return p.client.RestoreVolume(ctx, want, archive)
 }
 
-// Resurrect ensures the original name is absent, verifies grave.Path, and restores the volume.
-func (p *VolumeProvider) Resurrect(ctx context.Context, saved extres.Credential, grave extres.GraveArtifact, _ extres.MutateHooks) error {
+// Resurrect ensures the original name is absent, opens the root-confined grave
+// archive exclusively via hooks.OpenGrave, verifies it, and restores the volume.
+func (p *VolumeProvider) Resurrect(ctx context.Context, saved extres.Credential, grave extres.GraveArtifact, hooks extres.MutateHooks) error {
+	if hooks.OpenGrave == nil {
+		return errors.New("docker volume resurrection requires a root-confined grave opener")
+	}
 	if err := p.EnsureAbsent(ctx, saved); err != nil {
 		return err
 	}
-	f, err := os.Open(grave.Path)
+	f, err := hooks.OpenGrave()
 	if err != nil {
 		return err
 	}
@@ -277,7 +286,7 @@ func (p *VolumeProvider) Resurrect(ctx context.Context, saved extres.Credential,
 }
 
 // Purge validates the credential and archive digest, delegating root-confined
-// archive removal to hooks.BeforeSend("purge", nil) when provided.
+// archive removal to hooks.BeforeSend("purge", nil).
 func (p *VolumeProvider) Purge(_ context.Context, saved extres.Credential, grave extres.GraveArtifact, hooks extres.MutateHooks) error {
 	if _, err := p.decodeValidVolume(saved); err != nil {
 		return err
@@ -285,10 +294,10 @@ func (p *VolumeProvider) Purge(_ context.Context, saved extres.Credential, grave
 	if grave.Digest == "" {
 		return errors.New("docker volume archive has no verification digest")
 	}
-	if hooks.BeforeSend != nil {
-		return hooks.BeforeSend("purge", nil)
+	if hooks.BeforeSend == nil {
+		return errors.New("docker volume purge requires a root-confined removal hook")
 	}
-	return nil
+	return hooks.BeforeSend("purge", nil)
 }
 
 func (p *VolumeProvider) decodeValidVolume(cred extres.Credential) (Volume, error) {
