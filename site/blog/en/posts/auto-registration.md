@@ -1,120 +1,81 @@
 ---
 title: 'Automatic registration: from asking first to off by default'
-description: 'On 12 November we first required that every proposal Obituary hands out be safe to approve. On the evening of 14 November tiered automatic registration went live, that night we saw four kinds of problems on our own machine, and in the early hours 1.3.0 made automatic registration off by default. Less than seven hours separate 1.2.0 from 1.3.0.'
+description: 'Obituary 1.2.0 shipped at 21:00 with tiered automatic registration enabled by default; under seven hours later, 1.3.0 turned it off by default. Here are the four real-machine failures that forced the reversal, why Git-ignored never means disposable, and the retry backoff and lock fixes that landed alongside.'
 developmentDate: '2026-11-14'
 translationKey: auto-registration
 sequence: 14
 draft: false
 ---
 
-Automatic registration was opened up on 14 November, taken back that same night and switched off by default in the early hours of the next day.
+At 21:00 on 14 November, Obituary shipped **1.2.0** with tiered automatic file registration enabled by default—meaning scratch files created by an AI coding agent during a session automatically received lifespans without prompting. Less than seven hours later, at 03:30 the next morning, **1.3.0** reversed course completely: **automatic registration became off by default**, and upgrades safely revoked previously auto-registered dependencies and build caches.
 
-**1.2.0 was published at 9 in the evening and 1.3.0 at half past three the next morning, less than seven hours apart.**
+Nothing about that reversal was theoretical. Every step was forced by concrete failures on our own daily machines.
 
-Each step along the way was pushed by a specific problem.
+## Step 1: when session-end proposals targeted uncommitted source code
 
-## Make every proposal safe to approve: two proposals listed uncommitted source files for burial
+Alongside explicit `obit mark` calls, early Obituary tried to catch scratch files an agent forgot to register by diffing the workspace at session end and queuing proposals for user approval.
 
-The problem started on 12 November. When a session ends, Obituary lists what the session left behind as proposals for the user to approve. Two proposals listed source files that an agent had just written and not yet committed as candidates to be buried in three days, and the agent could only tell the user to reject them.
+On 12 November that loop misfired badly: two proposals queued brand-new, uncommitted source files for burial three days later, leaving the agent to warn the user to reject both cards.
 
-The root cause was that the session diff called `git ls-files --others --directory` without `--exclude-standard`. The result held generated files that Git ignores together with new files that Git does not ignore and that were merely not committed yet.
+The bug was glaringly simple: session diffing invoked `git ls-files --others --directory` without `--exclude-standard`, mixing uncommitted source files together with Git-ignored artifacts.
 
-The fix in the early hours of 13 November lets proposals collect only two kinds of thing and leaves everything else out:
+Early on 13 November we narrowed proposals sharply:
 
-- Collected: entries that Git ignores and whose names are dependencies, build output or caches.
-- Not collected: a new file that is not ignored, because it is uncommitted work.
-- Not collected: ignored files that are not on the list. Ignored does not mean regenerable, since `.env`, local settings files and `*.tfstate` are all ignored and none of them can be thrown away.
-- Container proposals keep only containers that can be tied to the session's project through the compose working directory or a bind mount, because one that cannot may be the user's own.
+- **Include only** entries that are Git-ignored *and* match regenerable dependency, build-output, or cache patterns.
+- **Never propose untracked non-ignored files**: those are uncommitted work in progress.
+- **Never propose arbitrary ignored files**: `.env`, local settings, and `*.tfstate` are Git-ignored too, yet irreplaceable.
+- **Restrict container proposals**: propose only containers whose Compose working directory or bind mounts point inside the active project.
 
-The text of every proposal also says that it is recommended for approval and what approving does.
+## Step 2: 1.2.0 and the tempting leap to "why ask at all?"
 
-**The goal was that for every proposal Obituary hands out, the agent can say with confidence that it should be approved.**
+Once proposals looked safe enough to approve routinely, we asked why interrupt the user for confirmation. On the evening of 14 November, 1.2.0 shipped `[proposals] mode` defaulting to **tiered**, automatically registering three narrow classes:
 
-## If they are safe to approve, why wait for a person: tiered automatic registration
+1. **Files created by the agent in the current session**, guarded by three simultaneous checks: the hook observed the write; the session-start Git snapshot held neither the file nor its parent/child paths; and filesystem creation timestamps postdated session start (blocking tricks like renaming an old user folder to `test-results/`).
+2. Git-ignored regenerable artifacts.
+3. Containers launched for the current project during the session.
 
-On 14 November we asked the next question: if every proposal is safe to approve, why make the user nod at all? At 7:58 in the evening tiered automatic registration was merged, and `[proposals] mode` had three levels with tiered as the default.
-
-### The three kinds of thing registered directly in tiered mode
-
-1. A file the agent created itself in this session, which needs three pieces of evidence to hold at once:
-   - The hook saw the write.
-   - The Git snapshot taken at the start of the session does not contain the file, a folder above it, or anything inside it.
-   - The file system's creation time is later than the start of the session, and so is that of everything inside it.
-2. Git-ignored, regenerable leftovers.
-3. Containers the session started for the project.
-
-An older folder that was renamed or moved in keeps its old creation time, so even if an agent is talked into renaming a user's folder to `test-results/`, all it gets is a proposal.
-
-Everything else, such as files that existed before the session, paths found only by the session diff and large folders the agent did not create, is still only a proposal.
-
-### Four things that are never done in any mode
-
-- Registering Git-tracked files.
-- Registering a project the user declined.
-- Approving a folder policy.
-- Trusting `.obitrules`.
-
-### Whatever is registered without asking is reported afterwards
-
-Each automatic registration stores a receipt in the same ledger commit, and the hook passes the untold receipts to the agent after the write or at the start of the next session, with three ways out: `obit spare`, `obit extend` and `obit resurrect`.
-
-`obit proposals` lists them under what was registered without asking, the window's decisions page has a list of what was handled automatically in which each item can be undone or kept longer, and the top of the page switches the mode and asks once before going fully automatic.
+Four hard boundaries stayed non-negotiable in every mode (Git-tracked files, previously rejected projects, folder policies, and `.obitrules` trust), and every automatic registration emitted a durable receipt giving the agent `obit spare`, `obit extend`, and `obit resurrect`.
 
 <figure>
-  <img src="../../images/auto-registration/mode-switch.en.webp" alt="The automatic registration card at the top of the window's For you page, with four options on the right, Off, Tiered, Fully automatic and Ask about everything, Off currently selected, and below it the text saying nothing goes in by itself, only what an agent registers with obit mark, mktemp and bury and what you add from the context menu" width="1464" height="190" loading="lazy" decoding="async">
-  <figcaption>The automatic registration switch in the window. Off is selected by default today, with Tiered, Fully automatic and Ask about everything beside it.</figcaption>
+  <img src="../../images/auto-registration/mode-switch.en.webp" alt="Screenshot of the Automatic registration card on the desktop For you page showing Off, Tiered, Full auto, and Ask for all options, with Off selected by default" width="1464" height="190" loading="lazy" decoding="async">
+  <figcaption>The automatic registration toggle on the For you page: Off is now the default, alongside opt-in Tiered, Full auto, and Ask for all modes.</figcaption>
 </figure>
 
-1.2.0 was published at 9 in the evening and 1.2.1 followed at nearly 11.
+## Step 3: the same-night audit on our real ledger
 
-## The check that night: four kinds of problems with one root, "ignored by Git" does not mean "can be thrown away"
+Right after releasing 1.2.0 and 1.2.1, we audited every single record in our own daily machine's ledger and hit four ugly realities at once:
 
-That night we went through everything Obituary tracked on this machine from the beginning and found four kinds of problems:
+1. **Dependencies and build caches had countdowns attached**: one `node_modules` tree had already expired and was being retried for burial every single hour.
+2. **311 zombie records lingered forever**: their parent worktrees had been deleted outside Obituary, and because nothing re-checked vanished paths, they piled up untouched.
+3. **Silent retry loops**: one 133 MB test directory had failed burial **54 times in a row**—timing out inside a 100 ms in-lock Git scan budget, retrying hourly with no cap and zero UI visibility.
+4. **Duplicate and misattributed container proposals**: the same container surfaced twice and was filed under the user's home directory.
 
-1. Dependencies and build output had been given expiry times, and one `node_modules` was long overdue and being tried every hour.
-2. 311 records pointed at workspaces that had been deleted, and because Obituary did not check once a workspace was gone, those entries just hung there.
-3. Two burials kept failing, and one 133 MB test directory had failed 54 times, each time by timing out, with a fixed hour between retries, no cap and no message, so nobody knew it was working for nothing.
-4. One container had two proposals, and the project was recorded as the user's home directory, because the project was taken from the folder the session happened to be in.
+All four pointed back to one wrong premise:
 
-These share a root.
+**Git-ignored means "do not commit this to version control," not "safe to throw away."** `node_modules`, local databases, and warm build caches are all ignored by Git, and silently burying them costs developers real time to rebuild.
 
-**Being ignored by Git only says that something need not be committed, and does not say it can be thrown away. `node_modules`, local databases and build caches all belong here, and deleting them means reinstalling or rebuilding.**
+## Step 4: reversing inside seven hours—1.3.0 defaults to off
 
-1.2.x treated being Git-ignored as permission to handle something automatically, which is where the first kind of problem came from.
+Instead of stacking more exception lists onto an opt-out default, we flipped the default in **1.3.0** at 03:30:
 
-## Off by default, folded into 1.3.0
+- **When off, nothing enters Obituary silently and no proposals fire.** Files enter only through explicit agent commands (`obit mark`, `obit mktemp`, `obit bury`) or human right-click actions.
+- The delete guard, grave notices, and wrap-up helpers continue working normally because they respond to explicit actions.
+- Even when a user explicitly enables tiered or full-auto mode, **dependencies, build outputs, and caches are permanently excluded from both auto-registration and proposals.**
+- Upgrading older installs flips existing configs to off and cancels previously auto-registered dependency/cache entries without touching files on disk; subsequent user choices always stick.
 
-**The decision that night was to make automatic registration off by default and fold it into 1.3.0.**
+1.3.0 closed the other three bugs at the same time:
 
-When it is off, nothing goes into Obituary by itself and nothing is proposed. There are only two ways in:
+- **Out-of-lock Git scan**: scanning a directory for nested `.git` repos now runs outside `store.lock` with a 30-second budget, followed by a 100 ms in-lock recheck that fails closed on timeout.
+- **Exponential backoff with a circuit breaker**: failed burials back off from 1 minute up to 1 day and pause after 12 consecutive failures, surfacing a clear failure card in the window.
+- **Vanished-file cleanup and container deduplication**: externally deleted paths settle on the next check instead of waiting for expiry; containers deduplicate cleanly and disable approval when Docker is stopped.
 
-- The agent registers things itself with `obit mark`, `obit mktemp` and `obit bury`.
-- The user adds them from Explorer's context menu, which gained Add to Obituary and Bury now for that.
-
-The delete guard, grave notices and the end-of-session tidy-up keep working, because in each of them the agent is making the decision. Even if the user turns an automatic mode on, dependencies, build output and caches are never registered automatically and no longer appear in proposals.
-
-On upgrade, installations that already exist are all switched to off, whatever was registered automatically in that class is withdrawn and left where it was without a countdown, and from then on whatever the user sets in Settings stands. The instructions for agents, the README, the documentation and the website were changed to say the same thing.
-
-### The other problems handled in 1.3.0
-
-- Failing burials: Obituary has to search a folder for Git repositories first, and that search got only 100 milliseconds under the ledger lock, which is not enough with a cold cache, so it timed out and was retried forever. Now the search runs outside the lock for up to 30 seconds, only a quick 100-millisecond recheck is done under the lock, and a search that does not finish counts as a failure and never as a pass.
-- Retry interval: after a failure it tries again after a while, starting at one minute and waiting longer each time up to a day, and after 12 failures in a row it stops and waits for the user. The window has a list of burials that failed with the reason, where they can be retried or no longer tracked.
-- A file deleted outside Obituary has its record closed at the next check and need not wait until expiry.
-- A container gets one proposal at most, and while Docker is not running the Approve button is unavailable and the card says why.
-
-### A real run
-
-In the same Git work tree, an agent writes a log in the default off mode and Obituary does nothing. After the mode is changed to tiered and a new session begins, a newly created log is registered on the spot and reported, while a note that existed before the session is edited and still not registered.
+Testing both modes side by side in an isolated Git repo: under default `off`, writing a scratch log produces no output and no registration; after opting into `tiered` in a fresh session, newly created `scratch-b.log` registers immediately with undo commands while editing pre-existing `old-notes.md` stays untouched.
 
 <figure>
-  <img src="../../images/auto-registration/tiers.webp" alt="Terminal screenshot: with the default off, a Write of a log produces no output and obit proposals says the mode is off; after switching to tiered and starting a new session, a Write of the newly created scratch-b.log returns that it was registered automatically with the spare, extend and resurrect commands, and an Edit of old-notes.md that existed before the session produces no output" width="1600" height="678" loading="lazy" decoding="async">
-  <figcaption>A real run in a demo Git work tree. ev is a small function that hands one Claude Code hook event to obit hook claude. Nothing is registered when the mode is off, a log created in the session is registered and reported in tiered mode, and a file that existed before the session is left alone.</figcaption>
+  <img src="../../images/auto-registration/tiers.webp" alt="Terminal run in a Git worktree: under default off mode writing a log produces no registration; after switching to tiered in a new session, new scratch-b.log auto-registers with spare/extend/resurrect commands while pre-existing old-notes.md is untouched" width="1600" height="678" loading="lazy" decoding="async">
+  <figcaption>Isolated Git worktree test: default off ignores writes; tiered mode registers newly created scratch-b.log with undo commands while leaving pre-existing old-notes.md untouched.</figcaption>
 </figure>
 
-## 1.3.1: a patch 37 minutes after 1.3.0
+## Patch 1.3.1, thirty-seven minutes later
 
-After 1.3.0 was published we used it to bury temporary directories of about 13,000 entries each, and two of them failed twice in a row. An explicit `obit bury` already searched the whole folder outside the lock with no time limit, but that result was not used by the quick check under the lock, and with a cold cache 100 milliseconds was still not enough.
-
-The fix makes that result count, and the checks that need no walk are repeated only if the quick check times out after a completed search.
-
-**1.3.1 came out 37 minutes after 1.3.0.**
+Right after shipping 1.3.0, burying two temporary directories holding ~13,000 entries each failed twice. Explicit `obit bury` was already running an unbounded out-of-lock scan, yet the in-lock recheck wasn't crediting its result—tripping the 100 ms cold-cache limit again. Passing the verified out-of-lock scan through to the lock check shipped as **1.3.1 just 37 minutes after 1.3.0**.

@@ -1,106 +1,101 @@
 ---
 title: '接入 30 个 agent：hook、插件，还是规则文件加 MCP'
-description: '最初讣告只接了 Claude Code 和 Codex。11 月 9 日下午到晚上，我们把接入层改成适配器注册表，当天就接上了 29 家，第二天补齐到 30 家：17 家用原生 hook，9 家用插件，4 家只有规则文件和 MCP。这篇讲三种接法怎么分，以及每一家能做到什么怎么如实标出来。'
+description: 'AI coding agent 形态各异，有的提供命令式 hook，有的只给 TypeScript/Python 插件，有的只有规则文件和 MCP。这篇讲讣告怎样在一天内把接入层从两家扩到 30 家而不写 30 套删除安全逻辑，为什么删除护栏在能力表里最苛刻，以及如何诚实标出每一家的能力上限。'
 developmentDate: '2026-11-09'
 translationKey: agents-30
 sequence: 6
 draft: false
 ---
 
-**讣告现在能接 30 个 agent：17 个通过原生 hook，9 个通过插件，4 个只有规则文件和 MCP。**
+讣告（Obituary）要替 AI coding agent 自动管理临时文件寿命，并在 `rm -rf` 执行前把它拦进可复活的墓地，就必须嵌进 agent 自己的工具调用链路里。只支持 Claude Code 和 Codex 两家时，直接写死两份入口并不费事；但开发者手里的编码工具远不止这两家——IDE 扩展、终端 agent、本地守护 harness 以及国内各大厂商的编码助手加起来有几十种，每家的事件格式、配置位置和扩展机制截然不同。
 
-最早只有 Claude Code 和 Codex 两家。11 月 9 日下午三点多，接入层改成了适配器注册表，到晚上七点二十分，30 家里已经接上了 29 家，ZCode 在第二天上午补上。文档里的 agent 覆盖表由 `obit init --show --format markdown` 生成，代码里的能力声明一变，表就跟着变。
+如果为每家各写一套删除判断和账本逻辑，安全边界很快就会裂成三十份。11 月 9 日下午，我们把接入层抽成了统一的适配器注册表，不到半天接通了 29 家，第二天上午补齐到 **30 个 agent**：
 
-## 三种接法：宿主给什么入口，决定讣告能做到多少
+**其中 17 家走原生命令 hook，9 家走轻薄插件，4 家只接规则文件加 MCP。** 文档里的能力覆盖表由 `obit init --show --format markdown` 直接从代码生成，代码里的声明一变，文档同步更新。
 
-一个 agent 能不能接上讣告，取决于它的宿主给了什么入口，入口也决定了讣告能做到多少。
+## 三种接法：宿主给什么入口，决定讣告能守到哪一层
 
-| 接法 | 家数 | 宿主的入口 | 讣告装什么 |
-|---|---|---|---|
-| 原生 hook | 17 | 工具调用前后启动一个命令，事件的 JSON 从标准输入递进来 | `obit hook <agent>` |
-| 插件 | 9 | 在宿主进程里运行的 TypeScript 或 Python 插件，没有命令式的 hook | 一个很薄的插件，把事件整理成带版本号的 JSON，交给同一个 `obit hook <agent>` |
-| 规则文件加 MCP | 4 | 只接到规则文件和 MCP 两样 | 把使用说明写进规则文件，再注册 MCP 服务 |
+能不能在文件写入时登记寿命、能不能在 `rm -rf` 执行前踩刹车，完全取决于宿主开放了哪种扩展点：
 
-### 原生 hook
+| 接法 | 数量 | 宿主提供的入口 | 讣告实际安装的内容 |
+|---|---:|---|---|
+| 原生 hook | 17 | 工具调用前后拉起外部命令，从标准输入递入事件 JSON | `obit hook <agent>` |
+| 轻薄插件 | 9 | 运行在宿主进程内的 TypeScript / Python 插件，无命令式 hook | 一层极薄的插件，把事件封装为带版本号的 JSON 交给同一个 `obit hook <agent>` |
+| 规则文件 + MCP | 4 | 未开放可拦截的生命周期 hook，只认规则文件与 MCP | 把寿命规范写进规则文件，并注册讣告 MCP 服务 |
 
-Claude Code、Codex、Copilot、Cursor、Gemini CLI、Factory Droid 都是这样，一共 17 家。命令是 `obit hook <agent>`，每次调用都是一个新进程，所以这一步必须很轻。
+### 原生 hook（17 家）
 
-### 插件
+Claude Code、Codex、GitHub Copilot、Cursor、Gemini CLI、Factory Droid 都属于这一类。每次工具调用都会起一个短命的 `obit hook <agent>` 进程，所以这条路径必须足够轻。
 
-OpenCode、Pi、OpenClaw、Hermes 这些宿主的扩展点是在宿主进程里运行的 TypeScript 或 Python 插件，没有命令式的 hook。我们给它们带一个很薄的插件，把宿主的工具调用事件整理成带版本号的 JSON，交给同一个 `obit hook <agent>`，一共 9 家。
+### 轻薄插件（9 家）
 
-### 只有规则文件和 MCP
+OpenCode、Pi、OpenClaw、Hermes 等宿主把扩展做成进程内的 TypeScript 或 Python 插件。我们不把安全逻辑写进脚本语言，只在插件里做极薄的格式转发，把宿主事件整理成版本 1 的统一 JSON 喂给 `obit hook <agent>`。
 
-Roo Code、Windsurf、WorkBuddy 和 QoderWork 目前只接到这两样，讣告没有为它们安装 hook 或插件。能做的是把使用说明写进它们读取的规则文件，再注册 MCP 服务，由 agent 读了说明之后自己决定什么时候调用 `obit mark` 和 `obit bury`。
+### 规则文件加 MCP（4 家）
 
-**这四家都没有写文件后的自动登记，删除前的拦截也不会自动安装。**
+Roo Code、Windsurf、WorkBuddy 和 QoderWork 目前只接入规则文件与 MCP。讣告把使用习惯写进它们读取的规则文件，并注册 MCP 工具，由 agent 自己决定何时调用 `obit mark` 与 `obit bury`。
+
+**这 4 家不会自动安装写文件后登记，也没有执行前的删除护栏——我们在能力表里直接写明，绝不模糊宣传。**
 
 <figure>
   <img src="../images/agents-30/agents-band.zh.webp" alt="官网首页接入栏的截图：三排卡片，每张卡片是一个已接入的 agent，包括 Codex、GitHub Copilot、Cursor、Gemini CLI、Factory Droid、Kimi、OpenCode、Cline、Windsurf 等" width="1440" height="788" loading="lazy" decoding="async">
-  <figcaption>官网首页的接入栏。每个图标是一个已接入的 agent，点击后打开这一家的接入文档。</figcaption>
+  <figcaption>官网首页的 agent 接入墙。每一张卡片对应一家已接入的编码工具，点击直达该工具的专属接入说明。</figcaption>
 </figure>
 
-## 同一个判断，薄薄的一层翻译：30 家共用 `Handle` 这一个函数
+## 三十家共用一个 `Handle`：把差异锁在薄翻译层里
 
-30 家不能写 30 份判断逻辑。所有宿主共用一套处理，每一家的适配器只做三件事：
+安全判断绝不能复制三十份。在适配器注册表架构下，每一家适配器严格只做三件事：
 
-- 把宿主的原始输入解码成统一的事件。
-- 把处理结果编码回宿主的协议。
-- 出错时给出一个中立的回答。
+- 把宿主原始输入解码成统一的内部事件。
+- 把统一的处理结果编码回宿主协议。
+- 遇到输入异常时返回中立、不干扰宿主的应答。
 
-处理本身都在 `Handle` 这一个函数里。适配器登记在一张注册表里，命令行的 `obit hook <agent>` 子命令直接从注册表生成，输入上限是 4 MiB，UTF-8 的 BOM 在解码前去掉。
+所有业务判断全部留在唯一的 `Handle` 函数里。命令行子命令 `obit hook <agent>` 直接由注册表动态生成，输入硬限制 4 MiB，并在解码前剥离 UTF-8 BOM。
 
-### 骨架只改结构，不改行为
+### 骨架先行：先改结构，一字节不改行为
 
-这个骨架在 11 月 9 日下午三点十分先落地，而且只改结构。
+11 月 9 日下午我们先落了纯结构重构。**改前与改后，Claude Code 和 Codex 的测试集产出完全一致，都是 2,522 个通过结果，`Handle` 函数体逐字节不变。**
 
-**Claude Code 和 Codex 在改前改后的测试集完全一致，都是 2,522 个结果，`Handle` 的函数体逐字节相同。**
+动手前的代码盘点还提前拆掉了一个隐患：旧入口在解码事件类型之前就去读配置，每多接一家新 agent，每条普通 shell 命令都要白开一次配置文件。改成「先解码为统一事件，非 `PreToolUse` 事件才打开完整服务」后，删除护栏继续保持零账本读取、零 `git`、零网络开销。
 
-动手前的调研发现，原来的入口在解码之前就判断事件类型，每接一家新 agent，就会在每条 shell 命令前打开一次配置。现在先解码成统一的事件，只有 PreToolUse 之外的事件才打开完整的服务，PreToolUse 仍然不读账本、不启动 git、不碰网络。
+### 插件协议的四条硬规矩
 
-### 插件的协议：四条规矩
+走版本 1 插件协议的 9 家宿主必须守住四条底线：
 
-插件这一种用的是版本 1 的 JSON 协议：
+- 文件路径只能取自宿主官方工具参数或明确的成功回执，严禁从模型回复文本里猜路径。
+- shell 命令必须附带可信证据标明执行环境是 Bash 还是 PowerShell。
+- 会话 ID 按 agent 名前缀隔离，避免跨工具串台。
+- 回应协议里只允许「拒绝」和「补充上下文」，压根不提供「自动放行」或「命令改写」字段——从协议层锁死删除护栏「只拦不改」的原则。
 
-- 路径只能来自宿主官方的工具参数或明确的成功回报。
-- shell 命令必须有可信的证据说明它是哪种 shell。
-- 会话按 agent 分开命名。
-- 回应里只有拒绝和上下文文字，从来没有放行，也没有改写后的命令。
+## 如实标明每一家的边界，删除护栏门槛最高
 
-最后一条和删除护栏的取舍一致：讣告只拒绝，不替 agent 改命令。
+同一种事件在不同宿主里能拿到的信息天差地别。讣告把接入能力拆成写后登记、会话提示、删除护栏、MCP 和 Skill 几栏，每一格明确标为支持、有限或不支持，并在后面写清原因。`obit init --show`、`obit doctor --verbose` 和官网覆盖表全部共用这份声明。
 
-## 每一家能做到什么，照实标出来
+**所有能力里门槛最严的是删除护栏：如果宿主说不清命令到底跑在 Bash 还是 PowerShell 里，我们宁可不装。**
 
-同一个事件在不同宿主里能做的事差别很大。讣告把能力分成写文件后登记、会话提示、删除护栏、MCP 和 Skill 几项，每一家的每一项都标成支持、有限或不支持，后面写明原因。`obit init --show` 和 `obit doctor --verbose` 都会打印这张表，官网文档里的覆盖表由同一个命令生成。
+同一条 `rm -rf` 在两种 shell 里的引号与参数语义完全不同，猜错 shell 要么漏拦，要么给出错误的等价命令。各家的处理方式直接反映在能力表上：
 
-### 最严的一项是删除护栏：它要知道命令是在哪种 shell 里执行的
-
-同一行 `rm -rf` 在 bash 和 PowerShell 里意思不同，按错误的语法解析，会拦错对象，或者给出错误的等价命令。各家的情况：
-
-- Claude Code 把 Bash 和 PowerShell 做成两个工具，看工具名就知道。
-- Codex 0.167 在原生 Windows 上把所有命令都报成 Bash，不说实际用的是哪种 shell。11 月 9 日我们加了一个配置项，让用户声明 Codex 用的是 bash 还是 powershell，`obit init --guard-rm` 会从 Codex 的配置推断并写入，用户也可以改。声明了就按那种 shell 解析和拦截，没声明就放行。
-- 这个配置项后来推广成按 agent 声明的 `[agent_shells]`，CodeBuddy 和 MiniMax Code 的删除护栏用的就是它，远端执行的命令不拦截。
-- Gemini CLI 的 `run_shell_command` 和 Droid 的 `Execute` 不给出 shell 的身份，覆盖表里标为不支持，讣告也不为它们安装执行前的 hook。
+- **Claude Code**：把 Bash 和 PowerShell 拆成两个独立工具，按工具名即可准确识别，标为支持。
+- **Codex**：0.167 在原生 Windows 上把所有终端调用统一报成 Bash，并不披露实际 shell。我们增加了按 agent 声明的 `[agent_shells]` 配置，`obit init --guard-rm` 会从 Codex 配置里推断并写入，用户也可手工调整；声明了才按对应语法拦截，未声明一律放行。CodeBuddy 和 MiniMax Code 沿用同一机制，远端执行的命令不拦截。
+- **Gemini CLI 与 Factory Droid**：`run_shell_command` 和 `Execute` 都不暴露底层 shell 身份，能力表直接标为不支持，安装器也不会替它们挂前置拦截 hook。
 
 <figure>
   <img src="../images/agents-30/capabilities.webp" alt="终端截图：obit init --show 按 agent 列出删除护栏的支持情况，Claude Code 和 Codex 为支持，Gemini CLI 和 Droid 为不支持并写明原因，CodeBuddy 为有限并要求声明 shell" width="1600" height="206" loading="lazy" decoding="async">
-  <figcaption>同一个命令的真实输出，用 awk 只留下每家的删除护栏一行。支持、有限、不支持后面跟着原因，其中 CodeBuddy 要先在配置里声明自己的 shell。</figcaption>
+  <figcaption>obit init --show 的真实输出节选（按删除护栏列过滤）：支持、有限、不支持后面逐条写清原因，例如 CodeBuddy 要求先在配置里声明 shell。</figcaption>
 </figure>
 
-## 宿主给不了文字的时候：保证至少送达一次
+## 宿主不让回传文字时：改用至少送达一次
 
-有些宿主能在写文件的回调里通知讣告，却没办法在这个回调里把文字递给 agent，比如 Antigravity、Hermes 和 Kilo Code 的写入回调，还有 Cursor 异步的会话开始。讣告有时需要告诉 agent 一件事，比如有一条提议在等用户决定。
+接多宿主很快撞上了第二个现实差异：Antigravity、Hermes、Kilo Code 的写文件回调，以及 Cursor 的异步会话开始回调，都允许通知讣告「刚刚写了文件」，却不支持在这次回调里把提示文字回传给 agent。
 
-最初的做法是这类事件整个跳过，结果这次写入没有被观察，也没有登记。
+最早的做法是遇到无法回传文字的回调干脆整体跳过，结果连文件观察和登记都丢了。
 
-后来改成事件照常处理，登记、观察和快照都做，只是不把提议标成已通知。同一个会话里下一个能递文字的事件会把待通知的内容送出去，送完才标记。
+我们很快修正了这条逻辑：事件照常执行登记、观察和快照，只是暂不把待告知的提议标成「已通知」。等到同一个会话里下一次走到支持注入上下文的事件时，再把积压的通知一并递给 agent，递完才打标。**语义变成「至少送达一次」：宁可多提醒一次，绝不悄悄吞掉观察。**
 
-**保证是至少送达一次，宁可重复，不会丢。** Claude Code 和 Codex 的行为没有变。
+## 看不清配置路径时不瞎猜，国内工具同步纳入测试夹具
 
-## 国内的工具和只能手动的步骤
+对于公开文档未写死全局配置路径的宿主（例如 Trae 的全局 MCP 位置和 Roo 的配置目录），`obit init` 绝不硬猜路径去写别人的文件，而是精确打印手工配置步骤，并在状态里标记为「需要手动步骤」——既不报假失败，也不假装已经装好。
 
-有些宿主的公开资料不足以让我们放心地改它的配置文件，比如 Trae 的全局 MCP 位置和 Roo 的配置路径。对这些宿主，`obit init` 不去猜，只打印精确的手动步骤，状态里写成需要手动步骤，不算失败，也不假装已经装好。
+11 月 9 日晚我们集中调研了二十余款国内编码 agent，按同样的适配标准接入了 CodeBuddy、WorkBuddy、Qoder（含国内版）、通义灵码、MiniMax Code、DeepSeek Harness，次日上午补上 ZCode。已停服或极小众的工具没有强行做专用适配器，它们仍可通过手工注册 MCP 服务共享同一套寿命管理能力。
 
-11 月 9 日晚上接的是国内的一批。我们调研了二十多家，接了 CodeBuddy、WorkBuddy、Qoder（含国内版）、灵码、MiniMax Code 和 DeepSeek Harness，第二天上午加了 ZCode。已经停服的、老旧的和很小众的没有接，这些工具的用户仍然可以手动注册讣告的 MCP 服务，用上同一段使用说明。
-
-新增的每一家宿主都在测试里带一份协议夹具，也就是宿主 payload 的样本，命令行验收会对注册表里新增的每个 agent 名跑一遍。
+每一家新增宿主都在测试里配有一份真实协议载荷夹具，命令行验收会对注册表里的每一个 agent 名称逐一过关，确保 30 家接入的是一套标准，而不是 30 个脆弱特例。

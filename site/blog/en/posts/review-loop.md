@@ -1,159 +1,136 @@
 ---
 title: 'Twelve review rounds: how to trust a tool that deletes files'
-description: 'On 8 November the three phases of Obituary went through 40 review rounds: finish a phase, have reviewers read it, verify every finding, fix with tests that fail first, then bring in fresh reviewers until a round turns up nothing serious. How the loop runs, what each round was looking for, and when to stop.'
+description: 'A tool that automatically buries and purges files for AI agents only needs one path or state race to wipe uncommitted work. Here is why we ran 40 adversarial review rounds in a single day across three core stages, the five highest-impact bugs they caught, how we stopped reviews from looping forever, and the 654 compile-time mutations that guard every fix.'
 developmentDate: '2026-11-08'
 translationKey: review-loop
 sequence: 3
 draft: false
 ---
 
-**On 8 November the three phases of Obituary went through 40 review rounds.**
+Obituary manages lifespans for temporary files created by AI coding agents: it moves expired items into a restorable local graveyard, intercepts destructive commands like `rm -rf` before they execute, and exposes safe tools over MCP. Software that moves and deletes user files has an unforgiving failure mode—**one wrong path resolution or state-machine race can destroy uncommitted source code.**
 
-The method was the write, review, fix loop we had settled on the first night, and that day it was pushed as far as it would go. Here are the rounds and times for each phase.
+When our initial prototype passed its first read-only audit, reviewers found 26 real defects in ten minutes. To raise the bar high enough to trust the tool on our own daily machines, we spent 8 November 2026 running **40 consecutive rounds of independent code review** across three core subsystems.
 
-| Phase | Content | Rounds | From (8 Nov) |
-|---|---|---|---|
-| M1 | Automatic registration, the graveyard, integration with Claude Code and Codex, the background runner | 12 | about 01:00 to 07:00 |
-| M2a | The delete guard | 10 | about 07:55 to 12:35 |
-| M2b | The MCP server and the Skill | 18 | 8 Nov 13:28 to 9 Nov 09:40 |
+| Core subsystem | Scope | Rounds | Window (starting 8 Nov) |
+|---|---|---:|---|
+| Graveyard and auto-registration | Private graveyard, crash recovery, Claude Code & Codex hooks, background runner | 12 | ~01:00–07:00 |
+| Delete guard | Pre-execution interception of `rm`, `rmdir`, `git clean`, and `Remove-Item` | 10 | ~07:55–12:35 |
+| MCP server and Skill | Agent-facing protocol, safe tools, and usage instructions | 18 | 8 Nov 13:28 – 9 Nov 09:40 |
 
-## The finding count never fell smoothly to zero, and the MCP phase took about 20 hours
+## Findings do not decay smoothly to zero—and 18 rounds cost 20 hours
 
-In the first phase the count per round went like this:
+Across the 12 rounds on the graveyard and registration subsystem, the defect count followed a jagged curve rather than a neat drop:
 
-- Round 1: the two reviewers reported 34 findings.
-- Round 2: 18.
-- Round 3: down to 6, plus 4 that we spotted ourselves.
-- Rounds 4 to 11: 7 to 9 each, apart from the cluster in round 7.
-- Round 12: no CRITICAL and no HIGH.
+- Round 1: 34 findings across two independent reviewers.
+- Round 2: 18 findings.
+- Round 3: 6 findings, plus 4 more we uncovered while auditing the fixes.
+- Rounds 4 through 11: stubbornly hovered at 7 to 9 findings per round, punctuated by a round-7 redesign.
+- Round 12: zero CRITICAL or HIGH findings.
 
-The curve did not fall smoothly to zero, because each stretch of rounds found a different kind of thing:
+Each phase surfaced a different species of bug. Early rounds cleared obvious logic flaws; middle rounds exposed interactions between previous fixes; late rounds probed increasingly synthetic edge cases.
 
-- The early rounds found conspicuous mistakes.
-- The middle ones found interactions between earlier fixes.
-- The later ones found increasingly strange corners.
-
-**The 18 rounds of the MCP phase took about 20 hours, which is the most direct cost of the method.**
+**The price was equally concrete: the 18 rounds on the MCP server and Skill alone took roughly 20 hours.**
 
 <figure>
-  <img src="../../images/review-loop/rounds.en.webp" alt="Bar chart of findings per review round in the first phase: 34 in round 1, then 7 to 9 per round, a hatched bar for round 7 where a cluster of related problems forced a redesign, and 0 in round 12" width="1600" height="817" loading="lazy" decoding="async">
-  <figcaption>Findings per round in the first phase: the count falls from 34 to 7 to 9, the cluster in round 7 led to a redesign, and round 12 had nothing serious left.</figcaption>
+  <img src="../../images/review-loop/rounds.en.webp" alt="Bar chart of findings per round across the first 12 review rounds: 34 in round 1, settling to 7–9 per round with a redesign spike in round 7, and reaching 0 serious findings in round 12" width="1600" height="817" loading="lazy" decoding="async">
+  <figcaption>Findings per round across the 12-round graveyard and registration review: dropping from 34 to a plateau of 7–9, triggering a manifest redesign at round 7, and hitting zero serious defects at round 12.</figcaption>
 </figure>
 
-## A round has five steps: review, verify, fix, check, review again
+## Five steps per round: separate finding from fixing
 
-A round starts with the review and ends when CRITICAL and HIGH are at zero.
+To avoid grading our own homework, every round followed five rigid steps:
 
-1. Review: two or three Codex reviewers read the code, read-only, each from a different angle: deletion safety and identity checks, integration and installation, and the facts in the documentation together with regressions and tests. Sometimes two reviewers independently report the same problem. We call that a shared finding, and it usually gets fixed first.
-2. Verify: Claude opens the code for every finding, because reviewers are wrong sometimes and contradict each other: one complains that the guard stops too little, another that the command it suggests selects more than the original. Only findings that hold up go on the fix list.
-3. Fix: Codex implements the fixes, writing a regression test that fails first and only then changing the code.
-4. Check: Claude reads the diff, runs the tests and then the mutation checks to confirm that the tests really catch the change.
-5. Review again: fresh reviewers read the fixed version.
+1. **Parallel read-only review**: two or three read-only reviewers examined the same codebase from separate angles—deletion safety and file identity, host integration and installers, and doc accuracy plus regressions. "Shared findings" flagged independently by multiple reviewers jumped straight to the top of the fix list.
+2. **Code verification**: reviewers make mistakes and occasionally contradict each other (one warning that the guard misses a command, another warning that the suggested replacement matches too broadly). Only findings verified directly against source code entered the fix list.
+3. **Failing test first**: every confirmed bug got a failing regression test before any production code changed.
+4. **Diff and mutation check**: verify the diff, run the suite, and confirm that reverting the fix into a compiling broken version turns the test red.
+5. **Fresh eyes**: send the patched code to new reviewers with no prior round context, repeating until a full round reported zero CRITICAL or HIGH issues.
 
-**A phase passes only when a round has no CRITICAL and no HIGH.**
+## Five catches that paid for all 40 rounds
 
-## What the rounds found: from conspicuous mistakes to names someone has to construct on purpose
+### 1. Graveyard round 7: get half-finished burials out of the ledger
 
-The later rounds kept finding corners that took deliberate effort to reach. These are the findings worth remembering.
+Early code stored in-progress burial state directly on ledger entries. By round 7, reviewers had traced a chain of recovery bugs to that single design choice—the field participated in main-lock concurrency yet also had to prove crash ownership on restart, so patching one race opened another.
 
-### Round 7 of the first phase: the half-finished state of a burial does not belong on the ledger
+**Instead of adding another band-aid, we evicted half-finished burial state from the ledger completely and wrote a standalone manifest beside each grave before moving the target.** We then injected crashes at 63 interruption points and verified that restart either finishes the ledger entry, cleans up an empty grave, or freezes safely for `obit doctor` to warn on.
 
-The review found that the half-finished state of a burial was being kept on the ledger entry, and that this led to a string of related problems.
+### 2. Delete guard round 3 (CRITICAL): reviving an `||` fallback wipe
 
-**Rather than patch one more hole, we moved that state out of the ledger altogether, into a small manifest next to the grave (the previous post describes it).**
+Consider `rm -r repo || /usr/bin/rm -rf backup`. Normally the right-hand command runs only if `rm -r repo` fails. When the guard suggested replacing the first segment with `obit rm`, Obituary could legitimately refuse `repo` (for example, because it is a protected repository) and return a non-zero exit code—
 
-We then tested recovery after an interruption at each of 63 points where the process could be cut off.
+**which immediately triggered the unguarded `/usr/bin/rm -rf backup` behind `||`, permanently destroying `backup`.**
 
-### Delete guard, round 3: a CRITICAL, because the fallback after `||` would really run
+The fix tightened replacement eligibility: a rewritten deletion must be the final command segment, preceded only by `&&` or `;`. Anything involving `||`, pipes, or background operators never receives a drop-in replacement.
 
-The command was `rm -r repo || /usr/bin/rm -rf backup`. In the original, the fallback after `||` runs only if the first rm fails. Once the guard replaced the first rm with `obit rm`, Obituary could fail where rm would have succeeded, for instance by refusing a path.
+### 3. Delete guard round 5: lexical normalization deleting the wrong file
 
-**Then the fallback, a path-qualified `rm -rf backup` that is never intercepted, would really run and permanently delete `backup`.**
+In `missing/../keep.txt`, real `rm` fails because `missing` does not exist. If the guard lexically collapses the path to `keep.txt` before building an equivalent `obit` command, it buries a file the original command would never have touched.
 
-The fix was to tighten the rule: a deletion that is replaced must be the last segment of the command, preceded only by `&&` or `;`, and anything with `||`, a pipe or a background operator passes through untouched.
+We fixed path handling to verify every parent segment exists before resolving `..`, and stopped emitting drop-in equivalents for those constructs in Bash altogether. From that round onward, we also locked common shell deletion patterns into a master scenario table executed on every single round.
 
-### Delete guard, round 5: selecting too much would bury a file the original never touched
+### 4. Delete guard round 8: failing open under error
 
-Take the path `missing/../keep.txt`, where `missing` does not exist. The real rm fails because that directory is not there. If an equivalent command first normalised the path to `keep.txt` and buried that, it would bury a file the original never meant to touch.
+Both HIGH findings in round 8 shared one fatal flaw:
 
-The fix was to check a path containing `..` level by level, to see that each level exists, before normalising it, and in bash to give no equivalent at all and let the command pass. The same round settled a discipline: a table of main scenarios that runs in every round.
+- When writing the audit log failed, an already-decided denial was canceled.
+- When wildcard prescanning exceeded its budget or reading the current working directory failed, a command slated for denial was allowed through instead.
 
-### Delete guard, round 8: both HIGH findings were protection failing
+**The worst failure mode for a safety guard is turning itself off whenever it hits an error.**
 
-Round 8 found no more over-selection. Both HIGH findings were protection failing:
+### 5. MCP round 1: racing the host over `~/.claude.json`
 
-- When the audit log could not be written, a deny that had already been decided was cancelled.
-- When the pre-scan of wildcards ran over budget or the current directory could not be read, a command that should have been denied was let through.
+Out of 11 findings in the first MCP review, the top HIGH caught a silent corruption hazard:
 
-**The last thing a guard should do when something goes wrong is switch itself off.**
+**We were editing `~/.claude.json` directly while Claude Code rewrites that entire file during runtime—concurrent writes could silently swallow each other's changes.**
 
-### MCP and Skill, round 1: 11 findings, one of them HIGH
+We switched to read-only inspection of `~/.claude.json` for ownership checks and delegated all mutations to the official `claude mcp add` and `claude mcp remove` commands. The same round also caught four classic medium bugs: reporting a skipped resurrect as success with a warning, executing lock-waiting mutations after client cancellation, advertising `obit_bury` as restorable while in Recycle Bin mode, and letting a corrupt `.mcp.json` block uninstalling hooks.
 
-**We edited `~/.claude.json` directly, but Claude Code rewrites that whole file while it runs, so the two could swallow each other's writes.**
+Later rounds pushed deeper into exotic territory: Windows 8.3 short names, NTFS alternate data streams, Unicode case-folding making `K` collide with the Kelvin sign `K`, and volume identity attribution. Every single one was logically valid, yet virtually impossible to hit without crafting deliberate inputs.
 
-We changed to the official `claude mcp add` and `remove`, and now only read the file to decide whether an entry is ours. The medium findings of that round are representative as well:
+## Knowing when to stop: grade severity by blast radius
 
-- A resurrection that never ran was reported as a success with one warning.
-- A request cancelled by the client still executed once it got the lock.
-- In recycle mode the description of `obit_bury` still said the item could be restored.
-- A broken project `.mcp.json` meant even the hooks could not be uninstalled.
+Keep adding fresh reviewers and they will always find something else. Without an explicit stopping rule, review loops eat the entire schedule.
 
-The rounds after that found stranger things:
+Halfway through the MCP rounds, most newly filed HIGHs required extended-length paths, crafted WSL filenames, or obscure Unicode folding—and even if triggered, the worst outcome was burying a file into the restorable graveyard rather than permanently destroying it. We codified severity strictly by consequence:
 
-- 8.3 short names
-- alternate data streams
-- `K` and the Kelvin sign treated as the same letter under Unicode folding
-- volume identity
-- ownership markers on the graveyard root
+- **HIGH (must fix to zero)**: any bug that can permanently delete, move, or overwrite the wrong object.
+- **MEDIUM / LOW**: issues requiring contrived extended or WSL-crafted names that never cause permanent data loss.
+- **Small fixes and test-only changes**: one review round is enough.
 
-Each was correct as logic, but triggering it required someone to construct such a name on purpose.
+**Code review cannot prove the absence of bugs; it sets a bar whose height has to match the blast radius of a mistake.**
 
-## When to stop: grade findings by consequence, not by whether reviewers can still find something
+## Three mechanical checks against wishful thinking
 
-Review has no end. As long as there are reviewers, they will find something, so the stopping rule has to be decided in advance and graded by consequence.
+"It's fixed" is the easiest sentence in software engineering to get wrong. Three automated checks keep us honest.
 
-Late in the MCP phase we noticed that more and more of the HIGH findings needed extended-length paths, names constructed inside WSL or particular Unicode folding to trigger, and even when triggered they only left an item in the graveyard, still restorable, instead of permanently deleting the wrong thing. The next day we wrote the rule down as a grading:
+### 1. Red-then-green against a compiling broken variant
 
-- HIGH, must be fixed: only a finding that can delete, move or overwrite the wrong object.
-- MEDIUM or LOW: a finding that can only be triggered by extended paths or names constructed in WSL, and that cannot permanently delete the wrong thing.
-- Small fixes and test-only changes: a single round.
+Turning a finding into a regression test outlives the patch: the patch fixes today, the test guards every future refactor. Before changing guard, locate, settle, commit, or recycle logic, we write a failing test, apply the fix, then temporarily revert to a broken implementation **that still compiles** to prove the test turns red.
 
-**Review cannot prove the absence of errors; it only raises the bar for getting through, and the height of the bar has to be set by consequence.**
+### 2. Compile-time mutation testing: 654 guarded invariants
 
-## How we know it is fixed: regression tests, mutation checks, a main-scenario table
+Using Go's `go test -overlay`, we maintain two explicit mutation tables. Each entry specifies an exact source file, the exact safety check to break (such as flipping a guard condition to `false`), and the exact test required to catch it:
 
-"It is fixed" is the easiest sentence to fool yourself with, and we use three things to keep it honest.
-
-### A regression test that fails first
-
-Turning a finding into a regression test matters more than fixing it, because a fix covers this one time and the test covers every time after. So before changing the logic of the guard, of locating, settling, committing or recycling, we write a failing test that proves nothing will be deleted by mistake. After the fix we temporarily revert it and confirm the test really goes red.
-
-The reverted version has to compile, since a build failure does not count as verification, a rule that dates back to the small detour on the first night.
-
-### Mutation checks: break one decision and see whether a test fails
-
-With `go test -overlay` we break one key decision, for example by turning a condition into one that is never true, recompile, and see whether the test responsible for that spot fails. Every entry in the mutation tables says which file and which piece of it is changed, to what, and which test in which package is supposed to catch it. There are two tables now:
-
-| Mutation table | Entries |
-|---|---|
-| Core gates and MCP | 516 |
+| Mutation suite | Mutants |
+|---|---:|
+| Core safety gates and MCP | 516 |
 | Delete guard | 138 |
 | Total | 654 |
 
-**On this machine, timing two of them, going from the source edit through the build to the corresponding test catching it took 3.9 and 4.8 seconds.** The terminal output of the second is below. CI splits them by index across 8 machines.
+**Timing two mutants locally—patching source, compiling, and failing the targeted test—took 3.9 s and 4.8 s.** In CI, the full 654-mutant set shards across 8 parallel runners.
 
 <figure>
-  <img src="../../images/review-loop/mutant.webp" alt="Terminal screenshot: the same test passes on the unmodified code and fails on a mutant with one decision broken, and both commands are timed with time" width="1600" height="892" loading="lazy" decoding="async">
-  <figcaption>The same test passes on the original code and fails on the mutant with one decision broken, so the mutant is caught; the second run took 4.8 seconds from edit to failure.</figcaption>
+  <img src="../../images/review-loop/mutant.webp" alt="Terminal output showing the same test passing on unmodified code and failing on a mutant with one broken check, both timed with time" width="1600" height="892" loading="lazy" decoding="async">
+  <figcaption>Compile-time mutation testing in action: green on production code, then caught in 4.8 seconds when a single safety condition is broken via go test -overlay.</figcaption>
 </figure>
 
-### The main-scenario table: the most common deletions run every round
+### 3. The delete-guard master scenario table
 
-The third is the main-scenario table of the delete guard, which runs on every round and every change so that the most common ways of writing a deletion stay covered.
+Common shell deletion invocations stay pinned in a master scenario suite run on every round and every parser refactor, guaranteeing that fixing a subtle edge case never silently breaks plain `rm -rf`.
 
-## Two habits the loop left behind
+## Two lasting repo habits
 
-- Tests are named for the feature and not for the review round. A test file named after a round only records which round wrote it and not what it guards, and what each round fixed and why goes into the commit message.
-- Documentation describes today's rules and the reasons and not the history. The architecture document had accumulated passages like "round 11 tried this and backed out", which we rewrote into the current rule plus its reason, and the history stays in commit messages.
+- **Name tests after the invariant they guard, never the review round.** A filename like `review_r7_test.go` tells you when a bug was filed, not what contract breaks if it fails. The back-and-forth stays in commit messages.
+- **Keep public docs focused on current rules and rationale.** Early architecture docs accumulated narratives of what round 11 tried and reverted; we stripped those out so documentation explains what holds today and why.
 
-At the end of each phase we also do a pass that changes structure and not behaviour, splitting large files and moving end-to-end tests into their own package, and the rule is that the number and results of the tests are the same before and after.
+At the end of every major phase, we also run a behavior-preserving structural cleanup—splitting oversized files and isolating end-to-end packages—gated on identical test counts, identical pass results, and every existing mutation test still catching its bug.

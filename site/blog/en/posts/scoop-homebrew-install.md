@@ -1,80 +1,65 @@
 ---
 title: 'Installing from Scoop and Homebrew for real: two problems that only showed up on uninstall'
-description: 'On 22 November we used the Scoop and Homebrew clients to install the published 1.6.2 for real: install it, register, bury and resurrect a file, uninstall with the package manager, and check that the data survived byte for byte. In the first run both channels failed on uninstall. On Windows the background process was still running and Scoop refused to remove the package; on current Homebrew a third-party tap has to be trusted first. The first was fixed at the root in the Scoop manifest, and the second goes away when you install by the full name.'
+description: 'Valid Scoop manifests and Homebrew casks can still fail real users. Running real Scoop and Homebrew clients end-to-end against Obituary 1.6.2 failed on both platforms on the first try—because Scoop refused to uninstall while obitd stayed running, and newer Homebrew blocked untrusted tap inspection.'
 developmentDate: '2026-11-22'
 translationKey: scoop-homebrew-install
 sequence: 24
 draft: false
 ---
 
-A correct manifest does not guarantee that a user can install the package and remove it cleanly. On 22 November we had the Scoop and Homebrew clients install 1.6.2 for real.
+Passing schema checks on a Scoop manifest and a Homebrew Cask makes it easy to assume your package channels work. On 22 November we tested that assumption directly: spinning up clean GitHub runners to run real Scoop and Homebrew clients end-to-end against released Obituary `1.6.2`—install, mark, bury, resurrect with byte-for-byte comparison, leave a non-empty graveyard behind, uninstall through the package manager, and verify user data stayed intact.
 
-**In the first run, both channels failed at the uninstall step.**
+**On the very first run, both Windows Scoop and macOS Homebrew failed.**
 
-## How the acceptance runs: one manual workflow, three jobs
+## Three real-client acceptance jobs
 
-After a release, once both channels point at the new version, `channel-acceptance.yml` is triggered by hand with the version number, and it installs the package for real on disposable GitHub machines.
+After every release updates both channel indices, we trigger `channel-acceptance.yml` across three jobs:
 
-| Job | Machine | Uninstall path |
+| Job | Runner | Uninstall path exercised |
 |---|---|---|
-| Scoop, the documented path | Windows | `obit uninstall --yes` first, then `scoop uninstall obituary`, with the processes started through the `current` link |
-| Scoop, the direct path | Windows | `scoop uninstall obituary` straight away, with the processes started from the versioned directory |
-| Homebrew | macOS 15 | `obit uninstall --yes` first, then `brew uninstall --cask obituary` |
+| Scoop (documented path) | Windows | `obit uninstall --yes`, then `scoop uninstall obituary` (daemon launched via `current` junction) |
+| Scoop (direct uninstall) | Windows | `scoop uninstall obituary` directly (daemon launched from versioned folder) |
+| Homebrew | macOS 15 | Live `launchd` user agent → `obit uninstall --yes` → `brew uninstall --cask obituary` |
 
-Each job follows the same script:
+Each job walks the exact same contract: verify index version → install via real client → mark, list, bury, resurrect and `cmp` byte-for-byte → bury again so the graveyard holds real content while `obitd` stays running → uninstall → verify `obit` and `obitd` disappear from `PATH` while `store.json` and the non-empty graveyard remain byte-identical.
 
-1. Read the index and check that the version in it equals the version entered.
-2. Install from the channel; `obit --version` prints `obit version <version>` and `obitd --help` runs.
-3. Register, list, bury and resurrect a sample file, and use `cmp` to check that the resurrected content matches the original byte for byte.
-4. Bury it once more, so the graveyard holds real content and not an empty directory.
-5. Leave the background process running (and on Windows the window too), then uninstall with the package manager.
-6. Check that `obit` and `obitd` have gone from PATH, and that `store.json` and the graveyard directory are byte for byte what they were before the uninstall.
+## Failure 1 (Windows): Scoop refused to uninstall while `obitd` stayed alive
 
-What the runs do not cover: Windows arm64, Intel Macs, the DMG, and the first Gatekeeper approval on a personal computer.
+Running `scoop uninstall obituary` directly failed immediately:
 
-## Windows: the background process was still running, so Scoop refused to uninstall
-
-**`scoop uninstall obituary` reported that instances of obituary were still running and refused to remove it. The process it listed was `obitd`.**
+**Scoop printed "Instance(s) of obituary are still running," listed `obitd`, and exited with status 1.**
 
 <figure>
-  <img src="../../images/scoop-homebrew-install/scoop-fail.webp" alt="Terminal screenshot: the uninstall step of the Scoop job in the first channel-acceptance run. Scoop prints Uninstalling obituary 1.6.2, then an error saying instances of obituary are still running and should be closed, with a process table listing one process called obitd, and the step ends with exit code 1" width="1600" height="524" loading="lazy" decoding="async">
-  <figcaption>An excerpt of the real log from the first run. The script had just finished burying and resurrecting, Obituary's background process obitd was still running, and Scoop refused to uninstall for that reason.</figcaption>
+  <img src="../../images/scoop-homebrew-install/scoop-fail.webp" alt="Real Scoop acceptance log excerpt: Uninstalling obituary 1.6.2 aborts with exit code 1 because obitd is still running" width="1600" height="524" loading="lazy" decoding="async">
+  <figcaption>Raw log from the first acceptance run: obitd stayed alive after burying and resurrecting, causing Scoop to refuse uninstallation.</figcaption>
 </figure>
 
-Real users will hit this too. You install Obituary, use it for a while, the resident tray process keeps running, and a plain `scoop uninstall` is refused.
+Every real Scoop user would hit this exact wall—once Obituary has been running in the tray, `scoop uninstall obituary` refuses to proceed.
 
-The first thing we tried was running `obit daemon stop` in the acceptance script before the uninstall, and that run went green. It meant working around the problem for the user, so it did not stay. The fix that stayed is in the Scoop manifest, which gained a hook that runs before the uninstall:
+Putting `obit daemon stop` inside our test script turned the job green immediately, and we threw that patch away just as fast: working around a bug in the test script hides it from real users. Instead we fixed the root cause in `packaging/scoop/obituary.json` via a `pre_uninstall` hook:
 
-- It first runs `obit daemon stop`, so the background process exits by itself.
-- It then looks for `obitd` and `obit-gui` processes, handles only those whose path is under the versioned directory or the `current` directory, force-stops them, waits 5 seconds, and warns if one is still there.
+- Run `obit.exe daemon stop` quietly for graceful shutdown.
+- Inspect remaining `obitd` and `obit-gui` processes, terminating **only** instances whose executable path lives inside the versioned install directory or Scoop's `current` junction, wait up to 5 seconds, and warn cleanly if anything refuses to exit.
 
-Both paths have to be covered, because a process may have been started from the versioned directory or through the `current` link, which is why the acceptance has two Scoop jobs.
+Testing both `current` and versioned paths verifies both launch modes. Existing `1.6.2` installs keep their old manifest until upgraded; every fresh install and future release picks up the hook automatically.
 
 <figure>
-  <img src="../../images/scoop-homebrew-install/scoop-hook.webp" alt="Terminal screenshot: the pre_uninstall hook newly added to packaging/scoop/obituary.json. It runs obit.exe daemon stop quietly, then walks the obitd and obit-gui processes, stops those whose path is in the versioned directory or the current directory, waits 5 seconds and warns on failure" width="1600" height="668" loading="lazy" decoding="async">
-  <figcaption>The pre-uninstall hook in the manifest. It stops only the obitd and obit-gui that belong to this installation, and a process with the same name in some other directory is left alone.</figcaption>
+  <img src="../../images/scoop-homebrew-install/scoop-hook.webp" alt="Diff snippet of packaging/scoop/obituary.json adding a pre_uninstall hook that calls obit.exe daemon stop and stops only obitd/obit-gui processes inside the version or current folder" width="1600" height="668" loading="lazy" decoding="async">
+  <figcaption>The pre_uninstall hook added to Obituary's Scoop manifest: stops only obitd and obit-gui binaries owned by this Scoop installation.</figcaption>
 </figure>
 
-**A 1.6.2 that was already installed from the old manifest does not pick the hook up by itself.** New installs, and every release from now on, carry it.
+## Failure 2 (macOS): newer Homebrew blocks loading untrusted taps before install
 
-## macOS: current Homebrew wants a third-party tap to be trusted first
+On the same run, Homebrew halted before even installing: `Refusing to load cask ... from untrusted tap ...`, prompting `brew trust`.
 
-In the first run the Homebrew job stopped at the step that reads the index, with `Refusing to load cask ... from untrusted tap ...` and a suggestion to trust the cask or the tap with `brew trust`.
-
-The cause was that we read the cask with `brew info` before installing it, and current Homebrew will not load a recipe from a third-party tap until the tap is trusted.
-
-The install command in the docs already uses the full name, with the tap in front, in the form:
+Our user docs already instruct users to install using the fully qualified tap name:
 
 ```bash
 brew install --cask <tap>/obituary
 ```
 
-Installing by the full name makes Homebrew trust the tap automatically, so neither the cask nor the docs needed to change. What changed is the acceptance script, which now reads the recipe in the index with `git show HEAD:Casks/obituary.rb` without loading it, and uses `brew info` to check the version only after the install.
+Installing with the full tap name auto-trusts the tap; our test script had tripped the guard only because it ran `brew info` *before* installing. Keeping the cask and user docs unchanged, we updated the pre-install check to read the cask file directly via `git show HEAD:Casks/obituary.rb` and verified with `brew info` afterward. The macOS uninstall step also exercises a real `launchd` agent (`obit daemon enable` + `launchctl kickstart` → `obit uninstall --yes` → `launchctl print` returning `113` → `brew uninstall --cask obituary`).
 
-The macOS uninstall has a stretch of its own. It first runs `obit daemon enable` to install the launchd user agent, uses `launchctl kickstart` to make it really run, and then runs `obit uninstall --yes`. It checks that both the plist file and the loaded service are gone (`launchctl print` returns 113), and finally runs `brew uninstall --cask obituary` and checks that the background process is gone too.
+## Result: all three jobs green, zero data touched
 
-## The result: three green jobs, data kept byte for byte
-
-After the fix, 1.6.2 installs and runs from Scoop (Windows x64) and from Homebrew (macOS arm64), and each client uninstalls it. Both programs disappear from PATH, and the isolated ledger and the non-empty graveyard are byte for byte what they were before.
-
-The workflow merged into main at 19:46 on 22 November. After 1.7.0 was released on 23 November we triggered it once more, and all three jobs passed with 1.7.0.
+Re-running on `1.6.2`—and again after `1.7.0` shipped the next day—turned all three jobs green. Both binaries vanished cleanly from `PATH`, and the isolated ledger plus non-empty graveyard matched byte for byte before and after uninstall. Windows arm64, Intel Mac, DMG installs, and real-hardware Gatekeeper approvals remain tracked separately.

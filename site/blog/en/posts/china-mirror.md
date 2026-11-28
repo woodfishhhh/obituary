@@ -1,102 +1,68 @@
 ---
 title: 'The China mirror and the release pipeline'
-description: 'GitHub can be unreachable or slow in mainland China. On 11 November Obituary got a mirror there: one domain split by network route, and an installer and update check that fall back to the mirror when GitHub does not answer. How the archives reach the mirror then changed twice, from the server pulling them from GitHub to the release pipeline pushing verified files up, with the server only rechecking and publishing by rename.'
+description: 'GitHub Releases frequently times out or crawls inside mainland China, so Obituary shipped a geo-routed China mirror on launch day. Serving static files was trivial—getting every new release archive onto the mirror reliably and atomically took three complete pipeline rewrites.'
 developmentDate: '2026-11-19'
 translationKey: china-mirror
 sequence: 18
 draft: false
 ---
 
-Obituary has to be installable for users in mainland China too, and GitHub is sometimes unreachable there and sometimes slow. On 11 November, the day 1.0.0 was released, the China mirror went live together with the website.
+Obituary hosts its release archives, install scripts, and update metadata on GitHub. For users in mainland China, GitHub asset downloads frequently stall or time out, so on `1.0.0` launch day (11 November) we put a mainland China mirror online alongside GitHub Pages.
 
-The mirror itself is not complicated. The hard part is how, after every release, the archives get onto it safely and in good time.
+Running a static file server was the easy part. **The hard problem was syncing 60+ MB of release archives to that mirror safely, atomically, and without breaking live downloads.** Getting there took three full iterations: direct CI upload, server-side pull, and finally CI push-to-staging with server-side verification and atomic rename.
 
-**That synchronization changed three times: upload at release time, the server pulling, and finally the pipeline pushing.**
+## One domain, geo-routed origins, automatic fallback
 
-## One domain, two routes: the mainland goes to the mirror, overseas to GitHub Pages
+Rather than making users juggle separate URLs, both sites share one domain layout:
 
-The website uses one domain whose DNS splits by route:
+- Geo-DNS routes overseas traffic to GitHub Pages and mainland China traffic to the China server, alongside a dedicated mirror subdomain pinned for CLI clients.
+- A dedicated mirror build rewrites every link, agent prompt, and install script on the site to the mirror origin with **zero third-party external requests**.
+- `install.ps1` tries GitHub first and falls back to the mirror after 10 seconds (or immediately with `-Mirror cn`), always fetching both archive and `checksums.txt` from the same origin.
+- Install receipts record where the build came from so future updates reuse that channel, and update checks fall back to the mirror's `latest.json` under the same verification rules.
 
-- The overseas route resolves to GitHub Pages.
-- The mainland route resolves to a server in China.
-- A separate subdomain meant for programs always points at that server.
+## Iteration 1: direct upload from CI failed on day one
 
-There is a build of the site made specially for the mainland, in which every link on the pages, the sentence for agents and the installer point at the mirror, and no request goes to any outside site.
+Our first pipeline simply uploaded release zips from GitHub Actions directly to the China server. Launch day exposed two failures immediately:
 
-The program itself knows about the mirror:
+- Pushing 26 MB from a US runner across the link took over ten minutes and hit job timeout until retried.
+- Website deploys and binary uploads collided on the server's single-uploader lock, causing the second job to abort.
 
-- `install.ps1` downloads from GitHub by default, switches to the mirror if GitHub has not answered within 10 seconds, and with `-Mirror cn` uses the mirror from the start. The archive and `checksums.txt` always come from the same place.
-- The install receipt records where the archive came from, GitHub, the mirror or a custom address, and a copy installed from the mirror gets an update command that uses the mirror's install script.
-- When GitHub does not answer at all, the update check reads `latest.json` on the mirror and validates it as usual.
-- When a stable release is published, the pipeline writes `latest.json` to the mirror as well.
+Adding retries and longer timeouts patched the symptom while leaving the cross-border upload brittle.
 
-## The first way: upload at release time, with two problems on the first day
+## Iteration 2: server-side pull hit a 2-in-3 GitHub timeout rate
 
-The first way was the most direct. After an official release, the pipeline uploads the archives to the server in China. The two problems:
+In `1.4.2` (19 November) we flipped direction so the China server pulled new releases straight from GitHub using parallel connections.
 
-- The archives travelled from a data center in the US to the server in China, and 26 MB took more than ten minutes, so the job was cancelled and succeeded only when run again.
-- The site deployment and the archive upload collided, because the server admits one upload at a time and the later one failed with an error.
+The very first live run stalled: requesting `checksums.txt` from GitHub's release download URL **timed out two out of three times**, while hitting the GitHub API endpoint for the exact same file answered in under a second.
 
-The fix was to retry the upload, waiting a little while the server is busy, and to lengthen the upload timeout.
+We switched to fetching temporary signed URLs via anonymous API calls per asset and handing them to 16-connection `aria2` with resume. **Pulling all 9 assets of `v1.4.1` (66.6 MB) took 317 seconds, matching upstream byte for byte**, and install scripts switched to raw LF bytes from the exact Git tag instead of earlier CRLF uploads.
 
-## The second way: the server pulls, and GitHub's download address timed out in two of three tries
+## Iteration 3: CI pushes to staging; the server verifies and renames atomically
 
-On 19 November 1.4.2 changed the approach. After a release, the server in China pulls the archives straight from GitHub over parallel connections, so they can be downloaded from the China source within minutes.
+Server-side pulls still depended on the flakiest hop in the topology: a mainland server dialing GitHub. Early on 21 November we moved to our third architecture—**GitHub runners fetch locally at full speed and push to staging, while the mirror server never touches GitHub and only verifies and publishes atomically.**
 
-The first real run got stuck. When the server downloaded `checksums.txt`, GitHub's release download address timed out in two of three tries, while the API address for the same file answered every time in under a second.
+### Runner side
 
-So each try now asks the API for a temporary address of the file, one anonymous API request per file, and aria2 opens 16 connections on that address. A failed try gets a fresh address and resumes the part that was not finished.
+- Downloads all 6 platform archives, `checksums.txt`, and both install scripts straight from the Git tag using a read-only token.
+- Verifies the manifest and every SHA-256 checksum.
+- Pushes files plus `transport.sha256` (strictly for transit integrity, not a publisher signature) over SSH with a pinned host key into a staging area.
 
-**A full pull of v1.4.1 on the server, 9 files and 66.6 MB in all, took 317 seconds, and `checksums.txt` and every archive matched the live mirror byte for byte.**
+### Server side (least privilege + atomic publish)
 
-The install script has since come from the bytes of the Git tag, which are LF, and not from the CRLF copy that the old upload left.
+The mirror's upload account is restricted to one wrapper command accepting only write-only uploads or `publish vX.Y.Z`, serialized under a single lock:
 
-## The third way: the pipeline pushes, and the server only rechecks and publishes by rename
+- Re-verifies every file and SHA-256 hash inside staging.
+- Atomically renames the verified release folder into place on the same filesystem, then atomically updates `latest.json` to the newest stable tag.
+- **Refuses to overwrite an existing tag if a single byte differs** (re-publishing identical bytes is an idempotent no-op).
+- Queues deploys strictly in order instead of canceling in-flight uploads.
 
-The trouble lay in the route itself. The server in China reaching out to GitHub is the least reliable stretch of the whole chain. In the early hours of 21 November the synchronization became a push from a GitHub runner.
-
-### The runner's side
-
-- Downloads the six archives and `checksums.txt` with a read-only token.
-- Takes the two install scripts from the same Git tag.
-- Checks the list of archives and the SHA-256 values.
-- Uploads them to a staging area on the server using a pinned host key.
-
-### The server's side
-
-The account that receives uploads can run only one restricted command, either to receive a write-only upload or to run `publish vX.Y.Z`. Both take the same lock.
-
-- The server rechecks the files and hashes from the staging area.
-- It publishes the complete version directory by renaming on the same file system.
-- Then it atomically updates `latest.json` according to the latest official release that the runner had verified.
-- If the same tag arrives with different content, the server refuses to overwrite it, and if the content is identical it keeps the original files.
-- Deployment jobs are lined up in a queue, and a running one is not cancelled.
-
-The checksum file `transport.sha256` checks that scripts and metadata were transferred without errors and is not a publisher's signature.
-
-### How this step of the server behaves on the real code
-
-The figure calls the publish function of the server script in the repository on synthetic release files. The first release goes through, and releasing identical content again changes nothing. These four cases are all rejected:
-
-- A modified archive
-- A modified install script
-- A version number that is not a stable release
-- Different content under the same tag
-
-**After each rejection the public directory still holds only `latest.json` and one version directory.**
+Testing the real server publish function against synthetic releases proves all four rejection gates—modified archive, modified install script, prerelease version tag, and divergent bytes under an existing tag—all exit `1`, leaving the live download directory untouched with only `latest.json` and `v1.2.3`.
 
 <figure>
-  <img src="../../images/china-mirror/publish.webp" alt="Terminal screenshot: the publish function of the server script handling synthetic release files, the first release succeeds, publishing identical content again succeeds with no change, and a modified archive, a modified install script, a pre-release version number and different content under the same tag are all rejected with exit code 1, and finally the download directory holds only latest.json and v1.2.3" width="1600" height="1289" loading="lazy" decoding="async">
-  <figcaption>The publish step of the mirror's server script in a real run on synthetic files. A check that fails rejects everything, and the directory that is already public is not affected.</figcaption>
+  <img src="../../images/china-mirror/publish.webp" alt="Terminal output exercising the mirror server publish script: initial and idempotent publishes succeed, while tampered archive, tampered script, prerelease tag, and divergent re-tag all fail with exit code 1 leaving download/ clean" width="1600" height="1289" loading="lazy" decoding="async">
+  <figcaption>Real execution of the mirror server publish script against synthetic inputs: every tampered or invalid release fails closed with exit code 1, leaving live downloads untouched.</figcaption>
 </figure>
 
-## The manual route that was kept, and a rollback written down in advance
+## Manual fallback and a pre-written rollback
 
-The old manual route was kept. A person can run `pull vX.Y.Z` and let the server fetch by itself, which is the only path left in the whole process where the server reaches out to GitHub.
-
-The way back was written down in advance too:
-
-1. Wait until deployment is idle.
-2. Revert this workflow.
-3. Withdraw only the authorization that belongs to this one key, and leave the other site keys alone.
-4. Delete no version that has already been published.
+Manual `pull vX.Y.Z` stays available as an emergency fallback—the sole remaining path where the server ever contacts GitHub. Before cutting over, we also wrote down a four-step rollback: wait for deploys to go idle, revert the workflow, revoke only the push SSH key without touching site-deploy keys, and leave every published release folder intact.

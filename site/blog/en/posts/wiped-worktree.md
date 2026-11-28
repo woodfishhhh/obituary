@@ -1,48 +1,35 @@
 ---
 title: 'How backticks in release notes wiped our main checkout'
-description: 'On the evening of 19 November 2026 a Codex worker put release notes containing backticks into a shell command and emptied the project''s main checkout. The delete guard saw only text; the failure happened when Codex on Windows handed the command to another shell. How it happened, our first wrong diagnosis, the 1.4.3 rule, and the sandbox we tested and set aside.'
+description: 'During the 1.4.2 release, a patch command using a quoted Bash heredoc wiped our entire main checkout in under a minute—executed by a Markdown example (`find -delete`) inside the changelog itself. Here is the postmortem, why our first diagnosis was dead wrong, how 1.4.3''s EmbeddedDeletion closes cross-shell quote corruption, and where a delete guard''s protection ends.'
 developmentDate: '2026-11-19'
 translationKey: wiped-worktree
 sequence: 17
 draft: false
 ---
 
-At 22:57 on 19 November 2026, we were releasing Obituary 1.4.2. The Codex worker updating our documentation submitted a patch through a shell command containing a quoted heredoc. Within a minute, our main working directory `D:\Coding\obituary` was empty, including `.git`, our private docs repository `docs-internal/`, and the untracked `.claude/` directory.
+At 22:57 on 19 November 2026, while preparing Obituary `1.4.2`, a Codex worker ran a patch command using a single-quoted Bash heredoc to update our release notes. Within sixty seconds our entire main repository checkout vanished—`.git`, private `docs-internal/`, and untracked config alike—leaving `ls -la` printing `total 0`.
 
-**What ran the deletion was a string written into the release notes as an example: `find -delete`.**
+**The command that wiped the directory was a Markdown code span written as documentation inside the changelog itself: `` `find -delete` ``.**
 
-Our initial diagnosis was that the fix capable of blocking this command was already sitting in 1.4.2, just unreleased. A dozen minutes later, after checking the details, we realized that conclusion was wrong. Even if 1.4.2 had already been installed on the machine, it would have let that command through.
+For the first fifteen minutes after the incident, we assumed the fix was already sitting in `1.4.2` waiting to be installed. Checking the exact command against the code shattered that comfort: **even if `1.4.2` had already been installed on that machine, the delete guard would have let the command straight through.**
 
-The gap was not a missing deletion rule. Between the moment the delete guard inspects a command and the moment the command is actually parsed, a cross-shell handoff broke the quoting.
+The failure was not a missing keyword. Between the moment the guard inspected the command and the moment the shell executed it sat a cross-shell handoff where quoting quietly broke.
 
 <figure>
-  <img src="../../images/wiped-worktree/second-door.webp" alt="Concept illustration: in a dark space a figure stands before an archway, shining a torch through the first door; behind it is a second door, and an orange beam slants out of it where the figure cannot see" width="1024" height="572" loading="lazy" decoding="async">
-  <figcaption>The delete guard stands at the first door and sees a piece of text; past the second door, another shell reads that text as a command to run.</figcaption>
+  <img src="../../images/wiped-worktree/second-door.webp" alt="Conceptual illustration of a person shining a flashlight through a first archway while orange light leaks through a second hidden door behind it" width="1024" height="572" loading="lazy" decoding="async">
+  <figcaption>The delete guard stands at the first door and sees inert literal text; past the second door, another shell re-parses the text as live commands.</figcaption>
 </figure>
 
-## How the incident happened: a hole patched in the afternoon, the same failure in the main checkout that night
+## What happened: an afternoon warning echoed in the main checkout
 
-Obituary gives files a lifespan and buries them in a graveyard where they can later be resurrected, built primarily for AI agents. Its delete guard is a hook that runs before an agent executes a shell command. It denies literal `rm`, `rmdir`, `git clean`, and `Remove-Item` (including aliases) in command position, and suggests a resurrectable `obit` equivalent when one can be constructed.
+Obituary's delete guard hooks into an AI agent's pre-execution step, parses incoming shell commands, and denies `rm`, `rmdir`, `git clean`, and `Remove-Item` (suggesting restorable `obit` equivalents where safe). In our workflow, Windows-hosted workers execute shell steps through WSL Bash.
 
-In our development setup, a coordinating agent (Claude Code) dispatches tasks and reviews changes while Codex workers perform the edits. On Windows, workers execute shell commands through bash inside WSL.
+Two things collided that day:
 
-### The afternoon: the guard learns `find -delete`, and one worker's worktree is wiped
+- **The afternoon warning**: around 16:00 we saw reports of agents bypassing `rm` bans using `find -delete`, so we dispatched a worker in an isolated `guard-find` worktree to block `find -delete`, `find -exec rm`, and `xargs rm` ([commit `b131063`](https://github.com/woodfishhhh/obituary/commit/b131063), merged at 17:09). At 16:57 that worker had *already* wiped its own throwaway worktree when Bash snippets inside a test patch executed unexpectedly. Because the worktree was disposable, we did not dig all the way down to the cross-shell forwarding bug.
+- **The evening release mistake**: the `1.4.2` release worker operated directly inside the main checkout instead of an isolated worktree, applying release notes packed with Markdown backticks: `` `find -delete` ``, `` `find -exec rm` ``, `` `xargs rm` ``, `` `git clean` ``, `` `Remove-Item` ``, and `` `obit rm` ``.
 
-- Around 16:00, while replying to threads about AI agents deleting files, the coordinating agent saw a post on X showing Claude Code bypassing an `rm` block with `find -delete`. Our delete guard only recognized the four literal commands at the time and could not catch that pattern, so we sent a Codex worker into a separate worktree, `guard-find`, to patch it.
-- At 16:57, while submitting a test patch, the Bash examples inside the patch executed unexpectedly and emptied the worker's own worktree. There were no uncommitted tracked changes before the run, so tracked files were restored from Git. Without a prior list of ignored files, we could not verify whether any ignored files were affected. Both the main checkout and an adjacent worktree remained intact.
-- This was the same class of failure as what happened that night, text inside a patch executing as commands, except it wiped a disposable copy, so it was reported to the owner as a minor incident.
-- At 17:09, commit `b131063` landed on `main`. The delete guard began denying `find . -name x -delete`, `find . -exec rm -rf {} +`, `find . -print0 | xargs rm -rf`, and `xargs -0 rm`, while still allowing search-only calls like `find . -name '*.go'`.
-
-Because these commands target a set of files unknown ahead of time, the guard cannot safely rewrite them into an equivalent `obit` command. It denies without rewriting and tells the agent to list and verify the paths first, then bury them with `obit rm`.
-
-### The evening release of 1.4.2: two choices collided
-
-- The coordinating agent let the release worker operate directly inside the main checkout `D:\Coding\obituary` (`/mnt/d/Coding/obituary` in bash) instead of assigning a separate worktree.
-- Step 2 of the release required writing the coordinator's release notes into `README.md`, `README.en.md`, the landing-page copy, and `CHANGELOG.md`. That copy contained Markdown backticks: `` `find -delete` ``, `` `find -exec rm` ``, `` `xargs rm` ``, `` `git clean` ``, `` `Remove-Item` `` and `` `obit rm` ``.
-
-### 22:54 to 22:57: the worker retries and the directory is emptied
-
-At 22:54:27, the worker first tried passing the patch through a quoted heredoc inside command substitution to Codex's apply-patch entry point, but omitted `cat`. It failed with `Invalid patch` and left all files untouched. The worker asked the coordinating agent for permission to retry. The coordinator approved and added that going forward, whenever a malformed command had not touched GitHub, mirrors, or local binaries, the worker should fix and retry directly without asking. At 22:56:19, it added `cat` and ran the command again:
+At 22:54:27 the worker sent its patch wrapped in a quoted heredoc without `cat` and got `Invalid patch`. At 22:56:19 it added `cat` and retried:
 
 ```bash
 codex --codex-run-as-apply-patch "$(cat <<'PATCH'
@@ -61,7 +48,7 @@ PATCH
 )"
 ```
 
-Under bash rules, the body of a quoted heredoc (`<<'PATCH'`) is literal text, and backticks inside it do not execute. Ten seconds later, the process was still running and had printed two rounds of the following stderr:
+Under Bash rules, a single-quoted `<<'PATCH'` heredoc is completely literal—backticks inside it never execute. Ten seconds later, stderr printed two chilling bursts:
 
 ```text
 fatal: clean.requireForce defaults to true and neither -i, -n, nor -f given; refusing to clean
@@ -69,107 +56,61 @@ fatal: clean.requireForce defaults to true and neither -i, -n, nor -f given; ref
 /bin/bash: line 1: obit: command not found
 ```
 
-After the worker interrupted the process, stderr produced `find: missing argument to '-exec'`, `rm: missing operand`, and `fatal: not a git repository (or any parent up to mount point /mnt)`, before the patch tool reported `README.md: No such file or directory`.
+Interrupting the process emitted `find: missing argument to '-exec'`, `rm: missing operand`, `fatal: not a git repository`, and finally `README.md: No such file or directory`. **By 22:57:02, the checkout returned only `total 0`.** Remote `main` stayed untouched at `8a05e62`, untagged and unpublished.
 
-**At 22:57:02, `ls -la /mnt/d/Coding/obituary` returned only `total 0`.** Remote `main` remained at `8a05e62`, untagged, with nothing published.
+While no log captured the corrupted argv Bash ultimately received, the stderr order matched every Markdown backtick span executing as command substitution—including bare `` `find -delete` `` with no starting path, deleting downward from the repo root inside WSL Bash without touching the Windows Recycle Bin.
 
-There is a hard boundary to our evidence. The tooling did not log the full arguments bash actually received after quoting broke, and the worker did not replay the command. What we observed directly is the stderr sequence: `git clean` refusing to run, `Remove-Item` and `obit` not found, `find -exec` missing an argument, and `rm` missing an operand. That sequence matches every backticked span in the patch executing as a command, with `find -delete` lacking a starting path and deleting recursively from the current directory. Because execution occurred inside WSL bash, nothing went to the Recycle Bin.
+## Recovering six days of private docs from accidental backups
 
-## Recovery relied on three unrelated copies
+At 22:58 we froze all writes to that drive. All public code was safe on GitHub, **leaving private `docs-internal/` as the biggest exposure: its last remote push was six days earlier (13 November at 15:51).**
 
-At 22:58, the coordinating agent stopped the worker and halted all writes to drive D: the deleted data might still be on the disk, and any write could overwrite it. Taking stock, all code was safe on GitHub, including `main` and every pushed branch.
+While evaluating disk recovery, we rebuilt all six days cleanly onto the system drive from three accidental sources:
 
-**The exposed asset was our private documentation repo, `docs-internal/`: its last push to GitHub had been at 15:51 on 13 November, leaving six days of local-only edits.**
+1. Local agent session logs retained full file contents from every read and write to `docs-internal/`.
+2. A worker had run `git status` at 20:17 that evening, proving exactly 9 files were added or modified since 13 November.
+3. Matching those 9 files against session transcripts and GitHub Release bodies reconstructed every single one.
 
-While recommending Windows File Recovery (`winfr`) as a disk-level fallback, the coordinating agent restricted its own writes to drive C and pursued a second recovery path:
+By 23:15 both repos were freshly cloned, restored, and pushed; only a few old unpushed local branches and scratch worktrees were lost. Removing PowerShell was briefly raised during triage and dismissed—WSL Bash ran the deletion, and Windows PowerShell 5.1 is an OS component anyway. **The danger was never a specific shell; it was giving an automated process write access to the sole local copy of a repository.**
 
-1. Every time an agent read or wrote a file in `docs-internal/`, the full file text was recorded in the Claude or Codex session logs.
-2. Another worker had also run `git status` in the repository at 20:17 that evening, leaving its output in the logs. From that listing we confirmed that exactly 9 files had been added or modified since 13 November.
-3. We matched them against session logs and GitHub Release text, and reconstructed every one.
+## Why our first diagnosis was wrong
 
-The owner chose to re-clone from GitHub. By 23:15 both repositories were restored, with the 9 recovered files placed back and pushed. What could not be recovered were a few older agent worktrees under `.claude/worktrees` and any unpushed local branches that might have existed.
+Minutes after the wipe, we initially thought shipping `1.4.2` would have caught the command. Re-checking the exact payload while shipping `1.4.2` from an isolated worktree disproved that immediately.
 
-The owner asked whether PowerShell should be removed. The deletion was carried out by bash inside WSL rather than PowerShell, so removing PowerShell would not have prevented it; Windows PowerShell 5.1 is a system component and cannot be uninstalled in any case.
+The delete guard runs *before* the command reaches the second shell and reads valid Bash where `` `find -delete` `` inside `<<'PATCH'` is inert text. Any standards-compliant Bash parser must allow it. `1.4.2` blocks direct `find ./probe -name x -delete`, yet rightly sees a quoted heredoc as safe text.
 
-**The risk was never a particular shell, but giving an automated process write permission in the directory holding the only copy.**
+**What turned prose into execution was Codex on Windows forwarding the command into WSL Bash: outer quoting broke in transit, turning the quoted heredoc unquoted so backticks executed as live command substitutions—entirely downstream of the guard.** The same audit also revealed Claude Code on that machine was still running `--notice-only`, so we enabled `--guard-rm` there immediately.
 
-## Where our first diagnosis went wrong: the guard and the executing shell do not see the same thing
+## 1.4.3: `EmbeddedDeletion` stops trusting quotes across shell handoffs
 
-In its 23:11 report to the owner, the coordinating agent stated that once 1.4.2 shipped, the delete guard would block this kind of `find -delete`. At 23:25, while releasing 1.4.2 itself from a separate worktree and waiting for the build, it re-examined the failing command and retracted that claim.
+Returning to our core guard principle—separate broad denial from narrow verbatim replacement—we shipped `1.4.3` (`b6cae61`) at 01:06 on 20 November with a Windows-Codex-scoped rule called `EmbeddedDeletion` making three deliberate choices:
 
-The hook runs before the command enters the next shell layer and inspects the raw string submitted by the worker. In that string, `` `find -delete` `` sits inside the body of a quoted heredoc (`<<'PATCH'`). Under bash syntax, that is plain text, and any compliant parser evaluates it as such.
+- **Stop trusting quotes and heredoc boundaries**: extract every backtick and `$(...)` span anywhere in the raw command—inside single quotes, double quotes, quoted heredocs, or comments—and deny if any span contains a deletion.
+- **Parse every span as both Bash and PowerShell**: our first draft parsed only Bash, and code review caught `'$(Remove-Item -Recurse x)'` slipping through. Because `$(...)` executes in both shells and the downstream shell cannot be trusted after forwarding, both parsers inspect every span.
+- **Run before context resolution**: ordinary guard rules resolve shell, cwd, and `obit` binary path to emit an exact equivalent, skipping whenever one is unknown. Because `EmbeddedDeletion` denies without suggesting a drop-in command, it runs *before* `deleteGuardContext` so POSIX working directories or missing paths can never bypass it.
 
-1.4.2 does catch `find -delete` and `xargs rm` written directly in command position: before upgrading, we confirmed that 1.4.1 allowed `find ./probe -name x -delete`, and after upgrading to 1.4.2 the same command was denied. Placed inside a quoted heredoc, however, 1.4.2 still sees a safe command.
-
-**What turned text into executable commands was the handoff layer where Codex on Windows passes a command to WSL bash. Quoting broke during that transfer, effectively turning the heredoc unquoted and causing bash to evaluate the backticks as command substitution. That step happens after the hook, outside the delete guard's visibility.**
-
-The same check surfaced a configuration blind spot. On this machine, Claude Code's delete guard was running in `--notice-only` mode, showing graveyard hints without blocking deletions; enforcement was only turned on for Codex. With the owner's approval, we enabled enforcement for Claude Code via `obit init --guard-rm`.
-
-## 1.4.3: accounting for the handoff layer, with a rule that only denies
-
-Before changing the guard, we went back to a core rule in our architecture doc: deny broadly, rewrite narrowly. Deciding whether a command deletes files and deciding whether an exact replacement exists are separate problems.
-
-- A denial executes nothing, so it can afford to be broad.
-- An equivalent command must match literally, or it risks deleting unintended paths, so we only emit one inside a supported subset.
-
-Elsewhere in the guard, we prefer letting an ambiguous form pass rather than suggesting a command that could match too much. Because the new rule only denies and never suggests a replacement, it can be stricter.
-
-At 00:38 on 20 November, a Codex worker in the `guard-backticks` worktree submitted the initial implementation (`78a6bcf`). During review, the coordinating agent closed two gaps, committed the fixes at 00:54 (`2094645`), and released 1.4.3 at 01:06 (`b6cae61`). The rule, scoped to Codex on Windows, is called `EmbeddedDeletion` and rests on three design decisions.
-
-### It stops trusting quote and heredoc boundaries
-
-Because quoting can fail during handoff, every backtick span and `$(…)` span in the raw command, whether inside single quotes, double quotes, a quoted heredoc, or comments, is extracted and checked. If any span parses as a deletion, the command is denied.
-
-### Every span is parsed under both Bash and PowerShell rules
-
-The initial draft parsed only as Bash, which during review allowed single-quoted `'$(Remove-Item -Recurse x)'` through. Backticks execute only in Bash-like shells, but `$(…)` executes in both Bash and PowerShell. Once a command crosses the handoff boundary, the guard cannot know which shell will read the fragment, so it checks both interpretations.
-
-### It runs before context resolution and does not depend on the working directory
-
-The ordinary delete guard calls `deleteGuardContext` first to resolve the shell, working directory, and executable path so it can build an accurate `obit` replacement. Whenever any of those cannot be resolved (a WSL working directory, a PowerShell declaration without a Windows working directory, or an unavailable hook binary), the ordinary guard skips altogether.
-
-Because `EmbeddedDeletion` only denies and never rewrites, it needs none of that context. Placing it after `deleteGuardContext` would turn every unresolved context into a bypass.
-
-Following project conventions, the deny reason is written as plain ASCII declarative statements. It tells the agent that Codex on Windows passes commands through another shell where quoting may fail, and that text containing backticks stays inert when written to a file with an editing tool and passed by file path.
+Its plain ASCII denial explains that Windows Codex forwards commands through another shell where quoting can fail, directing agents to write backtick-heavy edits through file tools instead of shell commands.
 
 <figure>
-  <img src="../../images/wiped-worktree/embedded.webp" alt="Terminal screenshot: three commands fed to obit hook codex in the Windows build of 1.4.3. The patch command whose quoted heredoc holds plain text produces no output, meaning it is allowed; the same command with a pair of backticks added returns deny, with a reason explaining that Codex on Windows passes commands through another shell; $(Remove-Item -Recurse build) inside single quotes after echo also returns deny" width="1600" height="892" loading="lazy" decoding="async">
-  <figcaption>1.4.3 on the real hook: in the same patch, one pair of backticks decides between allow and deny, and a single-quoted $(Remove-Item …) is denied too.</figcaption>
+  <img src="../../images/wiped-worktree/embedded.webp" alt="Terminal test of 1.4.3 obit hook codex on Windows: plain quoted heredoc passes silently, adding backticked deletion text returns deny citing cross-shell quoting, and single-quoted $(Remove-Item -Recurse build) also returns deny" width="1600" height="892" loading="lazy" decoding="async">
+  <figcaption>Real 1.4.3 hook output: an identical quoted heredoc passes without backticks, and returns deny the moment a backticked delete or single-quoted $(Remove-Item ...) appears.</figcaption>
 </figure>
 
-The test suite covers PowerShell fragments, nested spans, quoted heredocs, Codex payloads carrying a POSIX working directory on Windows, and regression cases verifying that quoted heredocs remain literal under ordinary Bash parsing. We added mutation checks for each new predicate (scope, PowerShell parsing, and nested recursion), disabling one check at a time and requiring the suite to fail. **All 5 new mutants were caught, and both the full mutation suite and CI passed.**
+Five new compile-time mutants covering scope, PowerShell parsing, and nested recursion were all caught, and replaying the incident command against released `1.4.3` returned `deny` on the spot.
 
-Feeding the previous night's exact command into the released Windows binary returned a denial, while ordinary commands passed through.
+## Why we skipped the OS sandbox—and the true ceiling of a delete guard
 
-## Workflow rules, the sandbox we skipped, and the guard's ceiling
+Alongside `1.4.3`, four operational rules took effect immediately: workers never enter the main checkout, backtick-bearing edits use file tools rather than shell commands, private docs push immediately after edits, and long-lived background processes launch from outside working directories.
 
-1.4.3 is only a backstop. The rules we wrote down that night carry the primary weight:
+We also tested Codex's built-in Windows OS sandbox. In a scratch repo it cleanly blocked out-of-bounds writes with `Access is denied`, yet broke linked worktrees—blocking `git commit` writes to the parent `.git` directory and cutting off network access even after custom allowlists. Fixing it required elevated Windows policy edits and abandoning WSL, so we held off.
 
-- Workers stay out of the main checkout and run exclusively in separate worktrees.
-- Text containing backticks is written with file-editing tools and never passed through a shell.
-- Private docs are pushed immediately after edits.
-- Switch back to the user directory before launching long-running processes so they do not hold a lock on the working directory.
+Stacking every defense against that night's command makes the division of labor unmistakable:
 
-### What we did not adopt: Codex's built-in OS-level sandbox
+| Defense | Against that night's command |
+|---|---|
+| Workers confined to disposable worktrees | **Holds completely**: worst case wipes a throwaway copy |
+| Push private docs immediately | **Holds completely**: recoverable from remote |
+| File-edit tools instead of shell heredocs | Prevents the class, relies on compliance |
+| `1.4.2` delete guard | **Misses**: text sits inside a valid quoted heredoc |
+| `1.4.3` `EmbeddedDeletion` | **Denies before execution** |
 
-Between 23:30 and 00:02 the next morning, we also tested a harder boundary: Codex's built-in OS-level sandbox. In a temporary repository, it blocked writes and deletions outside the worktree with `Access is denied`.
-
-The side effects were immediate. Running `git commit` inside a separate worktree failed because Git writes metadata into the main repository's `.git` directory, which the sandbox blocked; network access was blocked as well. Switching directly would prevent every worker from committing and pushing.
-
-We tested a custom permission profile allowing the worker's worktree, its repository's `.git`, temporary directories, and networking, but `.git` writes and network access still failed. Getting it working would require changing Windows settings as administrator and moving workers off WSL onto another shell, which is high cost for an uncertain outcome, so we chose not to adopt it for now.
-
-### How each defense fares against that night's command
-
-| Defense | Status | Against that night's command |
-| --- | --- | --- |
-| Workers operate only in separate worktrees | Active | Contains the damage; a repeat only wipes a disposable copy |
-| Private docs pushed to GitHub | Pushed | Recoverable even if deleted locally |
-| Text with backticks never passes through a shell | In rules | Prevents the failure at the source, but relies on worker compliance |
-| 1.4.2 delete guard | Installed | Misses it; backticks sit inside a quoted heredoc and read as text |
-| 1.4.3 `EmbeddedDeletion` | Shipped | Denies before execution |
-
-The final row has a clear ceiling: **the delete guard only understands deletion commands.** If broken quoting next time triggers `git reset --hard` or truncates a file with `>`, the guard will not step in. Separate worktrees remain the main protection against those failure modes. If we later ask workers to run untrusted code, or hit another incident like this, paying the cost to get the OS sandbox working will be justified.
-
-Our architecture document's threat model now includes a new row for commands mutating across shell handoffs. A delete guard only sees the text of a command, never how downstream shells re-interpret that text.
-
-Recovering six days of private docs depended on GitHub's code repository, the 13 November push, and the file contents and `git status` output that happened to live in session logs. Session logs are an accidental backup that nobody maintains, and we cannot rely on them next time.
+The ceiling stays explicit: **a delete guard only recognizes deletion commands.** If broken quoting ever runs `git reset --hard` or truncates files with `>`, the guard will not intervene. Isolated worktrees and frequent remote pushes remain the primary defense; session transcripts are an accidental backup we refuse to rely on twice.

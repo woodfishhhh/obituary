@@ -1,94 +1,85 @@
 ---
 title: 'Editing someone else''s config file without breaking it'
-description: 'Obituary has to write itself into the configuration files of many agents, and an editor or the agent itself can rewrite those files at any moment. On 10 November we went through three rounds on this, and each one replaced a name with a handle: verify before writing, use one handle for the whole life of the temporary file, and create the temporary file relative to a pinned parent directory.'
+description: 'To wire Obituary into AI coding agents, obit init has to edit third-party files like settings.json and hooks.json while editors and running agents may be saving them too. Here is why Windows ReplaceFileW failed 68% of concurrent reads, how handle-pinned replacement brought that to zero, and how we ported the same discipline to POSIX.'
 developmentDate: '2026-11-10'
 translationKey: edit-others-config
 sequence: 8
 draft: false
 ---
 
-`obit init` has to write Obituary into the configuration files of many agents, for example Claude Code's `settings.json` and Codex's `hooks.json`. Those files are not ours. The user's editor may have one open, and the host agent may rewrite it at any moment.
+To connect AI coding agents to Obituary's lifespan tracking and delete guard, `obit init` has to edit files Obituary does not own—Claude Code's `settings.json`, Codex's `hooks.json`, and dozens of other host configs.
 
-**The installer must not swallow what someone has just saved, and it must not leave a half-written file behind.**
+The catch is concurrency. A developer may have that exact JSON open in an editor, or the running agent itself may rewrite it at any millisecond. **Swallow one recent user edit or leave a half-written JSON file on disk, and you break the user's primary coding tool.**
 
-From the afternoon to the evening of 10 November we went through three rounds on this problem, and each round replaced a name with a handle.
+Over the afternoon and evening of 10 November, we rewrote our config-commit path three times. Every single iteration followed one move: **replacing a filename-based syscall with a pinned handle.**
 
-## The window opens after the last check
+## The race hiding right after final verification
 
-The installer first computed a plan and recorded the original text of every file it would change. At apply time it read each file again, refused if it differed from the original and wrote only if it matched. Review found a window after that last check.
+Our installer originally computed a plan, remembered the exact original bytes of each target file, re-read the file right before writing, and aborted if anything had changed.
 
-If an editor saved the file with a temporary file and an atomic rename between the last check and the actual write, the editor's new content would be overwritten or deleted.
+Code review immediately exposed the gap: between that final check and the actual write, an editor performing a temp-file-plus-rename save can drop a brand-new version onto the path, and our write silently clobbers it.
 
-**We would be the ones acting, and the user would lose what they had just saved.**
+## Trying `ReplaceFileW` first: 68% of concurrent readers saw the file vanish
 
-## ReplaceFileW first: the target name disappears during the replacement
+Windows has no single syscall for "atomically replace a file only if its identity still matches." Microsoft's documentation for updating document files points to writing a temp file and calling `ReplaceFileW`, which even writes a backup along the way.
 
-Windows has no system call that atomically replaces a file by identity. Microsoft's documentation, when it covers updating a single document-like file, gives a common approach of writing a new file and then replacing the original, and ReplaceFile is one way to do that. ReplaceFileW can also keep the replaced version as a backup, which looked like a good fit.
+Under a simple stress test—one thread looping `ReplaceFileW` while other threads continuously opened and read the target—`ReplaceFileW` failed badly: **out of 16,329 concurrent reads, 11,160 got file-not-found.**
 
-Measuring it showed that the target name briefly disappears during the replacement. With one thread replacing the file again and again and others constantly opening and reading it:
+`ReplaceFileW` briefly removes the target name during replacement. If a running host agent reads its config in that gap, it can mistake a live config for a missing one and overwrite it with empty defaults. NTFS transactions (TxF) were off the table too, as Microsoft explicitly warns against using them in new code.
 
-**11,160 of 16,329 reads could not find the file.**
+## Holding handles instead of names
 
-A host agent that reads its configuration at that moment may take it for missing and write a default one back. NTFS transactions were no way out either, since Microsoft explicitly recommends that developers not depend on them in new code.
+We replaced `ReplaceFileW` with a four-step handle-pinned sequence on Windows:
 
-## What we settled on: hold the handle, not the name
+1. Inside a pinned parent directory handle, open the target denying both write and delete sharing; read its bytes and 128-bit file identity and confirm they match the plan.
+2. While still holding that target handle, exclusively create a numbered backup (`.bak`, `.bak.1`, …) holding the exact bytes just verified.
+3. Write the updated config to a temp file created exclusively with no write/delete sharing. Every subsequent write, check, and publish rename operates on that single handle (and deletes through it on failure), giving no other process a chance to swap the temp file.
+4. Close the target handle and immediately commit the rename through the temp handle.
 
-The whole process runs in these steps:
+Throughout verification and backup, competing in-place writes and atomic saves are blocked by Windows sharing modes. Any mismatch aborts the install without retrying over the user's version; deletions similarly dispose through the verified handle rather than by path.
 
-1. Open the target in the pinned parent directory with a handle that shares neither write nor delete, read the final content and file identity, and require both to match the plan.
-2. While holding that handle, write a numbered backup with exclusive creation. The backup is exactly the bytes that were just checked.
-3. Put the new content into a temporary file that is also created exclusively with a handle that shares neither write nor delete. Writing, verifying and publishing by rename all use that same handle, and so does deleting it on failure, so no other process gets a chance to swap the temporary file.
-4. Close the handle on the target and rename at once to replace it.
-
-While the check and the backup are running, in-place writes and rename-saves by others are blocked by the sharing mode. If any step finds that the content or identity differs, the installation is aborted, the user's version stays as it was, and there is no automatic retry that would overwrite it. Deleting a file is also done on the verified handle and no longer by name.
-
-**In the same experiment, none of 3,208 concurrent reads failed.**
+**Under the exact same concurrent read harness: 3,208 reads, 0 missing-file errors.**
 
 <figure>
-  <img src="../../images/edit-others-config/replace.en.webp" alt="Bar chart: share of reads that failed while a config file was being replaced, 11160 of 16329 for ReplaceFileW which was tried first and 0 of 3208 for rename by directory handle which was used in the end" width="1600" height="460" loading="lazy" decoding="async">
-  <figcaption>The result of the same concurrent-read experiment for the two ways of replacing. ReplaceFileW makes the target name disappear for a moment, while renaming by directory handle keeps the name there at all times.</figcaption>
+  <img src="../../images/edit-others-config/replace.en.webp" alt="Bar chart comparing concurrent read failures during config replacement: ReplaceFileW failed 11,160 of 16,329 reads, while parent-pinned handle rename failed 0 of 3,208 reads" width="1600" height="460" loading="lazy" decoding="async">
+  <figcaption>Concurrent read failures during config replacement: ReplaceFileW briefly hides the target filename, whereas handle-pinned rename keeps it visible on every read.</figcaption>
 </figure>
 
-## The change itself was reviewed for several more rounds
+## Two more windows caught in follow-up reviews
 
-- The first round found that the temporary file had been created through `os.Root`, closed and then renamed by name, so another process could swap it in between and get its own content published. That led to the approach above in which one handle lives through the whole process, and the rename uses `NtSetInformationFile` relative to the parent directory's handle.
-- The next round found no new HIGH or MEDIUM and left two LOW items. One was that the temporary file was created by absolute path, so if the parent were swapped for a junction after the check the file would land somewhere else.
-- The fix creates it with `NtCreateFile` relative to the pinned parent handle, sharing read only and requesting delete access. The installer and the Explorer labels both write through that function, and the old path-based function is gone.
+Fresh review rounds tightened two remaining seams:
 
-Tests in both packages swap the parent for a directory or a junction after the final check and assert that nothing lands outside.
+- **Closing the temp file before renaming**: our first handle implementation created the temp file through `os.Root`, closed it, and renamed by path—leaving a swap window on the temp file. We kept the temp handle open and renamed it directly via `NtSetInformationFile` relative to the pinned parent directory handle.
+- **Junction swap on the parent directory**: temp files were still created by absolute path, so swapping the parent directory to a junction after verification could redirect creation outside the folder. We switched to `NtCreateFile` relative to the pinned parent handle (read-sharing only, with delete access), moved Explorer label writes onto the same helper, and deleted the old path-based helper outright.
 
-A short window remains between closing the handle and the end of the rename, measured at a median of 0.77 milliseconds and a P99 of 2.1.
+Tests in both packages swap the parent directory to another directory or junction right after the final check and assert zero writes escape.
 
-**If an editor saves exactly inside that window, its version may be overwritten, and the numbered backup preserves the checked older version.** On such a conflict the installation counts as failed and the user has to run it again.
+One irreducible gap remains between closing the target handle and completing the rename: measured at **0.77 ms median** and **2.1 ms p99**. If an editor saves inside that sub-millisecond sliver, the numbered backup still preserves the verified prior version and the conflict fails the install so the user can re-run cleanly.
 
-## Touch only what we wrote
+## Strict ownership: touch only what Obituary wrote
 
-The installer is strict about what counts as its own:
+Atomic writes are only half the contract; editing someone else's config also demands strict ownership rules:
 
-- Only a hook entry whose program is an absolute path to `obit` or `obit.exe` and whose arguments are `hook <agent>` belongs to Obituary. A user's own compound command does not.
-- When editing `settings.json` it keeps the key order, does not escape characters such as `&&`, keeps the original BOM, and writes the changed file with two-space indentation.
-- Backups are created exclusively in the order `.bak`, `.bak.1`, and an older backup is never overwritten.
-- Uninstalling removes only what was added.
+- Only hook entries pointing to an absolute `obit`/`obit.exe` binary with `hook <agent>` arguments belong to Obituary; custom compound user commands are never touched.
+- Editing `settings.json` preserves original key order, avoids escaping `&&` to `\u0026`, preserves any leading UTF-8 BOM, and formats modified files with two-space indentation.
+- Numbered backups (`.bak`, `.bak.1`) are created exclusively and never clobber earlier backups; uninstall removes only Obituary's own entries.
+- Because Claude Code rewrites `~/.claude.json` wholesale at runtime, Obituary only reads it to check ownership and delegates all mutations to official `claude mcp add-json` and `claude mcp remove`.
 
-The user-level `~/.claude.json` is a state file that Claude Code rewrites as a whole while it runs, and replacing it by rename would make it and us swallow each other's writes. Obituary therefore only reads it to decide ownership and leaves the writing to the official `claude mcp add-json` and `claude mcp remove`.
-
-What follows is a real run. A `settings.json` in which the user has written their own PreToolUse hook has the same SHA-256 as its backup after installation, and after uninstalling it again matches the original exactly, with the version from before the uninstall kept in `settings.json.bak.1`.
+Here is a real install-and-uninstall round-trip on a `settings.json` carrying a user's own `PreToolUse` hook: the pre-install file, the backup, and the post-uninstall file produce identical SHA-256 digests down to the last byte.
 
 <figure>
-  <img src="../../images/edit-others-config/init-roundtrip.webp" alt="Terminal screenshot: the SHA-256 of settings.json before installation, of its backup and after uninstallation is identical, and settings.json.bak and settings.json.bak.1 appear in the directory in turn" width="1600" height="1014" loading="lazy" decoding="async">
-  <figcaption>obit init installing and then uninstalling in a temporary demo directory. The three sha256sum values agree, which shows that the backup holds the original bytes and that uninstalling restored the file byte for byte.</figcaption>
+  <img src="../../images/edit-others-config/init-roundtrip.webp" alt="Terminal output showing identical SHA-256 hashes for settings.json before install, in settings.json.bak, and after uninstall, alongside settings.json.bak.1" width="1600" height="1014" loading="lazy" decoding="async">
+  <figcaption>Isolated install-and-uninstall round-trip via obit init: identical SHA-256 checksums before install, in the backup, and after uninstall.</figcaption>
 </figure>
 
-## macOS and Linux: the POSIX version arrived on 12 November
+## Porting the same discipline to macOS and Linux
 
-This approach relies on Windows sharing modes, which have no counterpart on macOS and Linux. On those platforms `obit init` kept returning unsupported, so agents could not connect, and burial working was of no use.
+Because Windows sharing modes have no POSIX equivalent, `obit init` initially refused to run on macOS and Linux. On 12 November we shipped the POSIX commit sequence:
 
-The POSIX version works in this order:
+1. Read bytes and full identity (device, inode, size, mtime) inside a pinned parent directory descriptor and verify they match the plan.
+2. Exclusively create a numbered backup.
+3. Write new bytes into an exclusively created temp file in the same directory and `fsync` it.
+4. Re-verify target identity and contents immediately before rename.
+5. Atomically rename inside the pinned parent and `fsync` the directory.
 
-1. In the pinned parent directory, read the target's content and identity (device number, inode, size, modification time and content) and require them to match the plan.
-2. Create a numbered backup exclusively.
-3. Write the new content into an exclusively created temporary file in the same directory and call fsync.
-4. Check once more just before the rename that the target has not changed.
-5. Rename it into place and sync the directory.
-
-To delete a file it does not unlink directly. It first renames the file into a numbered backup without overwriting anything, then checks the identity, and puts the file back if it does not match. A very short window remains between the last check and the rename, of the same order as on Windows.
+Deletions never call bare `unlink`: they rename without overwrite into a numbered backup first, verify identity, and move the file back if anything mismatched—keeping the final check-to-rename gap on the same sub-millisecond scale as Windows.

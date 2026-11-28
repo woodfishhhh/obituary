@@ -1,101 +1,79 @@
 ---
 title: 'Building with AI: who decides, who executes, gates and evidence'
-description: 'Most of Obituary''s code was written by AI: a coordinator splits tasks and verifies findings, workers implement in their own workspaces, and reviewers are read-only. This post covers how that division of labor took shape, why the briefs ask for gates and evidence, and how we became the first victims of the very problem Obituary is meant to solve.'
+description: 'Obituary exists to clean up AI agent debris and stop accidental wipes—and most of its own codebase was built with a multi-agent workflow. Here is how our four-role split, irreversible-action gates, and raw-evidence discipline emerged after we became the first victims of 2.4 GB of forgotten temp folders and a silently grayed-out tray button.'
 developmentDate: '2026-11-14'
 translationKey: roles-gates
 sequence: 16
 draft: false
 ---
 
-Most of Obituary's code was written by AI, and what the project exists to deal with is what AI leaves behind. With those two things together, the development process itself became the first testing ground. This post covers how the division of labor was settled, when work has to stop for a confirmation, and how we stepped into our own trap first.
+Obituary was built to manage the scratch files and accidental deletions caused by AI coding agents—and most of Obituary itself was built through a multi-agent development workflow. That overlap turned our own dev machines into the first proving ground for every problem the tool tries to solve.
 
-## Who decides, who does the work: four roles
+On 10 November an audit of our system temp folder uncovered **over 70 forgotten test-evidence directories consuming 2.4 GB**. Four days later, a daemon CPU benchmark stopped our installed tray service, swapped in a temporary test binary, and forgot to restore the real one—leaving the tray menu's "Open Obituary" item silently grayed out with zero explanation.
 
-| Role | Who | What it does |
+Turning multi-agent development from constant cleanup into predictable engineering came down to four clear roles, explicit gates on irreversible actions, and refusing to accept anything short of raw command evidence.
+
+## Four roles: separate judgment from execution
+
+Work moves across four distinct responsibilities orchestrated through Orca (which launches isolated worktrees, dispatches specs, and collects reports):
+
+| Role | Responsibility | Boundary |
 |---|---|---|
-| Decision | One person | Sets the direction and makes the product trade-offs |
-| Coordinator | Claude | Splits large goals into tasks, writes a brief for each task, verifies every finding, merges the changes that come back and guards releases |
-| Worker | Codex | Implements each task in its own isolated workspace according to the brief |
-| Reviewer | Codex, read-only | Two or three per phase, looking at the same code from different angles in parallel |
+| Product direction | Sets scope, product trade-offs, and release calls | Owns final decisions |
+| Coordinator | Breaks goals into specs, verifies every audit finding against code, merges branches, gates releases | Owns engineering judgment |
+| Execution workers | Implement specs and tests inside isolated worktrees | Never improvise past ambiguous scope |
+| Read-only reviewers | Two to three parallel passes auditing deletion safety, integration, and regressions | Read-only; files verifiable findings only |
 
-Scheduling is done by Orca, which starts terminals, dispatches tasks and collects reports.
+**The most useful operational rule we learned is simple: keep judgment calls on the coordination side, and hand execution workers concrete specs naming what to build, what to leave alone, which files are off-limits, and what raw evidence is required at handoff.**
 
-**One lesson came out of using it this way: judgment belongs on the coordinator's side, and Codex gets explicit instructions and then gets on with the work, so decisions should not be thrown over to it.**
+We also cap parallel worker concurrency—running too many workers at once saturates both API quotas and local SSD I/O.
 
-That is why the briefs are so specific about what to do, what not to do, which files not to touch and what has to come back. From 8 November, dispatching Codex moved from a delegation script we had written ourselves to Orca's orchestration. How many workers can run at the same time is capped, because neither the quota nor the machine can carry too many, and the cap was adjusted a few times.
+## Gates and raw evidence instead of "looks fixed"
 
-## Gates and evidence: the decision stays with whoever decides
+### 1. Explicit gates before irreversible actions
 
-### Gates
+Any step that cannot be trivially undone—pushing to a shared repo, tagging a release, or publishing externally—sits behind a mandatory gate. Workers take code, tests, and builds right up to the final line, then pause and wait for approval before crossing it.
 
-A brief can contain gates. At a certain step the worker has to stop, ask the coordinator and wait for the reply before going on. Anything that is hard to take back is behind a gate:
+### 2. Raw output, never paraphrases
 
-- pushing to a shared repository
-- releasing
-- publishing outward
+Saying "tests passed" never closes a task. Reports must attach primary evidence:
 
-The point of a gate is that the decision stays with whoever makes decisions, while a worker can take the work right up to the last step.
+- Real unit-test and compile-time mutation output.
+- Proof that reverting a fix into a compiling broken variant makes the new test fail.
+- Real terminal output or screenshots (a rule we carry straight into public docs and videos: every shown command runs in an isolated directory, and preview, pending-approval, or non-restorable flows are never described as fully supported).
 
-### Evidence
+### 3. Stopping rules and coordinator-owned site merges
 
-What comes back has to carry evidence, and evidence means real output and not a retelling:
+To prevent infinite review loops, severity follows blast radius: only bugs that can delete, move, or overwrite the wrong object count as HIGH (must hit zero); exotic path tricks that cannot cause permanent data loss stay MEDIUM/LOW; tiny patches and test-only edits take one round.
 
-- The results of tests and mutation checks are attached.
-- So is the check that the test really fails once the fix is reverted.
-- So are screenshots and command output.
+Starting 21 November, the coordinator also took sole ownership of merging and deploying the website after a worker rebase accidentally wiped four CSS rule groups—an error missed because verification only checked one partial screenshot. Every site merge now walks five steps: audit every deleted line → merge onto fresh `main` → build the final tree → screenshot affected pages → push and verify both overseas and China origins.
 
-The same principle was later applied to outward-facing material. The website and user documentation describe concrete entry points, effects and limits, commands in videos are run for real in an isolated directory and their actual results are used, and a preview, a pending approval or a case that cannot be resurrected must not be presented as supported.
+## Dogfooding first: three bugs we hit on our own machines
 
-### Review has a rule against endless loops
+### 1. Over 70 leftover temp directories eating 2.4 GB
 
-- HIGH: only a finding that could delete, move or overwrite the wrong object.
-- MEDIUM or LOW: a finding that can be triggered only by names built with extended paths or WSL and that cannot permanently delete the wrong thing.
-- Small fixes and test-only changes: one round of review.
+Workers creating logs, repros, and screenshots kept dropping folders in the system temp directory and walking away. By 10 November, 70+ folders sat at 2.4 GB.
 
-### From 21 November, the shared website repository is merged and deployed by the coordinator
-
-Workers push only their own branches. The cause was a rebase that replaced a whole stylesheet and deleted four groups of rules, which an acceptance check that looked at a single partial screenshot did not catch.
-
-The coordinator's process now:
-
-1. Check deletions line by line.
-2. Merge onto the latest main.
-3. Build from the final tree.
-4. Screenshot the affected pages.
-5. Push, and then check the live pages both overseas and in mainland China.
-
-## We were the first users: and stepped into our own trap first
-
-### Temporary directories: more than 70, taking 2.4 GB
-
-The temporary directories went wrong first. Workers running tests and reproductions left evidence directories in the system temporary folder. Counted on 10 November there were more than 70 of them, taking 2.4 GB, and nobody remembered to delete them.
-
-**This is exactly what Obituary is for.**
-
-So the rule became that debug scripts, logs, reproduction and evidence directories are created with `obit mktemp 2d`, or an existing directory gets `obit mark <path> 2d`, and they are buried by themselves at expiry and can be resurrected. Only when a sandbox account cannot write to the ledger does a worker fall back to making a directory by hand in the temporary folder, and it says so in its report. Obituary refuses to register a directory that contains `.git`, and the worker deletes that one itself when done.
+**That was literally Obituary's reason to exist.** We updated our repo rules immediately: debug scripts, logs, and evidence folders are created with `obit mktemp 2d` or registered via `obit mark <path> 2d` so they bury themselves automatically while staying restorable for a week. Only sandboxed accounts blocked from writing the ledger fall back to raw temp folders (and must say so in their report), while folders containing `.git` are never registered and get cleaned up explicitly.
 
 <figure>
-  <img src="../../images/roles-gates/mktemp.webp" alt="Terminal screenshot: obit mktemp 6s creates a directory that buries itself and a log is written into it, after 6 seconds the directory is gone and appears in the graveyard, and obit resurrect 1 puts it back together with the log" width="1600" height="587" loading="lazy" decoding="async">
-  <figcaption>The scratch space workers use now, in a real run. After expiry the directory went into the graveyard by itself, and after resurrection the log was still there unchanged.</figcaption>
+  <img src="../../images/roles-gates/mktemp.webp" alt="Terminal output creating a 6-second temp directory with obit mktemp 6s, writing a log, watching it expire into the graveyard, and restoring both directory and log with obit resurrect 1" width="1600" height="587" loading="lazy" decoding="async">
+  <figcaption>Real worker scratch workflow: a directory created with obit mktemp 6s buries itself automatically on expiry, and obit resurrect 1 restores it with its log intact.</figcaption>
 </figure>
 
-### A pitfall on Windows: directories from `mkdtemp` carry a protected ACL
+### 2. Protected ACLs from Python 3.13 `mkdtemp` on Windows sandboxes
 
-Codex workers run as a sandbox account, and since Python 3.13 the directories that `mkdtemp` creates on Windows carry a protected ACL. If a test points the temporary directory there, restoring the ACL on `.git` fails and leaves behind a directory that only an administrator can delete.
+Under Windows sandbox accounts, Python 3.13's `mkdtemp` creates directories with protected ACLs. Pointing tests there broke `.git` ACL restoration and left behind directories only an administrator could delete. Tests now stick to standard temp paths, and any leftover protected directory is reclaimed cleanly with elevated `takeown` and `icacls` on the exact target before normal removal.
 
-So tests use the default temporary directory, and cleaning up such a directory takes elevation, running `takeown` and `icacls` on the exact directory and then deleting it with ordinary permissions.
+### 3. A CPU test replaced the live tray daemon and grayed out "Open Obituary"
 
-### 14 November: a test build took the place of the real one, and the tray's Open went grey
+On 14 November, a worker measuring daemon CPU stopped the live installed `obitd`, launched a freshly compiled test binary from a temp folder against the real ledger, and exited without putting the real daemon back. Because the tray looks for `obit-gui.exe` beside `obitd`, the missing sibling binary silently disabled "Open Obituary" in the tray menu with no hint why.
 
-A worker wanted to measure the CPU use of the background process. It stopped the Obituary background process in use and put its own compiled test build in place, which then managed the real data, and it did not swap the real one back after the test. The tray looks for the window program only in the folder that holds the background program, and the temporary folder with the test build did not have it, so Open on the tray went grey. It simply looked as if it could not be clicked, and there was no way to see why.
+**A test script mutated real host state, and the only visible symptom was a dead gray menu item.**
 
-**This shows the point best: a test script changed the real environment, and the only symptom was a greyed-out button.**
+We fixed both layers:
 
-The fix has two layers:
+- **Testing layer**: benchmark scripts must restore production services on exit, and ordinary tests never touch real user ledgers.
+- **Product layer**: when `obit-gui.exe` is missing, "Open Obituary" stays clickable and fires a clear desktop notification naming the missing executable and how to repair it (shipped in 1.3.0).
 
-- The immediate one: swap the real build back as soon as that round of measurement ended, and from then on test scripts swap it back on exit.
-- The product-level one: when the window program is missing, Open can still be clicked and shows a notification saying what is missing and how to fix it, which went into 1.3.0.
-
-### One thing to arrange in advance
-
-When Orca restarts, the workers that are running lose their connection, so before a restart the session ID of every worker is written down and afterwards each one is picked up again by its ID exactly where it was.
+One last orchestration lesson: restarting the orchestrator drops live worker connections, so we snapshot every active worker's session ID beforehand and resume cleanly after restart.

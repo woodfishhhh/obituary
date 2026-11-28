@@ -1,114 +1,99 @@
 ---
 title: 'It started with a small question: a countdown for a file'
-description: 'On the evening of 7 November 2026 we wanted to give a file a countdown. By the end of the night the idea had a first version, one review, three rounds of names and the name Obituary.'
+description: 'AI coding agents flood workspaces with throwaway scripts, logs, and screenshots, yet rule-file reminders fade after context compaction and manual cleanups default to irreversible rm -rf. Here is how Obituary started from that concrete annoyance, why file identity beat paths on night one, and the three bug classes exposed by our first code audit.'
 developmentDate: '2026-11-07'
 translationKey: why-obituary
 sequence: 1
 draft: false
 ---
 
-7 November 2026 was a Saturday. Around ten at night we wanted to give a file or folder a time to live, so that it would be cleaned up automatically when the time ran out.
+Run AI coding agents long enough and every workspace fills up with temporary debris: one-off debug scripts, reproduction logs, screenshots, test output, and disposable worktrees. We originally put a rule in our agent instructions telling agents to clean up temporary files before finishing. In real sessions, that rule quietly failed.
 
-**By the end of that evening the idea had a first version of code, had survived one review, had gone through three rounds of names, and had the name it has today: Obituary.**
+After a few rounds of context compaction, instructions read at the start of a long session get forgotten. When an agent does remember, it usually reaches for `rm -rf`—bypassing the system Recycle Bin, with nobody checking whether the target path is right.
 
-## Existing tools only handle folders, and nobody handles what AI agents leave behind
+**The only moment anyone knows how long a scratch file should live is the moment it gets created.** If an agent attaches an expiry timer right when it writes the file and hands cleanup to a local background runner, nothing depends on the model remembering hours later. That is the premise behind Obituary (`obit` for the CLI, `obitd` for the background daemon): giving arbitrary files and folders a countdown lifespan.
 
-We looked around first: nobody offers a countdown on a single file, and nothing is built for the command line or for AI agents.
+## Existing tools watch folders, not individual agent artifacts
 
-Windows offers two routes:
+Before writing a line of code, we surveyed what already existed. Nothing let a CLI or an AI agent attach a countdown to an arbitrary path.
 
-- Schedule a one-off task that runs `Remove-Item` at the right time. This needs a script for every file.
-- Use Storage Sense, which clears fixed places such as Downloads by age. It cannot be pointed at an arbitrary file.
+Windows ships two built-in options:
 
-Third-party tools take almost the same approach: watch a folder and remove whatever is older than N days. Some are paid, some are free, and quite a few of the free ones have gone years without an update. All of them are rules per folder.
+- Task Scheduler can run a one-shot `Remove-Item` job, which requires wiring up a separate task and script for every file.
+- Storage Sense sweeps fixed folders like Downloads by age, with no way to target a specific artifact inside a repo.
 
-As a business this does not hold up:
+Third-party utilities follow the same folder-rule mold, and most free ones have gone years without updates. As a standalone commercial product, timed deletion is hard to defend—the core loop looks trivial and broader automation suites fold it in as a single rule.
 
-- The need is small and fewer people would pay for it.
-- The core is a timed delete that anyone can write.
-- The operating system could add a rule tomorrow and remove the reason for the tool to exist.
-- Larger file-automation products treat it as one rule among many.
+So we skipped building a general file organizer or cloud sync tool. We focused on one narrow, recurring job: **files an agent creates should carry their own lifespan from birth and leave the workspace safely when time runs out.**
 
-So we had no plans for a general file-organising rule engine, and none for cloud sync.
+## A 13-minute first prototype: track identity, never just paths
 
-One situation, though, is not covered at all. AI agents leave a lot behind in a workspace: debug scripts, logs, screenshots, test output, temporary worktrees. Our own rules file already had a line asking for the temporary files a task produced to be cleaned up when the task ends. That rule depends on the agent remembering it, and in a long session, once the context has been compressed, rules read earlier are easily forgotten. When the rule is remembered, the cleanup is often an `rm -rf` whose result nobody checks.
+On the evening of 7 November 2026, we built the first working prototype in roughly thirteen minutes. At that point it was called Lifespan with a `ttl` binary, shipping `add`, `list`, `extend`, `cancel`, `sweep`, and `log`, each with JSON output for scripts and agents.
 
-At the moment an agent creates a file, it knows best what the file is for and roughly how long it should live. If it writes down a lifespan right then, and the system deals with the file when time is up, nothing depends on remembering.
+A login-time background process handled expiry:
 
-**That is where Obituary starts: what an agent produces carries a lifespan from the moment it is created.**
+- Items that expired while the machine slept or stayed powered off were caught on the next wake or boot.
+- Expired targets went to the Windows Recycle Bin through `IFileOperation`; if the Recycle Bin refused an item for lack of space, the daemon kept the file in place and retried later instead of falling back to permanent deletion.
 
-## A first version in thirteen minutes, identifying files by identity rather than path
+The foundational technical choice in that first build was **identifying targets by filesystem identity rather than path string**. On NTFS, identity means the volume serial number plus the 128-bit file ID. Rename or move the file and Obituary still finds it; replace the path with a brand-new file of the same name and the old countdown leaves the new file alone.
 
-Claude wrote the first version in about thirteen minutes. It was called Lifespan then, and its command was `ttl`.
+Registration also enforced hard safety boundaries from day one:
 
-- Commands: `add`, `list`, `extend`, `cancel`, `sweep` and `log`, every command able to print JSON for scripts and agents.
-- Expiry: a background process started at login. Items went to the Recycle Bin through the system's `IFileOperation` interface, and when the bin could not take an item, the file was kept and retried later instead of being deleted outright.
-- Catch-up: anything that expired while the machine was off or asleep was handled after boot or wake.
-
-Files were identified by their identity and not by path. The identity is the volume serial number plus a 128-bit file ID, so a renamed or moved file is still found, and a new file that now sits at the old path is left alone.
-
-The limits on what can be registered:
-
-- Drive roots, system folders and Program Files cannot be given a lifespan, and neither can a user's own folders, although what is inside them can.
-- Links and junctions are always refused.
-- Git repositories need `--force` and are checked again when the time comes.
+- Drive roots, system folders, and `Program Files` could not be registered; the user's home directory itself was blocked, while files inside it were allowed.
+- Symbolic links and NTFS junctions were rejected outright.
+- Git repositories required `--force` and were rechecked before expiry cleanup.
 
 <figure>
-  <img src="../../images/why-obituary/first-version.webp" alt="Terminal screenshot of the first version, ttl: lifespans for a file and a folder, refusals for a system folder and for a folder that contains .git, a list ordered by expiry, and a dry-run sweep that finds nothing due" width="1600" height="709" loading="lazy" decoding="async">
-  <figcaption>The first version rebuilt from that night's source: lifespans for a file and a folder, refusals for a system folder and for a folder with a .git directory, and a list ordered by expiry.</figcaption>
+  <img src="../../images/why-obituary/first-version.webp" alt="Terminal output from rebuilding the initial ttl prototype: assigning lifespans to files and folders, rejecting system directories and folders containing .git, listing entries by expiry time, and previewing cleanup with --dry-run" width="1600" height="709" loading="lazy" decoding="async">
+  <figcaption>Rebuilt from the initial prototype source: setting lifespans, refusing system paths and Git repositories, listing entries by expiry, and previewing cleanup with --dry-run.</figcaption>
 </figure>
 
-There were 17 tests, one of which really sends a file to the Recycle Bin and only runs when an environment variable is set. To check that the test for "do not delete if the identity does not match" could catch a bug, we broke that check on purpose and watched for red. The first attempt left a variable unused and the build failed, which proved nothing. A different change finally turned the test red.
+The prototype had 17 tests, including one real Recycle Bin check gated behind an environment variable. To verify that our "do not delete on identity mismatch" test actually caught bugs, we temporarily broke the identity check. On the first try, leaving a variable unused caused a compile error—which proved nothing. Only after writing a broken version that still compiled did the test genuinely fail.
 
-**That detour became a standing rule: the reverted version has to compile, and a build failure does not count as verification.**
+**That small stumble became a permanent repo rule: proving a regression test works requires a broken variant that still compiles.**
 
-## The first review: 26 findings, nearly all of them valid
+## First audit: 26 findings, one recurring danger
 
-That night we did not rush to install it on a machine we use every day. We asked two Codex reviewers to read the code first, read-only. One looked at deletion safety and use of the Windows API, the other at concurrency, storage, the background process and the command line. The results were back in about ten minutes: 26 findings. We opened the code for each one, and nearly all of them held. They fell into three groups.
+Before installing the prototype on a daily machine, we ran two parallel read-only code audits—one focused on accidental-deletion guards and Win32 API usage, the other on concurrency, ledger persistence, the background runner, and CLI edge cases.
 
-### Mistaking one object for another
+Ten minutes later, 26 findings came back. Checking each against the code confirmed almost all of them, clustering into three failure classes:
 
-Register a temporary hard link and delete it, and a lookup by file ID could land on another name and send an important file to the Recycle Bin.
+### 1. Deleting the wrong object
 
-Two more cases:
+- Registering a temporary hard link and deleting it allowed the 128-bit file ID lookup to resolve a different hard link pointing to the same data, sending an unrelated user file to the Recycle Bin.
+- Windows 8.3 short names (such as `PROGRA~1`) and paths under a parent junction slipped past string-based path protection checks.
+- Relocating Downloads or Desktop to another drive broke hardcoded default-path protections.
 
-- 8.3 short names such as `PROGRA~1`, and paths whose parent directory is a junction, slipped past a protected-path check that only compared strings.
-- When Downloads or the Desktop had been moved to another drive, protection recognised only the default location.
+### 2. Failing open on check errors
 
-### Checks that failed in the permissive direction
+- The `.git` detector inspected only top-level subdirectories and treated read errors as safe to proceed.
+- Transient access errors—locked files or permission glitches—were misclassified as "file already gone," silently dropping the ledger entry.
 
-- The `.git` check looked only at first-level subdirectories and let the path through when reading failed.
-- A transient error such as a locked file or a permission problem was treated as the file being gone, so its record was dropped.
+### 3. Stale state and durability gaps
 
-### State and durability
+- Cleanup iterated over a snapshot captured at the start of a sweep; extending or canceling an entry mid-run did not stop it from being removed.
+- Ledger writes lacked fsync before commit, risking lost updates on power loss.
+- Adding durations could overflow, bypassing the ten-year lifespan cap.
 
-- A sweep worked from a snapshot taken at its start, so items extended or cancelled in the middle were still processed afterwards.
-- Writes were not flushed before commit, so a power cut could lose updates.
-- Duration arithmetic could overflow and get around the ten-year cap.
+Finding 26 bugs in a 13-minute prototype was expected. What stuck with us was the common thread: **mistaking the object currently at a path for the object originally registered is the deadliest failure mode in any deletion tool.** Almost every major architectural decision over the next two weeks—replacing the Recycle Bin with a private graveyard, renaming over pinned handles, and compile-time mutation testing—grew directly out of closing that class of bug.
 
-A version written in thirteen minutes yielding this many findings is hardly a surprise.
+## Three rounds of naming: landing on Obituary
 
-**Mistaking one object for another, which means treating what is in front of it as what was originally registered, is the most dangerous moment for a tool that deletes things, and that kind of problem kept coming back over the following week.** Making this version trustworthy was most of the work of the next two weeks.
+Neither Lifespan nor `ttl` was memorable. Settling on a name took three passes:
 
-## Three rounds of names, and Obituary
+1. The first pass leaned poetic (morning dew, mayfly, night-blooming flower), which fell flat on a command line.
+2. The second pass tried expiry metaphors—`Grim` and `Atropos` (the Greek Fate who cuts the thread of life). Package searches killed both: `grim` is already a popular Linux Wayland screenshot tool, and `Atropos` collided with an active open-source AI project.
+3. On the third pass, we checked package registries first. After confirming zero collisions across npm, Homebrew, PyPI, crates.io, Debian, and Arch, we had a clean namespace.
 
-Nobody would remember Lifespan or `ttl`, so we went through three rounds of names:
+**The name became Obituary, with `obit` for the CLI and `obitd` for the background daemon.**
 
-1. The first round was poetic (morning dew, mayfly, night-blooming cereus) and not catchy enough.
-2. The second turned to the image of something collected when its time is up. 生死簿, the book in which the king of the underworld is said to record every person's lifespan, with Grim as its English name, fitted well, but it shares a name with a commonly used screenshot command on Linux. In the same round was Atropos, the Fate of Greek myth who cuts the thread of life, and a search showed an existing open-source project in the AI space that would have outranked us.
-3. For the third round we checked for collisions first and chose afterwards. Nothing with that name exists on npm, Homebrew, PyPI, crates.io, Debian or Arch.
+Subcommands followed the same metaphor while keeping plain aliases for muscle memory: `mark` (`add`) sets a lifespan, `spare` (`cancel`) stops tracking, and `reap` (`sweep`) processes expired entries.
 
-**We settled on Obituary (讣告 in Chinese), with the command `obit` and a background process `obitd`.**
+## Four engineering bets locked in on night one
 
-The commands follow the theme and keep plain aliases: `mark` is `add`, `spare` is `cancel`, and `reap` is `sweep`.
+With the name and initial audit lessons settled, the roadmap took shape around four commitments:
 
-## Direction: agents first, native Windows first, a write-review-fix loop
-
-With the name fixed, the direction was fixed too.
-
-- Audience: Obituary is designed for AI agents first. Hooks, MCP and Skills are first-class entry points, installing should take one command and removal should leave nothing behind, and the differences between agents have to be respected. The context menu and tray for people come later.
-- Platform: native Windows first, using file identity and handles directly, and macOS and Linux afterwards.
-- Way of working: write, review, fix. After each phase two reviewers read the code, we fix what they find and ask two more, and we repeat until a round turns up nothing serious before moving on.
-- Language: Go, and the reasons have a post of their own.
-
-Nearly all of the next two weeks went that way.
+- **Agent-first integration**: hooks, an MCP server, and a Skill are first-class entry points, designed for one-command install, clean uninstall, and honest reporting of each host's limits; the human tray, desktop window, and context menus come second.
+- **Native OS primitives first**: build ironclad handle-level identity checks on Windows first, then carry the same safety contract to macOS and Linux.
+- **Iterative write–review–fix loops**: after each stage, run independent read-only audits, verify every finding against code, write a failing test first, and repeat until serious findings reach zero.
+- **Go end to end**: chosen for fast compile-time mutation testing and a mature ecosystem for native shell parsing.

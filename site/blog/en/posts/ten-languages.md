@@ -1,21 +1,21 @@
 ---
 title: 'Ten languages: keeping the README, the website and the software readable in every one'
-description: 'From the afternoon of 20 November to the early hours of 21 November, Obituary got a README in ten languages, a single message catalog for the software, and website pages in ten languages. This post covers how the ten stay in step: one source file, a fixed glossary, diagrams whose text is measured in a browser, a list of what is never translated, and a line-by-line read of each language.'
+description: 'Translating an open-source project into ten languages once is easy; keeping nine translations from drifting, stopping German and Russian labels from bursting out of SVG boxes, and keeping AI-agent outputs untranslated takes mechanical enforcement. Here is how Obituary tests 40 browser-measured diagrams, go-i18n catalogs, and line-by-line native audits.'
 developmentDate: '2026-11-20'
 translationKey: ten-languages
 sequence: 19
 draft: false
 ---
 
-The text of Obituary has to be read in ten languages, and the hardest part comes after the translation, in keeping the versions in step and in the layout. When one passage changes, have the other nine changed with it? When a German word in a diagram is much longer than the Chinese one, does it push out of its box?
+Localizing a developer tool into ten languages rarely breaks on day one—it breaks two weeks later. One paragraph changes in English while nine translations silently drift behind, or compact Chinese labels fit cleanly inside a diagram while German and Russian words burst straight through the card border.
 
-**At half past five on the afternoon of 20 November the README in ten languages was merged into main, and by the early morning of the next day the website and the documentation were in ten languages too.**
+Obituary spans four user-facing surfaces: READMEs, website pages, documentation, and the software itself (`obit`, `obitd`, and the desktop window). Between 20 and 21 November we rolled out all ten languages together and wired verification straight into the build so consistency no longer depends on memory.
 
-## One source file, nine that follow: the English `README.md` is the only source
+## One source of truth, one glossary
 
-Every change has to bring the other nine along in the same commit: Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Brazilian Portuguese and Russian. The language bar in the first line is identical in all ten files, with an SVG flag in front of each language, and Traditional Chinese also uses the flag of China.
+English `README.md` is the sole source file; every edit updates all nine sibling files in the exact same commit (Simplified Chinese, Traditional Chinese, Japanese, Korean, Spanish, French, German, Brazilian Portuguese, and Russian) with identical top language bars and SVG flags.
 
-A glossary fixes the six most common words in every language, so that translators do not each make their own choices. Here is how five of the languages write them. In the non-Chinese texts `purge` means permanent deletion, while the Chinese texts keep their cremation metaphor.
+Six domain terms are locked in a shared glossary so translations stay consistent across README, website, and docs (`purge` stays literal permanent deletion outside Chinese):
 
 | English | 简体中文 | 日本語 | Deutsch | Русский |
 |---|---|---|---|---|
@@ -26,100 +26,58 @@ A glossary fixes the six most common words in every language, so that translator
 | expire | 到期 | 期限切れ | ablaufen | истекать |
 | register | 登记 | 登録 | registrieren | зарегистрировать |
 
-## Measure the text in a browser
+## Measuring 40 SVG diagrams in a real browser
 
-The README has two diagrams, the lifecycle and the delete guard, each in a light and a dark version for every language, 40 images in all.
+The README carries two diagrams (lifecycle and delete guard) in light and dark themes across ten languages—**40 SVGs in total**. Rather than guessing character widths or squashing text horizontally:
 
-- The width of every piece of text in a diagram is measured in a headless browser with the real fonts, with extra room kept for the wider fallback font Verdana.
-- Widths are not estimated, and nothing is squeezed horizontally.
-- Explanatory text is never smaller than 14 px at a width of 880 px.
+- Every string is measured inside a headless Chromium browser using the real font, plus safety margin measured against wider Verdana fallback.
+- Explanatory copy stays at least 14 px when displayed at 880 px wide.
+- `pnpm check` inspects live bounding boxes for every text run, card, command box, and arrow—checking overlap, overflow, padding, contrast, orphan characters, line-start punctuation, and exact round-trip text match against `strings.json`—then repeats under the fallback font.
 
-### What the check script `pnpm check` looks at
-
-It takes the real bounding box of every text, card, command box and arrow, and checks:
-
-- whether texts overlap, and whether they spill out of a card or a command box
-- whether a command box sits inside its own card
-- whether spacing and padding are enough, and whether anything touches an arrow
-- contrast, orphan words, and punctuation at the start of a line
-- whether the text after wrapping agrees with the original in `strings.json`
-
-Then it runs again with the fallback font.
-
-### The check script has to be checked too
-
-`pnpm test` holds a set of deliberately broken diagrams that prove the script really catches problems. Adding or loosening a rule means adding a matching broken diagram, switching the rule off for a moment and confirming that the test fails.
-
-**After all checks pass, each image is still looked at in a headless browser, because a script does not replace eyes.**
+**The checker itself is mutation-tested**: `pnpm test` runs deliberately broken SVGs to prove every rule actually trips when violated. **Even after every automated check passes, we still eyeball headless renders of every SVG—scripts catch geometry, not awkward phrasing.** Because CI fonts differ from local build fonts, CI verifies SVGs read-only without regenerating them.
 
 <figure>
-  <img src="../../images/ten-languages/lifecycle-four.webp" alt="Four language versions of the same lifecycle diagram side by side: Simplified Chinese, Japanese, German and Russian, each with the four steps register, expire, buried in the graveyard, and resurrect or delete permanently, the German and Russian text being longer and still inside the cards" width="1600" height="1033" loading="lazy" decoding="async">
-  <figcaption>The lifecycle diagram from the README, 4 of its 10 language versions. German and Russian words are much longer than Chinese ones, and the text still stays inside its cards.</figcaption>
+  <img src="../../images/ten-languages/lifecycle-four.webp" alt="Four language versions of the README lifecycle diagram side by side (Simplified Chinese, Japanese, German, Russian): longer German and Russian labels fit cleanly inside their cards" width="1600" height="1033" loading="lazy" decoding="async">
+  <figcaption>Four of the ten README lifecycle diagrams side by side: despite much longer German and Russian words, every label stays cleanly inside its card.</figcaption>
 </figure>
 
-The SVGs are measured with the fonts of the local machine, and the fonts on CI differ, so CI only checks and does not regenerate. That rule is written in the README maintenance notes next to the diagrams.
+## Software i18n and the strict do-not-translate list
 
-## The text inside the software: go-i18n and one message catalog
+The CLI and desktop window use `go-i18n` with dot-hierarchical IDs defined in `internal/i18n/messages.go`, paired with `active.zh-CN.json` and validated by `goi18n extract` so keys and placeholders stay locked. Both catalogs embed directly into the binaries.
 
-Any new user-visible text goes in this order:
+Language resolution follows a fixed order: `OBIT_LANG` → `ui.language` → `LC_ALL` → `LC_MESSAGES` → `LANG` → OS locale. **Traditional Chinese tags (`zh-TW`, `zh-HK`, `zh-MO`) never fall back to Simplified Chinese; they resolve to English.**
 
-1. A stable, dot-separated message ID and its English default in `internal/i18n/messages.go`.
-2. A translation in `active.zh-CN.json`.
-3. After a message is added or changed, `goi18n extract` is run and the keys and placeholders of the two languages are checked.
+Equally important is the **do-not-translate list** keeping machine- and agent-consumed strings byte-stable (hook execution paths never even load i18n catalogs):
 
-The English source is maintained by the message definitions in Go, and `active.en.json` is an extraction that can be committed. Both catalogs are embedded in the binary. At the moment the interface exists in English and Simplified Chinese, and adding a language means copying the key set of `active.zh-CN.json`.
-
-### Which language is used: a fixed precedence
-
-`OBIT_LANG`, the `ui.language` setting, `LC_ALL`, `LC_MESSAGES`, `LANG`, and finally the operating system's interface language. Traditional Chinese tags such as `zh-TW`, `zh-HK` and `zh-MO` must not fall through to Simplified Chinese.
-
-### What is never translated: what is meant for agents keeps stable bytes
-
-- The denial texts of the delete guard and the hooks, and equivalent commands
-- Output in a host's protocol
-- The names and descriptions of MCP tools
-- JSON fields, exit codes, paths, version prefixes, log markers and registry keys
-- Wails data fields
-
-The hook path does not load the language catalog either.
-
-What follows is a real run of the consistency checks, the static check of the READMEs and the tests of the software's message catalog, one of which verifies that missing text does not quietly fall back to another language.
+- Delete-guard and hook denial text and suggested commands
+- Host protocol responses, MCP tool names, and MCP descriptions
+- JSON fields, exit codes, paths, version prefixes, log tags, registry keys, and Wails wire fields
 
 <figure>
-  <img src="../../images/ten-languages/checks.webp" alt="Terminal screenshot: check-readme-i18n.py reports that 10 READMEs, matching language bars, links, images and 40 static SVG checks all pass, and go test runs six tests of the i18n package, covering language resolution, message files matching English, a complete catalog and missing text not falling back, all passing" width="1600" height="464" loading="lazy" decoding="async">
-  <figcaption>A real run of the checks that keep the languages in step. The README on one side and the software's message catalog on the other, and missing text makes a test fail instead of quietly falling back.</figcaption>
+  <img src="../../images/ten-languages/checks.webp" alt="Terminal output showing check-readme-i18n.py passing across all 10 READMEs and 40 SVGs alongside six passing go-i18n package tests confirming complete catalogs and no silent fallback" width="1600" height="464" loading="lazy" decoding="async">
+  <figcaption>Static README/SVG verification paired with Go i18n catalog tests: missing strings fail tests immediately instead of falling back silently.</figcaption>
 </figure>
 
-## The website in ten languages: prerendered at build time, never redirected
+## Ten prerendered website locales, zero forced redirects
 
-In the early hours of 21 November the website got pages in ten languages as well:
+By early 21 November the landing site and docs shipped across all ten locales (`/` for Simplified Chinese, `/en/` for English, `/zh-TW/` for Traditional Chinese, `/<lang>/` for the rest). Every page prerenders full `<html lang>`, mutual `hreflang` links, `canonical`, `sitemap.xml`, and `robots.txt`.
 
-- Simplified Chinese at `/`, Traditional Chinese at `/zh-TW/`, English at `/en/` and the others at `/<language code>/`.
-- Every page is prerendered at build time with its own `<html lang>`, hreflang links pointing at each other and a canonical link, and the whole site has a `sitemap.xml` and a `robots.txt`.
-- In the language menu every language has a flag. When the visitor's browser language differs from the page, the page quietly says so in the visitor's own language and never redirects automatically.
-- The first screen and the install section follow the visitor's system, Windows, macOS or Linux, and can be switched by hand without the layout jumping.
-- Traditional Chinese, Japanese and Korean use the fonts that come with the visitor's system, and only Simplified Chinese uses a trimmed Noto Sans SC.
+If a visitor's browser language differs from the current page, a quiet banner offers a one-click switch in their own language **without ever auto-redirecting**. Traditional Chinese, Japanese, and Korean use native system fonts, while Simplified Chinese loads a tight subset of Noto Sans SC.
 
 <figure>
-  <img src="../../images/ten-languages/language-menu.en.webp" alt="Screenshot of the website's language menu: ten languages each with a national flag, in order English, 简体中文, 繁體中文, 日本語, 한국어, Español, Français, Deutsch, Português (Brasil) and Русский, with English currently selected" width="482" height="908" loading="lazy" decoding="async">
-  <figcaption>The website's language menu. Traditional Chinese also uses the flag of China, and the language of the current page carries a check mark.</figcaption>
+  <img src="../../images/ten-languages/language-menu.en.webp" alt="Screenshot of the website language menu listing all ten locales with flag icons and English checked" width="482" height="908" loading="lazy" decoding="async">
+  <figcaption>The website language switcher covering all ten locales, marking the active language cleanly.</figcaption>
 </figure>
 
-## A line-by-line read of every language: the problems it found were concrete
+## What scripts could not catch: native line-by-line reviews
 
-The page for each language was read through line by line by a separate worker, against the English and Simplified Chinese pages and the terms of that language's README. The round at 5 in the morning of 21 November found these problems:
+Automated checks verify missing keys and overflowing pixels, not semantic blunders. Running dedicated line-by-line passes across all ten locales caught real mistakes immediately:
 
-- In Japanese the undo button had been worded as redo, where it should be 元に戻す.
-- In Spanish the flow diagram said that something can be resurrected for 7 days, and it should say it can be restored for 7 days.
-- In German, seven places that put something in the graveyard needed auf den or auf dem Friedhof.
-- In Russian the undo button had been given the label for cancel.
+- Japanese labeled the Undo button as "Redo" instead of `元に戻す`.
+- Spanish translated "restorable for 7 days" as "can be resurrected 7 days."
+- German had seven mismatched prepositions around "in the graveyard" (corrected to `auf den` / `auf dem Friedhof`).
+- Russian labeled Undo as "Cancel."
+- Non-Chinese pages embed the English desktop demo (whose second tab reads `Graveyard`), yet copy translated from Chinese called it "Cremating soon," contradicting the live UI—standardized to "Graveyard" everywhere.
+- Empty contributor-slot labels truncated past 119 px in five locales; shortening them fixed overflow at both 1440 px desktop and 390 px mobile widths.
 
-### One problem shared by several languages
-
-On the non-Chinese pages the demo of the small window shows the English interface, whose second tab is called Graveyard, while the label translated from the Chinese interface said about to be cremated, which contradicted both the picture and the text under it, so every language now says graveyard.
-
-### Layout
-
-The label under the empty avatar slot is cut off with an ellipsis above 119 px, five languages did not fit and were given short labels, and no page overflows at widths of 1440 and 390 px any more.
-
-The eight localized home pages of the documentation were rewritten early the same morning as well, with the core terms aligned to the website and the README, and both site builds now check the translated pages.
+Eight localized docs homepages were rewritten the same morning to match the glossary, with build-time translation and placeholder checks locked into both site builds.

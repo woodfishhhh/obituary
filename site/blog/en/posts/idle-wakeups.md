@@ -1,75 +1,75 @@
 ---
 title: 'Doing nothing when idle: zero wakeups for a resident process'
-description: 'During a check on 14 November the resident obitd was using about 0.37 of a CPU core while idle, yet a measurement taken straight after showed 0.02. We treated it as a load-dependent problem and reproduced it, and the root cause that pprof found was not where we expected. After the fix, a stream of ledger writes went from about 2.9 cores to 0.2 and idle use from 0.15 cores on average to 0.03, and the resident process wakes only on events.'
+description: 'Our resident tray daemon obitd was burning 0.37 CPU cores while seemingly idle—then 0.02 cores seconds later. Profiling with pprof exposed an unexpected culprit: Explorer date-label syncing walking node_modules on every sweep. Here is how we rebuilt obitd around pure event-driven wakeups, cutting burst CPU per commit from 2.9 s to 0.15 s.'
 developmentDate: '2026-11-14'
 translationKey: idle-wakeups
 sequence: 15
 draft: false
 ---
 
-The resident process `obitd` has a simple job, which is to wait. It waits for files in folders to change and for the next expiry time. When idle it should use almost no CPU.
+Obituary's resident tray daemon (`obitd`) exists to wait: wait for new files in watched folders, and wait for the next lifespan timer to expire. When nothing is changing on disk, its CPU usage should stay near zero.
 
-**During a check on the evening of 14 November we found it using about 0.37 of a CPU core while idle.**
+During a routine check on the evening of 14 November, telemetry reported something jarring: **`obitd` was consuming roughly 0.37 CPU cores while apparently idle.** Measuring again seconds later dropped to **0.02 cores**.
 
-## Twenty times apart: the problem shows up when a lot of files change
+## A 20× swing means an idle check will never catch the bug
 
-The number was not normal. A process that only waits in the background for files to expire should sit close to zero when idle. We measured again straight away and this time it was 0.02 of a core. Two readings almost twenty times apart mean that the problem shows up when a lot of files change. Measuring only the idle state cannot find a load-dependent problem like this.
+A twenty-fold swing pointed away from steady background polling and toward a load-triggered storm. Watching Task Manager on a quiet desktop would never reproduce it.
 
-The task handed to the worker had three steps:
+We set a three-step investigation plan:
 
-1. Reproduce it: measure `obitd` and a resident file-search tool side by side over the same period, then deliberately create and delete ten thousand files and watch how `obitd` spikes.
-2. Find the root cause: check whether the tray was refreshing constantly, how often the background process scanned, whether the file watch covered too much, and whether every file event triggered a full scan, using a CPU profile from pprof wherever possible.
-3. Fix the root cause: getting by with a lower checking frequency was not allowed, and after the fix the same method had to be run again, with the numbers from before and after both supplied.
+1. **Reproduce reliably**: measure `obitd` alongside a mature resident file-search daemon while creating and deleting 10,000 files in bulk.
+2. **Profile with `pprof` instead of guessing**: capture real CPU samples to see whether tray refreshes, periodic sweeps, watch scope, or per-event full scans owned the spike.
+3. **Fix the root cause, never throttle polling as camouflage**: re-run the exact same benchmark before and after.
 
-## The cause was somewhere unexpected: Explorer label sync was walking `node_modules`
+## `pprof` disproved our first hunch
 
-From reading the code we saw that the tray polled once a second and took that for the main cause. The profile showed that the big cost was elsewhere.
+Reading the code, we first suspected a 1-second tray polling loop. The `pprof` profile showed tray polling was noise; the real flame tower sat somewhere nobody had guessed:
 
-**The synchronization of Explorer labels, for every tracked folder it checked, walked the whole directory tree, `node_modules` included, to look for `.git`. It did this for every tracked folder at every scheduled check.**
+**Windows File Explorer burial-label synchronization was walking the entire directory tree—including massive `node_modules` folders—looking for `.git` inside every tracked directory on every single periodic check.**
 
-Had we changed only the tray's polling on a hunch, the CPU would still have been high afterwards. The fix is that a forced check no longer walks directories to look for repositories, a cost that the Explorer labels used to pay for every tracked folder at every check.
+Had we merely slowed down tray polling based on intuition, CPU would have kept spiking under real work. Fixing the root cause decoupled forced Explorer label syncs from recursive repository walks completely.
 
-## Waking only on events: three sources of wakeups and one timer
+## Pure event-driven wakeups: three triggers, one timer
 
-With the root cause found, the way the resident process wakes up was changed as well. It now wakes in only these cases:
+With the main bottleneck gone, we rebuilt the daemon's wakeup architecture so it sleeps until work actually arrives:
 
-- A file changes in the data directory or the configuration directory.
-- The next expiry time arrives.
-- The full reconciliation that happens every 5 minutes, which is the only timer.
+- File changes inside the data or config directory.
+- The next scheduled expiry timer.
+- **One 5-minute full reconciliation pass**—the sole periodic timer in the entire daemon.
 
-The accompanying changes:
+Five supporting safeguards eliminated wakeup loops:
 
-- A run of consecutive events is merged into one pass that starts after 300 milliseconds of quiet and is delayed by 2 seconds at most.
-- The process's own ledger commits no longer wake it, which it recognizes by comparing the ledger's modification time.
-- The graveyard reference is not read again unless it changes, and deferred observations can be replayed without running a whole round of checks.
-- The tray no longer polls the configuration on a timer and watches `config.toml` instead.
-- The watch on folder policies is handled only after a burst has settled, and folders are no longer rescanned when the ledger commits.
+- Event coalescing: bursts of filesystem events wait for 300 ms of quiet (capped at 2 s max delay) before running one pass.
+- **Self-commit suppression**: `obitd` tracks ledger mtime so its own commits never wake itself back up.
+- Unchanged graveyard snapshot hashes skip re-reads; deferred observation events settle without full sweeps.
+- The tray watches `config.toml` directly instead of polling on a timer.
+- Folder-policy watchers settle after write bursts subside and stop rescanning on ledger commits.
 
-### The rule was written into `AGENTS.md`
+### Locking "zero idle wakeups" into regression tests
 
-The resident process and the tray never poll on a timer and wake only on events, the only timer is the full reconciliation every 5 minutes, bursts are merged and its own commits do not wake it. From now on any new source of wakeups must come with a zero-wakeups-when-idle test. There are two such tests:
+We wrote the invariant straight into our contributor rules: every new wakeup source requires a zero-wakeup test. Two regression tests guard both extremes:
 
-- The first lets the resident process finish its first round, which buries one due file, a commit of its own, then writes files such as a log and an audit file into the data directory and waits twice the longest merge window. The process must have handled that first round and nothing more.
-- The second commits to the ledger 1000 times from another process and counts how many rounds the resident process runs, with an upper limit of 3.
-
-<figure>
-  <img src="../../images/idle-wakeups/resident-tests.webp" alt="Terminal screenshot: go test running the two resident process tests, the zero-wakeups-when-idle test passes, and the other test prints that 1000 commits caused 2 steps and passes" width="1600" height="342" loading="lazy" decoding="async">
-  <figcaption>A real run of the two tests. An idle resident process handles nothing after its first round, and a thousand consecutive ledger commits cause only 2 rounds.</figcaption>
-</figure>
-
-## Before and after: CPU during a stream of writes fell from about 2.9 cores to 0.2
-
-When 1.3.0 was released, the numbers before and after were measured on a machine whose ledger held a few hundred items.
-
-| Scenario | 1.2.1 | 1.3.0 |
-|---|---|---|
-| Continuous ledger writes, which is what an agent at work produces: CPU time per commit over 200 commits | 2.9 seconds | 0.15 seconds |
-| Background load, converted | about 2.9 cores | 0.2 cores |
-| Idle average, including one routine five-minute check | 0.15 cores | 0.03 cores |
+- **Zero self-wakeup**: the daemon buries one expired file (its own commit), logs and audit writes land in the data directory, and across two full max-coalescing windows the daemon must stay at exactly one processed cycle.
+- **Burst coalescing**: an external process fires **1,000 back-to-back ledger commits**; the test caps daemon processing at 3 cycles maximum—in practice it runs just **2**.
 
 <figure>
-  <img src="../../images/idle-wakeups/cpu.en.webp" alt="Bar chart: CPU use of the resident process in 1.2.1 against 1.3.0, the CPU time per write during 200 ledger commits falling from 2.9 seconds to 0.15 seconds, and the average idle use falling from 0.15 cores to 0.03 cores" width="1600" height="422" loading="lazy" decoding="async">
-  <figcaption>The comparison on the same machine with the same real ledger. The cost of each write during a stream of writes fell to less than a twentieth, and idle use fell to a fifth.</figcaption>
+  <img src="../../images/idle-wakeups/resident-tests.webp" alt="Terminal output running two resident daemon tests: zero idle wakeups passes, and 1,000 consecutive external ledger commits trigger only 2 processing cycles" width="1600" height="342" loading="lazy" decoding="async">
+  <figcaption>Real test output: zero extra wakeups when idle, and 1,000 back-to-back external ledger commits coalesced into 2 daemon cycles.</figcaption>
 </figure>
 
-The fix went into 1.3.0, published at half past three in the morning on 15 November.
+## Before and after: burst CPU dropped by ~20×
+
+Measured on the same machine against the same multi-hundred-entry real ledger, comparing 1.2.1 against 1.3.0:
+
+| Workload | 1.2.1 (before) | 1.3.0 (after) |
+|---|---:|---:|
+| Active agent burst (200 ledger commits), CPU time per commit | 2.9 s | 0.15 s |
+| Effective background CPU during burst | ~2.9 cores | 0.2 cores |
+| Idle average (including 5-minute full reconcile) | 0.15 cores | 0.03 cores |
+
+<figure>
+  <img src="../../images/idle-wakeups/cpu.en.webp" alt="Bar chart comparing obitd CPU usage between 1.2.1 and 1.3.0: per-commit CPU during 200 writes fell from 2.9 s to 0.15 s, and idle average fell from 0.15 to 0.03 cores" width="1600" height="422" loading="lazy" decoding="async">
+  <figcaption>Same machine, same real ledger: burst CPU per commit fell nearly 20× and idle average dropped 5×.</figcaption>
+</figure>
+
+The redesign shipped in 1.3.0 at 03:30 on 15 November, turning `obitd` into a genuinely quiet background citizen.

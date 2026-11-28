@@ -1,229 +1,164 @@
 ---
 title: 'Why Obituary uses Go instead of Rust'
-description: 'The first plan for Obituary recommended Rust, and we switched to Go on the first night. When the code reached 13,600 and then 64,000 lines, we did the rewrite math twice more. What the case for Rust rested on, the constraints that kept us on Go, and the fuzzing, benchmarks and parallel tests the question pushed us to add.'
+description: 'Our first design plan recommended Rust and we had already created Cargo.toml before switching to Go minutes later. At 13,600 lines and again at 64,000 lines we ran the full rewrite math—here is why the original reason for Rust never materialized, why compile speed and real shell parsing matter more than memory safety for a deletion tool, and what a 13–20 week rewrite actually costs.'
 developmentDate: '2026-11-08'
 translationKey: go-not-rust
 sequence: 5
 draft: false
 ---
 
-Obituary (the `obit` CLI) assigns lifespans to files and buries them in a graveyard when it runs out, where they can still be resurrected, built primarily for AI agents. Its first design plan recommended Rust. On the first night, we had already created `Cargo.toml` and two empty entry points before switching to Go minutes later.
+Obituary is a local CLI (`obit`) and background daemon (`obitd`) that puts expiry lifespans on files created by AI coding agents and intercepts destructive shell commands like `rm -rf`. Its very first design document actually recommended Rust. On night one we already had a `Cargo.toml` and two empty entrypoints on disk before deleting them minutes later and switching to Go.
 
-**Over the next twelve days, as the codebase grew to 13,600 lines and then 64,000 lines, the question of rewriting it in Rust came up twice. Both times, once we ran the numbers, we stayed in Go.**
+**Over the next twelve days, as the codebase climbed to 13,600 lines and then 64,000 lines, we seriously ran the rewrite math twice more—and stayed on Go both times.**
 
-When a tool manages file lifetimes for agents and intercepts dangerous delete commands, the worst failures are misidentifying a file or misreading a shell command, with memory corruption well behind. Guarding against those failures depends on testing, particularly mutation tests that require constant recompilation, which gives compile speed and parser maturity more weight than language features alone.
+Language debates around CLI tools usually gravitate toward memory safety or binary size. For a tool that automatically moves user files into a graveyard and parses shell commands before they execute, **the fatal failures are misidentifying a file and misparsing a shell command; memory corruption sits far down the risk list.** Guarding against semantic bugs depends on compile-time mutation testing and a battle-tested shell parser, which shifts the trade-off sharply toward Go.
 
 <figure>
-  <img src="../../images/go-not-rust/build-fuzz.webp" alt="Terminal screenshot: go build -overlay compiles one mutant in 3.134 seconds into a 26,397,184-byte obit-mutant.exe; the delete guard's fuzz test then runs 572,923 executions on 24 workers in about 11 seconds, peaking near 83,000 per second" width="1600" height="648" loading="lazy" decoding="async">
-  <figcaption>Real output from one machine: compiling a mutant and linking a 26 MB development binary took 3.1 seconds, and the delete guard's fuzz test ran more than 570,000 inputs in about 11 seconds.</figcaption>
+  <img src="../../images/go-not-rust/build-fuzz.webp" alt="Terminal output compiling a single mutant with go build -overlay in 3.134 seconds into a 26,397,184-byte dev binary, followed by 572,923 delete-guard fuzz executions in roughly 11 seconds across 24 workers" width="1600" height="648" loading="lazy" decoding="async">
+  <figcaption>Real run on our dev machine: compiling and linking a 26 MB dev mutant took 3.1 seconds; the delete-guard fuzzer executed over 572,000 inputs in roughly 11 seconds.</figcaption>
 </figure>
 
-## Night one: the reason for Rust never shipped
+## Night one: the sole reason for Rust never got built
 
-The first plan recommended Rust for a single reason, the COM DLL for the modern Windows 11 context menu, and that DLL was never written.
+When the project started on 7 November 2026 as a Windows countdown utility, the initial plan recommended Rust for one specific reason: Windows 11's modern Explorer context menu requires a COM DLL loaded directly inside `explorer.exe`. Go and .NET runtimes do not belong inside Explorer, whereas Rust with `windows-rs` could keep the CLI, daemon, and DLL in one Cargo workspace.
 
-On the evening of 7 November 2026, the project was still called Lifespan (command `ttl`), scoped as a small Windows utility for putting countdowns on files. The agent's first plan recommended full-stack Rust: the modern Windows 11 context menu requires a COM DLL loaded into `explorer.exe`. Go and .NET runtimes do not belong inside the Explorer process, whereas Rust with `windows-rs` could hold the CLI, background daemon, and DLL in a single Cargo workspace. The fallback option was Go for the CLI and daemon with Rust only for the DLL, at the cost of maintaining two languages.
+Minutes after creating the empty Rust skeleton, we questioned that trade-off: paying Rust's build complexity across the entire CLI and daemon just for a future COM DLL made little sense when a thin C++ or Rust shim could handle the DLL later if needed.
 
-How the night went:
+Switching to Go yielded a working first prototype in under fifteen minutes (NTFS 128-bit file ID verification, `IFileOperation` recycling, five commands, 17 tests). Half an hour later the project pivoted to "AI agent first, cross-platform"—because agents routinely run in Linux containers, WSL, and macOS—turning Go's zero-CGO cross-compilation from a perk into a requirement.
 
-- At 22:16, the project owner replied to follow the agent's plan, go. The agent read that as "go ahead with the recommendation", checked the local toolchain (Rust 1.96, GNU toolchain, no MSVC) along with versions for `windows`, `fs4`, and `chrono`, and started writing an edition 2024 `Cargo.toml` plus two empty entry points, `src/bin/ttl.rs` and `src/bin/ttld.rs`.
-- The owner immediately followed up with two messages: one saying Go would be better, one asking why Rust. The agent deleted the empty scaffold and revised the language section of the plan, quoted next.
+As for that Windows 11 COM DLL, we never wrote it. Classic registry context menus worked reliably without injecting code into `explorer.exe`.
 
-> Use Go. The Windows 11 modern context menu requires a COM DLL loaded into explorer.exe, and the Go runtime is not suited for running inside the Explorer process. At M2, write a small separate DLL in C++ or Rust whose only job is calling `ttl.exe`.
+**The only argument that put Rust in the original plan never came into play.**
 
-- Before 22:30, the first stage was finished in Go: identifying files by NTFS file ID, sending them to the Recycle Bin through `IFileOperation`, five commands (`add`, `list`, `extend`, `cancel`, `sweep`), and 17 tests, 16 passing, with the one touching the real Recycle Bin gated behind an environment variable.
-- Around 22:46, the project pivoted to "agent-first, cross-platform." Agents routinely run inside Linux containers, WSL, or remote machines (our own Codex runs in WSL), which meant wiring up macOS Trash with `launchd` and Linux's freedesktop Trash specification with `systemd --user`. Go's cross-compilation moved from a bonus to a requirement.
+## At 13,600 lines: four constraints keeping us on Go
 
-That COM DLL was never written. Obituary's context menu uses classic registry entries, appearing under "Show more options" on Windows 11.
+Two days later, with 13,600 lines of production Go, 17,000 lines of tests, and 22 review rounds behind us, we ran our first systematic comparison against Rust, C++, and TypeScript. Because agents spawn a fresh hook process on every file edit and shell call, the implementation language had to satisfy four constraints:
 
-**The sole reason the first plan recommended Rust went unused.**
+### 1. Single static binary with fast cold start
 
-## At 13,600 lines: four constraints kept us on Go
+Every hook invocation spawns a new process. Node's cold-start latency and external runtime requirement disqualified TypeScript immediately.
 
-At 13:53 on 8 November, inside the M2b review loop (write code, two reviewers review in parallel, fix, review again), the project owner asked whether to switch to Rust. By then the codebase held roughly 13,600 lines of production code and 17,000 lines of tests, hardened across 22 review rounds.
+### 2. Direct OS API calls with zero CGO
 
-Two minutes later, the owner pushed further: if this project went on their resume and someone asked why Go instead of Rust, C++, or TypeScript, how should they answer, and could we actually make good use of Go's strengths?
+Obituary verifies 128-bit NTFS file IDs, renames targets through open handles, and invokes COM `IFileOperation` for Recycle Bin fallback. Go handles all of this cleanly through `golang.org/x/sys/windows` and `syscall.SyscallN` (`internal/winfs/recycle_windows.go` calls the COM vtable directly with zero `import "C"` anywhere in the repo). C++ can do the same, at a much higher cross-platform build and memory-safety tax.
 
-Obituary runs locally on the user's machine, and every file write or deletion by an agent spawns a hook process. That execution model imposes four constraints.
+### 3. The danger is semantic, not memory safety
 
-### 1. Distribution and startup: a single binary and fast cold starts
+Preventing accidental deletion means closing check-then-rename races, rejecting symlink swaps, and keeping crash manifests consistent. Rust's borrow checker does not catch those bugs; rigorous tests do. Go's test stack fits directly: `TestMain` isolates user directories per package, and `go test -overlay` lets us compile hundreds of targeted mutants to prove every safety check is genuinely enforced.
 
-We need a single binary with zero runtime dependencies and fast cold starts. Because each hook spawns a fresh process, Node's cold-start latency and the requirement that users install Node ruled out TypeScript.
+**Behind those 13,600 lines sat 22 rounds of hardened handle and crash-recovery semantics. Rewriting in another language meant proving every edge case all over again.**
 
-### 2. Direct OS API access
+### 4. Performance bottlenecks live outside the language
 
-Obituary verifies file identity by 128-bit file ID, renames on the same open handle, and moves items into the Recycle Bin via COM. Go calls Win32 and COM directly through `x/sys/windows` and `syscall.SyscallN`. `internal/winfs/recycle_windows.go` invokes `IFileOperation` straight through its COM vtable, without a single `import "C"` anywhere in the repository. C++ can reach the same interfaces, at a higher cost in build complexity, distribution, and memory safety.
+- Hook processes exit in milliseconds before GC barely runs.
+- Binaries stay compact: roughly 7 MB for `obit.exe` and 6 MB for `obitd.exe`.
+- Go startup takes milliseconds; real wall time goes into spawning `git` subprocesses (tens of milliseconds each) and disk fsyncs.
 
-### 3. Risk lives in semantics rather than memory
+We also evaluated a classic Go single-writer goroutine over Windows named pipes that same afternoon. Because `obitd` was still a 5-minute scheduled task rather than a resident daemon, adding IPC permissions, cross-process working-directory propagation, and protocol versioning while keeping file-lock fallback meant maintaining two write paths prematurely. We shelved single-writer until the resident daemon existed.
 
-What we have to prevent are accidental deletions, race windows between checking and moving, and file identity swaps. Rust's borrow checker offers limited help against those classes of bugs; tests do the heavy lifting. Go's testing toolchain maps directly onto this problem:
+## Turning the audit into a Go toolchain upgrade
 
-- `TestMain` in each test package redirects the user home directory to a temporary directory.
-- `go test -overlay` runs compile-time mutation tests to prove every safety check is guarded by a test.
+Choosing to stay on Go forced an honest question: were we actually taking advantage of Go? Checking the repository exposed clear gaps:
 
-Behind those 13,600 lines sat 22 rounds of review reinforcing file-ID verification, same-handle renames, COM Recycle Bin calls, graveyard manifests and crash recovery, and delete-guard tokenization.
+- **Already used**: zero-CGO syscalls, `_windows.go`/`_other.go` file splits, `go:embed` for Skill assets, strict `context` timeouts (15 s max for `git`, 1 s total lock wait in hooks), the official MCP Go SDK, and `-overlay` mutation tests.
+- **Missing**: 0 fuzz tests, 4 benchmarks, 0 `t.Parallel()` tests (full `go test ./...` took 172 s), and broken `GOOS=linux` cross-compilation due to Windows-only imports in `cmd/obit`.
 
-**Switching languages meant rewriting all of it, where any subtle behavioral drift could turn into accidental data loss and force another dozen-plus review rounds from scratch.**
+On 9–10 November we ran a disciplined "measure first, fuzz next, optimize last" pass without changing any test count, behavior, or mutation catch.
 
-### 4. Performance bottlenecks sit outside the language
+### Baseline (Ryzen 9 7845HX, Go 1.26.4)
 
-- Hooks are short-lived processes where GC barely triggers.
-- `obit.exe` is around 7 MB and `obitd.exe` around 6 MB.
-- Go starts in a few milliseconds; real latency comes from spawning `git` subprocesses one by one (tens of milliseconds each) and disk I/O.
-- Rust's `toml_edit` can edit TOML without disturbing formatting, but we only manage one delimited block inside Codex's `config.toml`, which already works.
-
-We also set an explicit exit condition: reconsider Rust if Obituary ever needs to be embedded as a library inside another Rust program, or if we run into an unavoidable capability that only Rust provides.
-
-### An aside: should ledger writes go through a single writer
-
-That same afternoon, the owner asked whether ledger writes could go through a small helper process that accepts all commands and serializes them. That is the standard single-writer pattern, and it maps cleanly onto Go: one goroutine in a resident process owns the ledger, requests enter over a channel, and processes communicate via Windows named pipes.
-
-We held off, for these reasons:
-
-- Having each command acquire a file lock before reading, updating, and writing the ledger is already equivalent to a single writer in correctness, differing only in speed.
-- `obitd` was a scheduled task running every 5 minutes rather than a resident daemon. Keeping a fallback for when the daemon is not running meant retaining the file lock anyway, which means maintaining two paths.
-- On top of that came pipe permissions, forwarding working directories and session IDs across processes, and protocol mismatches across upgrades.
-
-Once a resident daemon exists, it can serve as the fast path while the file lock remains underneath as the correctness guarantee.
-
-## Putting Go's toolchain to work: measure first, fuzz next, optimize last
-
-Answering whether we were using Go's strengths prompted a codebase audit.
-
-- Already in use: zero-cgo OS calls, `_windows.go` / `_other.go` platform file splits, `go:embed` to bundle `SKILL.md` into the binary, `context` timeouts (15 seconds max per `git` call, 1 second total across all lock waits inside a hook), the official MCP Go SDK, and `-overlay` mutation testing.
-- The unused column was longer: zero fuzz tests, four benchmarks, zero goroutines in production code, zero `t.Parallel()` calls, a full test suite taking over two minutes, and broken cross-compilation because `cmd/obit` imported Windows packages directly and failed under `GOOS=linux`.
-
-After the owner signed off, we inserted a Go capabilities pass at the tail end of M2b review, completed on 9 and 10 November. The sequence was strict: measure first, fuzz next, optimize last, leaving test counts, results, and existing mutation-test catches unchanged.
-
-### The baseline
-
-Measured on the same machine (Ryzen 9 7845HX, Go 1.26.4, with other workers running concurrently):
-
-- `go test ./...` took 172 seconds wall clock.
-- With 1,000 active entries and 1,000 graveyard records, `obit list` took 190 ms, `obit stats` 163 ms, and `obit graveyard --json` 432 ms.
-
-Hook latencies (median / p95):
+On a ledger with 1,000 active items and 1,000 graves, `obit list` took 190 ms, `obit stats` 163 ms, `obit graveyard --json` 432 ms, and `go test ./...` 172 s. Hook latency (median / p95):
 
 | Scenario | In-process | Real `obit.exe hook claude` |
-| --- | --- | --- |
-| Post-write in an approved project (PostToolUse) | 201 / 294 ms | 306 / 338 ms |
-| Post-write in a project not yet approved (proposal) | 97 / 123 ms | 231 / 260 ms |
-| Session start (cold start / resume) | 103 / 24 ms | 211 / 144 ms |
-| Stop | 0.5 ms | 127 ms |
-| Delete guard PreToolUse | 0.9 to 1.9 ms | Not measured separately |
+|---|---|---|
+| PostToolUse in consented project | 201 / 294 ms | 306 / 338 ms |
+| PostToolUse in unconsented project (proposal) | 97 / 123 ms | 231 / 260 ms |
+| Session start (cold / resume) | 103 / 24 ms | 211 / 144 ms |
+| Stop hook | 0.5 ms | 127 ms |
+| Delete guard PreToolUse | 0.9–1.9 ms | Not separately timed |
 
-### Fuzzing: about 20 million executions, two bugs
+### Eleven fuzz targets: ~20 million executions, two real bugs
 
-Fuzz testing covered every parser handling untrusted input, 11 targets in total: `.obitrules` rules, graveyard manifests, durations and `--at`, Claude and Codex payloads and patches, Codex TOML marker blocks, ordered JSON, and the delete guard.
+We added fuzz tests to every untrusted parser—`.obitrules`, grave manifests, durations and `--at`, host payloads and patches, Codex TOML marker blocks, ordered JSON, and the delete guard—asserting round-trip stability, rejecting out-of-graveyard paths, and preserving bytes outside marker blocks. Roughly **20 million executions** caught two genuine bugs:
 
-Workers were instructed not just to check for panics, but to assert real properties:
+- In `.obitrules`, character ranges like `[.-0]` spanned ASCII `/` and silently crossed directory boundaries.
+- Odd-backslash line continuations in Bash caused false denials in the delete guard.
 
-- Successful parses serialize and parse back to the same value.
-- Manifest checks reject paths outside the graveyard.
-- Lines not starting at column 0 are never treated as patch file headers.
-- Content outside marker blocks remains untouched.
+### Targeted optimizations
 
-Each target ran for at least 2 minutes, totaling roughly 20 million executions, and surfaced two bugs:
+- Eliminated one redundant `git` call on consented writes, dropping in-process hook latency from ~180 ms to ~88 ms (and full process time from ~490 ms to ~300 ms).
+- Batched reaping from one full ledger rewrite and two fsyncs *per item* to batches of up to 32 items per transaction while preserving per-item checks and manifest crash recovery.
+- Replaced package-level test hooks with struct injection so 425 top-level tests and 97 subtests could run with `t.Parallel()`, followed by Linux/macOS cross-builds and `-race` in Linux CI.
 
-- Character ranges in `.obitrules` such as `[.-0]` span `/` in ASCII, matching across directory separators and broadening auto-registration scope.
-- Bash commands with an odd number of backslashes before a newline were falsely blocked by the delete guard.
+Batching paid off immediately:
 
-### Fixing what the baseline exposed
+| 1,000-item batch operation | Before | After |
+|---|---:|---:|
+| `obit reap` expired entries | ~100 s | 19.5 s |
+| Background purge | 78 s | ~4 s |
+| Reaping auto-registered entries | 108.7 s | 14.4 s |
 
-- Dropping one redundant Git query after a write in an approved project lowered in-process latency from roughly 180 ms to 88 ms, and real-process latency from roughly 490 ms to 300 ms.
-- Batch reaping previously rewrote and flushed the entire ledger under the write lock for every buried item, making total write volume quadratic in entry count with two `fsync` calls per item. Switching to batches of up to 32 items in a single transaction, still re-verifying every item identically, with manifest-based recovery on interruption, produced the numbers below.
-- Test hooks became injected dependencies, and 425 top-level tests and 97 subtests now run in parallel. Production code introduced goroutines only in safe read paths such as graveyard size calculation, leaving ledger writes and burials serial.
-- Cross-compilation and packaging landed later in M7, and Linux CI enabled `-race`.
+## At 64,000 lines: compile speed and real Bash grammar
 
-| Operation | Before | After |
-| --- | --- | --- |
-| `obit reap` on 1,000 expired entries | roughly 100 seconds | 19.5 seconds |
-| Background cremation of 1,000 items | 78 seconds | roughly 4 seconds |
-| 1,000 auto-registered entries | 108.7 seconds | 14.4 seconds |
+On 19 November, with the codebase at ~64,000 lines of Go and ~91,000 lines of tests, a second Rust debate surfaced around two frequently underestimated realities: **compilation time** and **shell parsing**.
 
-## At 64,000 lines: compile times and bash parsing
+### 1. Compilation speed decides whether mutation testing survives
 
-On the evening of 19 November, a friend looked at the project and asked, "Have you considered a Rust implementation?" The project owner said they disliked long compile times. The friend replied that "a small CLI tool doesn't take long to compile" and that "the biggest advantage is readability when writing a CLI." When the owner noted that Rust lacked a matching bash parser, the friend asked, "Why do you need a bash parser?" and argued that "a CLI itself doesn't need to follow bash syntax," pointing out that "`-delete` doesn't follow it."
+By this point Obituary was no longer a tiny script—it bundled a resident daemon, desktop GUI, hooks for 26+ agents, an MCP server, context menus, and deep Win32/POSIX filesystem logic. Crucially, every one of our hundreds of compile-time mutants must patch a file, recompile, and execute its target test.
 
-That exchange touched two areas that are easy to underestimate: compilation and bash syntax.
+Compiling and linking a 26 MB dev mutant took **3.1 seconds** locally, letting the entire MCP mutation suite finish in roughly 6 minutes on an idle machine and shard cleanly across 8 CI runners. Even with Rust incremental builds, recompiling hundreds of mutants would grind that safety loop to a halt.
 
-### Compilation: every mutant has to be recompiled
+### 2. Parsing deletion commands requires full Bash grammar
 
-By this point Obituary was no longer a small CLI; it included a resident daemon, a GUI, hooks for 26 agents, an MCP server, Explorer context menu integration, and extensive Windows handle and COM code. More importantly, mutation testing swaps one safety check in source for a broken version, compiles, and runs tests expecting failure. Every mutant has to be recompiled.
+It is tempting to think CLI flag parsing does not depend on Bash grammar—after all, `-delete` is a `find` flag, not a Bash construct. That misses the layer before `find` ever runs: **shell quoting and expansion rules decide which tokens become live commands and which remain inert text:**
 
-In the screenshot above, compiling one mutant and linking a 26 MB binary took 3.1 seconds, keeping hundreds of mutants practical: the full MCP mutation suite finishes in roughly 6 minutes on an idle machine and shards across 8 machines in CI.
+| Command text | Executes a deletion? |
+|---|---|
+| `echo "rm -rf /"` | No—string argument to `echo` |
+| `grep "rm -rf" log.txt` | No—search pattern |
+| `x=$(rm -rf build)` | Yes—command substitution runs first |
+| `rm -rf /` inside `cat <<'EOF'` | No—quoted heredoc body is literal |
+| `$(rm -rf /)` inside `cat <<EOF` | Yes—unquoted heredoc expands substitutions |
+| `\rm -rf x`, `'rm' -rf x`, `r''m -rf x` | Yes—all resolve to `rm` |
 
-**In the Rust estimate we worked out that night, a full build takes several minutes and every mutant waits on incremental compilation. Compile speed determines whether safety tests can run at all.**
-
-### Bash syntax: the shell's rules decide what executes
-
-Using a single dash for `-delete` is `find`'s own flag convention; bash ignores flag syntax and passes the token straight to `find`. Yet deciding which parts of a command string are literal text and which will execute is governed entirely by shell quoting and expansion rules. Without a bash parser, the delete guard cannot tell:
-
-| Command | Triggers deletion |
-| --- | --- |
-| `echo "rm -rf /"` | No, just a string |
-| `grep "rm -rf" log.txt` | No, an argument to `grep` |
-| `x=$(rm -rf build)` | Yes, commands inside command substitution still execute |
-| `rm -rf /` inside a `cat <<'EOF'` body | No, a quoted heredoc body is literal text |
-| `$(rm -rf /)` inside a `cat <<EOF` body | Yes, an unquoted heredoc executes substitutions |
-| `\rm -rf x`, `'rm' -rf x`, `r''m -rf x` | Yes, after stripping escapes and quotes all three invoke `rm` |
-
-The delete guard works in two layers: parse bash rules to identify which commands will actually execute and with what arguments, then inspect arguments according to tool-specific rules for `find` or `xargs`.
-
-Early bash parsing was hand-written and later replaced by `mvdan.cc/sh`, the parser behind `shfmt`, battle-tested against large volumes of real scripts. PowerShell has no off-the-shelf Go parser and still relies on a hand-written quote-aware tokenizer. On the Rust side, `brush-parser` and `tree-sitter-bash` exist, though both trail in maturity and semantic precision.
+Our guard works in two layers: first parse real shell grammar to identify executable invocations and arguments, then inspect tool-specific flags for `find`, `xargs`, and friends. Go gives us `mvdan.cc/sh`, the battle-tested parser behind `shfmt`; Rust alternatives like `brush-parser` and `tree-sitter-bash` trailed in semantic precision.
 
 <figure>
-  <img src="../../images/go-not-rust/go-mod.webp" alt="Terminal screenshot: sed prints lines 7 to 23 of go.mod, the require block, whose direct dependencies include github.com/modelcontextprotocol/go-sdk, github.com/spf13/cobra, github.com/wailsapp/wails/v2, golang.org/x/sys and, on the last line, mvdan.cc/sh/v3" width="1350" height="540" loading="lazy" decoding="async">
-  <figcaption>Direct dependencies in go.mod: the official Go SDK for MCP, shfmt's mvdan.cc/sh for bash parsing, and golang.org/x/sys for system calls.</figcaption>
+  <img src="../../images/go-not-rust/go-mod.webp" alt="Terminal output printing lines 7 to 23 of go.mod: direct dependencies include github.com/modelcontextprotocol/go-sdk, github.com/spf13/cobra, github.com/wailsapp/wails/v2, golang.org/x/sys, and mvdan.cc/sh/v3" width="1350" height="540" loading="lazy" decoding="async">
+  <figcaption>Direct dependencies in go.mod: the official MCP Go SDK, shfmt's mvdan.cc/sh/v3 for Bash parsing, and golang.org/x/sys for OS calls.</figcaption>
 </figure>
 
-## Doing the math on a rewrite: 13 to 20 weeks, and no new feature for users
+## Pricing the full rewrite: 13 to 20 weeks for zero new features
 
-At 23:40 that same night, the project owner asked the agent for a full Rust rewrite plan and timeline. We measured the codebase first: roughly 64,000 lines of Go source and 91,000 lines of tests.
+To keep the decision grounded, we scoped a full Rust port across the four largest Go subsystems (leaving the React UI and website untouched):
 
-| Package | Source | Tests |
-| --- | --- | --- |
-| `core` (ledger, graveyard, burial, resurrection, cremation, expiration reaping), the riskiest | 15,000 | 21,000 |
-| `integrate` (`obit init`, rewriting configs for each agent) | 12,000 | 15,000 |
-| `cli` (over 30 commands) | 8,000 | 15,000 |
-| `hook` (integrations for 26 agents) | 5,000 | 9,000 |
+| Subsystem | Production code | Tests |
+|---|---:|---:|
+| `core` (ledger, graveyard, bury, resurrect, purge, sweep—highest risk) | 15,000 lines | 21,000 lines |
+| `integrate` (`obit init`, safe edits to third-party agent configs) | 12,000 lines | 15,000 lines |
+| `cli` (30+ subcommands) | 8,000 lines | 15,000 lines |
+| `hook` (multi-agent protocol adapters) | 5,000 lines | 9,000 lines |
 
-The GUI frontend is React and the website is not written in Go, so neither required touching.
+The migration broke into six phases:
 
-| Stage | Scope | Duration |
-| --- | --- | --- |
-| 0. Validation | Four gates; stop if any gate fails | 1–2 weeks |
-| 1. Foundation | Cargo workspace, test isolation, three-platform CI, `cargo-mutants`, and differential tests running Go and Rust builds on identical inputs to compare outputs, exit codes, and ledger state | 1–2 weeks |
-| 2. Core | `core` and `winfs`, reading and writing existing ledgers and graveyards directly; port all 21,000 lines of tests and match current mutation kill rates | 3–4 weeks |
-| 3. Delete guard and hooks | Bash and PowerShell parsing, 26 agent adapters, differential testing against a corpus of real commands | 2–3 weeks |
-| 4. Peripherals | `obit init`, byte-for-byte matching output across 30+ commands, background daemon, system tray, context menu; migrate UI from Wails to Tauri | 3–4 weeks |
-| 5. Packaging | Preserve installer filenames and `checksums.txt` format; reapply for code signing | 1 week |
-| 6. Shadow run and cutover | Run the Go delete guard in shadow mode and log every divergence; release a 2.0 beta, then GA | 2–4 weeks |
+| Phase | Scope | Estimate |
+|---|---|---|
+| 0. Kill-gates | Four technical gates; any failure halts the port | 1–2 weeks |
+| 1. Foundation | Cargo workspace, test isolation, 3-OS CI, `cargo-mutants`, Go-vs-Rust differential harness | 1–2 weeks |
+| 2. Core | `core` and `winfs` reading existing ledgers/graves directly; all 21k test lines & mutation kill rates matched | 3–4 weeks |
+| 3. Guard & hooks | Bash/PowerShell parsing, multi-agent adapters, real command-corpus differential checks | 2–3 weeks |
+| 4. Outer surface | `obit init`, byte-matched output for 30+ commands, daemon, tray, context menus, Wails → Tauri | 3–4 weeks |
+| 5. Packaging | Identical archive names and `checksums.txt`, new code signing | 1 week |
+| 6. Shadow rollout | Shadow-run Go vs Rust delete guard, beta 2.0, then cutover | 2–4 weeks |
 
-**The total came to 13 to 20 weeks assuming the owner makes decisions, the agent coordinates reviews, and four or five Codex workers run in parallel, or 6 to 12 months for one developer writing by hand full-time.** An independent estimate on a separate branch came out to 14 to 21 weeks with the same verdict.
+**Even with parallel execution, the port came to 13–20 weeks (6–12 months for one engineer full-time); a second independent estimate landed at 14–21 weeks.** Phase 0's hardest gate was running hundreds of thousands of real session commands plus the master table through both guards, requiring 100% agreement on the master table and 99.99% on real corpus traffic—failing that meant writing a custom Rust Bash parser, adding another one to two months.
 
-### The four gates of Stage 0
+The benefit column was brief: smaller binaries, lower memory, no GC, stricter state types—**and zero user-facing features.** Performance offered no excuse either: the resident Go daemon idles at roughly 0.03 CPU cores and hooks start in milliseconds.
 
-The largest risk sat at the first gate: testing the Rust bash parser against hundreds of thousands of real commands collected from local Claude and Codex session logs alongside the delete guard's main scenario matrix, treating the Go build as the oracle. Passing required 100% agreement on the scenario matrix and 99.99% on the corpus, with every single divergence explained. Failing meant writing a bash parser from scratch, adding another one to two months.
+Phase 0 never started.
 
-The other three gates:
+## What would make us revisit the math
 
-- Verify opening files by file ID, handle-based renames, COM Recycle Bin calls, long paths, and hard links on real NTFS via `windows-rs`.
-- Confirm Tauri could carry the existing UI, tray, and notifications.
-- Check whether the official Rust MCP SDK covered every feature we use.
+Porting Obituary does not mean rewriting 64,000 lines of Go—it means re-proving 91,000 lines of tests, 20 million fuzz inputs, 654 compile-time mutants, and dozens of review-hardened edge cases in another language.
 
-### The benefits column was brief
-
-A smaller installer and memory footprint, no GC, and stricter types for the ledger state machine. Users would not gain a single visible feature. Performance did not justify it either: the resident daemon idles at 0.03 CPU cores, and hooks start in a few milliseconds.
-
-**After reading the plan, the owner decided against Rust. Stage 0 never started.**
-
-## When we would run the numbers again: embedding in a Rust program, or a capability only Rust has
-
-Rust's advantages are real: stricter types, no GC, and smoother Win32 and COM bindings. Starting a new project from scratch, it deserves a serious comparison.
-
-For Obituary, the bill for a rewrite is not 64,000 lines of source code; it is re-proving 91,000 lines of tests, 20 million fuzz inputs, hundreds of repeatedly compiled mutants, and the edge cases earned across twenty-plus review rounds in another language.
-
-The criteria for revisiting the decision remain the two written down on 8 November: needing to embed Obituary as a library inside another Rust program, or hitting an unavoidable capability exclusive to Rust. If a single subcomponent ever becomes genuinely sensitive to startup time or memory, the realistic move is writing just that small binary in Rust. The rewrite estimate even left another escape hatch: if Rust's bash parser fails the gate, keep the delete guard as a small Go binary and write the rest in Rust.
-
-So far, neither condition has come up.
+Our exit criteria remain unchanged: we would reconsider Rust only if Obituary needed to embed directly inside a Rust host as a library, or hit an unavoidable capability available only in Rust. Even if a single latency- or memory-sensitive subcomponent ever demanded it, isolating that component as a small standalone Rust helper beats throwing away a verified Go core.

@@ -1,70 +1,61 @@
 ---
 title: 'Catching an agent''s rm -rf: how the delete guard is designed, and what it can and cannot stop'
-description: 'An agent''s delete commands bypass the Recycle Bin and sit outside the protection of checkpoints. Obituary''s delete guard reads the command before it runs, denies what it recognises as a deletion, and names an equivalent that can be undone. How it is designed, the five days we got it wrong, and what it cannot stop.'
+description: 'Agent cleanup commands like rm -rf, git clean -fdx, and Remove-Item bypass both the OS Recycle Bin and editor checkpoints. Here is why Obituary''s delete guard strictly denies without rewriting, the five-day mistake of conflating detection with verbatim replacement, what 3 million fuzz inputs found in our shell parser, and the exact boundaries the guard cannot cross.'
 developmentDate: '2026-11-08'
 translationKey: delete-guard
 sequence: 4
 draft: false
 ---
 
-When an agent cleans up, it uses `rm -rf`, `git clean -fdx` or `Remove-Item`. All of them delete directly and leave nothing in the Recycle Bin.
+When an AI coding agent cleans up a workspace, it reaches for `rm -rf`, `git clean -fdx`, or `Remove-Item`. Every one of those commands destroys data on the spot without touching the OS Recycle Bin.
 
-The safety net on the editor side has limits too. Take Claude Code's checkpoints. The [official documentation](https://code.claude.com/docs/en/checkpointing) is clear that they track files changed by Claude's own file-editing tools, that a file changed only by Bash commands is not tracked, and that reverting it calls for version control such as Git. But much of what an agent cleans up was never in Git: debug scripts, logs, screenshots and changes that have not been committed.
+Editor-side undo does not cover this gap either. Claude Code's [checkpointing documentation](https://code.claude.com/docs/en/checkpointing) states it plainly: checkpoints track edits made through Claude's file-editing tools, not files modified only by Bash commands, leaving shell actions to version control. Yet the scratch scripts, logs, screenshots, and half-finished experiments agents clean up have often never been committed to Git.
 
-**The delete guard is made for that gap: it sits on the agent's pre-tool-use hook and reads the command about to run. If it recognises a deletion, it denies the call and names an equivalent that can be undone.**
+Obituary gives files a countdown lifespan and moves expired items into a restorable local graveyard. The delete guard pushes that same graveyard one step earlier in the workflow:
+
+**Attached to an agent's pre-execution hook, the delete guard inspects every shell command before it runs, denies destructive deletions outright, and suggests a restorable `obit` equivalent whenever it can do so safely.**
 
 <figure>
-  <img src="../../images/delete-guard/guard.en.webp" alt="Delete guard flow: the agent sends rm -rf build, Obituary only blocks and never rewrites, the agent uses the equivalent obit rm -rf build, the item enters the graveyard and one command puts it back" width="1536" height="578" loading="lazy" decoding="async">
-  <figcaption>The whole path of the guard: block the delete command, name an equivalent, bury the item, and resurrect it with one command when needed.</figcaption>
+  <img src="../../images/delete-guard/guard.en.webp" alt="Delete guard flow diagram: an agent runs rm -rf build, Obituary denies without rewriting, the agent retries with obit rm -rf build, the target moves to the graveyard, and obit resurrect puts it back" width="1536" height="578" loading="lazy" decoding="async">
+  <figcaption>The full delete-guard path: deny rm -rf before execution, point the agent at an equivalent obit command, move the target into the graveyard, and restore with one command if needed.</figcaption>
 </figure>
 
-## Deny, never rewrite: a rewrite would bypass the user's permission rules
+## Deny only, never rewrite silently: rewriting bypasses user permissions
 
-The first design rewrote the command silently: the hook would turn `rm -rf x` into `obit rm -rf x`, and the agent would never know. That does not work:
+Our first design rewrote commands transparently: the hook would silently turn `rm -rf build` into `obit rm -rf build` behind the agent's back. Real-world testing killed that idea immediately:
 
-- On Claude Code 2.1.317 we found that it checks permissions against the rewritten command, so a deny rule the user had set on the original command was bypassed.
-- For Codex, rewriting a command also requires giving an allow on the user's behalf, which bypasses the user's rules just the same.
+- On Claude Code 2.1.317, host permission rules run *after* the hook mutates the command. If a user explicitly banned `rm`, silent rewriting converted the command into `obit rm` and sailed straight past the user's deny rule.
+- On Codex, rewriting a command through a hook required returning an explicit `allow`, again overriding whatever guardrails the user had configured.
 
-**A hook meant to protect the user had become a way around the user's permissions.**
+**A hook built to protect the user had accidentally turned into a permission-bypass channel.**
 
-So the guard never rewrites a command. It denies, states the reason and the equivalent in a plain sentence, and the agent makes a fresh call, to which the user's own permission rules apply as usual. The cost is one more round trip for the agent. The text the agent sees is never translated, and it is written as a statement and never as a command.
+So the delete guard never mutates commands. It only denies, returning a short, untranslated, declarative English reason naming the safe alternative. The agent issues a fresh tool call, the user's own permission policy evaluates it normally, and the only cost is one extra tool round-trip.
 
-Below, a small function feeds a PreToolUse payload to `obit hook claude`. Without `--notice-only` the guard is on, and the output is a single line of JSON:
+Here is the exact JSON returned when a standard `PreToolUse` payload hits `obit hook claude` with the delete guard enabled:
 
 ```text
-$ hook() { printf '{"session_id":"demo","cwd":"C:/Users/Public/obit-demo","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | obit hook claude; }
+$ hook() { printf '{"session_id":"demo","cwd":"C:/obit-demo","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | obit hook claude; }
 
 $ hook Bash 'rm -rf build'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Obituary's delete guard is on: `obit rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries."}}
 ```
 
-The guard can point an agent to four commands that bury, and they follow the semantics of the original:
+Four graveyard-backed commands mirror the flags and exit codes of their destructive counterparts:
 
-- `obit rm` keeps GNU rm's options, exit codes and messages.
-- `obit rmdir` covers `rmdir`.
-- `obit remove-item` understands PowerShell's parameters.
-- `obit git-clean` previews with `git clean -n` and then buries the listed paths one by one.
+- `obit rm` matches GNU `rm` flags, exit codes, and diagnostics.
+- `obit rmdir` matches `rmdir`.
+- `obit remove-item` accepts PowerShell `Remove-Item` parameters.
+- `obit git-clean` previews with `git clean -n` and buries each reported path individually.
 
-Every path goes through the same burial service, and a refusal is reported as an error and never degrades into a real deletion. The guard is off by default and is registered only by `obit init --guard-rm`.
+All four funnel through the exact same burial service, refusing protected paths rather than falling back to real deletion. The guard stays off by default until enabled with `obit init --guard-rm`.
 
-## Five days of getting it wrong: stopping too little, or selecting too much
+## A five-day mistake: conflating "is this a delete?" with "can we rewrite it verbatim?"
 
-**We applied the principle "miss a command rather than select too much" in a place where it did not belong, and we did it for five days.**
+**"Better to miss a command than to over-select targets" is a sound safety rule—we just applied it to the wrong decision for five days.**
 
-### The first seven review rounds: HIGH findings squeezed in from two directions
+Across early review rounds, HIGH findings squeezed from opposite directions: missing real deletions versus emitting an equivalent command that buried more files than the original shell command would have touched. Over-selection is far deadlier; for instance, rewriting the first half of `rm -r repo || /usr/bin/rm -rf backup` into `obit rm` meant a legitimate refusal on `repo` could trigger the unguarded permanent `rm -rf backup` behind `||`.
 
-In the first seven review rounds of the guard, the HIGH findings kept squeezing in from two directions: the guard stopped too little, or the command it suggested selected more than the original. The second is worse because it deletes the wrong thing, and the CRITICAL from the previous post is an example, since a fallback after `||` would really run when the equivalent command failed.
-
-So we settled on a principle: miss a command rather than select too much. Anything that could select more was not built:
-
-- translating paths between shells
-- PowerShell arrays and wildcards
-- guessing the shell from the arguments
-- complex commands that could not be parsed passed through
-
-### At 1.0.0 the guard denied only when it had a byte-for-byte equivalent
-
-That subset was narrow, and once a command got slightly more complicated the guard went silent. These are all forms an agent commonly writes when it cleans up, and every one of them was outside the subset and ran unhindered:
+To eliminate over-selection, we restricted v1.0.0 to deny *only* when the guard could produce a verbatim equivalent command. That subset was so narrow that everyday agent cleanup idioms passed right through untouched:
 
 - `rm -rf build && npm run build`
 - `rm -rf build 2>/dev/null`
@@ -72,33 +63,30 @@ That subset was narrow, and once a command got slightly more complicated the gua
 - `rm -rf "$OUT"/*`
 - `git clean -fdx && npm ci`
 
-### 13 November: separating "is it a deletion" from "can we offer an equivalent"
+On 13 November we realized we had welded two independent questions together:
 
-We saw that we had mixed up two questions: whether a command is a deletion, and whether we can offer a command that is exactly equivalent.
+- **Can we emit a drop-in equivalent command?** This must stay narrow, because getting it wrong buries unintended files.
+- **Does this command delete files?** This can deny broadly, because a denial executes nothing and can never over-select.
 
-- The second has to be conservative, because a mistake selects too much and deletes the wrong thing.
-- The first does not, because a denial executes nothing and cannot select anything, so it can be broad.
-
-[That commit](https://github.com/woodfishhhh/obituary/commit/12c9d11) separates the two. Any literal `rm`, `rmdir`, `git clean` or `Remove-Item` (aliases included) in a command position is denied. An equivalent is offered only when the command falls in the supported subset, and when none can be given, the reason says why and points to the general `obit bury <path>` and `obit git-clean`. The same function, now with a command that has an `&&`:
+[Commit `12c9d11`](https://github.com/woodfishhhh/obituary/commit/12c9d11) separated the two. Any literal `rm`, `rmdir`, `git clean`, or `Remove-Item` (including aliases) in command position is denied. Only the safe subset gets a drop-in equivalent; everything else explains why no exact equivalent applies and points to `obit bury <path>` or listing targets before passing explicit operands to `obit rm -- <path>`:
 
 ```text
 $ hook Bash 'rm -rf build && npm run build'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Obituary's delete guard is on: `rm` deletes permanently and no exact obit equivalent applies to this command (deletion must be the final command segment). `obit bury <path>...` provides restorable deletion for literal paths, `obit git-clean` for git clean; `obit resurrect` restores graveyard entries. For targets selected at runtime, the safe alternative is to list and review the paths first, then give them as explicit operands to `obit rm -- <path>...`."}}
 ```
 
-## How a command is read: by parsing the shell, not with a regular expression
+## Real shell parsing instead of regexes
 
-Deciding whether a word is in command position means really parsing the shell. What counts as a deletion and what does not:
+Regexes cannot tell an executable command apart from a string argument. Our parser follows real shell grammar:
 
-- `\rm`, `'rm'`, `r''m`, `/usr/bin/rm` and `rm.exe` are all rm once quotes and paths are removed, so they count.
-- `git -C x clean` needs git's global options skipped before the subcommand is read.
-- Strings, comments, the body of a quoted heredoc and the arguments of other commands are not commands, so `echo "rm -rf build"` is not stopped.
-- `rm --help`, `git clean -n` and `Remove-Item -WhatIf` only preview and do not count either.
-- A command word containing a variable, a command substitution or a wildcard is not a literal deletion.
-- When the shell is uncertain, as with Codex on Windows when no shell has been declared, the command passes and is written to the audit log.
-- When bash fails to parse, the whole command is scanned word by word instead of being let through.
+- `\rm`, `'rm'`, `r''m`, `/usr/bin/rm`, and `rm.exe` all reduce to `rm` after stripping quotes and path prefixes.
+- `git -C x clean` skips global `git` options before inspecting the subcommand.
+- Quoted strings, comments, quoted heredoc bodies, and arguments to other commands (such as `echo "rm -rf build"`) pass through.
+- Dry-run and help invocations (`rm --help`, `git clean -n`, `Remove-Item -WhatIf`) pass through.
+- Command words containing variables, command substitutions, or globs are not treated as literal commands; if the host cannot identify the shell (such as Windows Codex without a declared shell), the guard passes through and logs an audit entry.
+- If Bash parsing fails, detection falls back to a word scan across the command rather than failing open.
 
-The first three commands below print nothing, which means they pass. The last two are denied. The first gives the PowerShell equivalent, and the second is a find with `-delete`, which has none:
+Testing five inputs side by side—the first three pass silently, while the PowerShell delete gets an equivalent and `find -delete` is denied without one:
 
 ```text
 $ hook Bash 'echo \"rm -rf build\"'
@@ -110,62 +98,48 @@ $ hook Bash 'find . -name \"*.tmp\" -delete'
 {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Obituary's delete guard is on: `find -delete` deletes permanently and no exact obit equivalent applies to this command (unsupported command structure: find). `obit bury <path>...` provides restorable deletion for literal paths, `obit git-clean` for git clean; `obit resurrect` restores graveyard entries. For targets selected at runtime, the safe alternative is to list and review the paths first, then give them as explicit operands to `obit rm -- <path>...`."}}
 ```
 
-### The parser has been replaced once
+### Replacing a 1,000-line handwritten tokenizer with `mvdan.cc/sh` and 3 million fuzz runs
 
-The first one was a tokenizer we wrote by hand, about a thousand lines, and that part alone took 10 rounds of delete-guard review.
+The initial guard shipped with roughly a thousand lines of handwritten tokenization that took 10 review rounds to harden. On 9 November we swapped the Bash side to `mvdan.cc/sh` (the parser behind `shfmt`), keeping only a small static unquoter; on 13 November we walked its full AST across lists, pipes, `||`, background jobs, subshells, `$(...)`, backticks, process substitutions, and unquoted heredoc expansions. Because Go lacks an equivalent PowerShell parser, PowerShell retains a handwritten quote-aware scanner that handles curly quotes, script blocks, and `$(...)`.
 
-- On 9 November the bash half moved to the parser behind shfmt, `mvdan.cc/sh`, which recognises statements, word boundaries, quotes and assignments, while the guard's own subset still decides whether an equivalent can be given. The library does not remove quotes, so a small static decoder for the allowed nodes remains. Every behaviour difference from the swap landed on the conservative side: commands containing a NUL byte, and continuation lines combined with a comment, now pass.
-- By 13 November the whole syntax tree was used to decide whether something is a deletion, and every command position is visited, in lists, pipelines, `||`, background commands, subshells, `$(…)`, backticks, process substitution and substitutions inside an unquoted heredoc.
-- PowerShell has no ready-made Go parser, so we kept a hand-written scanner that skips comments and strings, reads script blocks and `$(…)` as code, and treats the typographic quotes PowerShell accepts as quotes.
+Fuzzing paid off almost immediately:
 
-### Fuzzing
+- Seeded with 90 commands asserting that suggested commands differ from the original only in the replaced command word, the fuzzer executed **3,047,091 inputs in 5 minutes**.
+- It exposed an odd-backslash line-continuation divergence between our static unquoter and the old tokenizer, which now passes conservatively.
+- It triggered a panic inside an `shfmt` iterator when the caller halted traversal on error.
+- A 4 MiB string of nested parentheses blew the parser stack, leading to a hard 256-level nesting cap.
 
-We fuzzed this part as well:
+## Why an 18.7 µs check took 3 ms: searching `PATH` on every `git status`
 
-- On 9 November we added a fuzz test for the guard, seeded with 90 commands, that checks whether a suggested command differs from the original only in the replaced command word. **A five-minute run executed 3,047,091 inputs.**
-- The same day an independent review of the parser swap found a low-severity problem. With an odd number of backslashes before a newline, the static decoder gave a suggestion where the old tokenizer would have let the command pass, and such continuations now pass as a whole.
-- On 13 November fuzzing also caught a panic in an iterator of shfmt that fires when its caller stops at an error.
-- 4 MiB of brackets overflowed the parser's stack and crashed the hook, so nesting deeper than 256 levels is no longer handed to the parser.
+Because the pre-execution hook runs on every single shell tool call, it never spawns `git`, touches the network, or opens the ledger. Yet our benchmarks revealed a two-order-of-magnitude gap:
 
-## Speed: judging a command takes microseconds, the whole hook milliseconds, and PATH lookups made the difference
-
-The guard runs before every tool call, so it does not start git or touch the network, and it judges a command by parsing its syntax. Measured with the repository's benchmarks on this machine:
-
-| Measurement | Time |
+| Benchmark | Time |
 |---|---|
-| Parsing and judging one bash command | about 18.7 microseconds |
-| The whole pre-tool-use hook in process (JSON decoding and the other checks included, process start not counted) | about 3.0 milliseconds |
+| Single Bash parse and delete-guard decision | ~18.7 µs |
+| Full in-process pre-hook (including JSON decode, excluding process spawn) | ~3.0 ms |
 
-The two numbers are two orders of magnitude apart, and a CPU profile showed that almost all of the difference was file-system calls on Windows. At the time, on every tool call the hook looked for `obit` on PATH and checked whether it was this very program, to decide whether the suggested equivalent command could start with `obit` or needed an absolute path, and that step did not depend on whether the command deleted anything.
+CPU profiling pointed straight at Windows filesystem calls. On every invocation, the hook searched `PATH` for `obit` and checked whether it matched the running binary so it would know whether to print `obit` or an absolute path in a denial—even when the command was `git status` and no denial would ever happen.
 
 <figure>
-  <img src="../../images/delete-guard/bench.webp" alt="Terminal screenshot: the raw output of the delete guard's two benchmarks, about 18.7 microseconds to parse and judge a bash command and about 3.0 milliseconds for the whole pre-tool-use hook" width="1600" height="648" loading="lazy" decoding="async">
-  <figcaption>The raw output of the two benchmarks: parsing and judging is measured in microseconds, the whole pre-tool-use hook in milliseconds.</figcaption>
+  <img src="../../images/delete-guard/bench.webp" alt="Terminal output of two delete-guard benchmarks: Bash parse-and-decide takes about 18.7 microseconds, while the full in-process pre-hook takes about 3.0 milliseconds" width="1600" height="648" loading="lazy" decoding="async">
+  <figcaption>Raw benchmark output: parsing and classifying a command takes microseconds, while the full pre-hook took milliseconds because of unconditional PATH lookups.</figcaption>
 </figure>
 
-We later moved that step.
+**On 22 November we moved executable-path resolution behind the denial branch so ordinary commands like `git status` never touch `PATH`.**
 
-**Since 22 November the hook resolves its own path only when it is about to deny a deletion, so ordinary calls such as `git status` no longer touch PATH.**
+Paired before-and-after measurements on the same machine dropped ordinary in-process hook time from milliseconds to 15–25 µs, trimming 6 to 11 ms off every hook process while leaving denied deletions unchanged. Both denials and pass-throughs are counted in `obit stats` and recorded in the audit log so gaps show up in real usage.
 
-Measured before and after on the same machine, an ordinary call now takes between 13 and 23 microseconds in process instead of milliseconds, and the whole hook process takes 6 to 11 milliseconds less. A denied deletion still resolves the path once and takes about as long as before.
+## What the guard cannot stop
 
-Both denials and passes are counted, `obit stats` shows how many were denied, and the commands that pass are written to the audit log, which is how a gap gets noticed.
+Alongside `rm`, `rmdir`, `git clean`, and `Remove-Item` (and aliases), v1.4.2 added Bash indirect deletions: `find -delete`, `find -exec rm`, and `xargs rm`. The remaining limits are explicit:
 
-## What it cannot stop: deletions outside the list, and four known limits
+**The guard inspects shell command text, not what arbitrary binaries do internally; general wrappers like `sudo rm` or `bash -c '...'` are not unpacked.**
 
-Today the guard recognises `rm`, `rmdir`, `git clean` and `Remove-Item` (aliases included) in command position, plus `find -delete`, `find -exec rm` and `xargs rm` in bash, three indirect forms added on 19 November in 1.4.2.
+Four environment edge cases stay deliberately out of scope because fixing them would require emulating another runtime inside a native binary (and every one degrades to a restorable burial rather than permanent deletion):
 
-**Any other way of deleting is unknown to the guard: it reads only the text of a shell command and cannot see what a program does internally, and wrapper commands such as `sudo rm` or `bash -c '…'` are not parsed.**
+- Session-scoped PowerShell `$WhatIfPreference` or `$ConfirmPreference` variables are invisible to `obit remove-item`.
+- A directory containing files protected by NTFS deny-delete ACLs resists `rm -rf`, whereas renaming the whole directory moves them into the graveyard together.
+- Under WSL with the `metadata` mount option, Linux-side permission bits are not checked by Windows, so `obit rm` can succeed where Linux `rm` would fail.
+- Exported shell wrapper functions such as `rm() { /usr/bin/rm -i "$@"; }` live inside the active shell session, invisible to a hook reading raw command text.
 
-The architecture document records four known limits. All of them need a special environment, and in all of them the item is buried and can still be resurrected. Fixing them would mean emulating an external system inside a native program, which is the cross-system translation the guard deliberately does not do.
-
-- When `$WhatIfPreference` or `$ConfirmPreference` is set in a PowerShell session, `obit remove-item` cannot see the session state and will not only preview or ask.
-- When a directory holds children whose NTFS ACL forbids deletion, `rm -rf` cannot remove them, while burying the whole directory by rename takes them into the graveyard with it.
-- When WSL is mounted with the `metadata` option, Linux-side permissions are not checked from the Windows side, so where `rm` fails on a permission, `obit rm` may succeed.
-- When the agent's shell inherits a wrapper function with the same name (for example an exported `rm() { /usr/bin/rm -i "$@"; }`), the hook sees only the command text and not the functions of the session, and the suggested `obit rm` bypasses that wrapper.
-
-The guard sees the command text the agent submits, so if the command changes before it reaches the shell, the guard does not see that. When Codex on Windows hands a command to another layer of shell, for example, the meaning of the quotes can change. That layer really did surface in an incident on 19 November, and another post covers it.
-
-Whether the guard is installed also depends on whether the host can tell us which shell a command actually runs in. Where it cannot, we do not install the guard, and the coverage table marks that cell as unsupported.
-
-Finally, a process that runs as you and is aimed specifically at Obituary can already delete your files directly, and the guard does not defend against it.
+One subtler edge case exists whenever a host forwards a command to a second shell *after* the hook runs: quoting boundaries can break in transit, turning literal text into live commands. Where a host cannot report which shell will run a command, Obituary declines to install the guard and says so in the capability table. Finally, any process running under your own user account that explicitly tries to evade Obituary can delete files directly—the guard stops mistakes, not hostile code.

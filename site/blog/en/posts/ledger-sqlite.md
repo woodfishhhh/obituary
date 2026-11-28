@@ -1,104 +1,101 @@
 ---
 title: 'The ledger: JSON, SQLite, and a rewrite we did not merge'
-description: 'On 9 November we evaluated replacing the JSON ledger with SQLite. In the prototype scattered commits were ten times faster, but the first real implementation was slower than JSON, and after two rounds of profiling the branch was parked. What made the ledger fast was batched reaping, a more compact format and a graveyard split into its own snapshot.'
+description: 'In a standalone prototype, moving Obituary''s ledger from JSON to SQLite ran ten times faster on scattered writes—yet our first real implementation ran slower than JSON. Here is why we shelved the SQLite branch and how three structural changes to JSON—batching, compaction, and hot/cold snapshots—delivered the real speedup.'
 developmentDate: '2026-11-09'
 translationKey: ledger-sqlite
 sequence: 7
 draft: false
 ---
 
-Obituary keeps its ledger in a JSON file that records every registration, every burial and every pending proposal. Users will run a dozen agents at once, as we do, and every file an agent writes starts a hook process that commits its own small change, while a JSON ledger is rewritten in full on every commit.
+Obituary tracks every file lifespan, buried grave, and pending proposal in a local JSON ledger. With one terminal active, rewriting the entire JSON file on each update is negligible. Launch a dozen AI coding agents at once, however, and every file edit spawns a short-lived hook process committing one small change—making full-file JSON rewrites look like an obvious bottleneck.
 
-On 9 November we evaluated a move to SQLite in earnest.
+On 9 November we ran a full engineering evaluation of replacing JSON with SQLite. The outcome was a textbook benchmark lesson: **SQLite ran ten times faster in a standalone prototype, yet our first real implementation ran slower than JSON on single-process scattered writes.**
 
-**That branch has not been merged to this day. The ledger is still JSON, only much faster than it was.**
+We never merged that branch. The ledger stayed on JSON and got an order of magnitude faster anyway.
 
-## Ten times faster in the prototype: scattered commits showed the largest gap
+## Ten times faster in the prototype
 
-The evaluation used modernc.org/sqlite v1.62.0, a pure Go driver that needs no C compiler, in WAL mode with `synchronous=FULL`, so every commit really reached the disk, and it measured 1000 changes.
+We tested the pure-Go driver `modernc.org/sqlite v1.62.0` (zero CGO) in WAL mode with `synchronous=FULL` so every commit hit disk, timing 1,000 mutations:
 
-| Scenario | JSON | SQLite |
-|---|---|---|
-| One commit per item | 16.0 seconds | 1.57 seconds |
-| One commit per 25 items | 0.49 seconds | 0.07 seconds |
-| 4 processes writing 250 times each, a reader alongside | about 24 seconds | about 1.9 seconds |
-| A single commit for all 1000 items | 15 milliseconds | 31 milliseconds |
+| Workload | JSON ledger | SQLite prototype |
+|---|---:|---:|
+| 1,000 commits (1 item each) | 16.0 s | 1.57 s |
+| Commits every 25 items | 0.49 s | 0.07 s |
+| 4 writers × 250 commits + 1 reader | ~24 s | ~1.9 s |
+| 1,000 items in 1 commit | 15 ms | 31 ms |
 
-The first three are the situations a dozen simultaneous agents produce, and they showed the largest gap. The last row is where JSON won: JSON writes the file once while SQLite's transaction overhead costs more.
+The first three rows mirrored concurrent multi-agent hooks, where SQLite won by a factor of ten. Only the bulk single-commit row favored JSON, which wrote one file without per-row transaction overhead.
 
-That afternoon the decision was written down: SQLite, WAL with `synchronous=FULL`, the `core.Store` interface unchanged, the ledger stored by row. The costs went next to it:
+Based on those numbers, we greenlit a SQLite prototype branch while recording four explicit costs:
 
-- `obit.exe` would grow by 5.3 MiB.
-- Old ledgers would need a migration.
-- An older program would have to refuse the new format safely.
-- A read-only diagnostic must not create files as a side effect.
+- +5.3 MiB on `obit.exe`.
+- One-way migration for existing JSON ledgers.
+- Safe refusal by older binaries so they could never corrupt the new format.
+- Read-only diagnostics (`obit doctor`) must never silently create a database file.
 
-## The first implementation was slower than JSON: the prototype touched only the rows involved
+## Slower in production: keeping the old interface erased every gain
 
-By the evening the first implementation was ready, with the ledger at v9: row storage, migration from the old JSON, refusal by older programs, read-only diagnostics that create nothing, and all tests passing. Measured next, scattered single-process commits were slower:
+By evening the v9 SQLite implementation passed every test—row storage, JSON migration, old-binary rejection, and clean read-only checks. Then we benchmarked it against JSON:
 
-| Scenario | JSON | SQLite |
-|---|---|---|
-| 1000 commits, single process | about 38 seconds | about 60 seconds |
-| A single commit of 1000 items | 24 milliseconds | 66 milliseconds |
-| 16 processes concurrently | 124 seconds | 88 seconds |
+| Workload | JSON ledger | SQLite v1 implementation |
+|---|---:|---:|
+| Single-process 1,000 scattered commits | ~38 s | ~60 s |
+| 1,000 items in 1 commit | 24 ms | 66 ms |
+| 16 concurrent writer processes | 124 s | 88 s |
 
-**SQLite led only with several processes.**
+**Single-process scattered commits ran nearly 60% slower than JSON, leaving SQLite ahead only under 16-process contention.**
 
-The prototype read and wrote only the rows involved. The real implementation keeps the `Store` interface unchanged, so every commit still reads the whole ledger, decodes it and encodes it again after the change. JSON does those three steps as well. SQLite saved only the file write, and added a WAL commit and possibly a checkpoint when the connection closed.
+The cause was straightforward. The prototype read and updated only the touched rows. Our real implementation kept the existing `core.Store` interface intact, so every commit still loaded, decoded, and re-encoded the entire ledger—doing everything JSON already did while paying SQLite connection startup, WAL commits, and close-time checkpoints on top.
 
-The second round of profiling the next day measured each of these costs. After optimization a scattered single-process commit took 35 milliseconds against 26 for JSON, and with 16 processes SQLite was about 10% faster.
+A second profiling pass the next day trimmed overhead, yet single-process commits still took 35 ms against JSON's 26 ms, with 16-process concurrency ahead by only ~10%.
 
 <figure>
-  <img src="../../images/ledger-sqlite/ledger.en.webp" alt="Bar chart: time taken by the SQLite ledger relative to the JSON ledger, in three groups, evaluation prototype, first implementation and after the second round of profiling; in the prototype scattered commits take about a tenth of JSON, in the first implementation single-process commits are slower than JSON" width="1600" height="822" loading="lazy" decoding="async">
-  <figcaption>Time taken by SQLite relative to JSON for the same scenarios, with JSON set to 100%. The advantage from the prototype disappears in the first implementation, and after the second round of profiling only a small lead remains under concurrency.</figcaption>
+  <img src="../../images/ledger-sqlite/ledger.en.webp" alt="Bar chart showing SQLite ledger runtimes relative to JSON (100%) across the prototype, first implementation, and post-profiling pass: 10x faster in the prototype, slower on single-process writes in real implementation" width="1600" height="822" loading="lazy" decoding="async">
+  <figcaption>SQLite runtime relative to JSON (100%) across the same workloads. The prototype's 10x lead vanished in real implementation, leaving only a thin edge under heavy concurrency.</figcaption>
 </figure>
 
-## Parked until the resident process
+## Shelving SQLite until a resident daemon exists
 
-On the same evening the decision on a resident tray process was made: a small background process that stays in the system tray. A resident process can also be the single writer of the ledger and hold the database connection for good, so the checkpoint cost of opening and closing it goes away. With the whole ledger kept in memory, SQLite only has to write the rows that changed, and only then does the speed-up become real.
+That same evening we committed to building a small resident tray daemon (`obitd`). A resident process changes SQLite's economics completely: holding one open connection and keeping hot state in memory removes per-hook open/close checkpoints so row writes actually pay off.
 
-So:
+So we left the SQLite branch unmerged behind a concrete gate: **scattered single-process writes must be at least as fast as JSON, and concurrent writes must beat JSON decisively.**
 
-- After the first result the bar was relaxed, and the work was limited to profiling and to cheap, low-risk improvements.
-- After the second result the branch was kept and not merged, to be merged later together with the resident single writer.
+## What actually made JSON fast
 
-The bar for merging was written down in concrete terms: scattered single-process commits no slower than JSON, and concurrent commits faster than JSON. **The ledger is still JSON.**
+Instead of forcing a database migration, we attacked the real waste inside our JSON write path over the next three days.
 
-## What actually worked: batched reaping, a compact format, a graveyard snapshot
+### 1. Batched reaping without dropping a single safety check
 
-### Batched reaping: no per-item check was skipped
+Reaping 1,000 expired entries previously rewrote the whole ledger with two fsyncs *per item*, causing quadratic I/O. Grouping up to 32 burials into one ledger commit kept per-item identity checks and crash manifests intact.
 
-The first thing happened the same day. Clearing a thousand expired entries used to commit them one at a time. Now a batch of up to 32 shares one transaction, every item is still rechecked for identity the old way, and an interruption is recovered from the manifest.
+Code review caught a subtle race on round one: if a user ran `git add` on a file *after* a batch Git precheck and before the move, the file would still be buried. Round two moved the Git index verification right before each individual move (closing the check-to-move window to at most ~1.7 ms).
 
-The first review round reported a HIGH: a file that was `git add`ed after the batch's Git recheck would still be moved. The second version moved the recheck to just before each item is moved, a last check against the version in the Git index that takes at most about 1.7 milliseconds between the check and the move.
+**Reaping 1,000 auto-registered entries fell from 108.7 s to 14.4 s.**
 
-**For 1000 automatically registered entries the sweep dropped from 108.7 seconds to 14.4.**
+### 2. Compact encoding and batched deletes
 
-### 11 November: ledger v15 and v16, and batch commits for deletion commands
+On 11 November, ledger v15 and v16 tackled size and lock starvation:
 
-- On the afternoon of 11 November the ledger moved to v15 with a compact encoding and each parent folder chain stored once, so a full graveyard no longer keeps hooks from getting the lock.
-- That evening v16 stored each burial's operation, origin and volume once, which made the whole ledger about a quarter smaller.
-- `obit rm`, `Remove-Item` and `git clean` used to take the ledger lock once per path, and a long run of deletions starved the hooks of other sessions. They now share the batch commit with the sweep, with up to 32 items or 100 milliseconds of work per batch and the lock released between batches.
+- Deduplicating shared parent chains, operation metadata, origins, and volume records shrank the ledger by roughly a quarter.
+- `obit rm`, `Remove-Item`, and `git clean` previously grabbed the ledger lock once per path, starving hooks in other sessions during big deletes. Moving them onto the same batching engine (up to 32 items or 100 ms per slice, releasing the lock between batches) cleared the jam:
 
-| Measure | Before | After |
-|---|---|---|
-| Deleting 1000 paths | about 188 seconds | 16 seconds |
-| The longest single lock hold | 240 milliseconds | about 100 milliseconds |
+| Metric | Before | After |
+|---|---:|---:|
+| Deleting 1,000 paths | ~188 s | 16 s |
+| Longest write-lock hold | 240 ms | ~100 ms |
 
-### Early on 12 November: ledger v17 and the graveyard split into its own snapshot
+### 3. Hot/cold ledger split: immutable graveyard snapshots
 
-The hot ledger, `store.json`, keeps only what changes often, such as registrations, proposals and statistics. The burials moved into an immutable graveyard snapshot that the hot ledger refers to by hash.
+Early on 12 November, ledger v17 eliminated the biggest source of write amplification. An agent hook registering one new scratch file never needs to rewrite a thousand historical graveyard entries.
 
-- When the graveyard changes, the snapshot is published first and then the hot ledger is replaced atomically, which makes that replacement the single commit point.
-- A missing snapshot, or one whose hash does not match, is refused and never read as an empty graveyard.
-- A hook registering a written file now rewrites only the hot ledger.
+We split storage into two files:
 
-**On a ledger with 1300 burials such an update went from 80 milliseconds to about 14, and the file a hook rewrites shrank to a seventh of its size.**
+- **Hot ledger (`store.json`)**: active lifespans, pending proposals, counters, and a hashed reference to the graveyard snapshot.
+- **Immutable graveyard snapshot**: written first whenever graves change, then published atomically by replacing `store.json` as the sole commit point. Missing or hash-mismatched snapshots fail closed instead of looking like an empty graveyard.
 
-Running the same benchmark today, a commit that touches only the hot ledger takes 9.7 milliseconds and one that also touches the graveyard takes 76.4.
+**On a ledger with 1,300 graves, hook rewrites shrank to one-seventh their prior size and single updates fell from 80 ms to ~14 ms.** In `BenchmarkStoreLedger` (real disk sync on every commit), a hot-only commit (126 KB) takes 9.7 ms compared to 76.4 ms when also writing the 764 KB graveyard snapshot.
 
 <figure>
-  <img src="../../images/ledger-sqlite/commit.en.webp" alt="Bar chart: on a synthetic ledger with 1300 burials, one commit that touches only the hot ledger takes 9.7 milliseconds, and one that touches the hot ledger and the graveyard snapshot takes 76.4 milliseconds" width="1600" height="450" loading="lazy" decoding="async">
-  <figcaption>One real run of the repository's BenchmarkStoreLedger on this machine, with every commit flushed to disk. The hot ledger is 126 KB, the graveyard snapshot 764 KB, and hooks rewrite only the former.</figcaption>
+  <img src="../../images/ledger-sqlite/commit.en.webp" alt="Bar chart of BenchmarkStoreLedger on a synthetic 1,300-grave ledger: hot-only commit takes 9.7 ms versus 76.4 ms when updating both hot ledger and graveyard snapshot" width="1600" height="450" loading="lazy" decoding="async">
+  <figcaption>Real BenchmarkStoreLedger timings with full disk sync: 126 KB hot ledger versus 764 KB graveyard snapshot. Everyday hook writes only touch the hot file.</figcaption>
 </figure>

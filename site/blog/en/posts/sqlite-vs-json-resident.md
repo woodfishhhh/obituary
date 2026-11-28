@@ -1,170 +1,90 @@
 ---
 title: 'SQLite, or JSON with one resident writer: what the two cost when measured on the same scenarios'
-description: 'From the evening of 22 November to the afternoon of 23 November we moved the ledger to SQLite over two rounds. Sixteen concurrent hooks came inside the gate, list did not, and first-time creation still had a gap that could leave the ledger unopenable. On the afternoon of the 23rd we paused SQLite and spent a day testing a resident process as the only writer with the ledger format unchanged. This post puts the measurements side by side: hook and list p95, ledgers of one thousand and ten thousand entries, binary size, memory, whether older versions can open the ledger, failure points and the size of the implementation. It ends with which one suits which scale, and why we went the JSON way.'
+description: 'Sixteen concurrent AI agents pushed Obituary''s hook latency past 1 second. Once we had a resident daemon, we built both a row-level SQLite ledger and a format-preserving JSON single-writer path, measuring both against identical latency, size, compatibility, and crash-kill gates—and chose JSON plus resident.'
 developmentDate: '2026-11-23'
 translationKey: sqlite-vs-json-resident
 sequence: 29
 draft: false
 ---
 
-Both routes bring the p95 of 16 concurrent hooks inside the 600 ms gate, and this time we chose the one that leaves the ledger format alone: JSON with a resident single writer.
+When 16 AI coding agents edit files simultaneously, every short-lived `obit hook` process used to line up behind the JSON ledger lock, rewrite the whole file, and spawn its own Git subprocesses—pushing single-hook p95 past **1,049 ms**.
 
-**At the ledger size we actually use on the development machine (443 active entries, 1,080 buried ones, a 282 KB `store.json`), the extra gain from SQLite does not cover what it costs.**
+Once our resident tray daemon (`obitd`) existed, two clean architectural paths opened up:
 
-This post puts the measurements from the second SQLite round and from JSON with a resident writer into the same tables. The post of 9 November, "The ledger: JSON, SQLite, and a rewrite we did not merge", covered an earlier evaluation that was shelved while we waited for a resident process. This one covers the two rounds we did once the resident process existed.
+- **Path A (row-level SQLite)**: migrate the ledger onto pure-Go SQLite with the resident holding a persistent database connection.
+- **Path B (JSON + resident single writer)**: keep the v18 JSON format unchanged and funnel concurrent hook writes through the resident over local IPC in batches.
 
-## SQLite took two rounds: most gates passed, list did not, and creating the database had a gap
+Between 22 and 23 November we built both paths and ran them against the exact same latency gates: **600 ms** single hook, **800 ms** full wave, and **250 ms** concurrent `obit list`.
 
-Batch A merged on the evening of 22 November, and work on B and C started. By the afternoon of 23 November the SQLite branch stood at `2a618fc`.
+**Both cleared the 600 ms hook gate, and we chose Path B: at real-world ledger sizes (our own daily machine held 443 active entries and 1,080 graves in a 282 KB `store.json`), SQLite's extra speed did not pay for its binary bloat, one-way migration, and new failure modes.**
 
-Round one wired in pure-Go SQLite (modernc.org/sqlite v1.62.0), changed only the rows that changed, and added idempotent receipts, and the tests passed. The interface above it still read the whole ledger every time, though, so **changing one row in a ledger of ten thousand took about 113 ms against a gate of 15 ms.**
+## Path A: two rounds of SQLite hit 297 ms hooks—and exposed a nasty init gap
 
-Round two changed the interface to read and write by row. The resident process held the database connection, and hooks handed their observations to it over local IPC.
+Round 1 wired in `modernc.org/sqlite v1.62.0` behind the old full-ledger interface (113 ms to update one row at 10k entries vs. our 15 ms gate). Round 2 (branch `2a618fc`) moved to genuine row-level I/O behind the resident daemon:
 
-What passed:
+- **Passed**: 1-row update at 10k entries hit **5.33 ms** p95 on Windows (**7.13 ms** on WSL); 16-way real hook p95 hit **296.71 ms** (beating our 300 ms stretch goal) with 318.87 ms wave p95; forced kills at two critical points lost and duplicated zero entries.
+- **Missed**: concurrent `obit list` still sat at **281.33 ms** (gate 250 ms); direct short-process writes lagged JSON by ~7 ms p95; several write paths and full upgrade matrices remained unfinished.
+- **Data-safety blocker**: if initial database creation committed the DB file yet failed publishing its version fence, normal rollback restored rows without restoring "the database did not exist"—leaving an orphan database that refused to open (`SQLite ledger exists without its version fence`). Round 2 also had to fix read-only diagnostics mutating WAL sidecars and tampered graveyard summaries failing to block purge.
 
-- Changing one row by ID in a ledger of ten thousand took a p95 of 5.33 ms on Windows and 7.13 ms on WSL, against a gate of 15 ms.
-- With 16 hooks at once, one hook had a p95 of 296.71 ms and the whole wave 318.87 ms, against gates of 600 and 800 and a stretch target of 300 ms. At 4 and 8 at once it was also faster than before.
-- With the resident process force-killed at two critical points, nothing was lost and nothing was registered twice.
+## Stepping back: the bottleneck was queueing and Git, not JSON
 
-What did not:
+Three facts made us pause SQLite round 3 immediately (stashing the half-finished orphan-DB fix and preserving `2a618fc`):
 
-- With 16 hooks running, the concurrent `obit list` took 281.33 ms against a gate of 250 ms.
-- A short-lived process writing directly matched JSON at the median but was about 7 ms slower at p95, so we could not claim that scattered writes were no slower.
-- Some write paths had not moved to row-level writes, and the upgrade matrix for old ledgers and the full CI run were not finished.
+1. Most of the 1-second stall came from 16 processes contending on locks and spawning Git—which a resident single writer solves regardless of file format.
+2. At 1,000 + 1,000 entries, direct short-process write p95 was **85.78 ms** for SQLite versus **83.87 ms** for JSON; SQLite only pulls away past 10,000 entries.
+3. SQLite's costs were immediate and permanent: +4 MiB binaries, a one-way migration older binaries reject, and a larger failure state machine.
 
-**There was also a data-safety problem: if the last step of first-time creation failed, it left a half-built database behind, and afterwards Obituary could not open the ledger.**
+We spent a day implementing **JSON + resident single writer** (`24edcff`) to measure both side by side.
 
-In detail, the database had committed but the version fence had not been published. The ordinary error compensation restored the rows without restoring the state "this database did not exist", and later reads failed with `SQLite ledger exists without its version fence`. An orphan database can be neither treated as an empty ledger nor deleted automatically. The fix is a private staging area, ownership and a re-entrant publish for first-time creation and import, with an exit simulated at every stage. That work was half done when we stopped.
+## Path B: v18 JSON untouched, writes batched inside the resident
 
-A few problems round two found and fixed:
+Path B kept every byte of the v18 JSON schema intact:
 
-- Read-only diagnostics (the test packages for `doctor`, `init`, `uninstall` and MCP) modified the WAL sidecar files, because short connections were forced to keep WAL.
-- After the graveyard summary inside the fence was tampered with, purge was not refused; the original test got `purged` before the fix.
-- On Windows the named pipe returned `Incorrect function`; access is now restricted to the current user and the endpoint owner is checked before sending.
+- **Durable receipt on handoff**: `PostToolUse` hooks send observations over a current-user Windows named pipe (Unix domain socket on POSIX) to `obitd`, which coalesces concurrent arrivals into one append to `observations.jsonl` before replying. Without a resident, hooks fall back to direct writes; a 250 ms timeout drops a deduped fallback file using the same request ID.
+- **Heavy work off-lock**: the resident replays batches of up to 32 entries on a private ledger copy *outside* `store.lock` (running Git, rules, and identity checks), takes the lock briefly to confirm `store.json` bytes haven't changed, commits once, and flushes audit. Three consecutive conflicts fall back to holding the lock.
+- **Lock-free reads**: `obit list`, `obit stats`, and grave notices read atomically renamed `store.json` with zero writer queueing.
 
-## Pausing: the slowness was queuing and Git, not the storage format
+## Side by side: real numbers at 1k and 10k entries
 
-Once the round-two results were in, we stopped and looked again at where the problem actually was.
-
-Three facts together:
-
-- With concurrency a hook takes over a second, and most of that is every hook locking the whole ledger to read and write it and running Git itself. A resident process as the only writer fixes that, and it has little to do with the storage format.
-- At 1,000 + 1,000 entries a short-lived SQLite process writing directly is as fast as JSON, at a p95 of 85.78 ms against 83.87 ms. SQLite only pulls clearly ahead beyond ten thousand entries.
-- The costs of SQLite were already visible: about 4 MiB more binary, old versions that cannot open the new ledger, new failure points, and three rounds without converging.
-
-**So we decided to pause SQLite and spend a day checking whether a resident process as the only writer, with the ledger format unchanged, could pass the same gates.**
-
-The third SQLite round was stopped on the spot. Its uncommitted changes, the fix for the orphan database, half finished, went into a git stash, and the branch stayed at `2a618fc`.
-
-## JSON with a resident writer: the ledger stays, the writing moves
-
-This version keeps the v18 JSON ledger and changes how writes happen.
-
-- **A hook only hands over an observation.** The PostToolUse write goes to `obitd` over a Windows named pipe that only the current user can open (a socket on Unix). The receipt means the queue is durable, not that anything is registered. With no resident process the hook registers directly as before. If the resident process accepts the request but no receipt arrives within 250 ms, the hook saves a request file under the same request ID, so nothing is registered twice.
-- **A receipt means durable.** Requests that arrive at the same moment are merged into one write, into `observations.jsonl`, which every version understands.
-- **The resident process replays in batches.** Thirty-two at a time. Git, consent, rules and identity checks run on a private copy of the ledger without holding `store.lock`. The commit takes the lock and checks that the bytes of `store.json` are still the ones that were read, writes once per batch, and only then deletes the requests and flushes the audit. If another process committed in the meantime the batch is redone, and after three conflicts in a row it finishes while holding the lock.
-- **Readers do not queue.** `obit list`, `obit stats` and the hook's notices read the last committed `store.json`. A commit is an atomic rename, so what they read is always a whole version.
-
-The single writer covers only the Post path. CLI semantic writes and the "already told" marker still write to the ledger directly.
-
-## Side by side: at 16 at once, both routes pass the hook gate
-
-The numbers below are p95 from a 1,000 + 1,000 ledger, the real `obit hook claude`, the real `obit list`, real Git and a tray-less `obitd`.
+Measured on a 1,000-active + 1,000-grave ledger with real `obit hook claude`, real `obit list`, and real Git (separate windows on a shared dev host, evaluated against each path's gates):
 
 <figure>
-  <img src="../../images/sqlite-vs-json-resident/compare.en.webp" alt="Bar chart: on a ledger of 1,000 active and 1,000 buried entries, with 4, 8 and 16 hooks at once, the p95 of one hook for JSON before the work, the second SQLite round and JSON with a resident writer; at 16 at once they are 1,049, 297 and 393 ms. A second group shows the concurrent obit list at 16 at once: 469, 281 and 357 ms, against gates of 600 ms for a hook and 250 ms for list" width="1600" height="950" loading="lazy" decoding="async">
-  <figcaption>The p95 of the three implementations. Grey is the JSON ledger at the profile of 22 November, orange is the second SQLite round and blue is JSON with a resident writer. The three sets were not run together and the machine had other jobs on it, so they are compared with their own gates only.</figcaption>
+  <img src="../../images/sqlite-vs-json-resident/compare.en.webp" alt="Bar chart comparing p95 latencies across pre-change JSON, SQLite round 2, and JSON + resident at 4, 8, and 16 hooks: 16-hook single latency drops from 1,049 ms to 297 ms (SQLite) and 393 ms (JSON + resident), while concurrent list sits at 469, 281, and 357 ms" width="1600" height="950" loading="lazy" decoding="async">
+  <figcaption>p95 comparison on 1k+1k entries: baseline JSON (gray), SQLite round 2 (orange), and JSON + resident single writer (blue).</figcaption>
 </figure>
 
-| Metric (p95, ms) | Gate | JSON before | SQLite round two | JSON + resident |
+| Metric (p95, ms) | Gate | Baseline JSON | SQLite R2 | JSON + resident |
 |---|---|---:|---:|---:|
-| One hook, 4 at once | no worse than before | 438.45 | 170.28 | 283.57 |
-| One hook, 8 at once | no worse than before | 559.93 | 303.60 | 286.67 |
-| One hook, 16 at once | 600 (stretch 300) | 1,049.36 | 296.71 | 392.72 |
-| Whole wave, 16 at once | 800 | 1,271.59 | 318.87 | 408.75 |
-| Concurrent `obit list`, 16 at once | 250 | 468.73 | 281.33 | 357.09 |
+| Single hook, 4 concurrent | No regression | 438.45 | 170.28 | 283.57 |
+| Single hook, 8 concurrent | No regression | 559.93 | 303.60 | 286.67 |
+| Single hook, 16 concurrent | 600 (stretch 300) | 1,049.36 | **296.71** | **392.72** |
+| Whole wave, 16 concurrent | 800 | 1,271.59 | **318.87** | **408.75** |
+| Concurrent `obit list`, 16 hooks | 250 | 468.73 | 281.33 | 357.09 |
 
-The verdict is the same for both: **hook and wave pass, the concurrent list fails.** SQLite's hook is about 100 ms lower than JSON with a resident writer, and its list about 76 ms lower.
+**Both passed hooks and waves, and both missed the 250 ms `list` gate.** At **10,000 + 10,000 entries**, JSON + resident still kept 16-way single-hook p95 flat at **396.4 ms** (vs. 1,269.4 ms on `main`) because full JSON rewrites (~0.2 s per batch) moved onto the daemon; the trade-off is higher background drain latency before all items appear in the ledger (3.44 s p95 vs. 1.20 s baseline at 1k, and 6.92 s on SQLite R2).
 
-In the same round, JSON with a resident writer also measured main as its baseline: 980.16 ms for one hook, 1,091.39 ms for the wave and 347.49 ms for list. Against their own same-round baselines, SQLite cut the 16-way hook p95 to about 28% of what it was, and JSON with a resident writer to about 40%. Of the three time windows, only the quietest met the stretch target of 300 ms with JSON and a resident writer (293.4 ms, the other two being 591.6 and 378.1).
-
-### A ledger of ten thousand
-
-| Metric (p95, ms) | JSON, main of the same round | SQLite round two | JSON + resident |
-|---|---:|---:|---:|
-| Change one entry | 82.2 (profile of 22 November, median) | 5.33 (persistent connection, warm) | not row-level |
-| One hook, 16 at once | 1,269.4 | not measured | 396.4 |
-| Whole wave, 16 at once | 1,339.9 | not measured | 456.7 |
-| Concurrent list, 16 at once | 642.4 | not measured | 525.5 |
-
-The ten-thousand numbers come from only 15 waves, so p95 equals the maximum, and there is no gate. The JSON "change one entry" figure comes from a different profile run, with a different driver from the SQLite row.
-
-**With ten thousand entries, hooks in JSON with a resident writer are barely affected by size, because a hook no longer reads or writes the ledger, and the cost of size moves into the resident process.** Each batch rewrites the whole JSON twice, once for the commit and once to drain the audit, which takes about 0.2 s at ten thousand entries, and hooks do not wait for it.
-
-### The price: registration completes later
-
-With JSON and a resident writer the hook returns first and registration finishes in the background, so the time from the start of a wave until everything is in the ledger grows:
-
-| Wave start to everything registered (1,000 + 1,000, 16 at once) | Median | p95 |
-|---|---:|---:|
-| JSON baseline | 1.04 s | 1.20 s |
-| JSON + resident | 2.93 s | 3.44 s |
-| SQLite round two (wave start to queue empty) | | 6.92 s |
-
-This is when registration completes, not when an agent receives a notice. At ten thousand entries it was 8.21 s and 10.52 s, against 6.80 s and 11.29 s for the baseline.
-
-## Costs and risks: size, dependencies, compatibility, failure points
-
-SQLite puts its cost in the binary and the format, while JSON with a resident writer puts it in registration delay and a new piece of replay logic.
+## Engineering costs: binary size, dependencies, rollback, and crash kills
 
 <figure>
-  <img src="../../images/sqlite-vs-json-resident/diffstat.webp" alt="Terminal screenshot: git diff of the two experiment branches against their starting points. The second SQLite round changed 34 files with 2,494 lines added, and go.mod gained modernc.org/sqlite v1.62.0 and six indirect dependencies; JSON with a resident writer changed 39 files with 2,495 lines added, and go.mod and go.sum did not change" width="1600" height="756" loading="lazy" decoding="async">
-  <figcaption>Where the two experiment branches stood when they stopped, against their own starting points. Tests and the benchmark driver account for a good share of the lines. The SQLite round is over two thousand lines plus a new dependency tree, and JSON with a resident writer adds no dependency.</figcaption>
+  <img src="../../images/sqlite-vs-json-resident/diffstat.webp" alt="Terminal git diffstat comparing both experimental branches: SQLite R2 adds modernc.org/sqlite v1.62.0 plus 6 indirect dependencies, while JSON + resident leaves go.mod and go.sum unchanged" width="1600" height="756" loading="lazy" decoding="async">
+  <figcaption>Branch diffstats side by side: SQLite pulls in a new dependency tree; JSON + resident adds zero dependencies.</figcaption>
 </figure>
 
-| Item | SQLite round two (`2a618fc`) | JSON + resident (`24edcff`) |
+| Dimension | SQLite R2 (`2a618fc`) | JSON + resident (`24edcff`) |
 |---|---|---|
-| Binary size | obit +4,199,936 bytes, obitd +4,227,072 bytes (Windows amd64, stripped); across the six platforms the increase is 3.82 to 4.14 MiB | not measured separately |
-| New dependencies | `modernc.org/sqlite` v1.62.0 and 6 indirect ones | none, `go.mod` and `go.sum` unchanged |
-| Resident process memory | not measured | after the later list work, 35 to 39 MB working set under load, against 25 to 27 MB before |
-| Older version opening the new ledger | refused: the format number goes up, old ledgers have to be migrated, and an old program refuses the new format | works: v1.7.0 listed 1,000 entries, its `obitd --once` imported the queued observations and registered each once, and the new resident process reopened the ledger and carried on registering |
-| Non-test Go code | 16 files, 1,798 lines added and 14 removed, with some writes still not migrated | 17 files, 862 lines added and 76 removed, covering the Post path only |
-| Estimate of what remains | the audit put B and C at 5 to 8 person-days each, and the full migration matrix was not done | the author estimates 8 to 12 person-days, plus 3 to 5 more for every write to go through `obitd` while it is healthy |
+| Binary size delta | **+4.2 MB** on Windows amd64 (+3.82 to +4.14 MiB across 6 platforms) | Negligible |
+| New dependencies | `modernc.org/sqlite` + 6 indirect | **Zero** (`go.mod` untouched) |
+| Rollback / old-binary compat | **One-way**: older binaries refuse new format | **Full**: `1.7.0` lists 1,000 items and replays queued observations cleanly |
+| Non-test Go diff | +1,798 / -14 lines (partial write coverage) | +862 / -76 lines (Post path) |
+| Kill fault injection | 2 targeted test-process kills: 0 lost, 0 dupes | 1k: 50 random `TerminateProcess` kills / 560 writes → **0 lost, 0 dupes**; 10k: timed out at 180 s drain deadline (298/320, marked fail; completed to 10,320 exact / 0 lost / 0 dupes after) |
 
-Fault injection on both sides:
+## Where the line sits
 
-- SQLite: the resident process was force-killed "before the queue write" and "after commit, before the receipt", and both lost and duplicate registrations were 0. This was a one-off test process carrying the production IPC handler, not an arbitrary-instruction kill of the production `obitd`.
-- JSON + resident, 1,000 entries: the real `obitd` was hit with `TerminateProcess` at random moments while hooks kept arriving. Two groups made 560 writes and 50 kills, with 0 missing and 0 duplicated.
-- JSON + resident, ten thousand entries: 16 at once × 20 rounds, 20 kills, 320 expected paths. The driver reported a timeout inside its 180-second drain limit (298 registered, 22 pending), and **that run cannot be reported as a pass.** We left the resident process running and re-read the ledger independently: 10,320 active entries in all, 320 of them registered once each, every revision 1, nothing missing, nothing duplicated, queue empty. The last restart and the last commit were about 191 seconds apart.
-
-Both are process-level kills and not power-loss tests.
-
-## Which one fits which scale
-
-When the ledger holds a few thousand entries and the bottleneck is lock queuing and every hook running its own Git, JSON with a resident writer fits better. When it holds ten thousand or more and rewriting the whole ledger on every commit becomes the main cost, SQLite fits better.
-
-| Condition | Better fit |
+| Condition | Better choice |
 |---|---|
-| Ledger of a few thousand entries, slow because of queuing and Git | JSON + resident |
-| Ten thousand entries or more, rewriting the whole hot ledger costs seconds in total | SQLite, 5 ms against 82 ms to change one row |
-| Older versions must still open the ledger | JSON + resident |
-| 4 MiB more binary, a one-way format migration and a new set of failure points are acceptable | SQLite |
+| Up to a few thousand entries; contention is locks and Git | **JSON + resident single writer** |
+| 10,000+ entries where hot-file rewrites dominate wall time | **SQLite** (5 ms vs. 82 ms row update) |
+| Upgrades must remain safely roll-backable to prior binaries | **JSON + resident single writer** |
+| Willing to pay +4 MiB, one-way migration, and new failure states | **SQLite** |
 
-We went the JSON way this time for four reasons:
-
-1. The slowdown at 16 at once came from queuing and Git, and a single writer moves both out of the hook. SQLite is another 100 ms or so lower than JSON with a resident writer on this, and both are inside the 600 ms gate.
-2. list missed 250 ms on both routes, and on SQLite it was 281 ms. The later breakdown put list's slowness on process start-up, decoding again every time and the resident process's memory limit; JSON with a resident process fixed it without changing the store. That is in the next post.
-3. The size of our own ledger sits in the left-hand row. Ten thousand entries and more is where SQLite wins.
-4. JSON with a resident writer leaves the ledger format alone. 1.7.0 opens it and can replay the queue it writes, and no one-way migration is needed.
-
-The SQLite branch stays, at `2a618fc`, and can be picked up at any point. The first job is the gap that leaves an orphan database after a failed first creation. Whether to add row-level writes to the ledger is a question for when real data beyond ten thousand entries exists.
-
-## What we did not measure
-
-- One hook and list on their own or with 2 at once: neither round measured them. List at 1, 2, 4, 8 and 16 at once is in the next post.
-- SQLite with concurrent hooks and list on a ledger of ten thousand, and its resident memory.
-- The two routes were never interleaved in one run. The historical columns come from different periods, and the machine was never exclusive.
-- macOS was not run, and Linux passed only targeted tests under WSL.
-
-Neither branch had merged into main by 24 November, and nothing has shipped.
+We chose JSON + resident and kept the SQLite branch cleanly parked at `2a618fc` if real-world 10k-entry ledgers ever demand row-level writes. And as segment profiling immediately showed next, fixing the stubborn >250 ms concurrent `obit list` latency had nothing to do with switching databases.

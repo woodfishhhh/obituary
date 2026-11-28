@@ -1,105 +1,90 @@
 ---
 title: 'When a product story became a requirement: grave notices and Docker containers'
-description: 'In the early hours of 11 November a line from a product story was checked against the code and turned out not to be true yet, so it became a requirement: when an agent touches a path that has been buried, Obituary tells it on the spot. Right after, another annoyance became a requirement too: Docker containers started by an agent are stopped at expiry and removed only after the retention period.'
+description: 'While describing how Obituary works, we pictured an agent touching a buried file and immediately learning how to resurrect it—then checked the code and realized it couldn''t. That same night produced both 25ms-budgeted grave notices and full-ID, out-of-lock Docker container lifespans.'
 developmentDate: '2026-11-11'
 translationKey: grave-notices-docker
 sequence: 12
 draft: false
 ---
 
-When a product story and the code disagree, our way out is to write the story down as a requirement.
+Writing a product story often exposes gaps faster than a spec does: you describe an interaction that feels completely obvious, check the implementation, and realize the code cannot actually do it. Instead of softening the story, we turned those gaps into real features.
 
-**On the morning of 11 November that happened twice, once for grave notices and once for Docker containers.**
+In the early hours of 11 November, that happened twice back-to-back—yielding **grave notices** for missing files and **Docker container lifespans**.
 
-## The thing in the story: after a burial the agent has no idea where the file went
+## Gap one: once a file was buried, the agent just hit `ENOENT`
 
-While telling the product story we described a scene. You are not sure whether a file is of any use, so you bury it, and if an AI uses it during the next seven days, it notices the file has been buried and resurrects it.
+Obituary moves expired AI-agent files into a local graveyard where they stay restorable for 7 days. Describing that flow, we naturally wrote: if you aren't sure whether a scratch file is still needed, bury it—if an agent tries to use it during the next week, Obituary tells the agent where it went so it can resurrect it.
 
-We went back and checked the code, and it could not do that. An agent hears about items expiring within 24 hours and about what was left behind last time only at the start of a session. After a file was buried, a tool call that used the path gave no hint at all, and the agent simply saw that the file did not exist.
+Checking our code revealed a blind spot. Agents only saw a summary at session start; once a file sat in the graveyard, any later tool call targeting that path simply failed with `No such file or directory`, leaving the agent assuming the file had never existed.
 
-## Grave notices: when an agent touches a buried path, Obituary tells it on the spot
+## Grave notices: inform without blocking, under a 25 ms lock budget
 
-When an agent's tool call refers to a path that does not exist but still has a grave that can be resurrected, meaning the buried path itself or a path inside a buried directory, Obituary tells it:
+We added a lightweight notice hook. Whenever an agent's tool call references a path that **does not exist on disk yet matches a restorable grave** (either the buried path itself or a child inside a buried folder), Obituary attaches `additionalContext` stating four facts:
 
-- the number in the graveyard
-- when the burial happened
-- how long resurrection remains possible
-- an `obit resurrect <id>` command
+- The grave ID
+- When it was buried
+- How long it remains restorable
+- The exact command: `obit resurrect <id>`
 
-It only notices. It does not deny the call and does not rewrite it, and each grave is mentioned once per session. Hosts that can attach context before a tool call notice on the spot, the others fall back to the next moment when they can deliver context, and the capability table says how far each host gets.
+The hook only informs—it never denies or mutates the tool call, and fires at most once per grave per session. Hosts that accept pre-tool context receive it on the spot; other hosts deliver it on the next context-capable event, as documented in the capability table.
 
-Here is a real run: a file is buried, and then a call by an agent that reads the file is handed to the hook.
+Here is an isolated run: burying `notes.md` and feeding a `PreToolUse` file-read payload into `obit hook claude`:
 
 <figure>
-  <img src="../../images/grave-notices-docker/notice.webp" alt="Terminal screenshot: notes.md is buried with obit bury, then a PreToolUse payload that reads that path is passed to obit hook claude, and the additionalContext in the output says it was buried as number 1, until when it can be resurrected, and obit resurrect 1" width="1600" height="342" loading="lazy" decoding="async">
-  <figcaption>The real output of a grave notice. When an agent reads a file that has been buried, the context returned by the hook holds the number, the time of burial, the last moment for resurrection and the command, and the call itself is untouched.</figcaption>
+  <img src="../../images/grave-notices-docker/notice.webp" alt="Terminal output burying notes.md then sending a PreToolUse read payload to obit hook claude: additionalContext reports grave ID 1, restorable deadline, and obit resurrect 1 without denying the call" width="1600" height="342" loading="lazy" decoding="async">
+  <figcaption>Real grave notice output: reading a buried path injects the grave ID, burial timestamp, restore deadline, and resurrect command while letting the tool call proceed.</figcaption>
 </figure>
 
-### The notice happens before every tool call, so it has to be light
+### Keeping `PreToolUse` fast
 
-- PreToolUse used never to touch the ledger. Now it reads the ledger only when the path does not exist, only within a shared-lock budget of 25 milliseconds, and it skips the notice if the lock is not available.
-- After every ledger write an index file that holds only paths is rebuilt and used to rule out unrelated paths first. It is not evidence by itself, and a hit is checked against the ledger.
-- Paths are compared with their case as given, and a missed notice is preferred to a wrong one.
-- At the start of a session the list can also include what was recently buried in this project and can still be resurrected, leaving out `obit mktemp` directories and whatever the session buried itself.
+`PreToolUse` runs on every file and shell action and previously never touched the ledger. Four constraints keep grave notices cheap:
 
-That session-start list was made opt-in the same night to save the agent's tokens, and it is switched on in the window's settings or with `[hooks] session_summary` in `config.toml`.
+- **Zero ledger reads when the path exists**: checks trigger only when the referenced path is actually missing.
+- **Fast path-only index**: every ledger commit rebuilds a compact path index used purely as a negative filter; only a hit reads the ledger to verify.
+- **Hard 25 ms shared-lock budget**: if the ledger lock is busy for more than 25 ms, the hook skips the notice rather than stalling the agent.
+- **Exact-case matching**: we prefer an occasional missed notice over expensive directory walks.
 
-## Docker containers: stopped at expiry, removed only after the retention period
+That same evening we also switched the session-start summary of recently buried files to off by default to save agent context tokens (re-enableable via `[hooks] session_summary` or Settings).
 
-The same early morning brought another requirement. An agent runs `docker run` and `docker compose up` in a session, containers pile up one after another, and a few days later nobody remembers what each one was for or which can be removed.
+## Gap two: stopping expired Docker containers without touching images or volumes
 
-**The first version on 11 November handled only containers and did not delete images, volumes or networks.**
+A second everyday annoyance landed the same night: agents routinely run `docker run` and `docker compose up` during debugging, leaving behind orphaned containers nobody remembers a few days later.
 
-Burying a container still leaves its volumes alone. A volume is handled separately, only when you mark or bury it explicitly with `--docker-volume`. Images and networks are still not removed.
+**Version one drew a strict perimeter: containers only—never images, networks, or volumes.** (Later volume support remained strictly opt-in via `--docker-volume`, and burying a container still never deletes its volumes.)
 
-### Two ways to register a container
+Containers enter either explicitly via `obit docker add <container> <lifespan>` or—when auto-proposals are enabled—as pending proposals for containers created during a session. Their lifecycle mirrors files cleanly:
 
-- `obit docker add <container> <lifespan>` registers explicitly.
-- Containers created during an agent session are listed as proposals for the user to decide on after the session, and only approval registers them. Those that can be attributed to a project, because the compose working directory points at the project or a bind mount lies inside it, are assigned to that project.
-
-### What expiry, resurrection and purging each do
-
-| Stage | Action | Notes |
+| Stage | Docker action | Safety rule |
 |---|---|---|
-| Expiry | `docker stop` | The container and its writable layer stay |
-| Resurrection | `docker start` | |
-| Purge after the retention period | `docker rm` | Without `-v` and without `-f` |
+| Expiry burial | `docker stop` | Keeps container and writable layer intact |
+| Resurrect | `docker start` | Restores container with writable layer untouched |
+| Post-retention purge | `docker rm` | Never passes `-v` (volumes) or `-f` (force-kill running) |
 
-- Every operation uses the full container ID, names are only for display, and every action is preceded by a fresh inspect, with nothing done if the ID and the creation time do not match.
-- If a container is running when it is due to be purged, it has been resurrected or started by hand, so it is treated as a resurrection and not deleted.
-- A container started with `--rm` is removed by Docker itself once it stops, and Obituary refuses to register it.
+Three invariants hold across every step:
 
-### A trap in reference resolution: a container renamed to another container's full ID
+- Every command passes the full 64-character container ID (names are display-only), re-inspecting ID and creation timestamp right before acting.
+- If a container is running at purge time, someone started it again—Obituary treats it as resurrected and never removes it.
+- Containers started with `--rm` (`AutoRemove`) vanish automatically when stopped, making burial irreversible, so Obituary refuses to register them.
 
-Docker resolves a reference by full ID first, then exact name, then ID prefix. If the original container happens to vanish and another container is renamed to that long ID, a command that names the ID would hit that other container. So before acting Obituary checks whether any container has a name equal to the full ID and does nothing if one does.
+### A subtle Docker hazard: renaming another container to a full 64-char ID
 
-What follows is the path walked through with the fake Docker command line from the tests. The top half is Obituary's output, and the bottom half is what the fake Docker recorded of the commands Obituary sent it. A `ps` check of this kind comes before both stop and start, and the whole run inspected 9 times.
+Docker resolves container references in order: **full ID, then exact name, then ID prefix**. If the original container disappears and a different container gets renamed to that exact 64-character hex string, `docker rm <fullID>` matches the unrelated container by exact name!
+
+Before every `stop`, `start`, or `rm`, Obituary runs `docker ps` to confirm no container's name collides with the target's full ID, refusing to proceed if one does.
+
+Testing against our fake Docker CLI captures every call made during a full add → expire → resurrect cycle, showing the `ps` collision checks before `stop` and `start` plus 9 total `inspect` calls:
 
 <figure>
-  <img src="../../images/grave-notices-docker/docker.webp" alt="Terminal screenshot: obit docker add gives the container web-api 5 seconds, after expiry it is in the graveyard, and obit resurrect 1 brings it back; below are the commands the fake Docker recorded, with a ps before stop and before start, every argument the full container ID, and 9 inspects in all" width="1600" height="739" loading="lazy" decoding="async">
-  <figcaption>A real run with the fake Docker command line from the tests. The container is stopped at expiry and started on resurrection, the command always carries the full container ID, and there is no -f and no -v.</figcaption>
+  <img src="../../images/grave-notices-docker/docker.webp" alt="Terminal output registering web-api for 5s, burying on expiry, and resurrecting via fake Docker CLI: logs show ps collision checks before stop and start, full 64-char container IDs, 9 inspects, and no -f or -v flags" width="1600" height="739" loading="lazy" decoding="async">
+  <figcaption>Recorded commands from a fake Docker CLI run: stop on expiry, start on resurrect, full 64-character IDs everywhere, pre-action ps collision checks, and never -f or -v.</figcaption>
 </figure>
 
-### Docker calls are slow, so they happen neither in the hook nor under the ledger lock
+### Out-of-lock execution with durable intents
 
-A `docker stop` waits for the container's own stop timeout, and a dozen seconds is common. Every operation takes three steps:
+`docker stop` often waits ten seconds or more for graceful shutdown, so it can never run inside a hook or while holding `store.lock`. Every mutation follows a three-step protocol:
 
-1. Under the lock, the entry is checked, a container intent is written and committed.
-2. Docker is called outside the lock.
-3. Back inside the lock, the intent is checked to still be this one, the result is committed and the intent cleared.
+1. Under `store.lock`, verify the entry and persist a durable container intent (binding a unique token alongside Docker context, endpoint, and `DaemonID`).
+2. Release `store.lock` and invoke the `docker` CLI explicitly against that pinned endpoint; if the daemon ID drifted, refuse.
+3. Reacquire `store.lock`, verify the intent token still matches, commit the outcome, and clear the intent.
 
-After a crash, recovery only observes and never repeats a destructive step:
-
-- A running container is never recorded as buried.
-- A purge intent whose container is already gone is recorded as a purge.
-- An intent that was never carried out is cleared and retried at the original lifespan.
-
-Registrations, proposals and intents also record the Docker context or endpoint and the daemon ID that were in use, every later call names them explicitly, and nothing is done if the daemon does not match.
-
-## Two days later, container proposals were narrowed once more
-
-From the decision to the second review round, all of it was done between a little after one and a little after five in the morning. Two days later container proposals were narrowed once more. Only containers whose compose working directory or bind mount lies in the session's project are proposed, and a container that could be assigned to the session only by its time window is no longer listed, because the user may have started it elsewhere.
-
-**A missed proposal only means less cleanup and never a wrong deletion.**
-
-Automatic registration is now off by default, and without it Obituary does not go looking for containers, so only what `obit docker add` registered has a lifespan. Obituary calls the `docker` command line, the one that comes with Docker Desktop or Docker Engine.
+Crash recovery only observes state rather than blindly replaying destructive commands: a running container is never marked buried, a confirmed removal finishes purge bookkeeping, and an unsent intent clears to retry on schedule. Two days later we tightened session container proposals further to require concrete compose working-directory or project bind-mount evidence—never guessing ownership from timestamp overlap alone.

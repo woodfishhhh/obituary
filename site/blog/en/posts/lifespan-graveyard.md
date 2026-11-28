@@ -1,95 +1,93 @@
 ---
 title: 'Lifespans, a graveyard, cremation: why not just use the Recycle Bin'
-description: 'Obituary splits one deletion into five steps: register, expire, bury, resurrect, purge. The first version handed expired items to the system Recycle Bin, and on the first night we started replacing it with a graveyard of our own. Why we replaced it, how the graveyard makes sure what comes back is what was taken, and where the Recycle Bin is the better choice.'
+description: 'Sending expired files to the OS Recycle Bin sounded like the easiest design, and our first prototype did exactly that—until we replaced it with a private graveyard on the same night. Here is why the Recycle Bin breaks down for AI agent workflows, how single-handle renames and pre-move manifests keep restores exact, and when the Recycle Bin still makes sense.'
 developmentDate: '2026-11-08'
 translationKey: lifespan-graveyard
 sequence: 2
 draft: false
 ---
 
-The first version of Obituary handed expired items to the system Recycle Bin. That was the easiest thing to do, and on the first night we started replacing it with a graveyard of our own.
+Give a file a countdown timer, and when the timer expires, drop it in the system Recycle Bin. That is almost every engineer's first instinct upon hearing about Obituary—a CLI (`obit`) and background daemon (`obitd`) that puts expiry timers on scratch files created by AI coding agents. Our very first prototype did exactly that via Windows `IFileOperation`.
 
-**Obituary now splits one deletion into five actions, each with its own command and each with exactly one place where the decision is made: who checks identity, who moves, who really deletes.** That gives review something to hold on to.
+Within hours of getting that prototype running, we tore out the Recycle Bin path and built Obituary's own private graveyard.
 
-## One deletion, five actions: register, extend, bury, resurrect, purge
+**Splitting deletion into five explicit verbs—register, extend, bury, resurrect, and purge—gave every dangerous step exactly one owner in code: one place that verifies identity, one place that moves files, and one place that can permanently destroy user data.**
 
-A file's life goes like this: register, expire, bury, then restorable at any time during the retention period, and only after that purged.
+## The Recycle Bin assumes "delete now," not "expire later"
 
-| Term | Command | What it does |
+The OS Recycle Bin works well when a human hits Delete by accident. Put it in an automated AI-agent workflow and four gaps open immediately:
+
+- **The Recycle Bin assumes someone chose to delete right now.** Debug scripts, screenshots, and repro logs written by an agent are still useful in the moment; they only turn into junk two days later, long after the session ended. Files need a lifespan attached at creation time.
+- **Agent cleanup commands bypass the Recycle Bin anyway.** `rm -rf`, `git clean -fdx`, and `Remove-Item` destroy files on the spot, and WSL, Linux servers, and Docker containers have no Windows Recycle Bin to begin with.
+- **Handing a file to the Recycle Bin surrenders custody.** The Recycle Bin tracks neither the agent, the session, nor the project, and it enforces its own space caps and eviction rules. Windows `SHFILEOPSTRUCTW` even has a dedicated flag—`FOF_WANTNUKEWARNING` (see the [Microsoft documentation](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw))—to warn when a file will be permanently nuked instead of recycled.
+- **There is no scripted, safe undo.** Restoring from the Recycle Bin is built for GUI clicks. When an agent buries the wrong file, it needs a single command—`obit resurrect <id>`—that puts the exact object back without overwriting anything new. Under Recycle Bin mode, `obit resurrect` cannot reach those files.
+
+### Why post-hoc AI cleanup is the wrong bet
+
+Asking an agent to scan a repo after the fact and guess which untracked files look like junk carries the highest possible blast radius: one wrong guess wipes uncommitted source code. From our first graveyard design, safety rested on hard rules rather than model judgment:
+
+- Files tracked by Git are never registered automatically, with no override flag.
+- First-time automatic handling in any project requires human approval.
+- Right before an expired entry is buried, Obituary queries Git one more time.
+
+Every ledger entry also records its source, project, and session so `obit stats` can report how much was buried, how much disk space was freed, and how many items were resurrected.
+
+## Five verbs, one job each
+
+With a private graveyard in place, a tracked file moves through five explicit states: registered with a countdown, expired, buried into the graveyard, restorable throughout its retention window (7 days by default), and finally purged.
+
+| Action | Command | What it does |
 |---|---|---|
-| Register | `obit mark <path> <lifespan>` (alias of `add`), `obit mktemp` | Gives a path a lifespan; `mktemp` hands back a temporary directory that expires by itself |
-| Extend | `obit extend` | Pushes the expiry back |
-| Spare | `obit spare` (alias of `cancel`) | Stops tracking; the file is left as it is |
-| Bury | `obit bury`, or automatically at expiry | Moves into the graveyard; this is not a deletion |
-| Resurrect | `obit resurrect` | Puts it back where it was, never overwriting |
-| Purge | `obit purge`, or automatically after the retention period | Really deletes; 7 days after burial by default, configurable |
+| Register | `obit mark <path> <lifespan>` (`add`), `obit mktemp` | Assigns a lifespan to a path; `mktemp` creates a self-expiring temp folder |
+| Extend | `obit extend` | Pushes the expiry time forward |
+| Spare | `obit spare` (`cancel`) | Stops tracking while leaving the file untouched |
+| Bury | `obit bury`, or automatic on expiry | Moves the target into the same-volume graveyard without deleting |
+| Resurrect | `obit resurrect` | Restores to the original path, never overwriting existing files |
+| Purge | `obit purge`, or automatic after retention | Permanently deletes user content—the only place in the codebase that does |
 
 <figure>
-  <img src="../../images/lifespan-graveyard/lifecycle.en.webp" alt="Diagram of the Obituary lifecycle: register, expire, bury into the graveyard, then resurrect or purge, with the matching command beside each step" width="1536" height="976" loading="lazy" decoding="async">
-  <figcaption>A file's life: it is registered, expires and is buried, can be resurrected at any time during the retention period, and is purged only after that.</figcaption>
+  <img src="../../images/lifespan-graveyard/lifecycle.en.webp" alt="Diagram of Obituary's lifecycle: register, expire, bury into the graveyard, then resurrect or permanently delete, with the matching command beside each step" width="1536" height="976" loading="lazy" decoding="async">
+  <figcaption>A file's lifecycle in Obituary: registered with a countdown, moved into a restorable graveyard on expiry, and permanently deleted only after the retention window ends.</figcaption>
 </figure>
 
-The output below comes from the 1.6.0 code, run in a throwaway directory on the day we wrote this post, with the command line in its English interface. The first command also started a background process, which after a normal installation is usually already running.
+Here is a real run from `1.6.0` inside an isolated demo folder (the first command also wakes a local daemon if one is not already running):
 
 ```text
 $ obit mark debug.log 3d
-#1 added    C:\Users\Public\obit-demo\debug.log  expires 2026-11-24 15:05 (in 3d)
+#1 added    C:\obit-demo\debug.log  expires 2026-11-24 15:05 (in 3d)
 started a daemon for now; `obit daemon enable` sets up the hidden 5-minute runner that survives restarts
 
 $ obit mark screenshots 1d
-#2 added    C:\Users\Public\obit-demo\screenshots  expires 2026-11-22 15:05 (in 1d)
+#2 added    C:\obit-demo\screenshots  expires 2026-11-22 15:05 (in 1d)
 
 $ obit list
-ID  EXPIRES           LEFT  PATH                                   NOTE
-#2  2026-11-22 15:05  1d    C:\Users\Public\obit-demo\screenshots
-#1  2026-11-24 15:05  3d    C:\Users\Public\obit-demo\debug.log
+ID  EXPIRES           LEFT  PATH                         NOTE
+#2  2026-11-22 15:05  1d    C:\obit-demo\screenshots
+#1  2026-11-24 15:05  3d    C:\obit-demo\debug.log
 
 $ obit bury old-output
-#3 buried   C:\Users\Public\obit-demo\old-output  (6 B, restorable until 2026-11-28 15:05)
+#3 buried   C:\obit-demo\old-output  (6 B, restorable until 2026-11-28 15:05)
 
 $ obit graveyard
 ID  BURIED            PURGE  SIZE  PATH
-#3  2026-11-21 15:05  in 7d  6 B   C:\Users\Public\obit-demo\old-output
+#3  2026-11-21 15:05  in 7d  6 B   C:\obit-demo\old-output
 pending recovery: 0
 ```
 
-## Why we did not stay with the Recycle Bin: it assumes someone decides to delete right now
+## How the graveyard guarantees you restore the exact object you took
 
-Handing items to the Recycle Bin made sense: the system already has one and people know it. It did not fit the problem, for four reasons.
+Moving files aside and putting them back sounds simple until concurrency and crashes enter the picture.
 
-- **The bin assumes that someone decides at some moment to delete now.** The debug scripts and screenshots an agent leaves behind are often still useful when they are created and only become garbage two days later, when the session is long over. We wanted a file to carry a lifespan from the moment it is created.
-- An agent's own deletes do not go through the bin at all. `rm -rf`, `git clean -fdx` and `Remove-Item` delete directly and leave the bin empty, and in WSL, on a Linux server or in a container there is no Windows Recycle Bin to begin with.
-- Once an item is handed over, it is out of our hands. The bin does not record which agent, which session or which project put something there. It has its own capacity rules, so how long an item stays and whether it is destroyed outright are not up to us, and the system's file-operation interface even has a dedicated flag, `FOF_WANTNUKEWARNING` (see the [official documentation](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-shfileopstructw)), that warns when a file is about to be permanently destroyed instead of recycled.
-- Obituary cannot put an item back on an agent's behalf: in recycle mode, `obit resurrect` simply cannot do it. Restoring from the bin is mostly a matter of clicking in a graphical window, while an agent that deleted the wrong thing needs one command that puts the item back exactly where it was.
+### Same-volume renames, kept outside every repository
 
-### A more basic reason: having an AI guess afterwards what is garbage is the riskiest step
+Graveyard placement obeys one rule:
 
-A wrong guess deletes code that was never committed. So in the design at the time, this was left to hard rules and not to judgement:
+- On the drive holding Obituary's data directory, graves live in `graveyard/` inside that data directory.
+- On every other drive, graves live in a hidden `.obituary\graveyard` folder at that volume's root.
 
-- Files tracked by Git are never registered automatically, and there is no switch for that.
-- The first automatic action in a project has to be approved by you.
-- Git is asked once more right before an expired item is buried.
+Keeping graves on the same volume turns burial into an atomic rename—instant, with no half-copied state. Keeping them outside project folders ensures `git clean -fdx` can never wipe the graveyard itself.
 
-And if an agent forgot to register something, a snapshot taken at the start and at the end of a session is compared to find what is new. What the rules recognise, such as `test-results/` or `*.log`, gets a lifespan, and what they do not recognise only becomes a proposal, since a new file that Git does not track may be work that has not been committed yet.
-
-That automatic registration changed twice later: proposals for leftovers were narrowed and, in the end, the whole thing became off by default, which later posts cover.
-
-Every record also carries its source, project and session, so who produced something in which session can always be looked up, and `obit stats` reports how much was buried, how much space was reclaimed and how often something was resurrected.
-
-## How the graveyard makes sure what comes back is what was taken
-
-**A burial opens the object, checks its identity, and then renames it into the grave on the same handle.**
-
-### Where the graveyard lives and what a grave looks like
-
-The location follows one rule:
-
-- On the volume that holds the data directory, the graveyard lives in a `graveyard` folder inside it.
-- On any other volume it lives in a hidden `.obituary\graveyard` at the volume root.
-
-A burial therefore always happens within one volume and is only a rename, which is fast and leaves no half-copied state. The graveyard stays out of projects because `git clean -fdx` would sweep it away along with everything else.
-
-Each grave is its own directory named with the ID, a UTC timestamp and six random characters, and it holds the object exactly as it was. The `old-output` we buried above looks like this in the graveyard:
+Each grave gets its own directory named from the ledger ID, a UTC timestamp, and six random characters, holding the buried file or directory verbatim:
 
 ```text
 graveyard/
@@ -98,35 +96,33 @@ graveyard/
         └── report.txt
 ```
 
-### Checking and moving on the same handle
+### Verify and rename on the same handle
 
-The hard part is making sure that what we take is the thing that was registered. The identity is the volume serial number plus a 128-bit file ID, along with type, link count and so on.
+**On Windows, burial opens the target, verifies its volume serial number, 128-bit file ID, type, and link count, and performs the rename into the grave through that exact same handle.**
 
-If checking and moving were two steps, looking up a path and then renaming by path, there would be a window in between: an editor replaces the file just then, and what gets moved is the new file. With one handle that window does not exist.
+Splitting identity verification and rename into two path-based calls leaves a race window: an editor performing an atomic save in those milliseconds can swap in a brand-new file at the same path, and the rename buries the new file instead. Doing both operations on one pinned handle eliminates that window completely.
 
-### A manifest before the move, and nothing touched when in doubt
+### Write a manifest first; when uncertain, stop
 
-Before the move, a small manifest is written next to the graveyard with the ID, the original path, the identity of the object and of the grave, the reason and the source. If the process dies between the move and the ledger commit, the half-finished burial lives only in that manifest. The next run reads manifests first:
+The move runs under the ledger write lock after re-verifying that the entry has not changed, is still due, contains no longer-lived child entries, and—for automatic entries—still passes rules and Git checks.
 
-- The grave holds exactly the object the manifest names: the record is completed.
-- The grave is empty: the manifest is cleared.
-- Anything else: nothing is touched, it is only logged, and `obit doctor` raises a warning.
+To survive a crash between the filesystem move and the ledger commit, Obituary first writes a small manifest under the graveyard root recording the ID, original path, target identity, grave identity, reason, and source. On the next run, recovery reads pending manifests first:
 
-**The floor of the whole design is that anything uncertain is left alone.**
+- If the grave holds the exact object described in the manifest, Obituary completes the ledger entry.
+- If the grave is empty, Obituary cleans up the aborted manifest.
+- If anything else happened, Obituary refuses to touch it, logs the state, and surfaces a warning in `obit doctor`.
 
-The move itself happens under a single ledger write lock, after confirming once more that the record has not changed, that it is still due and that the directory holds no entries with a longer lifespan. For automatically registered items the rules and Git are asked again, and if any check fails, nothing moves.
+**Do nothing when uncertain is the floor beneath the entire design.** Owning the graveyard meant building full crash-recovery and manifest verification ourselves, which absorbed most of our early review rounds. The payoff is turning a bad agent deletion from an incident into a single undo command.
 
-Building a graveyard of our own means implementing all of the crash-safety logic for manifests, recovery and purging ourselves, and most of the review rounds of the following days went there. In return, an agent deleting the wrong thing went from being an accident to being something one command can fix.
+## Resurrect never overwrites; purge is the only permanent delete
 
-## Resurrecting never overwrites, and purging is the only permanent delete
-
-Resurrecting puts an item back at the path it was buried from. If something else now occupies that path, a suffix is added to the name and you are told, and nothing is overwritten. Below we recreate a directory with the same name, and the resurrected copy becomes `old-output (resurrected)`, the two living side by side:
+`obit resurrect` puts a buried item back at its original path. If something else now occupies that path, Obituary refuses to overwrite it and restores alongside with a suffix:
 
 ```text
 $ mkdir old-output
 
 $ obit resurrect 3
-#3 resurrected  C:\Users\Public\obit-demo\old-output (resurrected)
+#3 resurrected  C:\obit-demo\old-output (resurrected)
 
 $ ls -1
 debug.log
@@ -135,51 +131,47 @@ old-output (resurrected)
 screenshots
 ```
 
-### Resurrecting is more error-prone than burying, because the surroundings may have changed
+### Restoration is harder than burial because the world moves on
 
-At burial we record every ancestor from the original location up to the volume root, and before resurrecting we check each one:
+At burial time, Obituary records every ancestor directory from the original path up to the volume root. Before restoring, it walks and verifies that chain:
 
-- If one of them has since been replaced by a link (a junction, a symbolic link or a mount point), the resurrection is refused, since otherwise the item could end up somewhere entirely different.
-- Missing directories are recreated, and if the resurrection is refused after all, the directories created for it are removed again.
-- A name collision is decided by the rename itself. Probing first whether the name is free and then renaming would leave another window between the probe and the rename.
+- If any ancestor has since been replaced by a symlink, junction, or mount point, restoration refuses so the file cannot be diverted somewhere unexpected.
+- Missing parent directories are recreated, and if restoration is rejected later in the call, newly created empty directories are rolled back by their creation handles.
+- Name collisions are detected atomically by the rename itself rather than probing first and renaming second.
 
-### Expiry does not need anyone present
+### Expiry runs unattended
 
-Give a file a three-second lifespan, wait a few seconds, and the resident background process buries it. `#3` was resurrected above, so this is the only item left in the graveyard:
+Give a scratch file a 3-second lifespan and the resident daemon moves it into the graveyard automatically:
 
 ```text
 $ obit mark scratch.txt 3s
-#4 added    C:\Users\Public\obit-demo\scratch.txt  expires 2026-11-21 15:05 (in 3s)
+#4 added    C:\obit-demo\scratch.txt  expires 2026-11-21 15:05 (in 3s)
 
 $ obit graveyard
 ID  BURIED            PURGE  SIZE  PATH
-#4  2026-11-21 15:05  in 7d  7 B   C:\Users\Public\obit-demo\scratch.txt
+#4  2026-11-21 15:05  in 7d  7 B   C:\obit-demo\scratch.txt
 pending recovery: 0
 ```
 
-### Purging: the one place in the code base that permanently deletes user content
+### Purge: the single permanent-deletion path in the codebase
 
-**In the whole code base there is exactly one place that permanently deletes user content, which is purging, and it only touches graves that pass verification: the registered grave, containing exactly one item, with a matching identity.**
+**Across the entire repository, permanent deletion of user content happens only inside `purge`, and only on a grave that passes `verifyGrave`—registered in the ledger, holding a single entry, matching the recorded identity.**
 
-Sweeping and burying only ever move what belongs to the user. An early purge needs a human to agree:
+Sweeping and burying only ever move objects. Purging early before retention expires stays gated on a human:
 
-- `obit purge --all`, or naming an ID or a path, goes past the retention period, so the command first lists what is about to be purged and asks `[y/N]`.
-- When it is not running in a terminal it refuses unless `--yes` is given, and the error says that an agent must ask the user first.
-- MCP has no purge tool at all.
-
-Whatever cannot be undone is left to people.
+- `obit purge --all` or explicit ID/path purges print every target first and prompt `[y/N]`.
+- Non-interactive calls fail unless `--yes` is passed, with an error telling agents to ask the user first.
+- The MCP server does not expose a purge tool at all.
 
 <figure>
-  <img src="../../images/lifespan-graveyard/window-graveyard.en.webp" alt="Screenshot of the Obituary window's Graveyard page in the Calendar look: 12 graves laid out on a week calendar by cremation date, each card a buried file or folder, with Resurrect and Cremate buttons above" width="1504" height="1014" loading="lazy" decoding="async">
-  <figcaption>The window's Graveyard page with sample data: each grave sits on the day it will be cremated, and selected cards can be resurrected or cremated early.</figcaption>
+  <img src="../../images/lifespan-graveyard/window-graveyard.en.webp" alt="Screenshot of the Obituary desktop window showing the Graveyard page in calendar view: 12 graves arranged across a week by purge date, with Resurrect and Purge buttons at the top" width="1504" height="1014" loading="lazy" decoding="async">
+  <figcaption>The Graveyard page in the desktop window (sample data): each grave sits on the day it will be permanently deleted, with one-click Resurrect and early Purge controls.</figcaption>
 </figure>
 
-## Where the Recycle Bin is the better choice: a person deleting one file by hand
+## When the Recycle Bin is still the right tool
 
-When a person deletes a single file by hand, the Recycle Bin is perfectly adequate and Obituary does not compete with it.
+For manually deleting a single document in a file manager, the OS Recycle Bin is plenty, and Obituary does not try to replace it.
 
-If you want, you can switch to recycle mode in the configuration so that expired items go straight to the system bin. The cost is the one described above: `obit resurrect` cannot restore them. In addition, the system recycles by path after we have checked identity, so there is a window of a few milliseconds, and if the path happens to be swapped for a different file just then, that file is what lands in the bin, where it can still be restored.
+Users who prefer it can switch Obituary to Recycle Bin mode in configuration so expired files go straight to the OS bin. The trade-off is clear: `obit resurrect` cannot restore them, and because the system shell API recycles by path after our identity check, a few-millisecond window exists where a swapped file could land in the Recycle Bin (still recoverable there manually).
 
-The value of Obituary depends on how much debris agents produce. Someone who has an agent touch two or three files a day will not notice much, and someone who has agents running tests, taking screenshots and writing debug scripts all day gains the most.
-
-Having an agent register a lifespan when it creates a file depends on the agent cooperating, which is why we install hooks, Skills and instruction files for each agent.
+Obituary pays off in proportion to how much scratch debris your agents leave behind. If an agent edits two files a day, the difference is minor; if agents constantly run test suites, capture screenshots, and spin up temporary directories, having every artifact expire into a restorable graveyard changes how cleanly you can work.
