@@ -34,10 +34,16 @@ func (lang diagnostics) localizeVolumeDetail(item extres.DoctorCheck) (string, b
 	return "", false
 }
 
+func volumeArchiveRelDir() string {
+	const dir = "graveyard/docker-volumes"
+	return dir
+}
+
 func (lang diagnostics) diagnoseVolumeRecovery(home string, st ledger.State) []DoctorCheck {
 	req := extres.DiagnoseRequest{
-		Home:    home,
-		Records: lifecycle.ExternalResourceRecords(st),
+		Home:      home,
+		VolumeDir: volumeArchiveRelDir(),
+		Records:   lifecycle.ExternalResourceRecords(st),
 	}
 	return lang.diagnoseProvider(context.Background(), app.DefaultProviders()[ledger.KindDockerVolume], req)
 }

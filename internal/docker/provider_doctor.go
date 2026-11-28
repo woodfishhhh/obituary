@@ -147,7 +147,10 @@ func (p *VolumeProvider) Diagnose(_ context.Context, req extres.DiagnoseRequest)
 		return []extres.DoctorCheck{{Code: CheckVolumeRecovery, Status: "WARN", Summary: "volume-error", Detail: err.Error()}}
 	}
 	defer root.Close()
-	const dir = "graveyard/docker-volumes"
+	dir := req.VolumeDir
+	if dir == "" {
+		dir = "graveyard/docker-volumes"
+	}
 	entries, err := fs.ReadDir(root.FS(), dir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {

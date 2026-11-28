@@ -120,6 +120,7 @@ type DiagnoseRequest struct {
 	Home       string
 	HomeError  string
 	StoreError string
+	VolumeDir  string
 	Now        time.Time
 	Records    []ResourceRecord
 }

@@ -248,7 +248,7 @@ func (lang diagnostics) diagnose(now time.Time, executable cmdutil.Executable, a
 		}
 	}
 	checks = append(checks, lang.diagnoseExtension("mcp", executable), lang.diagnoseExtension("skill", executable), lang.diagnoseContextMenu(executable))
-	providerReq := extres.DiagnoseRequest{Home: home, Now: now}
+	providerReq := extres.DiagnoseRequest{Home: home, VolumeDir: volumeArchiveRelDir(), Now: now}
 	if homeErr != nil {
 		providerReq.HomeError = homeErr.Error()
 		for _, name := range []string{"data", "store", "trust", "hook-log", "hook-queue", "graveyard-recovery", "slow-git", "watch", "explorer", "registration-identities"} {
