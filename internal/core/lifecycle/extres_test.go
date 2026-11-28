@@ -211,7 +211,7 @@ func (d volumeDecorator) Purge(ctx context.Context, c extres.Credential, g extre
 	return d.inner.Purge(ctx, c, g, h)
 }
 
-func TestWrappedVolumeProviderKeepsRootedResurrectAndRefusesSilentPurgeLeak(t *testing.T) {
+func TestWrappedVolumeProviderKeepsRootedResurrectAndPurge(t *testing.T) {
 	f, client := volumeFixture(t)
 	f.svc.Docker = nil
 	f.svc.Providers = map[string]extres.Provider{core.KindDockerVolume: volumeDecorator{inner: docker.NewVolumeProvider(client)}}
@@ -222,14 +222,25 @@ func TestWrappedVolumeProviderKeepsRootedResurrectAndRefusesSilentPurgeLeak(t *t
 	}
 	b := rows[0].Burial
 
-	// Decorator without UsesLocalGraveArchive must fail loudly on purge rather than silently leaking volume.tar.
+	// Decorator without UsesLocalGraveArchive still defaults to rooted os.Root purge
+	// and never leaves a stuck PurgeIntent that would block resurrection.
 	f.clock = f.clock.Add(8 * 24 * time.Hour)
-	purged, err := f.svc.PurgeRefs([]string{fmt.Sprintf("#%d", b.ID)}, false)
-	if err != nil || len(purged) != 1 || purged[0].Action == core.ActionPurged || !strings.Contains(purged[0].Error, "removal hook") {
-		t.Fatalf("expected loud purge refusal for unadvertised decorator, got %+v err=%v", purged, err)
+	dry, err := f.svc.PurgeRefs([]string{fmt.Sprintf("#%d", b.ID)}, true)
+	if err != nil || len(dry) != 1 || dry[0].Action != core.ActionPurged {
+		t.Fatalf("expected dry-run rooted purge via decorator, got %+v err=%v", dry, err)
 	}
-	if _, err := os.Stat(b.Grave); err != nil {
-		t.Fatalf("volume archive disappeared after failed purge: %v", err)
+	if burials := f.burials(); len(burials) != 1 || burials[0].PurgeIntent != nil {
+		t.Fatalf("dry-run purge left PurgeIntent set: %+v", burials)
+	}
+	purged, err := f.svc.PurgeRefs([]string{fmt.Sprintf("#%d", b.ID)}, false)
+	if err != nil || len(purged) != 1 || purged[0].Action != core.ActionPurged {
+		t.Fatalf("expected rooted purge success for unadvertised decorator, got %+v err=%v", purged, err)
+	}
+	if _, err := os.Stat(b.Grave); !os.IsNotExist(err) {
+		t.Fatalf("volume archive still present after rooted purge: stat err=%v", err)
+	}
+	if burials := f.burials(); len(burials) != 0 {
+		t.Fatalf("expected no lingering burial or PurgeIntent after purge, got %+v", burials)
 	}
 
 	// Resurrect through a plain extres.Provider decorator still goes through lifecycle's os.Root OpenGrave hook.

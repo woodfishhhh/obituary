@@ -2,6 +2,8 @@ package auto
 
 import (
 	"errors"
+	"path/filepath"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/extres"
@@ -105,10 +107,21 @@ func (e *Engine) collectExternalCandidates(discoverers []extres.Discoverer, wind
 
 func externalCandidate(state ledger.State, window extres.SessionWindow, cand extres.Candidate) (string, ledger.Candidate, bool) {
 	// D-0045: every external proposal candidate must carry explicit project ownership evidence.
-	if cand.Project == "" || cand.Reason == "" {
+	if !filepath.IsAbs(cand.Project) || cand.Reason == "" {
 		return "", ledger.Candidate{}, false
 	}
-	if !cand.CreatedAt.IsZero() && (cand.CreatedAt.Before(window.Started) || cand.CreatedAt.After(window.Ended)) {
+	if cand.Credential.Kind != ledger.KindContainer {
+		return "", ledger.Candidate{}, false
+	}
+	id, err := docker.DecodeContainerCredential(cand.Credential)
+	if err != nil || !id.Valid() || knownContainer(state, id) {
+		return "", ledger.Candidate{}, false
+	}
+	created := cand.CreatedAt
+	if created.IsZero() {
+		created = id.Created
+	}
+	if !withinExternalWindow(created, window) {
 		return "", ledger.Candidate{}, false
 	}
 	owner, err := pathutil.LongAbs(cand.Project)
@@ -119,20 +132,24 @@ func externalCandidate(state ledger.State, window extres.SessionWindow, cand ext
 	if lifespan == "" {
 		lifespan = LeftoverLifespan
 	}
-	switch cand.Credential.Kind {
-	case ledger.KindContainer:
-		id, err := docker.DecodeContainerCredential(cand.Credential)
-		if err != nil || !id.Valid() || knownContainer(state, id) {
-			return "", ledger.Candidate{}, false
-		}
-		display := cand.Credential.Display
-		if display == "" {
-			display = id.Display()
-		}
-		return owner, ledger.Candidate{Kind: ledger.KindContainer, Container: &id, Path: display, Lifespan: lifespan, Reason: cand.Reason}, true
-	default:
-		return "", ledger.Candidate{}, false
+	display := cand.Credential.Display
+	if display == "" {
+		display = id.Display()
 	}
+	return owner, ledger.Candidate{Kind: ledger.KindContainer, Container: &id, Path: display, Lifespan: lifespan, Reason: cand.Reason}, true
+}
+
+func withinExternalWindow(created time.Time, window extres.SessionWindow) bool {
+	if created.IsZero() {
+		return false
+	}
+	if !window.Started.IsZero() && created.Before(window.Started) {
+		return false
+	}
+	if !window.Ended.IsZero() && created.After(window.Ended) {
+		return false
+	}
+	return true
 }
 
 func (e *Engine) proposeExternalGroups(groups map[string][]ledger.Candidate, order []string, session string) ([]Notice, error) {

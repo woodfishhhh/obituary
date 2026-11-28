@@ -20,6 +20,13 @@ type localGraveArchiveProvider interface {
 	UsesLocalGraveArchive() bool
 }
 
+func usesLocalGraveArchive(kind string, prov extres.Provider) bool {
+	if lp, ok := prov.(localGraveArchiveProvider); ok {
+		return lp.UsesLocalGraveArchive()
+	}
+	return kind == KindDockerVolume
+}
+
 // Provider returns the active external-resource provider for kind, honoring
 // explicit Providers registrations, overridden Docker clients, and fallback
 // Docker wiring.

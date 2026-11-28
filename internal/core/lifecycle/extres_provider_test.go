@@ -94,6 +94,7 @@ type memoryVolumeProvider struct {
 func (m *memoryVolumeProvider) Kind() string                  { return core.KindDockerVolume }
 func (m *memoryVolumeProvider) RequireElapsedRetention() bool { return m.requireElapsed }
 func (m *memoryVolumeProvider) ExcludeFromRecycleMode() bool  { return m.excludeRecycle }
+func (m *memoryVolumeProvider) UsesLocalGraveArchive() bool   { return false }
 
 func (m *memoryVolumeProvider) Validate(cred extres.Credential) error {
 	m.calls = append(m.calls, "validate")

@@ -231,6 +231,9 @@ func TestFinishDispatchesCustomDiscovererAndRequiresEvidence(t *testing.T) {
 	noReasonID := docker.Identity{Target: target, ID: strings.Repeat("2", 64), ShortID: strings.Repeat("2", 12), Name: "no-reason", Created: now.Add(-time.Minute)}
 	noProjectID := docker.Identity{Target: target, ID: strings.Repeat("3", 64), ShortID: strings.Repeat("3", 12), Name: "no-project", Created: now.Add(-time.Minute)}
 	oldID := docker.Identity{Target: target, ID: strings.Repeat("4", 64), ShortID: strings.Repeat("4", 12), Name: "too-old", Created: now.Add(-2 * time.Hour)}
+	zeroCreatedAtOldID := docker.Identity{Target: target, ID: strings.Repeat("5", 64), ShortID: strings.Repeat("5", 12), Name: "zero-createdat-old", Created: now.Add(-2 * time.Hour)}
+	bothZeroID := docker.Identity{Target: target, ID: strings.Repeat("6", 64), ShortID: strings.Repeat("6", 12), Name: "both-zero"}
+	relProjectID := docker.Identity{Target: target, ID: strings.Repeat("7", 64), ShortID: strings.Repeat("7", 12), Name: "relative-project", Created: now.Add(-time.Minute)}
 
 	disc := &stubDiscovererProvider{
 		kind: ledger.KindContainer,
@@ -239,6 +242,9 @@ func TestFinishDispatchesCustomDiscovererAndRequiresEvidence(t *testing.T) {
 			{Credential: docker.EncodeContainerCredential(noReasonID), Project: r.root, Reason: "", CreatedAt: noReasonID.Created},
 			{Credential: docker.EncodeContainerCredential(noProjectID), Project: "", Reason: "missing project", CreatedAt: noProjectID.Created},
 			{Credential: docker.EncodeContainerCredential(oldID), Project: r.root, Reason: "predates session", CreatedAt: oldID.Created},
+			{Credential: docker.EncodeContainerCredential(zeroCreatedAtOldID), Project: r.root, Reason: "zero createdAt predates session"},
+			{Credential: docker.EncodeContainerCredential(bothZeroID), Project: r.root, Reason: "both timestamps zero"},
+			{Credential: docker.EncodeContainerCredential(relProjectID), Project: ".", Reason: "relative project path", CreatedAt: relProjectID.Created},
 		},
 	}
 	nonDocker := &stubDiscovererProvider{
