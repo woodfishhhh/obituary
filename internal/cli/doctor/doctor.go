@@ -1,9 +1,11 @@
 package doctor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"github.com/woodfishhhh/obituary/internal/app"
+	"github.com/woodfishhhh/obituary/internal/core/extres"
 	"github.com/woodfishhhh/obituary/internal/i18n"
 	"io"
 	"os"
@@ -30,7 +32,8 @@ import (
 // JSON diagnostics use the historical English text, regardless of the interface language.
 type diagnostics struct {
 	*i18n.Localizer
-	machine bool
+	machine   bool
+	providers map[string]extres.Provider
 }
 
 type DoctorCheck struct {
@@ -61,7 +64,7 @@ func newCmdWithAgents(executable cmdutil.Executable, agents []string) *cobra.Com
 			if asJSON && open {
 				return errors.New(cmdutil.Text("cli.doctor.open_with_json"))
 			}
-			lang := diagnostics{cmdutil.OutputLocalizer(asJSON), asJSON}
+			lang := diagnostics{Localizer: cmdutil.OutputLocalizer(asJSON), machine: asJSON}
 			checks := lang.diagnose(time.Now(), executable, agents...)
 			if verbose || !asJSON { // the report lists capabilities too
 				attachCapabilities(checks)
@@ -245,8 +248,10 @@ func (lang diagnostics) diagnose(now time.Time, executable cmdutil.Executable, a
 		}
 	}
 	checks = append(checks, lang.diagnoseExtension("mcp", executable), lang.diagnoseExtension("skill", executable), lang.diagnoseContextMenu(executable))
+	providerReq := extres.DiagnoseRequest{Home: home, Now: now}
 	if homeErr != nil {
-		for _, name := range []string{"data", "store", "trust", "hook-log", "hook-queue", "graveyard-recovery", "slow-git", "watch", "explorer", "registration-identities", "docker-targets"} {
+		providerReq.HomeError = homeErr.Error()
+		for _, name := range []string{"data", "store", "trust", "hook-log", "hook-queue", "graveyard-recovery", "slow-git", "watch", "explorer", "registration-identities"} {
 			check(name, "", homeErr)
 		}
 	} else {
@@ -254,14 +259,13 @@ func (lang diagnostics) diagnose(now time.Time, executable cmdutil.Executable, a
 		state, err := (ledger.Store{Home: home}).Inspect()
 		check("store", lang.Text("cli.doctor.store_json_and_its_referenced_graveyard_snapshot", nil), err)
 		checks = append(checks, lang.diagnoseWatches(state, err, now, (&lifecycle.Service{FS: winfs.FS{}}).WatchPath))
-		if err == nil {
-			checks = append(checks, lang.diagnoseDockerTargets(state))
+		if err != nil {
+			providerReq.StoreError = err.Error()
 		} else {
-			checks = append(checks, DoctorCheck{Name: "docker-targets", Status: "WARN", Detail: err.Error()})
+			providerReq.Records = lifecycle.ExternalResourceRecords(state)
 		}
 		checks = append(checks, lang.diagnoseExplorer(home))
 		checks = append(checks, lang.diagnoseRecovery(home))
-		checks = append(checks, lang.diagnoseVolumeRecovery(home, state)...)
 		check("trust", lang.Text("cli.doctor.trusted_rules_json_is_readable_absence_means", nil),
 			(rules.TrustStore{Path: filepath.Join(home, "trusted_rules.json")}).Inspect())
 		checks = append(checks, lang.diagnoseProjectRules(home)...)
@@ -276,7 +280,8 @@ func (lang diagnostics) diagnose(now time.Time, executable cmdutil.Executable, a
 		detail += lang.Text("cli.doctor.watch_file_expiry_mode", map[string]any{"Mode": cfg.Watch.FileExpiry})
 	}
 	check("config", detail, err)
-	checks = append(checks, lang.diagnoseCodexWindowsShell(), lang.diagnoseDocker())
+	checks = append(checks, lang.diagnoseCodexWindowsShell())
+	checks = append(checks, lang.diagnoseProviders(context.Background(), providerReq)...)
 	if available > 0 {
 		checks = append(checks, DoctorCheck{Name: "agents", Status: "INFO", Detail: fmt.Sprintf(lang.Text("cli.doctor.additional_agents", nil), available)})
 	}

@@ -118,6 +118,6 @@ func (e *Engine) Finish(root, session string) ([]Notice, error) {
 	if err == nil && found {
 		notices, err = e.FinishFiles(root, session)
 	}
-	containers, dockerErr := e.ContainerLeftovers(root, session)
-	return append(notices, containers...), errors.Join(err, dockerErr)
+	external, extErr := e.ExternalLeftovers(root, session)
+	return append(notices, external...), errors.Join(err, extErr)
 }

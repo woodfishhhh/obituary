@@ -16,7 +16,7 @@ import (
 
 func TestDoctorContextMenuCurrentAndStaleCommands(t *testing.T) {
 	t.Setenv("OBIT_LANG", "en")
-	english := diagnostics{cmdutil.Localizer(), false}
+	english := diagnostics{Localizer: cmdutil.Localizer(), machine: false}
 	reg := contextmenu.WindowsRegistry{Root: testenv.ClassesKey(t)}
 	oldReg := ContextMenuRegistry
 	t.Cleanup(func() { ContextMenuRegistry = oldReg })
@@ -111,7 +111,7 @@ func TestDoctorContextMenuLabelLanguage(t *testing.T) {
 				current = `D:\Moved\obit.exe`
 			}
 			for _, machine := range []bool{false, true} {
-				lang := diagnostics{cmdutil.OutputLocalizer(machine), machine}
+				lang := diagnostics{Localizer: cmdutil.OutputLocalizer(machine), machine: machine}
 				c := lang.diagnoseContextMenu(func() (string, error) { return current, nil })
 				if machine {
 					b, err := json.Marshal(c)

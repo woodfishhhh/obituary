@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -160,7 +161,7 @@ func classifyVolumeObservation(obs extres.Observation, err error) (string, strin
 func (s *Service) archiveAndRemoveVolume(prov extres.Provider, item Item, reason string, result *GraveResult) error {
 	var manifest string
 	hooks := extres.MutateHooks{
-		PrepareGraveDir: func(int64) (string, func(), error) {
+		PrepareGraveDir: func() (string, func(), error) {
 			dir, cleanup, err := s.prepareVolumeArchiveDir(item.ID)
 			if err != nil {
 				return "", nil, err
@@ -315,6 +316,10 @@ func (s *Service) claimDockerVolume(snapshot Item, dryRun bool) (Item, bool, err
 
 func (s *Service) settleDockerVolume(item Item, dryRun bool, reason string) Outcome {
 	out := Outcome{Item: item, Path: item.Path}
+	if s.recycleMode() && !s.excludeFromRecycleMode(item.Kind) {
+		out.Action, out.Detail = ActionRefused, ErrUnsupported.Error()
+		return out
+	}
 	if dryRun {
 		out.Action = ActionBuried
 		return out
@@ -345,41 +350,30 @@ func (s *Service) resurrectDockerVolume(result *GraveResult, b Burial) error {
 		result.Error = "grave has no Docker volume identity"
 		return nil
 	}
-	cred := docker.EncodeVolumeCredential(*b.Volume)
-	if restorer, ok := prov.(volumeStreamRestorer); ok {
-		return s.resurrectRootedDockerVolume(result, restorer, cred, b)
-	}
-	if err := prov.Resurrect(s.Store.Context(), cred, burialVolumeArtifact(b), extres.MutateHooks{}); err != nil {
-		result.Error = err.Error()
-		return nil
-	}
-	if err := s.commitVolumeResurrection(b); err != nil {
-		return err
-	}
-	result.Action, result.Burial, result.Path = ActionResurrected, &b, b.Path
-	return nil
+	return s.resurrectRootedDockerVolume(result, prov, docker.EncodeVolumeCredential(*b.Volume), b)
 }
 
-func (s *Service) resurrectRootedDockerVolume(result *GraveResult, restorer volumeStreamRestorer, cred extres.Credential, b Burial) error {
-	if err := restorer.EnsureAbsent(s.Store.Context(), cred); err != nil {
-		result.Error = err.Error()
-		return nil
+func (s *Service) resurrectRootedDockerVolume(result *GraveResult, prov extres.Provider, cred extres.Credential, b Burial) error {
+	var h *volumeArchiveHandle
+	defer func() { h.Close() }()
+	hooks := extres.MutateHooks{
+		OpenGrave: func() (io.ReadSeekCloser, error) {
+			if h == nil {
+				opened, err := s.openVolumeArchive(b, false)
+				if err != nil {
+					return nil, err
+				}
+				h = opened
+			}
+			archive, _, err := openRegularInRoot(h.sub, "volume.tar")
+			if err != nil {
+				return nil, err
+			}
+			return archive, nil
+		},
 	}
-	h, err := s.openVolumeArchive(b, false)
-	if err != nil {
+	if err := prov.Resurrect(s.Store.Context(), cred, burialVolumeArtifact(b), hooks); err != nil {
 		result.Error = err.Error()
-		return nil
-	}
-	defer h.Close()
-	archive, _, err := openRegularInRoot(h.sub, "volume.tar")
-	if err != nil {
-		result.Error = err.Error()
-		return nil
-	}
-	restoreErr := restorer.ResurrectFrom(s.Store.Context(), cred, archive, b.VolumeArchiveDigest)
-	_ = archive.Close()
-	if restoreErr != nil {
-		result.Error = restoreErr.Error()
 		return nil
 	}
 	if err := s.commitVolumeResurrection(b); err != nil {
@@ -415,7 +409,7 @@ func (s *Service) purgeDockerVolume(result *GraveResult, dryRun bool) error {
 		return nil
 	}
 	if prov, ok := s.provider(b.Kind); ok {
-		if _, isDockerVol := prov.(*docker.VolumeProvider); !isDockerVol {
+		if lp, isLocal := prov.(localGraveArchiveProvider); !isLocal || !lp.UsesLocalGraveArchive() {
 			return s.purgeCustomVolumeProvider(result, prov, dryRun)
 		}
 	}
@@ -423,19 +417,24 @@ func (s *Service) purgeDockerVolume(result *GraveResult, dryRun bool) error {
 }
 
 func (s *Service) purgeCustomVolumeProvider(result *GraveResult, prov extres.Provider, dryRun bool) error {
-	if dryRun {
-		result.Action = ActionPurged
-		return nil
-	}
 	b := result.Burial
 	if b.Volume == nil {
 		result.Error = "grave has no Docker volume identity"
 		return nil
 	}
+	cred := docker.EncodeVolumeCredential(*b.Volume)
+	if err := prov.Validate(cred); err != nil {
+		result.Error = err.Error()
+		return nil
+	}
+	if dryRun {
+		result.Action = ActionPurged
+		return nil
+	}
 	if err := s.beginPurge(b, "volume retention elapsed"); err != nil {
 		return err
 	}
-	if err := prov.Purge(s.Store.Context(), docker.EncodeVolumeCredential(*b.Volume), burialVolumeArtifact(*b), extres.MutateHooks{}); err != nil {
+	if err := prov.Purge(s.Store.Context(), cred, burialVolumeArtifact(*b), extres.MutateHooks{}); err != nil {
 		result.Error = err.Error()
 		return nil
 	}
@@ -445,6 +444,10 @@ func (s *Service) purgeCustomVolumeProvider(result *GraveResult, prov extres.Pro
 
 func (s *Service) purgeRootedDockerVolume(result *GraveResult, dryRun bool) error {
 	b := result.Burial
+	if err := s.validateBurialVolume(*b); err != nil {
+		result.Error = err.Error()
+		return nil
+	}
 	h, err := s.openVolumeArchive(*b, b.PurgeIntent != nil)
 	if err != nil {
 		result.Error = err.Error()
@@ -468,6 +471,19 @@ func (s *Service) purgeRootedDockerVolume(result *GraveResult, dryRun bool) erro
 	}
 	result.Action = ActionPurged
 	return s.commitPurge(*result)
+}
+
+func (s *Service) validateBurialVolume(b Burial) error {
+	if b.Volume == nil {
+		return nil
+	}
+	if err := b.Volume.Check(); err != nil {
+		return err
+	}
+	if prov, ok := s.provider(b.Kind); ok {
+		return prov.Validate(docker.EncodeVolumeCredential(*b.Volume))
+	}
+	return nil
 }
 
 func (s *Service) removeRootedVolumeArchive(h *volumeArchiveHandle, b Burial) error {
