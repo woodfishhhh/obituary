@@ -16,8 +16,8 @@ draft: false
 假设你把墓地上限设成 **2 GB**，里面安安静静躺着最近七天还能复活的 **200 座老墓**（共占 1.6 GB）。这时，一个 **3.0 GB** 的超大构建目录到期准备下葬。如果按普通缓存逻辑「腾出空间直到放得下」去做 FIFO 驱逐——**算法会先把 200 座原本还能挽救的老墓全部永久火化清空，最后发现 3.0 GB 依然超过 2 GB 上限！** 一周的后悔药，因为一个大文件瞬间归零。
 
 <figure>
-  <img src="../images/graveyard-capacity-fifo/quota-plan-a.zh.webp" alt="架构对比图：左侧展示天真缓存驱逐在 3 GB 文件撞上 2 GB 上限时把 200 座老墓全部清空的后果；右侧展示讣告的 Plan A 与严格 FIFO 分流设计：普通超限按时间顺序火化并防双倍驱逐，超大单项零驱逐留在原处转入待你决定队列" width="1600" height="820" loading="lazy" decoding="async">
-  <figcaption>天真缓存驱逐（左）与讣告 Plan A + 严格 FIFO 方案（右）的核心分歧：绝不允许一个超大单项毁掉整座墓地的可复活历史。</figcaption>
+  <img src="../images/graveyard-capacity-fifo/quota-plan-a.zh.webp" alt="架构对比图：上半展示天真缓存驱逐在 3 GB 文件撞上 2 GB 上限时把 200 座老墓全部清空的后果；下半展示讣告的 Plan A 与严格 FIFO 分流设计：普通超限按时间顺序火化并防双倍驱逐，超大单项零驱逐留在原处转入待你决定队列" width="1600" height="1698" loading="lazy" decoding="async">
+  <figcaption>天真缓存驱逐（上）与讣告 Plan A + 严格 FIFO 方案（下）的核心分歧：绝不允许一个超大单项毁掉整座墓地的可复活历史。</figcaption>
 </figure>
 
 ## Plan A：单个对象大于上限，绝不挤出任何一座老墓

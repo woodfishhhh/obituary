@@ -14,7 +14,7 @@ draft: false
 同一时间，我们正在把「常驻进程直接基于 JSON 账本响应 `obit list`」以及 macOS / Linux 的文件管理器动作与文件夹策略推上主线。11 月 24 到 25 日这两天的工作围绕同一条思路展开：**对终端输出做减法，把明细交回可自毁的本机报告；对跨平台体验讲真话，撞上系统硬边界时绝不假装三端完全一致。**
 
 <figure>
-  <img src="../images/doctor-report-and-posix-boundaries/doctor-and-list.zh.webp" alt="信息图：上半对比 obit doctor 从 50 多行压缩为 1 行总结论加 8 个维度和 1 天自毁 HTML 报告、obit init --show 从 433/553 行压缩为 19 行；下半展示 Linux、macOS 与 Windows 三平台常驻 JSON obit list 的 p95 延迟柱状图，全线远低于 250 毫秒门槛" width="1600" height="860" loading="lazy" decoding="async">
+  <img src="../images/doctor-report-and-posix-boundaries/doctor-and-list.zh.webp" alt="信息图：上半对比 obit doctor 从 50 多行压缩为 1 行总结论加 8 个维度和 1 天自毁 HTML 报告、obit init --show 从 433/553 行压缩为 19 行；下半展示 Linux、macOS 与 Windows 三平台常驻 JSON obit list 的 p95 延迟柱状图，全线远低于 250 毫秒门槛" width="1600" height="1672" loading="lazy" decoding="async">
   <figcaption>11 月 24–25 日两项核心交付：终端输出大幅减噪，以及正式合入主线的三平台常驻 JSON 账本 obit list 实测延迟。</figcaption>
 </figure>
 
@@ -29,6 +29,11 @@ draft: false
 完整明细并没有丢，而是渲染成一份**零脚本、零外链请求、内联 CSS 的自包含本机 HTML 报告**，写进数据目录的 `reports/doctor-YYYYMMDD-HHMMSS.html`（用 `O_CREATE|O_EXCL` 保证同一秒多次运行也不会相互覆盖）。想在浏览器里展开全部检查，直接运行 `obit doctor --open`；需要纯文本全量粘贴到 issue，运行 `obit doctor --verbose`（不落盘报告）；`--json` 与退出码保持完全不变。
 
 同步瘦身的还有 `obit init --show`：把未安装的 agent 合并成一行，各家能力细表挪给 `--agent <名称>` 或 `--verbose`，**终端输出直接从 433 / 553 行压到 19 行。**
+
+<figure>
+  <img src="../images/doctor-report-and-posix-boundaries/doctor-report.zh.webp" alt="obit doctor 生成的本机自包含 HTML 诊断报告实拍：顶部显示总结论与元数据，中间按 8 个维度折叠展示检查项及黄色修复命令提示，底部写明仅存本机且生成 1 天后自动下葬" width="1600" height="2438" loading="lazy" decoding="async">
+  <figcaption>在隔离示例目录里由 obit doctor 实生成的自包含本机 HTML 诊断报告：展开异常维度可见可直接复制的修复命令，页脚写明 1 天后自动下葬。</figcaption>
+</figure>
 
 ### 用讣告自己的机制管自己的报告——并补了一道精准豁免
 

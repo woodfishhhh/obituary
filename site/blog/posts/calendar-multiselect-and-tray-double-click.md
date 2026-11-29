@@ -15,13 +15,18 @@ draft: false
 表面看，一个是前端多选状态，一个是托盘加一行回调。真正写进代码并放进独立只读审查后，两条「小需求」各自暴露出一连串硬核的系统与安全问题。
 
 <figure>
-  <img src="../images/calendar-multiselect-and-tray-double-click/tray-win32-sequence.zh.webp" alt="时序与状态图：上半对比修复前 fyne.io/systray 在第一次 WM_LBUTTONUP 同步调用 TrackPopupMenu 吞掉第二次点击导致 WM_LBUTTONDBLCLK 永远不到达，与修复后无锁 GWLP_WNDPROC 子类化消费 WM_LBUTTONUP 放行双击并经缓冲通道唤起单实例窗口；下半展示日历批量下葬的 graveyard、recycle、unknown 三态有效模式安全保护" width="1600" height="820" loading="lazy" decoding="async">
+  <img src="../images/calendar-multiselect-and-tray-double-click/tray-win32-sequence.zh.webp" alt="时序与状态图：上半左右对比修复前 fyne.io/systray 在第一次 WM_LBUTTONUP 同步调用 TrackPopupMenu 吞掉第二次点击导致 WM_LBUTTONDBLCLK 永远不到达，与修复后无锁 GWLP_WNDPROC 子类化消费 WM_LBUTTONUP 放行双击并经缓冲通道唤起单实例窗口；下半展示日历批量下葬的 graveyard、recycle、unknown 三态有效模式安全保护" width="1600" height="1570" loading="lazy" decoding="async">
   <figcaption>11 月 27 日两项桌面核心改造：Win32 托盘消息无锁子类化（上），以及日历整天批量下葬的三态模式守卫（下）。</figcaption>
 </figure>
 
 ## 一、日历整天多选：当「一键批量下葬」撞上模式漂移和 Undo 丢失
 
 日历整天多选和悬浮平滑圆角胶囊操作条在 11 月 26 日写出初版（[`151ef2c`](https://github.com/woodfishhhh/obituary/commit/151ef2c)），经过两轮深度审查和 12 项定点修复（[`d780e06`](https://github.com/woodfishhhh/obituary/commit/d780e06)、[`de29f9a`](https://github.com/woodfishhhh/obituary/commit/de29f9a)）才正式合入主线。真正决定数据安全的，是藏在多选按钮背后的四处边界：
+
+<figure>
+  <img src="../images/calendar-multiselect-and-tray-double-click/calendar-multiselect.zh.webp" alt="讣告桌面日历小窗口实拍：点击明天日期列头一键全选整列两张卡片，底部浮现平滑圆角胶囊操作条，提供立即下葬、延长、不再跟踪与清空按钮" width="1600" height="1067" loading="lazy" decoding="async">
+  <figcaption>桌面小窗口日历整天多选真实界面（示例数据）：点日期列头选中整天，底部浮出批量操作胶囊条。</figcaption>
+</figure>
 
 ### 1. 三态有效模式：宁可禁用按钮，绝不静默降级为无确认回收
 

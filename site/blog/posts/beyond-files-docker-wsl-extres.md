@@ -14,7 +14,7 @@ draft: false
 11 月 25 到 28 日，我们围绕外部资源一口气做了四件事：立下四条不可妥协的准入红线、给 Docker 容器补上真引擎 E2E 与 `StartedAt` 漂移保护、在 Windows `cmd /c` 引号迷宫里打三轮攻防拦住 `wsl --unregister`，并用 Go 的 `os.Root` 彻底锁死了 Docker 卷墓地，最终收口到零外部依赖的 `extres.Provider` 抽象。
 
 <figure>
-  <img src="../images/beyond-files-docker-wsl-extres/admission-and-osroot.zh.webp" alt="系统架构图：上半展示外部资源四条准入铁律下的三档边界（Docker 容器与未来 Podman 允许自动生命周期、Docker 本地卷与 Compose 显式加护栏、WSL 发行版与镜像等严禁自动删除）；下半展示 volume_archive.go 的 os.Root 三跳路径隔离与零依赖 extres.Provider 契约" width="1600" height="880" loading="lazy" decoding="async">
+  <img src="../images/beyond-files-docker-wsl-extres/admission-and-osroot.zh.webp" alt="系统架构图：上半展示外部资源四条准入铁律下的三档边界（Docker 容器与未来 Podman 允许自动生命周期、Docker 本地卷与 Compose 显式加护栏、WSL 发行版与镜像等严禁自动删除）；下半展示 volume_archive.go 的 os.Root 三跳路径隔离与零依赖 extres.Provider 契约" width="1600" height="1976" loading="lazy" decoding="async">
   <figcaption>外部资源准入三档边界（上），以及 Docker 卷墓地的 os.Root 三跳隔离与 extres.Provider 统一契约（下）。</figcaption>
 </figure>
 

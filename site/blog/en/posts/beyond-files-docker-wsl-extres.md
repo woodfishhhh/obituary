@@ -14,7 +14,7 @@ Expanding a cleanup tool beyond files carries an obvious trap: treating every sp
 Across 25–28 November we shipped four interlocking pieces of our external-resource foundation: a four-gate admission boundary, real-engine Docker container contract tests with `StartedAt` drift protection, a three-round Windows `cmd /c` parser battle guarding `wsl --unregister`, Go `os.Root` confinement for Docker volume graves, and a zero-cycle `extres.Provider` contract.
 
 <figure>
-  <img src="../../images/beyond-files-docker-wsl-extres/admission-and-osroot.en.webp" alt="Systems diagram showing the 4-gate external resource admission boundary across three tiers (Docker/Podman containers allowed auto-lifecycle, Docker volumes explicit + guard, WSL distros and images guard/read-only only) above, and the 3-hop os.Root Docker volume grave confinement pipeline and extres.Provider contract below" width="1600" height="880" loading="lazy" decoding="async">
+  <img src="../../images/beyond-files-docker-wsl-extres/admission-and-osroot.en.webp" alt="Systems diagram showing the 4-gate external resource admission boundary across three tiers (Docker/Podman containers allowed auto-lifecycle, Docker volumes explicit + guard, WSL distros and images guard/read-only only) above, and the 3-hop os.Root Docker volume grave confinement pipeline and extres.Provider contract below" width="1600" height="2118" loading="lazy" decoding="async">
   <figcaption>The four-gate external-resource admission boundary (top), paired with our 3-hop os.Root volume grave confinement and stdlib-only extres.Provider contract (bottom).</figcaption>
 </figure>
 

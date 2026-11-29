@@ -20,6 +20,7 @@ const zh = {
   back: '全部文章', pager: '文章导航', prev: '上一篇', next: '下一篇',
   legal: 'MIT 许可。截图里的文件都是示例数据。', home: '官网首页',
   lostTitle: '这一页没有找到', lostText: '链接可能写错了，或者这篇文章换了地址。',
+  lightboxDialog: '图片放大预览', lightboxClose: '关闭放大预览',
 };
 const en: typeof zh = {
   skip: 'Skip to content', mainNav: 'Main navigation', brand: 'Obituary', section: 'Development blog', docs: 'Docs', dev: 'Developer guide', themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
@@ -30,5 +31,6 @@ const en: typeof zh = {
   back: 'All posts', pager: 'Article navigation', prev: 'Previous', next: 'Next',
   legal: 'MIT licensed. The files in the screenshots are sample data.', home: 'Home',
   lostTitle: 'This page was not found', lostText: 'The link may be mistyped, or the post may have moved.',
+  lightboxDialog: 'Enlarged image preview', lightboxClose: 'Close image preview',
 };
 export const copy = (isEn: boolean) => (isEn ? en : zh);

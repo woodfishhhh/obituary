@@ -20,7 +20,8 @@ html[lang^="en"] .post-body { line-height: 1.75; }
 /* The first picture is the article's banner (PostPage.vue): it is shown there, with its caption, and not a second time here. */
 .post-body.has-banner > div > div > figure:first-of-type { display: none; }
 .post-body figure { margin: 2.25rem calc(-1 * var(--bleed)); }
-.post-body figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--vp-c-divider); border-radius: 18px; background: var(--vp-c-bg-soft); box-shadow: var(--b-shadow-card); }
+.post-body figure img { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--vp-c-divider); border-radius: 18px; background: var(--vp-c-bg-soft); box-shadow: var(--b-shadow-card); cursor: zoom-in; transition: transform 220ms var(--b-ease), box-shadow 220ms, border-color 220ms; }
+.post-body figure img:hover { transform: scale(1.006); border-color: var(--b-line-hover); box-shadow: var(--b-shadow-card-hover); }
 .post-body figcaption { max-width: 42rem; margin: 0.85rem auto 0; padding: 0 1rem; font-size: 0.875rem; line-height: 1.7; text-align: center; text-wrap: balance; color: var(--vp-c-text-2); }
 
 .post-body div[class*="language-"] { margin: 1.75rem calc(-1 * var(--bleed)); border: 1px solid var(--vp-c-divider); border-radius: 18px; background: var(--vp-code-block-bg); }

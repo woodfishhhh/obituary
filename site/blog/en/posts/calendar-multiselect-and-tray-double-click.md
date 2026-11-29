@@ -15,13 +15,18 @@ Obituary's desktop experience pairs a lightweight resident tray daemon (`obitd`)
 Both sounded like minor UI tweaks. Once implemented and put through independent code review, both uncovered surprisingly deep safety and Win32 systems problems.
 
 <figure>
-  <img src="../../images/calendar-multiselect-and-tray-double-click/tray-win32-sequence.en.webp" alt="Sequence and state diagram: top compares fyne.io/systray calling modal TrackPopupMenu on the first WM_LBUTTONUP (swallowing click 2) versus a lock-free GWLP_WNDPROC subclass swallowing WM_LBUTTONUP and routing WM_LBUTTONDBLCLK via a buffered channel; bottom shows the 3-state graveyard/recycle/unknown batch burial safety guard" width="1600" height="820" loading="lazy" decoding="async">
+  <img src="../../images/calendar-multiselect-and-tray-double-click/tray-win32-sequence.en.webp" alt="Sequence and state diagram: top compares fyne.io/systray calling modal TrackPopupMenu on the first WM_LBUTTONUP (swallowing click 2) versus a lock-free GWLP_WNDPROC subclass swallowing WM_LBUTTONUP and routing WM_LBUTTONDBLCLK via a buffered channel; bottom shows the 3-state graveyard/recycle/unknown batch burial safety guard" width="1600" height="1696" loading="lazy" decoding="async">
   <figcaption>Two desktop engineering fixes landed on 27 November: lock-free Win32 tray subclassing above, and the 3-state effective-mode guard for calendar batch burial below.</figcaption>
 </figure>
 
 ## 1. Calendar day multiselect: protecting batch burials from silent downgrades and lost Undo
 
 Day-header multiselect and a floating squircle capsule action bar landed in draft on 26 November ([`151ef2c`](https://github.com/woodfishhhh/obituary/commit/151ef2c)) and went through two review rounds with 12 targeted fixes ([`d780e06`](https://github.com/woodfishhhh/obituary/commit/d780e06), [`de29f9a`](https://github.com/woodfishhhh/obituary/commit/de29f9a)). Four safety invariants mattered far more than the checkboxes themselves:
+
+<figure>
+  <img src="../../images/calendar-multiselect-and-tray-double-click/calendar-multiselect.en.webp" alt="Obituary desktop calendar window showing Tomorrow's column header clicked to select all cards in the column, with the floating squircle action capsule at the bottom offering Bury now, Extend, Stop tracking, and Clear" width="1600" height="1067" loading="lazy" decoding="async">
+  <figcaption>Live desktop calendar day-header multiselect (sample data): clicking the day header selects the full column and brings up the floating batch action capsule.</figcaption>
+</figure>
 
 ### Three-state effective mode: disable instead of silently recycling
 

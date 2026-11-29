@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useData, withBase } from 'vitepress';
 import BlogNav from './BlogNav.vue';
+import ImageLightbox from './ImageLightbox.vue';
 import PostList from './PostList.vue';
 import PostPage from './PostPage.vue';
 import { useBlog } from './blog';
@@ -34,6 +35,7 @@ const repo = 'https://github.com/woodfishhhh/obituary';
     </nav>
     <p v-if="isMirror && icp" class="icp"><a href="https://beian.miit.gov.cn/">{{ icp }}</a></p>
   </footer>
+  <ImageLightbox />
 </template>
 
 <style scoped>

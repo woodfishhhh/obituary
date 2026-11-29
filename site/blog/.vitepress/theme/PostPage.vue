@@ -9,8 +9,8 @@ const { en, c, list, index, post } = useBlog();
 // The list is newest first: the post after this one in the list is the one written before it.
 const prev = () => list.value[index.value + 1];
 const next = () => (index.value > 0 ? list.value[index.value - 1] : undefined);
-// The picture's box is known before the file arrives (width capped so it is at most 36rem tall), so the text below does not move when it loads.
-const bannerSize = (p: { width: number; height: number }) => ({ aspectRatio: `${p.width} / ${p.height}`, width: `min(100%, calc(36rem * ${p.width} / ${p.height}), ${p.width}px)` });
+// The picture's box is known before the file arrives (width capped so tall diagrams stay readable at full column width without layout shift).
+const bannerSize = (p: { width: number; height: number }) => ({ aspectRatio: `${p.width} / ${p.height}`, width: `min(100%, calc(68rem * ${p.width} / ${p.height}), ${p.width}px)` });
 const headings = () => (page.value.headers ?? []).filter((h: { level: number }) => h.level === 2) as { title: string; link: string }[];
 
 // The contents list marks the section at the top of the page.
@@ -97,8 +97,9 @@ h1 { margin: 0; font-size: clamp(2rem, 4.8vw, 3.1rem); font-weight: 600; line-he
 .lede { margin: 1.1rem 0 0; font-size: 1.125rem; line-height: 1.8; text-wrap: pretty; color: var(--vp-c-text-2); }
 /* The post's first picture, whole, on the same dotted mat as the list's covers. The first figure in the text is hidden (prose.css) because this is it. */
 .banner { width: min(100% - 2.5rem, 62rem); margin: 2.5rem auto 0; }
-.stage { display: grid; place-items: center; padding: clamp(0.75rem, 4.5vw, 3rem); border: 1px solid var(--vp-c-divider); border-radius: 28px; background: radial-gradient(circle at 1px 1px, var(--b-dot) 1px, transparent 0) 0 0 / 18px 18px, linear-gradient(135deg, var(--b-mat-1), var(--b-mat-2)); box-shadow: var(--b-shadow-shot); }
-.stage img { display: block; height: auto; border-radius: 12px; box-shadow: 0 18px 40px -18px rgb(17 21 34 / 0.5), 0 0 0 1px rgb(17 21 34 / 0.08); }
+.stage { display: grid; place-items: center; padding: clamp(0.5rem, 1.4vw, 1rem); border: 1px solid var(--vp-c-divider); border-radius: 22px; background: radial-gradient(circle at 1px 1px, var(--b-dot) 1px, transparent 0) 0 0 / 18px 18px, linear-gradient(135deg, var(--b-mat-1), var(--b-mat-2)); box-shadow: var(--b-shadow-shot); }
+.stage img { display: block; height: auto; border-radius: 12px; box-shadow: 0 18px 40px -18px rgb(17 21 34 / 0.5), 0 0 0 1px rgb(17 21 34 / 0.08); cursor: zoom-in; transition: transform 220ms var(--b-ease), box-shadow 220ms; }
+.stage img:hover { transform: scale(1.006); box-shadow: 0 22px 48px -18px rgb(0 72 232 / 0.35), 0 0 0 1px rgb(0 72 232 / 0.25); }
 .banner figcaption { max-width: 42rem; margin: 0.85rem auto 0; padding: 0 1rem; font-size: 0.875rem; line-height: 1.7; text-align: center; text-wrap: balance; color: var(--vp-c-text-2); }
 @media (max-width: 639px) { .stage { border-radius: 20px; } .stage img { border-radius: 8px; } .lede { font-size: 1.05rem; } }
 

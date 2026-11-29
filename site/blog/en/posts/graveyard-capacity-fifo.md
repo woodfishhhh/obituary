@@ -16,8 +16,8 @@ On paper that sounds like a standard FIFO cache. **Walk through one concrete edg
 Suppose your cap is **2 GB**, holding **200 recoverable graves** from the past seven days (1.6 GB used). Now a single **3.0 GB** build directory expires and attempts burial. A textbook FIFO cache tries to free space until the new item fits—**permanently purging all 200 older graves, only to discover 3.0 GB still exceeds the 2 GB cap.** One oversized directory just erased an entire week of undo history for nothing.
 
 <figure>
-  <img src="../../images/graveyard-capacity-fifo/quota-plan-a.en.webp" alt="Architecture comparison diagram: left shows naive cache eviction wiping 200 old graves when a 3 GB item hits a 2 GB cap; right shows Obituary Plan A leaving the oversized item untouched in place while normal burials follow strict FIFO with double-eviction guards" width="1600" height="820" loading="lazy" decoding="async">
-  <figcaption>Naive cache eviction (left) versus Obituary's Plan A + strict FIFO (right): one oversized artifact can never wipe out your existing recoverable graves.</figcaption>
+  <img src="../../images/graveyard-capacity-fifo/quota-plan-a.en.webp" alt="Architecture comparison diagram: top shows naive cache eviction wiping 200 old graves when a 3 GB item hits a 2 GB cap; bottom shows Obituary Plan A leaving the oversized item untouched in place while normal burials follow strict FIFO with double-eviction guards" width="1600" height="1912" loading="lazy" decoding="async">
+  <figcaption>Naive cache eviction (top) versus Obituary's Plan A + strict FIFO (bottom): one oversized artifact can never wipe out your existing recoverable graves.</figcaption>
 </figure>
 
 ## Plan A: an oversized single item evicts zero older graves
