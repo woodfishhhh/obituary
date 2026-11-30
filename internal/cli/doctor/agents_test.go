@@ -95,7 +95,7 @@ func TestDoctorSummarizesUninstalledAgents(t *testing.T) {
 	want := fmt.Sprintf("%d more agents can be set up: see obit init --show", len(initcmd.AgentNames())-2)
 	rows := english.diagnose(time.Now(), executable)
 	last := rows[len(rows)-1]
-	wantRows := 33
+	wantRows := 34
 	if runtime.GOOS != "windows" {
 		wantRows++ // POSIX reports its automatic-burial capability separately.
 	}
