@@ -75,14 +75,16 @@ func deletionGuidance(ev Event, why string, resolve func() string) string {
 	if deletion == "" {
 		return ""
 	}
+	// WSL first: its label carries the distribution name, such as
+	// podman-machine-default, which must not select container guidance.
+	if _, after, ok := strings.Cut(deletion, "wsl --unregister"); ok {
+		return wslUnregisterGuidance(strings.TrimSpace(after))
+	}
 	if guidance := containerGuidance(deletion); guidance != "" {
 		return guidance
 	}
 	if strings.Contains(deletion, "docker ") {
 		return "Obituary's delete guard is on: this Docker command can delete volume data. No exact equivalent applies; review the explicit volume names on the intended Docker daemon."
-	}
-	if _, after, ok := strings.Cut(deletion, "wsl --unregister"); ok {
-		return wslUnregisterGuidance(strings.TrimSpace(after))
 	}
 	executable := resolve()
 	// Statements, not instructions: the agent reads this as tool context.

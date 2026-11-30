@@ -1285,6 +1285,8 @@ func TestWSLUnregisterGuidance(t *testing.T) {
 		{"named-cmd", guardrm.CMD, `wsl.exe --unregister Ubuntu`, "wsl --export Ubuntu <backup.tar>"},
 		{"bare", guardrm.Bash, "wsl --unregister", "wsl --export <distro> <backup.tar>"},
 		{"dynamic", guardrm.Bash, "wsl --unregister $DISTRO", "wsl --export <distro> <backup.tar>"},
+		{"podman-machine-distro", guardrm.Bash, "wsl --unregister podman-machine-default", "wsl --export podman-machine-default <backup.tar>"},
+		{"docker-desktop-distro", guardrm.PowerShell, "wsl.exe --unregister docker-desktop", "wsl --export docker-desktop <backup.tar>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1302,7 +1304,7 @@ func TestWSLUnregisterGuidance(t *testing.T) {
 					t.Errorf("guidance lacks %q: %q", phrase, got)
 				}
 			}
-			for _, forbidden := range []string{"<path>", "git-clean", "obit bury"} {
+			for _, forbidden := range []string{"<path>", "git-clean", "obit bury", "podman volume export", "docker run"} {
 				if strings.Contains(got, forbidden) {
 					t.Errorf("guidance should not contain %q: %q", forbidden, got)
 				}

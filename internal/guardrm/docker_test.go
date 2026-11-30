@@ -79,6 +79,11 @@ func TestDockerDeletionShellForms(t *testing.T) {
 	}{
 		{Bash, `'C:\Program Files\Docker\Docker\resources\bin\docker-compose.exe' down -v`, "docker-compose down --volumes"},
 		{Bash, "echo $(docker rm -fv app)", "docker rm --volumes"},
+		{Bash, "docker ps; docker rm -fv app", "docker rm --volumes"},
+		{Bash, "docker-compose down -v | cat", "docker-compose down --volumes"},
+		{PowerShell, "docker ps; docker-compose down -vf", "docker-compose down --volumes"},
+		{CMD, "docker ps & docker container rm -fv app", "docker container rm --volumes"},
+		{CMD, "docker-compose down -v | more", "docker-compose down --volumes"},
 		{Bash, `cmd /c "docker-compose down -v"`, "docker-compose down --volumes"},
 		{Bash, `powershell -Command "docker rm -fv app"`, "docker rm --volumes"},
 		{PowerShell, `& 'C:\Program Files\Docker\Docker\resources\bin\docker.exe' container rm -fv app`, "docker container rm --volumes"},
