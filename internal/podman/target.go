@@ -193,3 +193,17 @@ func targetEnvironment() []string {
 	}
 	return env
 }
+
+// cleanEmptyTargetEnv removes empty CONTAINER_CONNECTION / CONTAINER_HOST vars
+// because Podman 5+ treats even an empty CONTAINER_HOST="" as --remote mode.
+func cleanEmptyTargetEnv() []string {
+	var env []string
+	for _, e := range os.Environ() {
+		key, val, _ := strings.Cut(e, "=")
+		if (strings.EqualFold(key, "CONTAINER_CONNECTION") || strings.EqualFold(key, "CONTAINER_HOST")) && strings.TrimSpace(val) == "" {
+			continue
+		}
+		env = append(env, e)
+	}
+	return env
+}

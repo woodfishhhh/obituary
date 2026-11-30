@@ -82,7 +82,7 @@ func configureIsolatedPodmanEnv(t *testing.T, env *isolatedPodmanEnv) {
 		}
 	}
 	storageConf := filepath.Join(env.root, "storage.conf")
-	storageBody := fmt.Sprintf("[storage]\nrunroot = %q\ngraphroot = %q\n", env.runRoot, env.graphRoot)
+	storageBody := fmt.Sprintf("[storage]\ndriver = \"overlay\"\nrunroot = %q\ngraphroot = %q\n", env.runRoot, env.graphRoot)
 	if err := os.WriteFile(storageConf, []byte(storageBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -101,9 +101,26 @@ func configureIsolatedPodmanEnv(t *testing.T, env *isolatedPodmanEnv) {
 		"CONTAINER_HOST":          "",
 	}
 	for k, v := range overrides {
-		t.Setenv(k, v)
+		if v == "" {
+			unsetEnv(t, k)
+		} else {
+			t.Setenv(k, v)
+		}
 	}
 	env.cmdEnv = buildIsolatedEnv(overrides)
+}
+
+func unsetEnv(t *testing.T, key string) {
+	t.Helper()
+	prev, had := os.LookupEnv(key)
+	_ = os.Unsetenv(key)
+	t.Cleanup(func() {
+		if had {
+			_ = os.Setenv(key, prev)
+		} else {
+			_ = os.Unsetenv(key)
+		}
+	})
 }
 
 func buildIsolatedEnv(overrides map[string]string) []string {

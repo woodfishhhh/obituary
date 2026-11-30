@@ -109,6 +109,8 @@ func (c CLI) runBefore(ctx context.Context, beforeSend func() error, args ...str
 	cmd := exec.CommandContext(ctx, executable, c.arguments(args)...)
 	if c.target != nil {
 		cmd.Env = targetEnvironment()
+	} else {
+		cmd.Env = cleanEmptyTargetEnv()
 	}
 	hideWindow(cmd)
 	cmd.WaitDelay = time.Second
