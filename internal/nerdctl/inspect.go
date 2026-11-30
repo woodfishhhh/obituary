@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -144,11 +145,15 @@ func (c CLI) decodeInspection(row inspection) (Container, error) {
 	if !id.Valid() {
 		return Container{}, ErrIdentity
 	}
+	ns, err := resolveAndVerifyNamespace(row.Namespace, labels, c.target)
+	if err != nil {
+		return Container{}, err
+	}
 	id.ShortID = id.ID[:12]
 	running := decodeState(row.State, &id)
 	result := Container{
 		Identity:   id,
-		Namespace:  resolveContainerNamespace(row.Namespace, labels, c.target),
+		Namespace:  ns,
 		Running:    running,
 		AutoRemove: decodeAutoRemove(row.HostConfig, labels),
 		Pod:        row.Pod,
@@ -188,17 +193,21 @@ func mergeLabels(top map[string]string, cfg *inspectConfig) map[string]string {
 	return merged
 }
 
-func resolveContainerNamespace(raw string, labels map[string]string, target *Target) string {
-	if ns := strings.TrimSpace(raw); ns != "" {
-		return ns
+func resolveAndVerifyNamespace(raw string, labels map[string]string, target *Target) (string, error) {
+	if target == nil || !target.Valid() {
+		return "", ErrIdentity
 	}
-	if ns := strings.TrimSpace(labels["nerdctl/namespace"]); ns != "" {
-		return ns
+	lbl := labels["nerdctl/namespace"]
+	if raw != "" && lbl != "" && raw != lbl {
+		return "", fmt.Errorf("%w: %w: container namespace %q conflicts with label %q", ErrIdentity, ErrTarget, raw, lbl)
 	}
-	if target != nil {
-		return strings.TrimSpace(target.Namespace)
+	if raw != "" && raw != target.Namespace {
+		return "", fmt.Errorf("%w: %w: container namespace %q (expected %q)", ErrIdentity, ErrTarget, raw, target.Namespace)
 	}
-	return ""
+	if lbl != "" && lbl != target.Namespace {
+		return "", fmt.Errorf("%w: %w: container label nerdctl/namespace=%q (expected %q)", ErrIdentity, ErrTarget, lbl, target.Namespace)
+	}
+	return target.Namespace, nil
 }
 
 func decodeAutoRemove(hc *inspectHostConfig, labels map[string]string) bool {
@@ -267,7 +276,7 @@ func isAbsBindSource(source string) bool {
 	if strings.HasPrefix(source, "/") || strings.HasPrefix(source, `\`) {
 		return true
 	}
-	return len(source) >= 2 && isASCIIAlpha(source[0]) && source[1] == ':'
+	return len(source) >= 3 && isASCIIAlpha(source[0]) && source[1] == ':' && (source[2] == '\\' || source[2] == '/')
 }
 
 func isASCIIAlpha(b byte) bool {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,7 @@ var (
 	ErrIdentity     = fmt.Errorf("nerdctl container identity changed or is invalid: %w", extres.ErrIdentity)
 	ErrNotFound     = fmt.Errorf("nerdctl container not found: %w", extres.ErrNotFound)
 	ErrAutoRemove   = fmt.Errorf("nerdctl container has AutoRemove enabled; stopping it would delete its writable layer: %w", extres.ErrUnsupported)
-	ErrKubernetes   = fmt.Errorf("nerdctl container belongs to Kubernetes (k8s.io namespace or io.kubernetes.* labels); only standalone containers are supported: %w", extres.ErrUnsupported)
+	ErrKubernetes   = fmt.Errorf("nerdctl container belongs to Kubernetes (k8s.io namespace or io.kubernetes.*/io.cri-containerd.* labels); only standalone containers are supported: %w", extres.ErrUnsupported)
 	ErrCompose      = fmt.Errorf("nerdctl container belongs to a Compose project; only standalone non-Compose containers are supported: %w", extres.ErrUnsupported)
 	ErrOrchestrated = fmt.Errorf("nerdctl container belongs to an orchestrator, pod, or service; only standalone containers are supported: %w", extres.ErrUnsupported)
 	ErrUnavailable  = fmt.Errorf("nerdctl unavailable: %w", extres.ErrUnavailable)
@@ -49,7 +50,7 @@ type Identity struct {
 func (id Identity) Valid() bool {
 	decoded, err := hex.DecodeString(id.ID)
 	return err == nil && len(decoded) == 32 && id.ID == strings.ToLower(id.ID) &&
-		!id.Created.IsZero() && (id.Target == nil || id.Target.Valid())
+		!id.Created.IsZero() && id.Target != nil && id.Target.Valid()
 }
 
 func (id Identity) Display() string {
@@ -94,11 +95,25 @@ func (c Container) IsKubernetes() bool {
 		return true
 	}
 	for k := range c.Labels {
-		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(k)), "io.kubernetes.") {
+		lower := strings.ToLower(strings.TrimSpace(k))
+		if strings.HasPrefix(lower, "io.kubernetes.") || strings.HasPrefix(lower, "io.cri-containerd.") {
 			return true
 		}
 	}
 	return false
+}
+
+func (c Container) verifyObservedNamespace(wantNS string) error {
+	if wantNS == "" {
+		return ErrIdentity
+	}
+	if c.Namespace != "" && c.Namespace != wantNS {
+		return fmt.Errorf("%w: %w: container namespace %q (expected %q)", ErrIdentity, ErrTarget, c.Namespace, wantNS)
+	}
+	if lbl := c.Labels["nerdctl/namespace"]; lbl != "" && lbl != wantNS {
+		return fmt.Errorf("%w: %w: container label nerdctl/namespace=%q (expected %q)", ErrIdentity, ErrTarget, lbl, wantNS)
+	}
+	return nil
 }
 
 // IsCompose reports whether c carries Compose project/service orchestration labels.
@@ -183,7 +198,7 @@ func (c CLI) runBefore(ctx context.Context, beforeSend func() error, args ...str
 	}
 	cmd := exec.CommandContext(ctx, executable, c.arguments(args)...)
 	if c.target != nil {
-		cmd.Env = targetEnvironment()
+		cmd.Env = targetEnvironment(c.target)
 	} else {
 		cmd.Env = cleanEmptyTargetEnv()
 	}
@@ -219,7 +234,7 @@ func classifyExecError(ctx context.Context, args []string, err error) error {
 		return nil
 	}
 	var exit *exec.ExitError
-	if len(args) == 4 && args[0] == "container" && args[1] == "inspect" && errors.As(err, &exit) {
+	if len(args) == 4 && args[0] == "container" && args[1] == "inspect" && args[2] == "--" && errors.As(err, &exit) {
 		if isNotFoundStderr(string(exit.Stderr), args[3]) {
 			return ErrNotFound
 		}
@@ -227,20 +242,25 @@ func classifyExecError(ctx context.Context, args []string, err error) error {
 	return fmt.Errorf("nerdctl %s: %w: %w%s", args[0], ErrUnavailable, err, errorSummary(err))
 }
 
+var containerdContainerNotFound = regexp.MustCompile(`\bcontainer\s+\\?"([^"\\]+)\\?"\s+in\s+namespace\s+(?:\\?"[^"\\]+\\?"|[^\s":\\]+)\s*:\s*not\s+found\b`)
+
 func isNotFoundStderr(stderr, ref string) bool {
 	lower := strings.ToLower(strings.TrimSpace(stderr))
-	if strings.Contains(lower, "executable file not found") || strings.Contains(lower, "socket") || strings.Contains(lower, "containerd.sock") {
+	if strings.Contains(lower, "executable file not found") || strings.Contains(lower, "containerd.sock") {
 		return false
+	}
+	lowerRef := strings.ToLower(ref)
+	if m := containerdContainerNotFound.FindStringSubmatch(lower); len(m) == 2 {
+		return lowerRef == "" || m[1] == lowerRef
 	}
 	definite := strings.Contains(lower, "no such container") ||
 		strings.Contains(lower, "no such object") ||
 		strings.Contains(lower, "no container found") ||
-		strings.Contains(lower, "no container with name or id") ||
-		(strings.Contains(lower, "container") && strings.Contains(lower, "not found"))
+		strings.Contains(lower, "no container with name or id")
 	if !definite {
 		return false
 	}
-	return ref == "" || strings.Contains(lower, strings.ToLower(ref))
+	return lowerRef == "" || strings.Contains(lower, lowerRef)
 }
 
 func (c CLI) Available(ctx context.Context) error {
@@ -312,11 +332,18 @@ func (c CLI) verified(ctx context.Context, want Identity) (Container, error) {
 	if !got.Same(want) {
 		return Container{}, ErrIdentity
 	}
+	if err := got.verifyObservedNamespace(want.Target.Namespace); err != nil {
+		return Container{}, err
+	}
 	return got, nil
 }
 
 func (c CLI) Stop(ctx context.Context, want Identity, beforeSend func(Container) error) error {
-	bound, err := c.bind(WithTarget(ctx, want.Target))
+	if !want.Valid() {
+		return errors.Join(ErrNotSent, ErrIdentity)
+	}
+	ctx = WithTarget(ctx, want.Target)
+	bound, err := c.bind(ctx)
 	if err != nil {
 		return errors.Join(ErrNotSent, err)
 	}
@@ -344,7 +371,11 @@ func (c CLI) Stop(ctx context.Context, want Identity, beforeSend func(Container)
 }
 
 func (c CLI) Start(ctx context.Context, want Identity) error {
-	bound, err := c.bind(WithTarget(ctx, want.Target))
+	if !want.Valid() {
+		return ErrIdentity
+	}
+	ctx = WithTarget(ctx, want.Target)
+	bound, err := c.bind(ctx)
 	if err != nil {
 		return err
 	}
@@ -363,7 +394,11 @@ func (c CLI) Start(ctx context.Context, want Identity) error {
 }
 
 func (c CLI) Remove(ctx context.Context, want Identity, beforeSend func([]string) error) (bool, error) {
-	bound, err := c.bind(WithTarget(ctx, want.Target))
+	if !want.Valid() {
+		return false, ErrIdentity
+	}
+	ctx = WithTarget(ctx, want.Target)
+	bound, err := c.bind(ctx)
 	if err != nil {
 		return false, err
 	}

@@ -65,6 +65,12 @@ func buildDiscoverFixtureRows(projectRoot, otherRoot string, started, inWindow t
 	composeRow.Labels = map[string]string{"com.docker.compose.project": "demo", "com.docker.compose.project.working_dir": projectRoot}
 	k8sLabelRow := mk("3", "k8s-label")
 	k8sLabelRow.Labels = map[string]string{"io.kubernetes.pod.name": "pod-0"}
+	criLabelRow := mk("b", "cri-label")
+	criLabelRow.Labels = map[string]string{"io.cri-containerd.kind": "container"}
+	nsDriftRow := mk("c", "ns-drift")
+	nsDriftRow.Labels = map[string]string{"nerdctl/namespace": "dev"}
+	nilTargetRow := mk("d", "nil-target")
+	nilTargetRow.Target = nil
 	k8sNSRow := mk("4", "k8s-ns")
 	k8sNSRow.Target = &nerdctl.Target{Mode: "default", Namespace: "k8s.io", EngineID: "eng-k8s"}
 	serviceRow := mk("5", "service-box")
@@ -82,7 +88,7 @@ func buildDiscoverFixtureRows(projectRoot, otherRoot string, started, inWindow t
 
 	out := map[string]nerdctl.Container{}
 	for _, r := range []nerdctl.Container{
-		bindRow, composeRow, k8sLabelRow, k8sNSRow, serviceRow, autoRmRow, oldRow, zeroCreatedRow, multiRepoRow, unattrRow,
+		bindRow, composeRow, k8sLabelRow, criLabelRow, nsDriftRow, nilTargetRow, k8sNSRow, serviceRow, autoRmRow, oldRow, zeroCreatedRow, multiRepoRow, unattrRow,
 	} {
 		out[r.ID] = r
 	}

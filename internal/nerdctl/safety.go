@@ -22,8 +22,8 @@ var (
 )
 
 func sameTarget(a, b *Target) bool {
-	if a == nil || b == nil {
-		return true
+	if a == nil || b == nil || !a.Valid() || !b.Valid() {
+		return false
 	}
 	return a.Endpoint() == b.Endpoint() && a.EngineID == b.EngineID
 }
@@ -87,6 +87,7 @@ func (c CLI) noNameCollision(ctx context.Context, want Identity) error {
 }
 
 func (c CLI) afterAction(ctx context.Context, want Identity, removed bool, actionErr error) error {
+	ctx = WithTarget(ctx, want.Target)
 	bound, err := c.bind(ctx)
 	if err != nil {
 		return errors.Join(actionErr, err)

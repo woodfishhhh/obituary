@@ -25,7 +25,7 @@ func (p *ContainerProvider) Discover(ctx context.Context, window extres.SessionW
 	}
 	var out []extres.Candidate
 	for _, row := range rows {
-		if row.AdmissionError() != nil || !row.Valid() || !withinSessionWindow(row.Created, window) {
+		if row.AdmissionError() != nil || !row.Valid() || row.verifyObservedNamespace(row.Target.Namespace) != nil || !withinSessionWindow(row.Created, window) {
 			continue
 		}
 		owner, reason, err := AttributeContainer(row, window.FindProject)

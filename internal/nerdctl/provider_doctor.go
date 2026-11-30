@@ -30,9 +30,11 @@ func (p *ContainerProvider) Available(ctx context.Context) (string, error) {
 		return BlockedNerdctlUnavailable, ErrUnavailable
 	}
 	if cred, ok := extres.CredentialFromContext(ctx); ok {
-		if id, err := DecodeContainerCredential(cred); err == nil && id.Target != nil {
-			ctx = WithTarget(ctx, id.Target)
+		id, err := DecodeContainerCredential(cred)
+		if err != nil || id.Target == nil || !id.Target.Valid() {
+			return "", ErrIdentity
 		}
+		ctx = WithTarget(ctx, id.Target)
 	}
 	var err error
 	if checker, ok := p.client.(availabilityChecker); ok {

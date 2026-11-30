@@ -3,9 +3,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -53,8 +53,8 @@ func run() error {
 	if err := recordInvocation(); err != nil {
 		return err
 	}
-	if err := checkMode(); err != nil {
-		return err
+	if os.Getenv("OBIT_FAKE_NERDCTL_MODE") == "fail" {
+		return fmt.Errorf("cannot connect to containerd")
 	}
 	args, addr, ns, err := commandArgs(os.Args[1:])
 	if err != nil {
@@ -66,9 +66,8 @@ func run() error {
 	if addr != "" && os.Getenv("OBIT_FAKE_NERDCTL_REJECT_ADDRESS") == "1" {
 		return fmt.Errorf("cannot connect to containerd via --address %s: wrapper manages socket internally", addr)
 	}
-	maybeHangAfterStop(args[0])
 	if args[0] == "info" {
-		return emitInfo(addr, ns)
+		return emitInfo(args[1:], addr, ns)
 	}
 	path := statePath(addr, ns)
 	rows, err := loadAndSettle(path)
@@ -82,57 +81,41 @@ func run() error {
 }
 
 func recordInvocation() error {
-	if logPath := os.Getenv("OBIT_FAKE_NERDCTL_LOG"); logPath != "" {
-		f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		err = json.NewEncoder(f).Encode(os.Args[1:])
-		f.Close()
-		if err != nil {
-			return err
-		}
+	logPath := os.Getenv("OBIT_FAKE_NERDCTL_LOG")
+	if logPath == "" {
+		return nil
 	}
-	if parents := os.Getenv("OBIT_FAKE_NERDCTL_PARENTS"); parents != "" {
-		f, err := os.OpenFile(parents, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-		if err != nil {
-			return err
-		}
-		_, err = fmt.Fprintln(f, strconv.Itoa(os.Getppid()))
-		f.Close()
+	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
 		return err
 	}
-	return nil
-}
-
-func checkMode() error {
-	switch os.Getenv("OBIT_FAKE_NERDCTL_MODE") {
-	case "fail":
-		return fmt.Errorf("cannot connect to containerd")
-	case "sleep":
-		time.Sleep(8 * time.Second)
-	}
-	return nil
-}
-
-func maybeHangAfterStop(verb string) {
-	if os.Getenv("OBIT_FAKE_NERDCTL_AFTER_STOP_HANG") != verb {
-		return
-	}
-	if _, err := os.Stat(os.Getenv("OBIT_FAKE_NERDCTL_STATE") + ".stopped"); err == nil {
-		time.Sleep(30 * time.Second)
-	}
+	err = json.NewEncoder(f).Encode(os.Args[1:])
+	f.Close()
+	return err
 }
 
 func commandArgs(args []string) (rest []string, addr, ns string, err error) {
-	if addr, err = lookupNonEmptyEnv("CONTAINERD_ADDRESS"); err != nil {
+	envAddr, err := lookupNonEmptyEnv("CONTAINERD_ADDRESS")
+	if err != nil {
 		return nil, "", "", err
 	}
-	if ns, err = lookupNonEmptyEnv("CONTAINERD_NAMESPACE"); err != nil {
+	envNS, err := lookupNonEmptyEnv("CONTAINERD_NAMESPACE")
+	if err != nil {
 		return nil, "", "", err
 	}
-	if _, err = lookupNonEmptyEnv("NERDCTL_TOML"); err != nil {
+	tomlPath, err := lookupNonEmptyEnv("NERDCTL_TOML")
+	if err != nil {
 		return nil, "", "", err
+	}
+	addr, ns, err = loadTomlDefaults(tomlPath)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if envAddr != "" {
+		addr = envAddr
+	}
+	if envNS != "" {
+		ns = envNS
 	}
 	for len(args) >= 2 {
 		switch args[0] {
@@ -147,6 +130,38 @@ func commandArgs(args []string) (rest []string, addr, ns string, err error) {
 		}
 	}
 	return args, addr, ns, nil
+}
+
+func loadTomlDefaults(path string) (addr, ns string, err error) {
+	if path == "" {
+		return "", "", nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		val = strings.Trim(strings.TrimSpace(val), `"'`)
+		switch key {
+		case "address":
+			addr = val
+		case "namespace":
+			ns = val
+		}
+	}
+	return addr, ns, nil
 }
 
 func lookupNonEmptyEnv(key string) (string, error) {
@@ -167,6 +182,9 @@ func statePath(addr, ns string) string {
 		defaultNS = "default"
 	}
 	if addr != "" {
+		if ns != "" && ns != defaultNS {
+			return path + ".other.ns." + ns
+		}
 		return path + ".other"
 	}
 	if ns != "" && ns != defaultNS {
@@ -175,7 +193,11 @@ func statePath(addr, ns string) string {
 	return path
 }
 
-func emitInfo(addr, ns string) error {
+func emitInfo(infoArgs []string, addr, ns string) error {
+	native := isNativeInfo(infoArgs)
+	if native && os.Getenv("OBIT_FAKE_NERDCTL_INFO_MODE") == "dockercompat" {
+		return fmt.Errorf("unknown flag: --mode")
+	}
 	daemonID := os.Getenv("OBIT_FAKE_NERDCTL_DAEMON_ID")
 	if daemonID == "" {
 		daemonID = "fake-containerd-uuid-1"
@@ -187,30 +209,57 @@ func emitInfo(addr, ns string) error {
 	if host == "" {
 		host = "fake-nerdctl-host"
 	}
-	driver := os.Getenv("OBIT_FAKE_NERDCTL_DRIVER")
-	if driver == "" {
-		driver = "overlayfs"
-	}
 	activeNS := resolveInfoNamespace(ns)
-	clientInfo := map[string]any{"Snapshotter": driver}
+	if native {
+		return emitNativeInfo(daemonID, host, activeNS)
+	}
+	return emitDockerCompatInfo(daemonID, host)
+}
+
+func isNativeInfo(args []string) bool {
+	for i, arg := range args {
+		if arg == "--mode=native" {
+			return true
+		}
+		if arg == "--mode" && i+1 < len(args) && args[i+1] == "native" {
+			return true
+		}
+	}
+	return false
+}
+
+func emitNativeInfo(daemonID, host, activeNS string) error {
+	reply := map[string]any{
+		"Snapshotter":   "overlayfs",
+		"CgroupManager": "systemd",
+		"Rootless":      false,
+		"Daemon": map[string]any{
+			"Server":  map[string]any{"uuid": daemonID},
+			"Version": map[string]any{"version": "2.0.0"},
+		},
+	}
 	if os.Getenv("OBIT_FAKE_NERDCTL_OMIT_CLIENT_NS") != "1" {
-		clientInfo["Namespace"] = activeNS
+		reply["Namespace"] = activeNS
 	}
 	if implicit := os.Getenv("OBIT_FAKE_NERDCTL_IMPLICIT_ADDRESS"); implicit != "" {
-		clientInfo["Address"] = implicit
+		reply["Client"] = map[string]any{"Address": implicit}
 	}
-	secOpts := []string{}
-	if os.Getenv("OBIT_FAKE_NERDCTL_ROOTLESS") == "1" {
-		secOpts = append(secOpts, "name=rootless")
+	if host != "fake-nerdctl-host" {
+		reply["Name"] = host
 	}
+	return json.NewEncoder(os.Stdout).Encode(reply)
+}
+
+func emitDockerCompatInfo(daemonID, host string) error {
 	reply := map[string]any{
 		"ID":              daemonID,
 		"Name":            host,
 		"OSType":          "linux",
-		"Driver":          driver,
-		"ContainerdRoot":  os.Getenv("OBIT_FAKE_NERDCTL_ROOT"),
-		"SecurityOptions": secOpts,
-		"Client":          clientInfo,
+		"Driver":          "overlayfs",
+		"SecurityOptions": []string{},
+	}
+	if implicit := os.Getenv("OBIT_FAKE_NERDCTL_IMPLICIT_ADDRESS"); implicit != "" {
+		reply["Client"] = map[string]any{"Address": implicit}
 	}
 	return json.NewEncoder(os.Stdout).Encode(reply)
 }
@@ -255,6 +304,22 @@ func loadAndSettle(path string) ([]container, error) {
 }
 
 func list(path string, rows []container) error {
+	if os.Getenv("OBIT_FAKE_NERDCTL_PS_FORMAT") == "array" {
+		out := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, map[string]any{"Id": row.ID, "Names": []string{strings.TrimPrefix(row.Name, "/")}})
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+			return err
+		}
+	} else {
+		enc := json.NewEncoder(os.Stdout)
+		for _, row := range rows {
+			if err := enc.Encode(map[string]any{"ID": row.ID, "Names": strings.TrimPrefix(row.Name, "/")}); err != nil {
+				return err
+			}
+		}
+	}
 	if target := os.Getenv("OBIT_FAKE_NERDCTL_COLLIDE_AFTER_CHECK"); target != "" {
 		if _, err := os.Stat(path + ".collided"); os.IsNotExist(err) {
 			if i := resolve(rows, target); i >= 0 {
@@ -265,19 +330,6 @@ func list(path string, rows []container) error {
 				}
 				_ = os.WriteFile(path+".collided", nil, 0o600)
 			}
-		}
-	}
-	if os.Getenv("OBIT_FAKE_NERDCTL_PS_FORMAT") == "array" {
-		out := make([]map[string]any, 0, len(rows))
-		for _, row := range rows {
-			out = append(out, map[string]any{"Id": row.ID, "Names": []string{strings.TrimPrefix(row.Name, "/")}})
-		}
-		return json.NewEncoder(os.Stdout).Encode(out)
-	}
-	enc := json.NewEncoder(os.Stdout)
-	for _, row := range rows {
-		if err := enc.Encode(map[string]any{"ID": row.ID, "Names": strings.TrimPrefix(row.Name, "/")}); err != nil {
-			return err
 		}
 	}
 	return nil
@@ -308,7 +360,7 @@ func resolve(rows []container, ref string) int {
 
 func action(path string, args []string, rows []container) error {
 	if len(args) > 2 && args[0] == "container" && args[1] == "inspect" && args[2] == "--" {
-		return inspect(path, args[3:], rows)
+		return inspect(args[3:], rows)
 	}
 	ref := args[len(args)-1]
 	if args[0] == "rm" && os.Getenv("OBIT_FAKE_NERDCTL_RM_REPLACE") == ref {
@@ -337,9 +389,6 @@ func applyMutation(path, verb string, rows []container, i int) error {
 		}
 		rows[i].State.Running = false
 		rows[i].State.Status = "exited"
-		if err := os.WriteFile(path+".stopped", nil, 0o600); err != nil {
-			return err
-		}
 	case "start":
 		rows[i].State.StartedAt = time.Now().UTC().Format(time.RFC3339Nano)
 		rows[i].State.Running = true
@@ -387,7 +436,10 @@ func save(path string, rows []container) error {
 	return os.WriteFile(path, data, 0o600)
 }
 
-func inspect(path string, refs []string, rows []container) error {
+func inspect(refs []string, rows []container) error {
+	if customErr := os.Getenv("OBIT_FAKE_NERDCTL_INSPECT_STDERR"); customErr != "" {
+		return errors.New(customErr)
+	}
 	var found []container
 	var missing []string
 	for _, ref := range refs {
@@ -397,17 +449,8 @@ func inspect(path string, refs []string, rows []container) error {
 			continue
 		}
 		row := rows[i]
-		if os.Getenv("OBIT_FAKE_NERDCTL_MODE") == "wrong-id" {
-			row.ID = strings.Repeat("b", 64)
-		}
 		if row.State.StartedAt == "" && os.Getenv("OBIT_FAKE_NERDCTL_EMPTY_STARTED_AT") != "1" {
 			row.State.StartedAt = "0001-01-01T00:00:00Z"
-		}
-		if os.Getenv("OBIT_FAKE_NERDCTL_DISAPPEAR_AFTER_INSPECT") == ref {
-			rows = append(rows[:i], rows[i+1:]...)
-			if err := save(path, rows); err != nil {
-				return err
-			}
 		}
 		found = append(found, row)
 	}

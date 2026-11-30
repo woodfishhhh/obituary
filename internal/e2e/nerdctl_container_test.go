@@ -9,11 +9,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/cli/clitest"
 	nerdctlcmd "github.com/woodfishhhh/obituary/internal/cli/nerdctl"
+	"github.com/woodfishhhh/obituary/internal/core/extres"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/nerdctl"
@@ -30,6 +32,7 @@ func TestNerdctlContainerSubprocessContracts(t *testing.T) {
 	t.Run("4_ManualRestartDriftAndSameNameProtected", testNerdctlManualRestartAndSameNameProtected)
 	t.Run("5_RefusesKubernetesComposeServiceAndAutoRemove", testNerdctlRefusesNonStandalone)
 	t.Run("6_IntentRecoveryAndLockIsolation", testNerdctlIntentRecoveryAndLockIsolation)
+	t.Run("7_CrossNamespaceIsolationAndDryRunPurgeGuard", testNerdctlCrossNamespaceIsolationAndDryRunPurgeGuard)
 }
 
 func testNerdctlOwnershipAndExpiryStop(t *testing.T) {
@@ -374,6 +377,140 @@ func testNerdctlIntentRecoveryAndLockIsolation(t *testing.T) {
 		}
 		if st, err := f.svc.Store.Read(); err != nil || len(st.Burials) != 1 || len(st.ExternalIntents) != 0 {
 			t.Fatalf("unexpected ledger after intent recovery: burials=%d intents=%d err=%v", len(st.Burials), len(st.ExternalIntents), err)
+		}
+	})
+
+	t.Run("before-send-concurrent-extend-and-spare-abort-without-sending-stop", func(t *testing.T) {
+		for _, mode := range []string{"extend", "spare"} {
+			t.Run(mode, func(t *testing.T) {
+				f := newFakeNerdctlFixture(t)
+				row := f.newContainer("c", "abort-"+mode, f.now.Add(-time.Hour), true)
+				f.write(row)
+				item, err := f.svc.AddExternal(nerdctl.KindContainer, row.Name, lifecycle.AddOptions{ExpiresAt: f.now.Add(time.Hour)})
+				if err != nil {
+					t.Fatal(err)
+				}
+				ref := fmt.Sprintf("#%d", item.ID)
+				raceClient := &beforeSendRaceNerdctlClient{
+					CLI: f.cli,
+					onBeforeSend: func() {
+						if mode == "extend" {
+							if res, err := f.svc.Extend([]string{ref}, 24*time.Hour); err != nil || len(res) != 1 || res[0].Error != "" {
+								t.Errorf("Extend in BeforeSend: %+v %v", res, err)
+							}
+						} else {
+							if res, err := f.svc.Cancel([]string{ref}); err != nil || len(res) != 1 || res[0].Error != "" {
+								t.Errorf("Cancel/Spare in BeforeSend: %+v %v", res, err)
+							}
+						}
+					},
+				}
+				f.svc.Providers = map[string]extres.Provider{
+					nerdctl.KindContainer: nerdctl.NewContainerProvider(raceClient),
+				}
+				f.now = f.now.Add(2 * time.Hour)
+
+				rows, err := f.svc.Sweep(false)
+				if err != nil || len(rows) != 1 || rows[0].Action != lifecycle.ActionSkipped {
+					t.Fatalf("Sweep (%s): rows=%+v err=%v, want ActionSkipped", mode, rows, err)
+				}
+				if stops := countVerbCalls(testenv.NerdctlCalls(t, f.log), "stop"); stops != 0 {
+					t.Fatalf("nerdctl stop was launched %d times despite pre-send %s abort", stops, mode)
+				}
+				if !f.running(row.ID) {
+					t.Fatalf("container %s stopped despite pre-send %s abort", row.ID, mode)
+				}
+				st, err := f.svc.Store.Read()
+				if err != nil || len(st.Burials) != 0 || len(st.ExternalIntents) != 0 {
+					t.Fatalf("unexpected ledger after %s abort: burials=%d intents=%d err=%v", mode, len(st.Burials), len(st.ExternalIntents), err)
+				}
+				if mode == "extend" && len(st.Items) != 1 {
+					t.Fatalf("expected extended item preserved, got %d", len(st.Items))
+				}
+				if mode == "spare" && len(st.Items) != 0 {
+					t.Fatalf("expected spared item removed, got %d", len(st.Items))
+				}
+			})
+		}
+	})
+}
+
+type beforeSendRaceNerdctlClient struct {
+	nerdctl.CLI
+	once         sync.Once
+	onBeforeSend func()
+}
+
+func (c *beforeSendRaceNerdctlClient) Stop(ctx context.Context, want nerdctl.Identity, beforeSend func(nerdctl.Container) error) error {
+	return c.CLI.Stop(ctx, want, func(got nerdctl.Container) error {
+		c.once.Do(c.onBeforeSend)
+		if beforeSend != nil {
+			return beforeSend(got)
+		}
+		return nil
+	})
+}
+
+func testNerdctlCrossNamespaceIsolationAndDryRunPurgeGuard(t *testing.T) {
+	t.Run("cross-namespace-same-name-sweep-resurrect-purge-isolation", func(t *testing.T) {
+		f := newFakeNerdctlFixture(t)
+		created := f.now.Add(-time.Hour)
+		defWeb := f.newContainer("a", "web", created, true)
+		defWeb.Labels = map[string]string{"nerdctl/namespace": "default"}
+		devWeb := f.newContainer("b", "web", created, true)
+		devWeb.Labels = map[string]string{"nerdctl/namespace": "dev"}
+		f.write(defWeb)
+		testenv.WriteNerdctl(t, f.state+".ns.dev", devWeb)
+
+		item, err := f.svc.AddExternal(nerdctl.KindContainer, "web", lifecycle.AddOptions{ExpiresAt: f.now.Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Switch active namespace to dev where same-name "web" lives.
+		t.Setenv("CONTAINERD_NAMESPACE", "dev")
+
+		f.now = f.now.Add(2 * time.Hour)
+		rows, err := f.svc.Sweep(false)
+		if err != nil || len(rows) != 1 || rows[0].Action != lifecycle.ActionBuried {
+			t.Fatalf("Sweep default/web from dev env: %+v %v", rows, err)
+		}
+		if !f.running(devWeb.ID) {
+			t.Fatal("dev/web was stopped when sweeping default/web")
+		}
+		f.now = f.now.Add(8 * 24 * time.Hour)
+		purged, err := f.svc.PurgeRefs([]string{fmt.Sprintf("#%d", item.ID)}, false)
+		if err != nil || len(purged) != 1 || purged[0].Action != lifecycle.ActionPurged {
+			t.Fatalf("Purge default/web from dev env: %+v %v", purged, err)
+		}
+		devGot, err := f.inspect("web")
+		if err != nil || devGot.ID != devWeb.ID || !devGot.Running {
+			t.Fatalf("dev/web disturbed after purging default/web: got=%+v err=%v", devGot, err)
+		}
+	})
+
+	t.Run("purge-dry-run-refuses-unverifiable-started-at", func(t *testing.T) {
+		f := newFakeNerdctlFixture(t)
+		row := f.newContainer("d", "vanished-start", f.now.Add(-time.Hour), true)
+		f.write(row)
+		item, err := f.svc.AddExternal(nerdctl.KindContainer, row.Name, lifecycle.AddOptions{ExpiresAt: f.now.Add(time.Hour)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.now = f.now.Add(2 * time.Hour)
+		if rows, err := f.svc.Sweep(false); err != nil || len(rows) != 1 || rows[0].Action != lifecycle.ActionBuried {
+			t.Fatalf("Sweep: %+v %v", rows, err)
+		}
+		// Simulate broken engine omitting StartedAt on live stopped container.
+		stopped := row
+		stopped.Running = false
+		stopped.StartedAt = ""
+		f.write(stopped)
+		t.Setenv("OBIT_FAKE_NERDCTL_EMPTY_STARTED_AT", "1")
+		f.now = f.now.Add(8 * 24 * time.Hour)
+
+		dry, err := f.svc.PurgeRefs([]string{fmt.Sprintf("#%d", item.ID)}, true)
+		if err != nil || len(dry) != 1 || dry[0].Action == lifecycle.ActionPurged || dry[0].Error == "" {
+			t.Fatalf("purge --dry-run must not report ActionPurged when StartedAt cannot be verified: %+v err=%v", dry, err)
 		}
 	})
 }

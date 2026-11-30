@@ -125,6 +125,9 @@ func (p *ContainerProvider) Inspect(ctx context.Context, ref string) (extres.Cre
 	if !got.Valid() {
 		return extres.Credential{}, ErrIdentity
 	}
+	if err := got.verifyObservedNamespace(got.Target.Namespace); err != nil {
+		return extres.Credential{}, err
+	}
 	return EncodeContainerCredential(got.Identity), nil
 }
 
@@ -134,7 +137,7 @@ func (p *ContainerProvider) Verify(ctx context.Context, saved extres.Credential)
 	if err != nil || !want.Valid() {
 		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: ErrIdentity.Error()}, ErrIdentity
 	}
-	if want.Target != nil && isKubernetesNamespace(want.Target.Namespace) {
+	if isKubernetesNamespace(want.Target.Namespace) {
 		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: ErrKubernetes.Error()}, ErrKubernetes
 	}
 	if p == nil || p.client == nil {
@@ -146,6 +149,9 @@ func (p *ContainerProvider) Verify(ctx context.Context, saved extres.Credential)
 	}
 	if !got.Same(want) {
 		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: ErrIdentity.Error()}, ErrIdentity
+	}
+	if err := got.verifyObservedNamespace(want.Target.Namespace); err != nil {
+		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: err.Error()}, err
 	}
 	return observeContainer(want, got)
 }
@@ -169,7 +175,11 @@ func observeContainer(want Identity, got Container) (extres.Observation, error) 
 		}
 		return extres.Observation{Verdict: verdict, Active: got.Running, Detail: err.Error(), Updated: &updated}, err
 	}
-	if reclaimed, err := got.Reclaimed(want); err == nil && reclaimed {
+	reclaimed, err := got.Reclaimed(want)
+	if err != nil {
+		return extres.Observation{Verdict: extres.VerdictUnavailable, Active: got.Running, Detail: err.Error(), Updated: &updated}, err
+	}
+	if reclaimed {
 		return extres.Observation{Verdict: extres.VerdictReclaimed, Active: got.Running, Detail: ErrReclaimed.Error(), Updated: &updated}, nil
 	}
 	return extres.Observation{Verdict: extres.VerdictPresent, Active: got.Running, Updated: &updated}, nil
@@ -267,6 +277,9 @@ func (p *ContainerProvider) CheckRemoval(ctx context.Context, saved extres.Crede
 	want, err := DecodeContainerCredential(saved)
 	if err != nil || !want.Valid() {
 		return ErrIdentity
+	}
+	if isKubernetesNamespace(want.Target.Namespace) {
+		return ErrKubernetes
 	}
 	if p == nil || p.client == nil {
 		return ErrUnavailable

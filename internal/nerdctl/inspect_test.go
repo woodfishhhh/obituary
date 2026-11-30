@@ -28,7 +28,14 @@ func TestNerdctlFlexibleJSONParsingAcrossVersions(t *testing.T) {
 		"State":   map[string]any{"Status": "running", "Running": false, "StartedAt": ""},
 		"HostConfig": map[string]any{
 			"AutoRemove": false,
-			"Binds":      []string{`C:\work\repo:/workspace:ro`, `/srv/app:/app`},
+			"Binds": []string{
+				`C:\work\repo:/workspace:ro`,
+				`C:/work/alt:/alt`,
+				`/srv/app:/app`,
+				`C:relpath:/bad-rel`,
+				`D::/bad-empty`,
+				`named-vol:/data`,
+			},
 		},
 	}}
 	data, err := json.Marshal(raw)
@@ -50,7 +57,7 @@ func TestNerdctlFlexibleJSONParsingAcrossVersions(t *testing.T) {
 	if got.Name != "legacy-app" || !got.Running || got.StartedAt != "" || got.Target.Namespace != "default" {
 		t.Fatalf("unexpected decoded legacy container: %+v", got)
 	}
-	if len(got.Binds) != 2 || got.Binds[0] != `C:\work\repo` || got.Binds[1] != "/srv/app" {
+	if len(got.Binds) != 3 || got.Binds[0] != `C:\work\repo` || got.Binds[1] != `C:/work/alt` || got.Binds[2] != "/srv/app" {
 		t.Fatalf("unexpected HostConfig.Binds parsing: %+v", got.Binds)
 	}
 	ids, err := cli.ListIDs(context.Background())

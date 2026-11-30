@@ -251,3 +251,119 @@ func assertProviderLifecycleFlow(t *testing.T, prov *nerdctl.ContainerProvider, 
 		t.Fatalf("expected ErrAmbiguousAction when extra ID missing, got %v", err)
 	}
 }
+
+func TestContainerProviderFailClosedNilTargetK8sNamespaceDriftAndUnverifiableStart(t *testing.T) {
+	c := sampleRow("a", "app", false)
+	c.Target = validTarget()
+	client := &stubClient{rows: map[string]nerdctl.Container{c.ID: c}}
+	prov := nerdctl.NewContainerProvider(client)
+
+	// 1) Target == nil must fail closed across all provider entry points and Identity.Same.
+	nilID := c.Identity
+	nilID.Target = nil
+	nilCred := nerdctl.EncodeContainerCredential(nilID)
+	validCred := nerdctl.EncodeContainerCredential(c.Identity)
+	if c.Same(nilID) || nilID.Same(c.Identity) || nilID.Same(nilID) {
+		t.Fatal("Identity.Same must reject nil Target")
+	}
+	if prov.SameIdentity(validCred, nilCred) || prov.SameIdentity(nilCred, validCred) {
+		t.Fatal("SameIdentity must reject nil Target")
+	}
+	if err := prov.Validate(nilCred); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("Validate nil target: %v", err)
+	}
+	if obs, err := prov.Verify(context.Background(), nilCred); !errors.Is(err, nerdctl.ErrIdentity) || obs.Verdict != extres.VerdictIdentity {
+		t.Fatalf("Verify nil target: obs=%+v err=%v", obs, err)
+	}
+	if _, err := prov.Bury(context.Background(), nilCred, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("Bury nil target: %v", err)
+	}
+	if err := prov.Resurrect(context.Background(), nilCred, extres.GraveArtifact{}, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("Resurrect nil target: %v", err)
+	}
+	if err := prov.Purge(context.Background(), nilCred, extres.GraveArtifact{}, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("Purge nil target: %v", err)
+	}
+	if err := prov.CheckRemoval(context.Background(), nilCred, []string{c.ID}); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("CheckRemoval nil target: %v", err)
+	}
+	if _, err := prov.Available(extres.WithCredential(context.Background(), nilCred)); !errors.Is(err, nerdctl.ErrIdentity) {
+		t.Fatalf("Available with nil-target credential: %v", err)
+	}
+
+	// 2) k8s.io credentials must be refused directly across Verify/Bury/Resurrect/Purge/CheckRemoval.
+	k8sCred := nerdctl.EncodeContainerCredential(nerdctl.Identity{
+		Target:  &nerdctl.Target{Mode: "default", Namespace: "k8s.io", EngineID: "eng-k8s"},
+		ID:      strings.Repeat("9", 64),
+		Name:    "kube",
+		Created: time.Now().UTC(),
+	})
+	if obs, err := prov.Verify(context.Background(), k8sCred); !errors.Is(err, nerdctl.ErrKubernetes) || obs.Verdict != extres.VerdictIdentity {
+		t.Fatalf("Verify k8s.io: obs=%+v err=%v", obs, err)
+	}
+	if _, err := prov.Bury(context.Background(), k8sCred, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrKubernetes) {
+		t.Fatalf("Bury k8s.io: %v", err)
+	}
+	if err := prov.Resurrect(context.Background(), k8sCred, extres.GraveArtifact{}, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrKubernetes) {
+		t.Fatalf("Resurrect k8s.io: %v", err)
+	}
+	if err := prov.Purge(context.Background(), k8sCred, extres.GraveArtifact{}, extres.MutateHooks{}); !errors.Is(err, nerdctl.ErrKubernetes) {
+		t.Fatalf("Purge k8s.io: %v", err)
+	}
+	if err := prov.CheckRemoval(context.Background(), k8sCred, []string{strings.Repeat("9", 64)}); !errors.Is(err, nerdctl.ErrKubernetes) {
+		t.Fatalf("CheckRemoval k8s.io: %v", err)
+	}
+
+	// 3) Provider.Inspect and Provider.Verify reject observed namespace/label drift (case-sensitive).
+	driftLabel := c
+	driftLabel.Labels = map[string]string{"nerdctl/namespace": "Default"}
+	client.rows[c.ID] = driftLabel
+	if _, err := prov.Inspect(context.Background(), c.ID); !errors.Is(err, nerdctl.ErrIdentity) || !errors.Is(err, nerdctl.ErrTarget) {
+		t.Fatalf("Inspect label namespace drift: %v", err)
+	}
+	if obs, err := prov.Verify(context.Background(), validCred); !errors.Is(err, nerdctl.ErrIdentity) || !errors.Is(err, nerdctl.ErrTarget) || obs.Verdict != extres.VerdictIdentity {
+		t.Fatalf("Verify label namespace drift: obs=%+v err=%v", obs, err)
+	}
+	driftNS := c
+	driftNS.Namespace = "dev"
+	client.rows[c.ID] = driftNS
+	if obs, err := prov.Verify(context.Background(), validCred); !errors.Is(err, nerdctl.ErrIdentity) || !errors.Is(err, nerdctl.ErrTarget) || obs.Verdict != extres.VerdictIdentity {
+		t.Fatalf("Verify row namespace drift: obs=%+v err=%v", obs, err)
+	}
+
+	// 4) Missing live StartedAt when saved StartedAt is non-empty must fail Verify instead of VerdictPresent.
+	lostStart := c
+	lostStart.StartedAt = ""
+	client.rows[c.ID] = lostStart
+	if obs, err := prov.Verify(context.Background(), validCred); err == nil || obs.Verdict != extres.VerdictUnavailable {
+		t.Fatalf("Verify unverifiable StartedAt: obs=%+v err=%v, want VerdictUnavailable+err", obs, err)
+	}
+
+	// 5) io.cri-containerd.*, nerdctl/compose.*, Pod, PodName, IsInfra, swarm/stack labels refused on Inspect/Verify.
+	admissionFixtures := []struct {
+		name string
+		edit func(*nerdctl.Container)
+		want error
+	}{
+		{"cri-containerd", func(x *nerdctl.Container) { x.Labels = map[string]string{"io.cri-containerd.kind": "container"} }, nerdctl.ErrKubernetes},
+		{"nerdctl-compose", func(x *nerdctl.Container) { x.Labels = map[string]string{"nerdctl/compose.project": "demo"} }, nerdctl.ErrCompose},
+		{"pod", func(x *nerdctl.Container) { x.Pod = "pod-1" }, nerdctl.ErrOrchestrated},
+		{"pod-name", func(x *nerdctl.Container) { x.PodName = "web-pod" }, nerdctl.ErrOrchestrated},
+		{"is-infra", func(x *nerdctl.Container) { x.IsInfra = true }, nerdctl.ErrOrchestrated},
+		{"swarm", func(x *nerdctl.Container) { x.Labels = map[string]string{"com.docker.swarm.task.id": "t1"} }, nerdctl.ErrOrchestrated},
+	}
+	for _, tc := range admissionFixtures {
+		t.Run("admission/"+tc.name, func(t *testing.T) {
+			row := sampleRow("e", tc.name, true)
+			row.Target = validTarget()
+			tc.edit(&row)
+			client.rows[row.ID] = row
+			if _, err := prov.Inspect(context.Background(), row.ID); !errors.Is(err, tc.want) {
+				t.Fatalf("Inspect %s: err=%v want %v", tc.name, err, tc.want)
+			}
+			if _, err := prov.Verify(context.Background(), nerdctl.EncodeContainerCredential(row.Identity)); !errors.Is(err, tc.want) {
+				t.Fatalf("Verify %s: err=%v want %v", tc.name, err, tc.want)
+			}
+		})
+	}
+}
