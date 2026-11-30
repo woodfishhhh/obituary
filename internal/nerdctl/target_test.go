@@ -281,14 +281,14 @@ func TestNerdctlTargetValidationAndResolveTargetGuards(t *testing.T) {
 
 	invalidNamespaces := []string{
 		"", " default", "default ", "a b", "-bad", "--ns", "a/b", "a#b", "a|b",
-		`a\b`, "a..b", ".", "..", "ns\n", "ns\x00", strings.Repeat("a", 77),
+		`a\b`, "a..b", ".", "..", "ns\n", "ns\x1b", "ns\x00", strings.Repeat("a", 77),
 	}
 	for _, ns := range invalidNamespaces {
 		tgt := nerdctl.Target{Mode: "default", Namespace: ns, EngineID: "eng-1"}
 		if tgt.Valid() {
 			t.Fatalf("Target with invalid namespace %q reported Valid()", ns)
 		}
-		if strings.TrimSpace(ns) != "" {
+		if strings.TrimSpace(ns) != "" && !strings.ContainsRune(ns, 0) {
 			t.Setenv("CONTAINERD_NAMESPACE", ns)
 			if err := cli.Available(context.Background()); !errors.Is(err, nerdctl.ErrTarget) {
 				t.Fatalf("CONTAINERD_NAMESPACE=%q: expected ErrTarget, got %v", ns, err)
@@ -299,28 +299,32 @@ func TestNerdctlTargetValidationAndResolveTargetGuards(t *testing.T) {
 
 	invalidAddresses := []string{
 		"-a", "--address", " unix:///x", "unix:///x ", "unix:///a b",
-		"unix:///a\nb", "unix:///a\x00b", "unix:///a#ns=k8s.io", "unix:///a|eng",
+		"unix:///a\nb", "unix:///a\x1bb", "unix:///a\x00b", "unix:///a#ns=k8s.io", "unix:///a|eng",
 	}
 	for _, addr := range invalidAddresses {
 		tgt := nerdctl.Target{Mode: "explicit", Address: addr, Namespace: "default", EngineID: "eng-1"}
 		if tgt.Valid() {
 			t.Fatalf("Target with invalid address %q reported Valid()", addr)
 		}
-		t.Setenv("CONTAINERD_ADDRESS", addr)
-		if err := cli.Available(context.Background()); !errors.Is(err, nerdctl.ErrTarget) {
-			t.Fatalf("CONTAINERD_ADDRESS=%q: expected ErrTarget, got %v", addr, err)
+		if !strings.ContainsRune(addr, 0) {
+			t.Setenv("CONTAINERD_ADDRESS", addr)
+			if err := cli.Available(context.Background()); !errors.Is(err, nerdctl.ErrTarget) {
+				t.Fatalf("CONTAINERD_ADDRESS=%q: expected ErrTarget, got %v", addr, err)
+			}
 		}
 	}
 	t.Setenv("CONTAINERD_ADDRESS", "")
 
-	for _, cfg := range []string{" /tmp/a.toml", "/tmp/a.toml ", "/tmp/a\n.toml", "/tmp/a\x00.toml"} {
+	for _, cfg := range []string{" /tmp/a.toml", "/tmp/a.toml ", "/tmp/a\n.toml", "/tmp/a\x1b.toml", "/tmp/a\x00.toml"} {
 		tgt := nerdctl.Target{Mode: "default", Namespace: "default", ConfigFile: cfg, EngineID: "eng-1"}
 		if tgt.Valid() {
 			t.Fatalf("Target with invalid configFile %q reported Valid()", cfg)
 		}
-		t.Setenv("NERDCTL_TOML", cfg)
-		if err := cli.Available(context.Background()); !errors.Is(err, nerdctl.ErrTarget) {
-			t.Fatalf("NERDCTL_TOML=%q: expected ErrTarget, got %v", cfg, err)
+		if !strings.ContainsRune(cfg, 0) {
+			t.Setenv("NERDCTL_TOML", cfg)
+			if err := cli.Available(context.Background()); !errors.Is(err, nerdctl.ErrTarget) {
+				t.Fatalf("NERDCTL_TOML=%q: expected ErrTarget, got %v", cfg, err)
+			}
 		}
 	}
 	t.Setenv("NERDCTL_TOML", "")
