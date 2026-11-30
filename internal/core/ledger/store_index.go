@@ -70,7 +70,7 @@ func buildGraveyardIndex(st State) *graveyardIndex {
 
 	for _, b := range st.Burials {
 		idx.add(b)
-		if b.PurgeIntent != nil && FindContainerIntent(&st, b.ID) == nil {
+		if b.PurgeIntent != nil && FindContainerIntent(&st, b.ID) == nil && FindExternalIntent(&st, b.ID) == nil {
 			idx.ReservedAudit++
 		}
 	}

@@ -89,6 +89,9 @@ func (s *Service) resurrectBurial(result *GraveResult, b Burial, state State) er
 	if b.Kind == KindContainer {
 		return s.resurrectContainer(result, b)
 	}
+	if b.IsExternal() {
+		return s.resurrectExternal(result, b)
+	}
 	if b.PurgeIntent != nil {
 		result.Error = fmt.Sprintf("#%d: purge is in progress; retry obit purge %d", b.ID, b.ID)
 		return nil

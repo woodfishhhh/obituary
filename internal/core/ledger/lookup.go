@@ -160,5 +160,10 @@ func (st *State) NextDueFor(maxBytes int64) (time.Time, bool) {
 			next = intent.At
 		}
 	}
+	for _, intent := range st.ExternalIntents {
+		if next.IsZero() || intent.At.Before(next) {
+			next = intent.At
+		}
+	}
 	return next, !next.IsZero()
 }

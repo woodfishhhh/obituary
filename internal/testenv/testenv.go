@@ -198,6 +198,9 @@ func isolate(scratch string) error {
 	if err := isolateDocker(scratch); err != nil {
 		return err
 	}
+	if err := isolatePodman(scratch); err != nil {
+		return err
+	}
 	if err := clearInheritedEnvironment(); err != nil {
 		return err
 	}

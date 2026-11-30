@@ -6,8 +6,28 @@ package extres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
+)
+
+// Canonical provider errors shared across extres adapters and lifecycle so
+// core orchestration stays decoupled from provider-specific packages.
+var (
+	// ErrNotFound reports that the pinned engine confirmed the resource is gone.
+	ErrNotFound = errors.New("external resource not found")
+	// ErrIdentity reports that a saved or observed resource identity is invalid or changed.
+	ErrIdentity = errors.New("external resource identity changed or is invalid")
+	// ErrUnavailable reports that the external engine or CLI could not be reached.
+	ErrUnavailable = errors.New("external resource unavailable")
+	// ErrNotSent proves that a destructive external subprocess never started.
+	ErrNotSent = errors.New("external action was not sent")
+	// ErrAmbiguousAction reports that an external command may have affected another resource.
+	ErrAmbiguousAction = errors.New("external action may have affected another resource; verify before retrying")
+	// ErrReclaimed reports that a buried resource was restarted or taken over outside Obituary.
+	ErrReclaimed = errors.New("external resource was restarted since burial; kept")
+	// ErrUnsupported reports that a resource is outside the provider's safety admission boundary.
+	ErrUnsupported = errors.New("external resource operation unsupported")
 )
 
 // Verdict classifies a live verification check of a pinned external resource.
@@ -75,6 +95,22 @@ type GraveArtifact struct {
 	Metadata     json.RawMessage `json:"metadata,omitempty"`
 }
 
+// StopEvidence is passed to MutateHooks.BeforeSend("stop", ...) immediately
+// before stopping a live resource so lifecycle can persist recovery state.
+type StopEvidence struct {
+	StartedAt   string        `json:"startedAt,omitempty"`
+	Running     bool          `json:"running"`
+	StopTimeout *int          `json:"stopTimeout,omitempty"`
+	StopWait    time.Duration `json:"stopWait,omitempty"`
+	Updated     *Credential   `json:"updated,omitempty"`
+}
+
+// RemovalEvidence is passed to MutateHooks.BeforeSend("rm", ...) immediately
+// before removing a buried resource so lifecycle can persist pre-removal IDs.
+type RemovalEvidence struct {
+	IDs []string `json:"ids"`
+}
+
 // MutateHooks bridges external provider mutations with lifecycle's durable
 // intents and local grave storage without coupling providers to store locks.
 type MutateHooks struct {
@@ -103,6 +139,41 @@ type Provider interface {
 type RetentionPolicy interface {
 	RequireElapsedRetention() bool
 	ExcludeFromRecycleMode() bool
+}
+
+// IdentityMatcher is an optional provider capability for comparing immutable
+// resource identities across credentials whose mutable runtime fields differ.
+type IdentityMatcher interface {
+	SameIdentity(a, b Credential) bool
+}
+
+// RemovalVerifier is an optional provider capability for verifying after a
+// removal or crash recovery that no unrelated resources disappeared.
+type RemovalVerifier interface {
+	CheckRemoval(ctx context.Context, saved Credential, beforeIDs []string) error
+}
+
+// AvailabilityScoper is an optional provider capability that returns a cache
+// key scoping Doctor.Available probes (for example by pinned engine target).
+type AvailabilityScoper interface {
+	AvailabilityScope(cred Credential) string
+}
+
+type credentialContextKey struct{}
+
+// WithCredential attaches cred to ctx so Doctor.Available can probe the target
+// pinned by that credential without coupling callers to provider types.
+func WithCredential(ctx context.Context, cred Credential) context.Context {
+	return context.WithValue(ctx, credentialContextKey{}, cred)
+}
+
+// CredentialFromContext retrieves the credential attached by WithCredential.
+func CredentialFromContext(ctx context.Context) (Credential, bool) {
+	if ctx == nil {
+		return Credential{}, false
+	}
+	cred, ok := ctx.Value(credentialContextKey{}).(Credential)
+	return cred, ok
 }
 
 // ResourceRecord is a read-only snapshot of one persisted external-resource

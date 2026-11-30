@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/extres"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/docker"
 )
 
@@ -172,6 +173,12 @@ func (s *Service) validateExternalItem(it Item) error {
 		}
 		return it.Volume.Check()
 	}
+	if it.IsExternal() && it.External != nil {
+		if ledger.ValidExternalCredential(it.Kind, *it.External) {
+			return nil
+		}
+		return extres.ErrIdentity
+	}
 	return ErrUnsafe
 }
 
@@ -181,6 +188,9 @@ func itemCredential(it Item) (extres.Credential, bool) {
 	}
 	if it.Kind == KindDockerVolume && it.Volume != nil {
 		return docker.EncodeVolumeCredential(*it.Volume), true
+	}
+	if it.IsExternal() && it.External != nil {
+		return *it.External, true
 	}
 	return extres.Credential{}, false
 }
@@ -330,6 +340,9 @@ func ExternalResourceRecords(st State) []extres.ResourceRecord {
 			if c.Container != nil {
 				out = append(out, extres.ResourceRecord{Scope: "proposal", ID: p.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*c.Container)})
 			}
+			if c.External != nil {
+				out = append(out, extres.ResourceRecord{Scope: "proposal", ID: p.ID, Kind: c.Kind, Credential: *c.External})
+			}
 		}
 	}
 	for _, p := range st.ContainerIntents {
@@ -338,6 +351,14 @@ func ExternalResourceRecords(st State) []extres.ResourceRecord {
 		}
 		if p.Burial != nil && p.Burial.Container != nil {
 			out = append(out, extres.ResourceRecord{Scope: "intent", ID: p.Burial.ID, Kind: KindContainer, Credential: docker.EncodeContainerCredential(*p.Burial.Container)})
+		}
+	}
+	for _, p := range st.ExternalIntents {
+		if p.Item != nil && p.Item.External != nil {
+			out = append(out, extres.ResourceRecord{Scope: "intent", ID: p.Item.ID, Kind: p.Kind, Credential: *p.Item.External})
+		}
+		if p.Burial != nil && p.Burial.External != nil {
+			out = append(out, extres.ResourceRecord{Scope: "intent", ID: p.Burial.ID, Kind: p.Kind, Credential: *p.Burial.External})
 		}
 	}
 	return out
@@ -354,6 +375,9 @@ func appendItemRecords(out []extres.ResourceRecord, it Item) []extres.ResourceRe
 		}
 		out = append(out, extres.ResourceRecord{Scope: "item", ID: it.ID, Kind: KindDockerVolume, Credential: cred})
 	}
+	if it.External != nil {
+		out = append(out, extres.ResourceRecord{Scope: "item", ID: it.ID, Kind: it.Kind, Credential: *it.External})
+	}
 	return out
 }
 
@@ -367,6 +391,9 @@ func appendBurialRecords(out []extres.ResourceRecord, b Burial) []extres.Resourc
 			cred = docker.EncodeVolumeCredential(*b.Volume)
 		}
 		out = append(out, extres.ResourceRecord{Scope: "burial", ID: b.ID, Kind: KindDockerVolume, Grave: b.Grave, Credential: cred})
+	}
+	if b.External != nil {
+		out = append(out, extres.ResourceRecord{Scope: "burial", ID: b.ID, Kind: b.Kind, Grave: b.Grave, Credential: *b.External})
 	}
 	return out
 }

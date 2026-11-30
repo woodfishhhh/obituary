@@ -11,6 +11,9 @@ func candidateKey(c Candidate) string {
 	if c.Kind == KindContainer && c.Container != nil {
 		return c.Container.Key()
 	}
+	if c.IsExternal() && c.External != nil {
+		return c.External.Key
+	}
 	return ProjectKey(c.Path)
 }
 
@@ -23,12 +26,22 @@ func sameCandidate(a, b Candidate) bool {
 
 // Called under the ledger lock so overlapping sessions cannot both propose an ID.
 func pendingContainer(st *State, c Candidate) bool {
-	if c.Kind != KindContainer || c.Container == nil {
+	if c.Kind == KindContainer && c.Container != nil {
+		for _, p := range st.Proposals {
+			for _, have := range p.Candidates {
+				if have.Container != nil && have.Container.ID == c.Container.ID {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	if !c.IsExternal() || c.External == nil {
 		return false
 	}
 	for _, p := range st.Proposals {
 		for _, have := range p.Candidates {
-			if have.Container != nil && have.Container.ID == c.Container.ID {
+			if have.Kind == c.Kind && have.External != nil && have.External.Key == c.External.Key {
 				return true
 			}
 		}

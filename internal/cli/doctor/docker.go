@@ -75,6 +75,15 @@ func (lang diagnostics) localizeProviderDetail(item extres.DoctorCheck) (string,
 	case "docker-targets-legacy":
 		n, _ := strconv.Atoi(item.Data["count"])
 		return fmt.Sprintf(lang.Text("cli.doctor.legacy_v14_container_references_have_no_docker", nil), n), true
+	case "podman-available":
+		return lang.Text("cli.doctor.podman_available", nil), true
+	case "podman-unavailable":
+		return lang.Text("cli.doctor.podman_unavailable", nil) + item.Data["diagnostic"], true
+	case "podman-targets-ok":
+		return lang.Text("cli.doctor.podman_targets_ok", nil), true
+	case "podman-targets-missing":
+		n, _ := strconv.Atoi(item.Data["count"])
+		return fmt.Sprintf(lang.Text("cli.doctor.podman_targets_missing", nil), n), true
 	}
 	return lang.localizeVolumeDetail(item)
 }

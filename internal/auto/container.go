@@ -92,7 +92,7 @@ func (e *Engine) collectExternalCandidates(discoverers []extres.Discoverer, wind
 			continue // optional external engine unavailable: quietly retry next finish
 		}
 		for _, cand := range found {
-			owner, row, ok := externalCandidate(state, window, cand)
+			owner, row, ok := e.externalCandidate(state, window, cand)
 			if !ok {
 				continue
 			}
@@ -105,14 +105,18 @@ func (e *Engine) collectExternalCandidates(discoverers []extres.Discoverer, wind
 	return groups, order
 }
 
-func externalCandidate(state ledger.State, window extres.SessionWindow, cand extres.Candidate) (string, ledger.Candidate, bool) {
+func (e *Engine) externalCandidate(state ledger.State, window extres.SessionWindow, cand extres.Candidate) (string, ledger.Candidate, bool) {
 	// D-0045: every external proposal candidate must carry explicit project ownership evidence.
 	if !filepath.IsAbs(cand.Project) || cand.Reason == "" {
 		return "", ledger.Candidate{}, false
 	}
-	if cand.Credential.Kind != ledger.KindContainer {
-		return "", ledger.Candidate{}, false
+	if cand.Credential.Kind == ledger.KindContainer {
+		return dockerCandidate(state, window, cand)
 	}
+	return e.genericExternalCandidate(state, window, cand)
+}
+
+func dockerCandidate(state ledger.State, window extres.SessionWindow, cand extres.Candidate) (string, ledger.Candidate, bool) {
 	id, err := docker.DecodeContainerCredential(cand.Credential)
 	if err != nil || !id.Valid() || knownContainer(state, id) {
 		return "", ledger.Candidate{}, false
@@ -137,6 +141,29 @@ func externalCandidate(state ledger.State, window extres.SessionWindow, cand ext
 		display = id.Display()
 	}
 	return owner, ledger.Candidate{Kind: ledger.KindContainer, Container: &id, Path: display, Lifespan: lifespan, Reason: cand.Reason}, true
+}
+
+func (e *Engine) genericExternalCandidate(state ledger.State, window extres.SessionWindow, cand extres.Candidate) (string, ledger.Candidate, bool) {
+	cred := cand.Credential
+	if !ledger.ValidExternalCredential(cred.Kind, cred) {
+		return "", ledger.Candidate{}, false
+	}
+	prov, ok := e.Svc.Provider(cred.Kind)
+	if !ok || prov.Validate(cred) != nil || knownExternal(state, prov, cred) {
+		return "", ledger.Candidate{}, false
+	}
+	if !withinExternalWindow(cand.CreatedAt, window) {
+		return "", ledger.Candidate{}, false
+	}
+	owner, err := pathutil.LongAbs(cand.Project)
+	if err != nil || owner == "" {
+		return "", ledger.Candidate{}, false
+	}
+	lifespan := cand.Lifespan
+	if lifespan == "" {
+		lifespan = LeftoverLifespan
+	}
+	return owner, ledger.Candidate{Kind: cred.Kind, External: &cred, Path: cred.Display, Lifespan: lifespan, Reason: cand.Reason}, true
 }
 
 func withinExternalWindow(created time.Time, window extres.SessionWindow) bool {
@@ -198,6 +225,47 @@ func findProjectRoot(path string) (string, bool, error) {
 // Container metadata establishes ownership independently of the session cwd.
 func projectContainer(row docker.Container) (string, string, error) {
 	return docker.AttributeContainer(row, pathutil.LongAbs, findProjectRoot)
+}
+
+func knownExternal(state ledger.State, prov extres.Provider, cred extres.Credential) bool {
+	same := func(other extres.Credential) bool {
+		if other.Kind != cred.Kind {
+			return false
+		}
+		if matcher, ok := prov.(extres.IdentityMatcher); ok {
+			return matcher.SameIdentity(other, cred)
+		}
+		return other.Key == cred.Key
+	}
+	for _, it := range state.Items {
+		if it.External != nil && same(*it.External) {
+			return true
+		}
+	}
+	for _, b := range state.Burials {
+		if b.External != nil && same(*b.External) {
+			return true
+		}
+	}
+	for _, p := range state.Proposals {
+		for _, c := range p.Candidates {
+			if c.External != nil && c.Kind == cred.Kind && c.External.Key == cred.Key {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (e *Engine) approveExternal(p ledger.Proposal, c ledger.Candidate, class string) ([]lifecycle.Result, bool, error) {
+	results, retry, err := e.Svc.ApproveExternal(p, c, class)
+	if errors.Is(err, extres.ErrUnavailable) && c.Kind == "podman-container" {
+		err = errors.New(config.UILanguage().Text(i18n.StartPodman))
+		for i := range results {
+			results[i].Error = err.Error()
+		}
+	}
+	return results, retry, err
 }
 
 func (e *Engine) approveContainer(p ledger.Proposal, c ledger.Candidate, class string) ([]lifecycle.Result, bool, error) {

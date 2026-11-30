@@ -258,6 +258,12 @@ flowchart TD
 - 卷删除仍受 Docker 名称窗口限制：使用占位引用、辅助容器事件和删除后事件核对压缩窗口；事件历史不完整、外部 mount/create/destroy 无法排除时不删。删除后才发现证据缺失只能保留归档、冻结火化并交 `obit doctor` 人工核实，不能假报成功或自动补救。
 - 卷归档不走文件路径关卡、回收站或文件消失结案；文件与卷共用冷热账本和审计 outbox。v17 到 v18 迁移先载入旧冷快照再写热账本，保证续命等只写热侧的第一次操作不会丢失已有墓地记录。
 
+### Podman 独立容器（`extres` 提供者）
+
+- 通过 `internal/core/extres` 组合契约（`Provider`、`RetentionPolicy`、`IdentityMatcher`、`RemovalVerifier`、`AvailabilityScoper`、`Doctor`、`Discoverer`）接入独立包 `internal/podman`（`kind: "podman-container"`）。`core/extres`、`core/ledger`、`core/lifecycle`、`auto` 均不导入 `internal/podman`；条目、墓地、提议候选通过可选 `external` 凭证字段与 `externalIntents` 持久意图与 v18 账本向后兼容共存，不改动既有 Docker 容器和卷的账本结构。
+- 安全准入仅限独立非 Pod 容器：登记、核验、下葬、复活、火化与会话发现阶段均显式拒绝 Pod 成员容器（`Pod` / `PodName` / `IsInfra`）与 `--rm`（`AutoRemove`）容器；不触碰 Pod、镜像、卷、构建缓存或 Podman Machine VM。
+- 沿用「锁外外部调用 + 事前持久意图 + 事后回读核验」协议：固定 Podman 引擎与存储身份（`Target`），全量容器 ID 与名冲突检测、下葬前持久化 `StartedAt`、火化前核对 `StartedAt` 漂移与人工重启保留、删除前后容器 ID 清单比对（防连带消失），不确定即保留冻结。本机未安装 `podman` 或引擎不可达时静默降级并在 `obit doctor` 中以 `INFO` 说明。
+
 ### hook
 
 普通 hook 调用只注册 hook 子命令，沿用 CLI 的根命令和错误映射。普通 PreToolUse 不打开服务，也不连接后台。翻译词库在进程内首次使用时才解析；渲染帮助时重新读取语言配置。

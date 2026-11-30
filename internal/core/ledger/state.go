@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/core/extres"
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/docker"
 )
@@ -33,22 +34,23 @@ type Item struct {
 	Volume    *docker.Volume   `json:"volume,omitempty"`
 	ID        int64            `json:"id"`
 	// Rev changes on every modification; sweeps only apply results to the revision they processed.
-	Rev         int64        `json:"rev"`
-	Path        string       `json:"path"`
-	IsDir       bool         `json:"isDir"`
-	Identity    *Identity    `json:"identity,omitempty"`
-	CreatedAt   time.Time    `json:"createdAt"`
-	ExpiresAt   time.Time    `json:"expiresAt"`
-	Force       bool         `json:"force,omitempty"`
-	Note        string       `json:"note,omitempty"`
-	Source      string       `json:"source,omitempty"`  // cli, rule, mktemp, session, ...
-	Project     string       `json:"project,omitempty"` // Git work tree it belongs to
-	Session     string       `json:"session,omitempty"` // agent session that produced it
-	WatchID     int64        `json:"watchId,omitempty"` // folder policy that registered it
-	Watch       *WatchTiming `json:"watch,omitempty"`
-	Attempts    int          `json:"attempts,omitempty"`
-	NextAttempt time.Time    `json:"nextAttempt,omitzero"`
-	LastError   string       `json:"lastError,omitempty"`
+	Rev         int64              `json:"rev"`
+	External    *extres.Credential `json:"external,omitempty"`
+	Path        string             `json:"path"`
+	IsDir       bool               `json:"isDir"`
+	Identity    *Identity          `json:"identity,omitempty"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	ExpiresAt   time.Time          `json:"expiresAt"`
+	Force       bool               `json:"force,omitempty"`
+	Note        string             `json:"note,omitempty"`
+	Source      string             `json:"source,omitempty"`  // cli, rule, mktemp, session, ...
+	Project     string             `json:"project,omitempty"` // Git work tree it belongs to
+	Session     string             `json:"session,omitempty"` // agent session that produced it
+	WatchID     int64              `json:"watchId,omitempty"` // folder policy that registered it
+	Watch       *WatchTiming       `json:"watch,omitempty"`
+	Attempts    int                `json:"attempts,omitempty"`
+	NextAttempt time.Time          `json:"nextAttempt,omitzero"`
+	LastError   string             `json:"lastError,omitempty"`
 }
 
 // IsFile reports whether the item tracks a filesystem path (Kind == "").
@@ -72,15 +74,16 @@ func (it Item) Stuck() bool { return !it.NextAttempt.Before(RetryStopped) }
 // Burial is an item lying in the graveyard: moved out of the way, still
 // restorable until it is purged.
 type Burial struct {
-	Kind                string           `json:"kind,omitempty"`
-	Container           *docker.Identity `json:"container,omitempty"`
-	Volume              *docker.Volume   `json:"volume,omitempty"`
-	VolumeArchiveDigest string           `json:"volumeArchiveDigest,omitempty"`
-	VolumeHolderID      string           `json:"volumeHolderId,omitempty"`
-	VolumeEventStarted  time.Time        `json:"volumeEventStarted,omitzero"`
-	ID                  int64            `json:"id"` // same number the item had while tracked
-	Path                string           `json:"path"`
-	Grave               string           `json:"grave"` // where it lies now
+	Kind                string             `json:"kind,omitempty"`
+	Container           *docker.Identity   `json:"container,omitempty"`
+	Volume              *docker.Volume     `json:"volume,omitempty"`
+	External            *extres.Credential `json:"external,omitempty"`
+	VolumeArchiveDigest string             `json:"volumeArchiveDigest,omitempty"`
+	VolumeHolderID      string             `json:"volumeHolderId,omitempty"`
+	VolumeEventStarted  time.Time          `json:"volumeEventStarted,omitzero"`
+	ID                  int64              `json:"id"` // same number the item had while tracked
+	Path                string             `json:"path"`
+	Grave               string             `json:"grave"` // where it lies now
 	// GraveID pins the grave directory Obituary created, so a purge can tell
 	// it apart from anything swapped in or redirected to its path later.
 	GraveID          *Identity        `json:"graveId,omitempty"`
@@ -157,15 +160,16 @@ type Stats struct {
 
 // Candidate is one path a proposal would give a lifespan.
 type Candidate struct {
-	Kind      string           `json:"kind,omitempty"`
-	Container *docker.Identity `json:"container,omitempty"`
-	Volume    *docker.Volume   `json:"volume,omitempty"`
-	Reason    string           `json:"reason,omitempty"`
-	Rev       uint64           `json:"rev,omitempty"` // incremented whenever this path is proposed again
-	Path      string           `json:"path"`
-	Lifespan  string           `json:"lifespan"`
-	Rule      string           `json:"rule,omitempty"` // empty for leftovers no rule covers
-	Size      int64            `json:"size"`
+	Kind      string             `json:"kind,omitempty"`
+	Container *docker.Identity   `json:"container,omitempty"`
+	Volume    *docker.Volume     `json:"volume,omitempty"`
+	External  *extres.Credential `json:"external,omitempty"`
+	Reason    string             `json:"reason,omitempty"`
+	Rev       uint64             `json:"rev,omitempty"` // incremented whenever this path is proposed again
+	Path      string             `json:"path"`
+	Lifespan  string             `json:"lifespan"`
+	Rule      string             `json:"rule,omitempty"` // empty for leftovers no rule covers
+	Size      int64              `json:"size"`
 }
 
 // IsFile reports whether the candidate is a filesystem path (Kind == "").
@@ -240,6 +244,7 @@ type State struct {
 	graveyardOriginal   [32]byte
 	DataID              string                  `json:"dataId,omitempty"` // paired with .obituary-data for explicit uninstall
 	ContainerIntents    []ContainerIntent       `json:"containerIntents,omitempty"`
+	ExternalIntents     []ExternalIntent        `json:"externalIntents,omitempty"`
 	PendingAudit        []Event                 `json:"pendingAudit,omitempty"`
 	Version             int                     `json:"version"`
 	NextID              int64                   `json:"nextId"`

@@ -251,7 +251,7 @@ func sessionContainers(p ledger.Proposal, st ledger.State) []ledger.Candidate {
 		return nil
 	}
 	return slices.DeleteFunc(slices.Clone(p.Candidates), func(c ledger.Candidate) bool {
-		if c.Kind != ledger.KindContainer || c.Reason == "" {
+		if !c.IsExternal() || c.Reason == "" {
 			return true
 		}
 		return slices.ContainsFunc(st.Proposals, func(other ledger.Proposal) bool {
@@ -263,6 +263,9 @@ func sessionContainers(p ledger.Proposal, st ledger.State) []ledger.Candidate {
 func sameCandidate(a, b ledger.Candidate) bool {
 	if a.Kind == ledger.KindContainer || b.Kind == ledger.KindContainer {
 		return a.Kind == b.Kind && a.Container != nil && b.Container != nil && a.Container.Key() == b.Container.Key()
+	}
+	if a.IsExternal() || b.IsExternal() {
+		return a.Kind == b.Kind && a.External != nil && b.External != nil && a.External.Key == b.External.Key
 	}
 	return strings.EqualFold(filepath.Clean(a.Path), filepath.Clean(b.Path))
 }

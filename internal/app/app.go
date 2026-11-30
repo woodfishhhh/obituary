@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
 	"github.com/woodfishhhh/obituary/internal/integrate"
+	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/rules"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 	"github.com/woodfishhhh/obituary/internal/watch"
@@ -24,9 +25,11 @@ import (
 // `obit doctor` can still run provider diagnostics when config or OBIT_HOME fails.
 func DefaultProviders() map[string]extres.Provider {
 	dockerClient := docker.CLI{}
+	podmanClient := podman.CLI{}
 	return map[string]extres.Provider{
 		ledger.KindContainer:    docker.NewContainerProvider(dockerClient),
 		ledger.KindDockerVolume: docker.NewVolumeProvider(dockerClient),
+		podman.KindContainer:    podman.NewContainerProvider(podmanClient),
 	}
 }
 

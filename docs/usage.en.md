@@ -172,6 +172,17 @@ Docker events are checked before and after removal. If deletion cannot be confir
 
 The delete guard recognizes `docker volume rm`, `docker volume remove`, `docker volume prune`, `docker compose down -v` (or `--volumes`) and `docker system prune --volumes`. It suggests `obit bury --docker-volume` only for a plain `docker volume rm` with explicit names; it does not guess what a prune would remove.
 
+### Standalone Podman containers
+
+```bash
+obit podman add web-1 3d       # register a standalone Podman container by name or ID
+obit podman list               # list tracked Podman containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+- Only standalone non-Pod containers are supported: containers belonging to a Pod and containers started with `--rm` are refused and never proposed; Pods, images and volumes are left untouched.
+- At expiry Obituary runs `podman stop` and keeps the writable layer; during retention (`[graveyard] retention_days`, 7 days by default) the container appears in `obit graveyard` and can be started with `obit resurrect <id>`. If you restart the container yourself during retention, Obituary keeps it and stops tracking it. Only after retention does Obituary run `podman rm` (never `-v` or `-f`). When Podman is not installed or unavailable, Obituary skips it quietly and `obit doctor` reports the status.
+
 ## Delete guard: anything an agent deletes can come back
 
 ```powershell

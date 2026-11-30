@@ -57,6 +57,7 @@ const (
 	Summary
 	SummaryPaused
 	StartDocker
+	StartPodman
 	BuryNow
 	MenuMarked
 	MenuBuried

@@ -174,6 +174,17 @@ Docker 必须使用 Linux 容器模式。只支持本地作用域、使用 `loca
 
 删除护栏能识别 `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（或 `--volumes`）和 `docker system prune --volumes`。只有直接用 `docker volume rm` 指定卷名时，才建议改用 `obit bury --docker-volume`；不会猜测批量清理会删哪些卷。
 
+### Podman 独立容器
+
+```bash
+obit podman add web-1 3d       # 按名字或 ID 登记一个独立 Podman 容器，三天后到期
+obit podman list               # 列出正在跟踪的 Podman 容器（--json 可用）
+obit resurrect <编号>          # 在保留期内重新启动已停止的容器
+```
+
+- 仅支持独立非 Pod 容器：属于 Pod 的容器和带 `--rm` 启动的容器会被拒绝登记，也不会进入自动提议；Pod、镜像和卷保持不动。
+- 到期后执行 `podman stop` 并保留可写层；保留期（`[graveyard] retention_days`，默认 7 天）内可通过 `obit graveyard` 查看并用 `obit resurrect <编号>` 启动；保留期内被手动重启过的容器会保留并停止跟踪；保留期过后才执行 `podman rm`（不带 `-v` 和 `-f`）。本机未安装或未运行 Podman 时静默跳过，`obit doctor` 会如实说明。
+
 ## 删除护栏：agent 删掉的东西都能复活
 
 ```powershell

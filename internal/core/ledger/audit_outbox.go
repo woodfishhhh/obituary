@@ -14,11 +14,17 @@ func PendingAuditCount(st *State) int {
 			count++
 		}
 	}
+	for _, p := range st.ExternalIntents {
+		count++
+		if p.Diagnostic == "" {
+			count++
+		}
+	}
 	if !st.graveyardLoaded && st.GraveyardIndex != nil {
 		return count + st.GraveyardIndex.ReservedAudit
 	}
 	for _, b := range st.Burials {
-		if b.PurgeIntent != nil && FindContainerIntent(st, b.ID) == nil {
+		if b.PurgeIntent != nil && FindContainerIntent(st, b.ID) == nil && FindExternalIntent(st, b.ID) == nil {
 			count++
 		}
 	}

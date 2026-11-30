@@ -280,6 +280,9 @@ func (e *Engine) approveCandidate(p ledger.Proposal, c ledger.Candidate, located
 	if c.Kind == ledger.KindContainer {
 		return e.approveContainer(p, c, class)
 	}
+	if c.IsExternal() {
+		return e.approveExternal(p, c, class)
+	}
 	res := lifecycle.Result{Ref: c.Path}
 	reason, vetErr := e.vetCandidate(p, c, located)
 	if err := e.checkApprovalRules(p.Project); err != nil {

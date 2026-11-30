@@ -298,7 +298,7 @@ func validateSummaryIndex(st State, snap graveyardSummarySnapshot) error {
 		if err := add(b); err != nil {
 			return fmt.Errorf("invalid referenced graveyard snapshot: %w", err)
 		}
-		if b.PurgeIntent != nil && FindContainerIntent(&st, b.ID) == nil {
+		if b.PurgeIntent != nil && FindContainerIntent(&st, b.ID) == nil && FindExternalIntent(&st, b.ID) == nil {
 			idx.ReservedAudit++
 		}
 	}
@@ -356,14 +356,15 @@ func validateSummaryIDs(s Store, st State, snap graveyardSummarySnapshot) error 
 
 func hotBoundary(st State) ([]byte, error) {
 	return json.Marshal(struct {
-		Version  int
-		DataID   string
-		Ref      *GraveyardReference
-		Previous *GraveyardReference
-		Index    *graveyardIndex
-		Intents  []ContainerIntent
-		GCCursor string
-	}{st.Version, st.DataID, st.Graveyard, st.PreviousGraveyard, st.GraveyardIndex, st.ContainerIntents, st.GraveyardGCCursor})
+		Version         int
+		DataID          string
+		Ref             *GraveyardReference
+		Previous        *GraveyardReference
+		Index           *graveyardIndex
+		Intents         []ContainerIntent
+		ExternalIntents []ExternalIntent
+		GCCursor        string
+	}{st.Version, st.DataID, st.Graveyard, st.PreviousGraveyard, st.GraveyardIndex, st.ContainerIntents, st.ExternalIntents, st.GraveyardGCCursor})
 }
 
 type hotGraveyardGuard struct {

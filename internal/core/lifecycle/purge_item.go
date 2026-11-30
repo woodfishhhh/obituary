@@ -100,6 +100,9 @@ func (s *Service) purgeBurial(r *GraveResult, state State, selected, all, dryRun
 	if r.Burial.Kind == KindContainer {
 		return s.purgeContainer(r, dryRun)
 	}
+	if r.Burial.IsExternal() {
+		return s.purgeExternal(r, dryRun)
+	}
 	if err := s.requirePurgeAuditSpace(*r.Burial, dryRun); err != nil {
 		return err
 	}

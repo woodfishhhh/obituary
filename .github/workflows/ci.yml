@@ -322,6 +322,34 @@ jobs:
           OBIT_TELEMETRY: "0"
         run: go test -tags docker_e2e -count=1 -run '^TestDockerContainerRealEngine$' ./internal/e2e
 
+  podman-e2e:
+    needs: changes
+    if: >-
+      github.event_name == 'push' || github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' && inputs.full)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Install Podman
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+      - name: Require Podman runtime
+        run: |
+          podman --version
+          podman info
+      - name: Podman standalone container lifecycle contract end to end
+        env:
+          DO_NOT_TRACK: "1"
+          OBIT_TELEMETRY: "0"
+        run: go test -tags podman_e2e -v -count=1 -run '^TestPodmanContainerRealEngine$' ./internal/e2e
+
   macos:
     needs: changes
     if: >-

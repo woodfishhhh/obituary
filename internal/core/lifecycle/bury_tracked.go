@@ -181,12 +181,14 @@ func (s *Service) burySingleTracked(entry trackedBurialEntry, roots []resolvedGr
 		out = s.stopContainer(entry.item, false, false, ReasonBury)
 	case KindDockerVolume:
 		out = s.settleDockerVolume(entry.item, false, ReasonBury)
-	default:
+	case "":
 		tx := s.WithContext(context.WithoutCancel(s.Store.Context()))
 		out = tx.settle(entry.item, false, ReasonBury, roots)
 		res, err := tx.finishBuryRef(entry.ref, entry.item, out, false)
 		results[entry.index] = res
 		return err
+	default:
+		out = s.stopExternal(entry.item, false, false, ReasonBury)
 	}
 	res, err := s.finishBuryRef(entry.ref, entry.item, out, true)
 	results[entry.index] = res

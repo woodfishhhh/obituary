@@ -77,7 +77,7 @@ func canExtendBurial(st *State, b *Burial, manifestErr map[int64]error) error {
 	if b.IdentityMismatch != "" {
 		return fmt.Errorf("#%d: identity mismatch; cannot extend: %s", b.ID, b.IdentityMismatch)
 	}
-	if b.Kind == KindContainer && containerIntent(st, b.ID) != nil {
+	if b.Kind == KindContainer && containerIntent(st, b.ID) != nil || b.IsExternal() && externalIntent(st, b.ID) != nil {
 		return errors.New("container operation pending; run obit reap")
 	}
 	return manifestErr[b.ID]

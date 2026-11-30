@@ -14,6 +14,9 @@ func mcpMemberKey(row any) string {
 		if r.Container != nil {
 			return fmt.Sprintf("%q:%s:%s", r.Path, r.Container.ID, r.Container.Created)
 		}
+		if r.External != nil {
+			return fmt.Sprintf("%q:%s:%s", r.Path, r.External.Kind, r.External.Key)
+		}
 		identity := ""
 		if r.Identity != nil {
 			identity = fmt.Sprintf("%d:%s", r.Identity.Serial, r.Identity.FileID)

@@ -116,6 +116,11 @@ func (s *Service) sweep(dryRun bool, blocked map[int64]bool) (outcomes []Outcome
 		return outcomes, volumeErr
 	}
 	auditErr = errors.Join(auditErr, volumeErr)
+	extRows, extErr := s.sweepExternal(&state, dryRun)
+	outcomes = append(outcomes, extRows...)
+	if extErr != nil {
+		return outcomes, extErr
+	}
 	// Recovery may have committed records, and concurrent registrations can
 	// add a volume. Resolve only roots not already seen in this operation.
 	roots = s.resolveMissingGraveyardRoots(roots, s.graveyardRoots(state))

@@ -7,6 +7,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/podman"
 )
 
 // ProposalView adds live availability without persisting it in the ledger.
@@ -18,6 +19,7 @@ type ProposalView struct {
 type availabilityKey struct {
 	kind   string
 	target docker.Target
+	scope  string
 }
 
 func ProposalViews(svc *lifecycle.Service, proposals []ledger.Proposal) []ProposalView {
@@ -64,6 +66,15 @@ func candidateAvailabilityContext(svc *lifecycle.Service, c ledger.Candidate) (a
 	} else if c.Volume != nil {
 		key.target = c.Volume.Target
 		ctx = docker.WithTarget(ctx, &c.Volume.Target)
+	} else if c.External != nil {
+		ctx = extres.WithCredential(ctx, *c.External)
+		if svc != nil {
+			if prov, ok := svc.Provider(c.Kind); ok {
+				if scoper, ok := prov.(extres.AvailabilityScoper); ok {
+					key.scope = scoper.AvailabilityScope(*c.External)
+				}
+			}
+		}
 	}
 	return key, ctx
 }
@@ -77,11 +88,13 @@ func proposalDoctor(svc *lifecycle.Service, kind string) extres.Doctor {
 			return nil
 		}
 	}
-	if kind == docker.KindContainer {
+	switch kind {
+	case docker.KindContainer:
 		return docker.NewContainerProvider(nil)
-	}
-	if kind == docker.KindDockerVolume {
+	case docker.KindDockerVolume:
 		return docker.NewVolumeProvider(nil)
+	case podman.KindContainer:
+		return podman.NewContainerProvider(nil)
 	}
 	return nil
 }

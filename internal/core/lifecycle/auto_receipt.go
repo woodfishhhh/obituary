@@ -30,5 +30,8 @@ func (s *Service) forgetAutoReceipt(st *State, it Item) {
 	if it.Kind == KindContainer && it.Container != nil {
 		rememberRejectedLeftovers(st, Proposal{Project: r.Project, Session: r.Session,
 			Candidates: []Candidate{{Kind: KindContainer, Container: it.Container, Path: it.Path}}}, s.now())
+	} else if it.IsExternal() && it.External != nil {
+		rememberRejectedLeftovers(st, Proposal{Project: r.Project, Session: r.Session,
+			Candidates: []Candidate{{Kind: it.Kind, External: it.External, Path: it.Path}}}, s.now())
 	}
 }

@@ -2,6 +2,7 @@ package i18n
 
 var english = map[Key]string{
 	StartDocker:          "Start Docker before handling this proposal.",
+	StartPodman:          "Start Podman (or check your Podman connection) before handling this proposal.",
 	BuryNow:              "Bury now (recoverable)",
 	ExplorerBurialLabel:  "%s (%s burial)",
 	MenuMarked:           "Added %d items to Obituary; burial in %s; %d failed.",

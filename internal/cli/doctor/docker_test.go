@@ -8,9 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/core/extres"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 )
 
@@ -128,5 +131,59 @@ func TestDoctorCollectsCustomExtresDoctorProviders(t *testing.T) {
 	}
 	if byName["zeta-engine"].Status != "PASS" || byName["zeta-engine"].Detail != "Zeta runtime reachable" {
 		t.Fatalf("unexpected zeta check: %+v", byName["zeta-engine"])
+	}
+}
+
+func TestPodmanDoctorGracefulDegradationAndPolicy(t *testing.T) {
+	t.Run("unavailable", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		prov := app.DefaultProviders()[podman.KindContainer]
+		rows := english.diagnoseProvider(context.Background(), prov, extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Name != "podman" || rows[0].Status != "INFO" || !strings.Contains(rows[0].Detail, "skipped") {
+			t.Fatalf("unavailable podman check: %+v", rows)
+		}
+		zhRows := chinese.diagnoseProvider(context.Background(), prov, extres.DiagnoseRequest{})
+		if len(zhRows) != 1 || zhRows[0].Status != "INFO" || !strings.Contains(zhRows[0].Detail, "Podman 不可用") {
+			t.Fatalf("zh-CN unavailable podman check: %+v", zhRows)
+		}
+	})
+	if testing.Short() {
+		return
+	}
+	t.Run("policy", func(t *testing.T) {
+		_, state, _ := testenv.FakePodman(t)
+		testenv.WritePodman(t, state)
+		rows := english.diagnoseProvider(context.Background(), app.DefaultProviders()[podman.KindContainer], extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Name != "podman" || rows[0].Status != "PASS" || !strings.Contains(rows[0].Detail, "pods") {
+			t.Fatalf("healthy podman check: %+v", rows)
+		}
+		t.Setenv("OBIT_FAKE_PODMAN_MODE", "fail")
+		rows = english.diagnoseProvider(context.Background(), app.DefaultProviders()[podman.KindContainer], extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Status != "INFO" || !strings.Contains(rows[0].Detail, "cannot connect to Podman") {
+			t.Fatalf("failing podman check: %+v", rows)
+		}
+	})
+}
+
+func TestPodmanDoctorTargets(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	unpinned := podman.EncodeContainerCredential(podman.Identity{ID: strings.Repeat("a", 64), Name: "loose", Created: time.Now().UTC()})
+	st := ledger.State{Items: []ledger.Item{{ID: 1, Kind: podman.KindContainer, External: &unpinned, Path: unpinned.Display}}}
+	req := extres.DiagnoseRequest{Records: lifecycle.ExternalResourceRecords(st)}
+	rows := english.diagnoseProvider(context.Background(), app.DefaultProviders()[podman.KindContainer], req)
+	if len(rows) != 2 || rows[0].Name != "podman-targets" || rows[0].Status != "WARN" || !strings.Contains(rows[0].Detail, "1 Podman container") {
+		t.Fatalf("unpinned podman targets: %+v", rows)
+	}
+	pinned := podman.EncodeContainerCredential(podman.Identity{
+		Target:  &podman.Target{Mode: "local", GraphRoot: "/var/lib/containers", Hostname: "host", Rootless: true, EngineID: "eng-1"},
+		ID:      strings.Repeat("a", 64),
+		Name:    "pinned",
+		Created: time.Now().UTC(),
+	})
+	st.Items[0].External = &pinned
+	req = extres.DiagnoseRequest{Records: lifecycle.ExternalResourceRecords(st)}
+	rows = english.diagnoseProvider(context.Background(), app.DefaultProviders()[podman.KindContainer], req)
+	if len(rows) != 2 || rows[0].Name != "podman-targets" || rows[0].Status != "PASS" {
+		t.Fatalf("pinned podman targets: %+v", rows)
 	}
 }

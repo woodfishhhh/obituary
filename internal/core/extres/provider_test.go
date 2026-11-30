@@ -129,3 +129,41 @@ func TestGraveArtifactJSONRoundTrip(t *testing.T) {
 		t.Fatalf("round trip mismatch:\n got: %+v\nwant: %+v", out, in)
 	}
 }
+
+func TestCredentialContextAndEvidenceRoundTrip(t *testing.T) {
+	if _, ok := extres.CredentialFromContext(context.Background()); ok {
+		t.Fatal("empty context returned credential")
+	}
+	cred := extres.Credential{
+		Kind:    "podman-container",
+		Key:     "podman:local|/s/" + "a",
+		Display: "podman:web (aaaaaaaaaaaa)",
+		Payload: json.RawMessage(`{"id":"a"}`),
+	}
+	ctx := extres.WithCredential(context.Background(), cred)
+	got, ok := extres.CredentialFromContext(ctx)
+	if !ok || got.Kind != cred.Kind || got.Key != cred.Key || got.Display != cred.Display || string(got.Payload) != string(cred.Payload) {
+		t.Fatalf("context credential mismatch: got=%+v ok=%v", got, ok)
+	}
+	timeout := 12
+	ev := extres.StopEvidence{StartedAt: "2026-11-29T10:00:00Z", Running: true, StopTimeout: &timeout, Updated: &cred}
+	raw, err := json.Marshal(ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded extres.StopEvidence
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if !decoded.Running || decoded.StartedAt != ev.StartedAt || decoded.StopTimeout == nil || *decoded.StopTimeout != 12 || decoded.Updated == nil || decoded.Updated.Key != cred.Key {
+		t.Fatalf("stop evidence mismatch: %+v", decoded)
+	}
+	rmRaw, err := json.Marshal(extres.RemovalEvidence{IDs: []string{"1", "2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rmDecoded extres.RemovalEvidence
+	if err := json.Unmarshal(rmRaw, &rmDecoded); err != nil || !slices.Equal(rmDecoded.IDs, []string{"1", "2"}) {
+		t.Fatalf("removal evidence mismatch: %+v err=%v", rmDecoded, err)
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 )
 
@@ -200,6 +201,9 @@ type stubDiscovererProvider struct {
 }
 
 func (s *stubDiscovererProvider) Kind() string { return s.kind }
+func (s *stubDiscovererProvider) Validate(extres.Credential) error {
+	return nil
+}
 func (s *stubDiscovererProvider) Discover(_ context.Context, w extres.SessionWindow) ([]extres.Candidate, error) {
 	s.calls++
 	s.lastWindow = w
@@ -268,7 +272,132 @@ func TestFinishDispatchesCustomDiscovererAndRequiresEvidence(t *testing.T) {
 	if disc.lastWindow.Project != r.root || disc.lastWindow.Session != "sess-custom" {
 		t.Fatalf("unexpected SessionWindow: %+v", disc.lastWindow)
 	}
+	// nonDocker candidate has empty Payload (fails ValidExternalCredential secondary guard).
 	if len(notices) != 1 || len(notices[0].Proposal.Candidates) != 1 || notices[0].Proposal.Candidates[0].Container.ID != goodID.ID {
 		t.Fatalf("expected only attributed in-window candidate proposed, got %+v", notices)
+	}
+}
+
+func TestPodmanSessionDiscoveryAndApproval(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real Git repository and fake Podman executable")
+	}
+	r := newRepo(t)
+	r.ask()
+	executable, state, _ := testenv.FakePodman(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	r.engine.Svc.Now = func() time.Time { return now }
+	r.engine.Svc.Docker = nil
+	r.engine.Svc.Providers = map[string]extres.Provider{
+		podman.KindContainer: podman.NewContainerProvider(podman.CLI{Executable: executable}),
+	}
+	if err := r.engine.Snapshot(r.root, "podman-sess"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	rows := []podman.Container{
+		{Identity: podman.Identity{ID: strings.Repeat("1", 64), Name: "bind-ok", Created: now.Add(-time.Minute)}, Running: true, Binds: []string{filepath.Join(r.root, "data")}},
+		{Identity: podman.Identity{ID: strings.Repeat("2", 64), Name: "compose-ok", Created: now.Add(-time.Minute)}, Running: true, Labels: map[string]string{"com.docker.compose.project.working_dir": r.root}},
+		{Identity: podman.Identity{ID: strings.Repeat("3", 64), Name: "pod-member", Created: now.Add(-time.Minute)}, Running: true, Pod: "pod1", Binds: []string{r.root}},
+		{Identity: podman.Identity{ID: strings.Repeat("4", 64), Name: "auto-rm", Created: now.Add(-time.Minute)}, Running: true, AutoRemove: true, Binds: []string{r.root}},
+		{Identity: podman.Identity{ID: strings.Repeat("5", 64), Name: "pre-session", Created: now.Add(-2 * time.Hour)}, Running: true, Binds: []string{r.root}},
+		{Identity: podman.Identity{ID: strings.Repeat("6", 64), Name: "unattributed", Created: now.Add(-time.Minute)}, Running: true},
+	}
+	testenv.WritePodman(t, state, rows...)
+	if _, err := r.engine.Finish(r.root, "podman-sess"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := r.engine.Svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || st.Proposals[0].Kind != ledger.ProposalContainer || len(st.Proposals[0].Candidates) != 2 {
+		t.Fatalf("podman proposals=%+v err=%v", st.Proposals, err)
+	}
+	for _, c := range st.Proposals[0].Candidates {
+		if c.Kind != podman.KindContainer || c.External == nil {
+			t.Fatalf("expected podman-container external candidate, got %+v", c)
+		}
+	}
+	approved, err := r.engine.Approve([]string{fmt.Sprint(st.Proposals[0].ID)})
+	if err != nil || len(approved) != 1 || lifecycle.Failed(approved[0].Results) {
+		t.Fatalf("approve podman proposal: %+v %v", approved, err)
+	}
+	if _, err := r.engine.Finish(r.root, "podman-sess"); err != nil {
+		t.Fatal(err)
+	}
+	st, err = r.engine.Svc.Store.Read()
+	if err != nil || len(st.Items) != 2 || len(st.Proposals) != 0 {
+		t.Fatalf("podman decisions replayed: items=%d proposals=%d err=%v", len(st.Items), len(st.Proposals), err)
+	}
+}
+
+func TestApprovePodmanUnavailableKeepsProposalAndLocalizes(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	r := newEngineFixture(t)
+	r.ask()
+	cred := podman.EncodeContainerCredential(podman.Identity{
+		Target:  &podman.Target{Mode: "local", GraphRoot: "/store", Hostname: "host", Rootless: true, EngineID: "eng-1"},
+		ID:      strings.Repeat("b", 64),
+		Name:    "cache",
+		Created: time.Now().UTC(),
+	})
+	p, _, _, err := r.engine.Svc.Propose(ledger.ProposalContainer, r.root, "session", []ledger.Candidate{
+		{Kind: podman.KindContainer, External: &cred, Path: cred.Display, Lifespan: "1d", Reason: "bind mount"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	configDir := t.TempDir()
+	t.Setenv("OBIT_CONFIG_DIR", configDir)
+	for _, tc := range []struct{ language, want string }{{"zh-CN", "需要先启动 Podman"}, {"en", "Start Podman"}} {
+		if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte("[ui]\nlanguage='"+tc.language+"'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := r.engine.Approve([]string{fmt.Sprint(p.ID)})
+		if err == nil || !strings.Contains(err.Error(), tc.want) || len(rows) != 1 || !strings.Contains(rows[0].Results[0].Error, tc.want) {
+			t.Fatalf("lang=%s rows=%+v err=%v", tc.language, rows, err)
+		}
+	}
+	st, err := r.engine.Svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || len(st.Items) != 0 {
+		t.Fatal(st, err)
+	}
+}
+
+func TestFinishExternalSecondaryGuardsRejectZeroCreatedAndRelativeProject(t *testing.T) {
+	if testing.Short() {
+		t.Skip("real Git repository")
+	}
+	r := newRepo(t)
+	r.ask()
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	r.engine.Svc.Now = func() time.Time { return now }
+	r.engine.Svc.Docker = nil
+	if err := r.engine.Snapshot(r.root, "ext-guard"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	target := &podman.Target{Mode: "local", GraphRoot: "/store", Hostname: "host", Rootless: true, EngineID: "eng-1"}
+	mkCred := func(hexChar, name string, created time.Time) extres.Credential {
+		return podman.EncodeContainerCredential(podman.Identity{
+			Target: target, ID: strings.Repeat(hexChar, 64), ShortID: strings.Repeat(hexChar, 12), Name: name, Created: created,
+		})
+	}
+	good := mkCred("1", "good", now.Add(-time.Minute))
+	disc := &stubDiscovererProvider{
+		kind: podman.KindContainer,
+		candidates: []extres.Candidate{
+			{Credential: good, Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
+			{Credential: mkCred("2", "zero-ts", now.Add(-time.Minute)), Project: r.root, Reason: "bind mount"},
+			{Credential: mkCred("3", "rel-proj", now.Add(-time.Minute)), Project: ".", Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
+			{Credential: mkCred("4", "no-reason", now.Add(-time.Minute)), Project: r.root, Reason: "", CreatedAt: now.Add(-time.Minute)},
+			{Credential: mkCred("5", "predates", now.Add(-2*time.Hour)), Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-2 * time.Hour)},
+		},
+	}
+	r.engine.Svc.Providers = map[string]extres.Provider{podman.KindContainer: disc}
+	notices, err := r.engine.Finish(r.root, "ext-guard")
+	if err != nil {
+		t.Fatalf("Finish: %v", err)
+	}
+	if len(notices) != 1 || len(notices[0].Proposal.Candidates) != 1 || notices[0].Proposal.Candidates[0].External.Key != good.Key {
+		t.Fatalf("secondary guards let invalid external candidate through: %+v", notices)
 	}
 }
