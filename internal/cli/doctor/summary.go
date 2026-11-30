@@ -15,7 +15,7 @@ import (
 
 // The compact view groups the individual checks into a few categories, one
 // line each; the report and --verbose keep every check.
-var categoryOrder = []string{"install", "background", "agents", "menu", "data", "hooks", "watch", "docker", "podman", "other"}
+var categoryOrder = []string{"install", "background", "agents", "menu", "data", "hooks", "watch", "docker", "podman", "nerdctl", "other"}
 
 var checkCategory = map[string]string{
 	"path": "install", "obitd": "install", "gui": "install", "registry-transactions": "install", "start-menu": "install",
@@ -29,6 +29,7 @@ var checkCategory = map[string]string{
 	"watch":  "watch",
 	"docker": "docker", "docker-targets": "docker", "docker-volume-recovery": "docker",
 	"podman": "podman", "podman-targets": "podman",
+	"nerdctl": "nerdctl", "nerdctl-targets": "nerdctl",
 }
 
 // fixCommands are the commands that put a failing check right. Anything else
@@ -36,7 +37,7 @@ var checkCategory = map[string]string{
 var fixCommands = map[string]string{
 	"runner": "obit daemon enable", "tray-startup": "obit init", "start-menu": "obit init", "desktop": "obit init",
 	"context-menu": "obit init --context-menu --yes", "config": "obit config", "graveyard-recovery": "obit graveyard",
-	"project-rules": "obit trust", "watch": "obit watch --list", "docker-targets": "obit docker list", "podman-targets": "obit podman list",
+	"project-rules": "obit trust", "watch": "obit watch --list", "docker-targets": "obit docker list", "podman-targets": "obit podman list", "nerdctl-targets": "obit nerdctl list",
 	"codex-windows-shell": "obit init -g --agent codex --guard-rm",
 }
 

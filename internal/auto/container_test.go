@@ -419,3 +419,36 @@ func TestFinishExternalSecondaryGuardsRejectZeroCreatedAndRelativeProject(t *tes
 		t.Fatalf("secondary guards let invalid external candidate through: %+v", notices)
 	}
 }
+
+func TestApproveNerdctlUnavailableKeepsProposalAndLocalizes(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	r := newEngineFixture(t)
+	r.ask()
+	cred := extres.Credential{
+		Kind:    "nerdctl-container",
+		Key:     "nerdctl:default://ns/default/eng-1/" + strings.Repeat("b", 64),
+		Display: "nerdctl:cache (bbbbbbbbbbbb)",
+		Payload: []byte(`{"id":"` + strings.Repeat("b", 64) + `","name":"cache","created":"2026-11-30T10:00:00Z","target":{"mode":"default","namespace":"default","engineId":"eng-1"}}`),
+	}
+	p, _, _, err := r.engine.Svc.Propose(ledger.ProposalContainer, r.root, "session", []ledger.Candidate{
+		{Kind: "nerdctl-container", External: &cred, Path: cred.Display, Lifespan: "1d", Reason: "bind mount in project"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	configDir := t.TempDir()
+	t.Setenv("OBIT_CONFIG_DIR", configDir)
+	for _, tc := range []struct{ language, want string }{{"zh-CN", "containerd / Rancher Desktop"}, {"en", "Start containerd / Rancher Desktop"}} {
+		if err := os.WriteFile(filepath.Join(configDir, "config.toml"), []byte("[ui]\nlanguage='"+tc.language+"'\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := r.engine.Approve([]string{fmt.Sprint(p.ID)})
+		if err == nil || !strings.Contains(err.Error(), tc.want) || len(rows) != 1 || !strings.Contains(rows[0].Results[0].Error, tc.want) {
+			t.Fatalf("lang=%s rows=%+v err=%v", tc.language, rows, err)
+		}
+	}
+	st, err := r.engine.Svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || len(st.Items) != 0 {
+		t.Fatal(st, err)
+	}
+}

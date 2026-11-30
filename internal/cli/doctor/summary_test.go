@@ -158,7 +158,7 @@ func TestCompactOutputOfAFreshMachineFitsOnOneScreen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if lines := strings.Count(out, "\n"); lines > 20 {
+	if lines := strings.Count(out, "\n"); lines > 22 {
 		t.Fatalf("%d lines:\n%s", lines, out)
 	}
 }

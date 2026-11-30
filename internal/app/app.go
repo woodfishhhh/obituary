@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
 	"github.com/woodfishhhh/obituary/internal/integrate"
+	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/rules"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
@@ -26,10 +27,12 @@ import (
 func DefaultProviders() map[string]extres.Provider {
 	dockerClient := docker.CLI{}
 	podmanClient := podman.CLI{}
+	nerdctlClient := nerdctl.CLI{}
 	return map[string]extres.Provider{
 		ledger.KindContainer:    docker.NewContainerProvider(dockerClient),
 		ledger.KindDockerVolume: docker.NewVolumeProvider(dockerClient),
 		podman.KindContainer:    podman.NewContainerProvider(podmanClient),
+		nerdctl.KindContainer:   nerdctl.NewContainerProvider(nerdctlClient),
 	}
 }
 

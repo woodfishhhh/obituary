@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 )
@@ -185,5 +186,59 @@ func TestPodmanDoctorTargets(t *testing.T) {
 	rows = english.diagnoseProvider(context.Background(), app.DefaultProviders()[podman.KindContainer], req)
 	if len(rows) != 2 || rows[0].Name != "podman-targets" || rows[0].Status != "PASS" {
 		t.Fatalf("pinned podman targets: %+v", rows)
+	}
+}
+
+func TestNerdctlDoctorGracefulDegradationAndPolicy(t *testing.T) {
+	t.Run("unavailable", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		prov := app.DefaultProviders()[nerdctl.KindContainer]
+		rows := english.diagnoseProvider(context.Background(), prov, extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Name != "nerdctl" || rows[0].Status != "INFO" || !strings.Contains(rows[0].Detail, "skipped") {
+			t.Fatalf("unavailable nerdctl check: %+v", rows)
+		}
+		zhRows := chinese.diagnoseProvider(context.Background(), prov, extres.DiagnoseRequest{})
+		if len(zhRows) != 1 || zhRows[0].Status != "INFO" || !strings.Contains(zhRows[0].Detail, "nerdctl 不可用") {
+			t.Fatalf("zh-CN unavailable nerdctl check: %+v", zhRows)
+		}
+	})
+	if testing.Short() {
+		return
+	}
+	t.Run("policy", func(t *testing.T) {
+		_, state, _ := testenv.FakeNerdctl(t)
+		testenv.WriteNerdctl(t, state)
+		rows := english.diagnoseProvider(context.Background(), app.DefaultProviders()[nerdctl.KindContainer], extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Name != "nerdctl" || rows[0].Status != "PASS" || !strings.Contains(rows[0].Detail, "Kubernetes") {
+			t.Fatalf("healthy nerdctl check: %+v", rows)
+		}
+		t.Setenv("OBIT_FAKE_NERDCTL_MODE", "fail")
+		rows = english.diagnoseProvider(context.Background(), app.DefaultProviders()[nerdctl.KindContainer], extres.DiagnoseRequest{})
+		if len(rows) != 1 || rows[0].Status != "INFO" || !strings.Contains(rows[0].Detail, "cannot connect to containerd") {
+			t.Fatalf("failing nerdctl check: %+v", rows)
+		}
+	})
+}
+
+func TestNerdctlDoctorTargets(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	unpinned := nerdctl.EncodeContainerCredential(nerdctl.Identity{ID: strings.Repeat("a", 64), Name: "loose", Created: time.Now().UTC()})
+	st := ledger.State{Items: []ledger.Item{{ID: 1, Kind: nerdctl.KindContainer, External: &unpinned, Path: unpinned.Display}}}
+	req := extres.DiagnoseRequest{Records: lifecycle.ExternalResourceRecords(st)}
+	rows := english.diagnoseProvider(context.Background(), app.DefaultProviders()[nerdctl.KindContainer], req)
+	if len(rows) != 2 || rows[0].Name != "nerdctl-targets" || rows[0].Status != "WARN" || !strings.Contains(rows[0].Detail, "1 nerdctl container") {
+		t.Fatalf("unpinned nerdctl targets: %+v", rows)
+	}
+	pinned := nerdctl.EncodeContainerCredential(nerdctl.Identity{
+		Target:  &nerdctl.Target{Mode: "default", Namespace: "default", Hostname: "host", Driver: "overlayfs", Rootless: true, EngineID: "eng-1"},
+		ID:      strings.Repeat("a", 64),
+		Name:    "pinned",
+		Created: time.Now().UTC(),
+	})
+	st.Items[0].External = &pinned
+	req = extres.DiagnoseRequest{Records: lifecycle.ExternalResourceRecords(st)}
+	rows = english.diagnoseProvider(context.Background(), app.DefaultProviders()[nerdctl.KindContainer], req)
+	if len(rows) != 2 || rows[0].Name != "nerdctl-targets" || rows[0].Status != "PASS" {
+		t.Fatalf("pinned nerdctl targets: %+v", rows)
 	}
 }

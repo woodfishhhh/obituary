@@ -58,6 +58,7 @@ const (
 	SummaryPaused
 	StartDocker
 	StartPodman
+	StartNerdctl
 	BuryNow
 	MenuMarked
 	MenuBuried
