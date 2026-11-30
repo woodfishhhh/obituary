@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## フォルダーポリシーと Docker
+## フォルダーポリシーと Docker・Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-`obit mark --docker-volume cache 3d`（`add` も可）で `cache` を3日後に埋葬できます。すぐに埋葬するには `obit bury --docker-volume -- cache` を実行します。[Docker コンテナーとボリューム](./docker)
+`obit mark --docker-volume cache 3d`（`add` も可）で `cache` を3日後に埋葬できます。すぐに埋葬するには `obit bury --docker-volume -- cache` を実行します。Podman は独立した非 Pod コンテナーのみ対象で、Pod・イメージ・ボリュームは保持します。[Docker・Podman コンテナーとボリューム](./docker)
 
 ## エージェント連携とバックグラウンド処理
 
@@ -852,6 +854,38 @@ MCP stdio で Obituary のツールを提供する
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Pod に属さない独立した Podman コンテナを、不変の完全な ID と作成時刻で追跡する。期限が切れるとコンテナを停止し、書き込み可能なレイヤーは保持する。復活させると起動する。[graveyard] retention_days が過ぎると、永久削除で停止中のコンテナを削除するが、ボリュームやイメージは削除しない。Pod メンバーのコンテナと --rm コンテナは拒否される。
+
+使い方: `obit podman [command]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | podman のヘルプ |
+
+### `obit podman add`
+
+独立した Podman コンテナを 1 つ登録する。期限が切れると停止する
+
+使い方: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add のヘルプ |
+| `--json` | なし | `false` | JSON を出力する |
+
+### `obit podman list`
+
+登録済みの独立した Podman コンテナを一覧表示する
+
+使い方: `obit podman list [flags]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list のヘルプ |
+| `--json` | なし | `false` | JSON を出力する |
 
 ### `obit proposals`
 

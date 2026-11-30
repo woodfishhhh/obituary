@@ -19,7 +19,7 @@ Der Hintergrundprozess verarbeitet automatische Registrierungen nach dem Schreib
 
 Aktiviere die Option unter Settings oder For you oder setze `[proposals] mode` in `config.toml`.
 
-- `"tiered"` registriert Dateien, die der Agent in dieser Sitzung erzeugt, und [Docker-Container](./docker), die für das Projekt gestartet wurden, direkt. Eine Datei muss vom Hook beim Schreiben beobachtet worden sein, im Anfangssnapshot fehlen und eine spätere Erstellungszeit haben. Danach wird der Agent informiert; die Einträge erscheinen in `obit proposals` und unter „Handled automatically“ auf For you. Bereits vorhandene oder nicht beobachtete Dateien werden nur vorgeschlagen. `obit approve <id>` registriert vorgeschlagene Einträge; danach werden passende Regeln dieses Projekts direkt angewendet. `obit reject <id>` lehnt die automatische Registrierung für dieses Projekt ab.
+- `"tiered"` registriert Dateien, die der Agent in dieser Sitzung erzeugt, und für das Projekt gestartete Container (Docker-Container sowie eigenständige Podman-Container; siehe [Docker- und Podman-Container & Volumes](./docker)) direkt. Eine Datei muss vom Hook beim Schreiben beobachtet worden sein, im Anfangssnapshot fehlen und eine spätere Erstellungszeit haben. Danach wird der Agent informiert; die Einträge erscheinen in `obit proposals` und unter „Handled automatically“ auf For you. Bereits vorhandene oder nicht beobachtete Dateien werden nur vorgeschlagen. `obit approve <id>` registriert vorgeschlagene Einträge; danach werden passende Regeln dieses Projekts direkt angewendet. `obit reject <id>` lehnt die automatische Registrierung für dieses Projekt ab.
 - `"auto"` registriert alles, was die automatische Registrierung findet, direkt und informiert dich anschließend.
 - `"ask"` hält alles zunächst als Vorschlag zurück.
 
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Vor dem Begräbnis wird Git erneut gefragt.** Ein per Regel oder Vorschlag registrierter Eintrag wird nicht begraben, wenn er bei Ablauf bereits committet ist.
 - **Vorschläge laufen selbst ab.** Committete oder gelöschte Einträge verschwinden; leere Vorschläge werden zurückgezogen, im Auditprotokoll vermerkt und nicht als Ablehnung gezählt.
 
-Volumes werden nie automatisch registriert. Obituary verarbeitet nur ausdrücklich registrierte oder begrabene Volumes und löscht weder Images noch Netzwerke.
+Volumes werden nie automatisch registriert. Obituary verarbeitet nur ausdrücklich registrierte oder begrabene Docker-Volumes; bei Podman werden ausschließlich eigenständige Nicht-Pod-Container verwaltet, Pods, Images, Volumes und Netzwerke bleiben unangetastet.
 
 ## Regeln
 

@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## Políticas de pasta e Docker
+## Políticas de pasta, Docker e Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-Use `obit mark --docker-volume cache 3d` (ou `add`) para enterrar `cache` em três dias, ou `obit bury --docker-volume -- cache` para enterrá-lo agora. [Contêineres e volumes do Docker](./docker)
+Use `obit mark --docker-volume cache 3d` (ou `add`) para enterrar `cache` em três dias, ou `obit bury --docker-volume -- cache` para enterrá-lo agora. O suporte ao Podman cobre apenas contêineres independentes fora de Pods e deixa Pods, imagens e volumes intactos. [Contêineres Docker e Podman e volumes](./docker)
 
 ## Integração e execução em segundo plano
 
@@ -861,6 +863,38 @@ Exemplos:
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Acompanhar contêineres Podman independentes (fora de Pods) pelo ID completo imutável e pela data de criação. No vencimento, o contêiner é parado e sua camada gravável é mantida. A ressurreição o inicia. Depois de [graveyard] retention_days, a exclusão permanente remove contêineres parados sem remover volumes nem imagens. Membros de Pod e contêineres com --rm são recusados.
+
+Uso: `obit podman [command]`
+
+| Parâmetro | Curto | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ajuda de podman |
+
+### `obit podman add`
+
+Registrar um contêiner Podman independente; no vencimento ele é parado
+
+Uso: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| Parâmetro | Curto | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ajuda de add |
+| `--json` | nenhum | `false` | Imprimir JSON |
+
+### `obit podman list`
+
+Listar os contêineres Podman independentes registrados
+
+Uso: `obit podman list [flags]`
+
+| Parâmetro | Curto | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ajuda de list |
+| `--json` | nenhum | `false` | Imprimir JSON |
 
 ### `obit proposals`
 

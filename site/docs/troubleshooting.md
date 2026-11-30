@@ -113,11 +113,11 @@ obit doctor --verbose      # 每个 agent 的接入情况
 
 `obit doctor` 里这个 agent 的那一行（比如 `claude`）是 `通过`、写着「已安装」（英文界面是 `PASS` 和 `integration is current`），就是装好了；用删除护栏的话，`claude-guard-rm` 这样的行要写「已注册：是」（英文界面是 `registered: yes`）。在启动 agent 的同一个终端里运行 `obit doctor`，如果环境变量把 hook 关了，这一行会变成 `警告`，并写出是哪个变量。
 
-## Docker 容器的提议批准不了
+## Docker 或 Podman 容器的提议批准不了
 
-小窗口里容器提议的「批准」点不了，卡片上写着「Docker 没有运行：先启动 Docker，才能处理这条提议」。登记容器要向 Docker 确认它完整的 ID 和创建时间，Docker 没运行就确认不了。启动 Docker Desktop 或 Docker Engine，再批准；「批准」可以点了，`obit docker list` 里列出这个容器，就是好了。
+小窗口里容器提议的「批准」点不了，卡片上写着「Docker 没有运行」或「Podman 没有运行」（对应引擎不可用）。登记容器要向原引擎确认它完整的 ID 和创建时间，引擎没运行就确认不了。启动 Docker Desktop / Docker Engine，或启动本机 Podman / Podman Machine 后再批准；「批准」可以点了，`obit docker list` 或 `obit podman list` 里列出这个容器，就是好了。本机未装或未运行 Podman 时，`obit doctor` 会把 `podman` 记成 `信息`（`INFO`）并静默跳过独立容器发现。
 
-容器到期时讣告只是把它停掉，可写层留着，复活时重新启动；保留期过后才删除已停止的容器。
+容器到期时讣告只是把它停掉，可写层留着，复活时重新启动；保留期过后才删除已停止的容器，不删除卷和镜像。
 
 ## 无法确认 Docker 卷已下葬
 

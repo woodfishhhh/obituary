@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## Règles de dossier et Docker
+## Règles de dossier, Docker et Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-Avec `obit mark --docker-volume cache 3d` (ou `add`), le volume `cache` sera enterré dans trois jours. Pour l’enterrer maintenant, utilisez `obit bury --docker-volume -- cache`. [Conteneurs et volumes Docker](./docker)
+Avec `obit mark --docker-volume cache 3d` (ou `add`), le volume `cache` sera enterré dans trois jours. Pour l’enterrer maintenant, utilisez `obit bury --docker-volume -- cache`. La prise en charge de Podman se limite aux conteneurs autonomes hors Pod et laisse intacts les Pods, images et volumes. [Conteneurs Docker et Podman, et volumes](./docker)
 
 ## Intégration et tâches en arrière-plan
 
@@ -861,6 +863,38 @@ Exemples :
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Suivre les conteneurs Podman autonomes (hors Pod) par leur ID complet immuable et leur date de création. À l’expiration, le conteneur est arrêté et sa couche accessible en écriture est conservée. La résurrection le démarre. Une fois écoulés les jours de [graveyard] retention_days, la suppression définitive retire les conteneurs arrêtés sans toucher aux volumes ni aux images. Les membres d’un Pod et les conteneurs lancés avec --rm sont refusés.
+
+Usage: `obit podman [command]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour podman |
+
+### `obit podman add`
+
+Enregistrer un conteneur Podman autonome ; l’expiration l’arrête
+
+Usage: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour add |
+| `--json` | aucun | `false` | Afficher le JSON |
+
+### `obit podman list`
+
+Lister les conteneurs Podman autonomes enregistrés
+
+Usage: `obit podman list [flags]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour list |
+| `--json` | aucun | `false` | Afficher le JSON |
 
 ### `obit proposals`
 

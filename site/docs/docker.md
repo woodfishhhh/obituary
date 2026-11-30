@@ -1,6 +1,6 @@
-# Docker 容器和卷
+# Docker 与 Podman 容器和卷
 
-agent 会话里起的容器，也可以有寿命。
+agent 会话里起的 Docker 容器和 Podman 独立容器，也可以有寿命。
 
 ```powershell
 obit docker add web-1 3d       # 按名字或 ID 登记一个容器，三天后到期
@@ -73,3 +73,19 @@ Docker 必须使用 Linux 容器模式。只支持本地作用域、使用 `loca
 自动登记关闭（默认）时讣告不找容器，用上面的 `obit docker add` 登记。打开后，agent 会话结束时，讣告在后台找出这个会话期间新建的容器：只认 compose 的工作目录或绑定挂载在项目里的；归不到项目的可能是你在别处起的，不碰。认出来的直接登记 3 天寿命，事后告诉你；`obit spare <编号>` 撤回后，这个会话不会再登记它。会话不在 Git 项目里（比如在用户目录里开的会话），或者同一个容器同时被几个会话认领，说不清是谁起的，就只列成提议等你批准。设了 `[proposals] mode = "ask"` 时改为提议，你 `obit approve` 才登记。
 
 每个容器只出一条提议。hook 里从不调用 docker；没装 Docker 或 Docker 没启动时静默跳过，`obit doctor` 会说明。Docker 没启动时容器提议不能批准，`obit proposals` 和小窗口「待你决定」会直说，启动 Docker 后再批准。
+
+## Podman 独立容器
+
+Podman 独立非 Pod 容器同样接入了统一寿命流程（`kind: "podman-container"`），并与既有 v18 账本中的 Docker 容器和卷记录向后兼容共存。
+
+```bash
+obit podman add web-1 3d       # 按名字或 ID 登记一个独立 Podman 容器，三天后到期
+obit podman list               # 列出正在跟踪的独立 Podman 容器（--json 可用）
+obit resurrect <编号>          # 在保留期内重新启动已停止的容器
+```
+
+`obit podman add <容器名或 ID> <时长>` 接受容器名、短 ID 或完整 64 位 ID，不支持 `--at` 或 `--note`；登记后输出 `#<编号> podman:<名字> (<12位短ID>)  到期 <时间>`。到期前可用 `obit extend <编号> <时长>` 续命或 `obit spare <编号>` 取消跟踪。
+
+- **仅限独立非 Pod 容器**：属于 Pod 的成员容器、infra 容器、`kube play` 服务容器以及带 `--rm`（AutoRemove）启动的容器都会被拒绝登记，也不会进入自动提议；Pod、镜像、卷、构建缓存和 Podman Machine 虚拟机保持不动。
+- **到期 = 停下，按完整 ID 与引擎身份核对**：到期执行 `podman stop` 并保留可写层，进入墓地（`obit graveyard --json` 中 `kind == "podman-container"`）；保留期（`[graveyard] retention_days`，默认 7 天）内可用 `obit resurrect <编号>` 启动并停止跟踪；保留期内被手动启动过的容器会保留并停止跟踪；保留期过后才执行 `podman rm`（不带 `-v` 和 `-f`）。回收站模式不适用于容器。每次操作都会重新核对完整 64 位 ID、创建时间与绑定的 Podman 引擎和存储身份（本机 rootless/rootful 存储目录，或 Windows/macOS Podman Machine 默认命名连接）。
+- **会话自动发现与诊断**：打开自动登记后，会话结束时同样按 compose 工作目录（`com.docker.compose.project.working_dir` 或 `io.podman.compose.working_dir`）或项目内绑定挂载发现新建的独立 Podman 容器（默认 3 天寿命，与 Docker 容器共用提议与审批规则）。本机未安装或未运行 Podman 时静默跳过，`obit doctor` 会以 `INFO` 说明（检查 `podman` 与 `podman-targets`）；Podman 不可用时无法批准相关容器提议。

@@ -113,11 +113,11 @@ obit doctor --verbose      # 각 에이전트의 연결 상태
 
 `obit doctor`에서 그 에이전트의 줄(예: `claude`)이 `PASS`이고 `integration is current`라고 되어 있으면 설치된 것입니다. 삭제 가드를 쓴다면 `claude-guard-rm` 같은 줄에 `registered: yes`가 나와야 합니다. 에이전트를 시작하는 것과 같은 터미널에서 `obit doctor`를 실행하세요. 환경 변수가 훅을 꺼 두었다면 그 줄이 `WARN`이 되고 변수 이름이 표시됩니다.
 
-## Docker 컨테이너 제안을 승인할 수 없음
+## Docker 또는 Podman 컨테이너 제안을 승인할 수 없음
 
-작은 창에서 컨테이너 제안의 ‘Approve’가 회색이고, 카드에 ‘Docker is not running: start Docker to decide on this proposal.’이라고 나옵니다. 컨테이너를 등록하려면 Docker에 전체 ID와 생성 시각을 물어봐야 하는데, Docker가 꺼져 있으면 할 수 없습니다. Docker Desktop이나 Docker Engine을 시작한 뒤 다시 승인하세요. ‘Approve’를 누를 수 있고 `obit docker list`에 그 컨테이너가 보이면 된 것입니다.
+작은 창에서 컨테이너 제안의 ‘Approve’가 회색이고, 카드에 Docker 또는 Podman이 실행 중이 아니라고 표시됩니다. 컨테이너를 등록하려면 원래 엔진에 전체 ID와 생성 시각을 물어봐야 하는데, 엔진이 꺼져 있으면 확인할 수 없습니다. Docker Desktop / Docker Engine이나 로컬 Podman / Podman Machine을 시작한 뒤 다시 승인하세요. ‘Approve’를 누를 수 있고 `obit docker list`나 `obit podman list`에 그 컨테이너가 보이면 된 것입니다. Podman이 설치되지 않았거나 사용할 수 없을 때 `obit doctor`는 `podman`을 `INFO`로 보고하고 독립 컨테이너 발견을 조용히 건너뜁니다.
 
-컨테이너가 만료되면 Obituary는 그것을 멈추고 쓰기 가능한 레이어를 남겨 둘 뿐이며, 부활하면 다시 시작합니다. 멈춘 컨테이너는 보존 기간이 지난 뒤에야 삭제됩니다.
+컨테이너가 만료되면 Obituary는 그것을 멈추고 쓰기 가능한 레이어를 남겨 둘 뿐이며, 부활하면 다시 시작합니다. 멈춘 컨테이너는 보존 기간이 지난 뒤에야 삭제되며, 볼륨과 이미지는 삭제하지 않습니다.
 
 ## Docker 볼륨의 매장을 확인할 수 없음
 

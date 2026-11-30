@@ -1,6 +1,6 @@
-# Docker 컨테이너와 볼륨
+# Docker 및 Podman 컨테이너와 볼륨
 
-에이전트 세션에서 시작된 컨테이너도 수명을 가질 수 있습니다.
+에이전트 세션에서 시작된 Docker 컨테이너와 독립 Podman 컨테이너도 수명을 가질 수 있습니다.
 
 ```powershell
 obit docker add web-1 3d       # register a container by name or ID; it expires in three days
@@ -73,3 +73,19 @@ Docker가 Linux 컨테이너 모드여야 합니다. 추가 옵션 없이 `local
 기본값인 자동 등록 끄기 상태에서는 컨테이너를 찾지 않습니다. 개별 등록에는 `obit docker add`를 사용합니다. 자동 등록을 켜면 세션 종료 시 해당 세션 동안 생성된 컨테이너를 백그라운드에서 찾습니다. Compose 작업 디렉터리나 바인드 마운트가 프로젝트 안에 있는 컨테이너만 대상입니다. 나머지는 다른 곳에서 시작했을 수 있으므로 그대로 둡니다. 찾은 컨테이너는 수명을 3일로 등록하고 나중에 알려 줍니다. `obit spare <id>`로 해제하면 그 세션에서는 같은 컨테이너를 다시 등록하지 않습니다. Git 프로젝트 밖에서(예: 홈 디렉터리에서) 세션을 시작했거나 여러 세션이 같은 컨테이너를 자기 것으로 인식하면 어느 세션에서 시작했는지 알 수 없어 제안만 하고 승인을 기다립니다. `[proposals] mode = "ask"`인 경우에도 제안만 만들고 `obit approve` 후에 추적합니다.
 
 컨테이너당 제안은 최대 하나입니다. 훅은 Docker를 직접 호출하지 않습니다. Docker가 설치되지 않았거나 실행 중이 아니면 알림 없이 건너뛰며 `obit doctor`에서 이유를 확인할 수 있습니다. Docker가 중지된 동안은 컨테이너 제안을 승인할 수 없습니다. `obit proposals`와 창의 ‘For you’ 페이지에 이 상태가 표시되며 Docker를 시작한 뒤 승인할 수 있습니다.
+
+## 독립 Podman 컨테이너
+
+Pod에 속하지 않은 독립 Podman 컨테이너도 같은 수명 흐름(`kind: "podman-container"`)을 따르며, v18 장부의 기존 Docker 컨테이너 및 볼륨 기록과 하위 호환성을 유지하며 공존합니다.
+
+```bash
+obit podman add web-1 3d       # register a standalone Podman container by name or ID
+obit podman list               # list tracked standalone Podman containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+`obit podman add <name-or-id> <lifespan>`은 컨테이너 이름, 짧은 ID 또는 64자리 전체 ID를 받으며 `--at`이나 `--note` 옵션은 지원하지 않습니다. 등록하면 `#<id> podman:<name> (<12-char-id>)  expires <time>`을 출력하며, 만료 전에는 장부 번호로 `obit extend <id> <lifespan>`이나 `obit spare <id>`를 실행할 수 있습니다.
+
+- **독립 비-Pod 컨테이너만 지원**: Pod 소속 컨테이너, infra 컨테이너, `kube play` 서비스 컨테이너, `--rm`(AutoRemove) 컨테이너는 등록 시 거부되며 자동 제안에도 포함되지 않습니다. Pod, 이미지, 볼륨, 빌드 캐시, Podman Machine VM은 그대로 둡니다.
+- **만료 시 중지, 전체 ID와 고정 엔진 검증**: 만료되면 `podman stop`으로 컨테이너를 멈추고 쓰기 가능한 레이어를 유지한 채 묘지(`obit graveyard --json`에서 `kind == "podman-container"`)로 옮깁니다. 보관 기간(`[graveyard] retention_days`, 기본 7일) 동안 `obit resurrect <id>`로 다시 시작하고 추적을 마칠 수 있으며, 보관 기간 중 직접 다시 시작한 컨테이너는 유지하고 추적을 끝냅니다. 보관 기간이 지난 뒤에만 `-v`·`-f` 없이 `podman rm`으로 제거합니다. 휴지통 모드는 컨테이너에 적용되지 않습니다. 매 작업 전에 64자리 전체 ID, 생성 시각, 고정된 Podman 엔진·스토리지 대상(로컬 rootless/rootful 스토리지 또는 Windows/macOS Podman Machine 기본 연결)을 다시 확인합니다.
+- **세션 자동 발견 및 진단**: 자동 등록이 켜져 있으면 세션 종료 시 Compose 작업 디렉터리(`com.docker.compose.project.working_dir` 또는 `io.podman.compose.working_dir`)나 프로젝트 내 바인드 마운트를 기준으로 새로 만든 독립 Podman 컨테이너를 찾습니다(기본 수명 3일, Docker와 동일한 제안·승인 규칙). Podman이 설치되지 않았거나 사용할 수 없으면 조용히 건너뛰고 `obit doctor`가 `podman`을 `INFO`로 표시합니다(기록이 있으면 `podman-targets`도 점검). Podman이 실행 중이 아닐 때는 관련 제안을 승인할 수 없습니다.

@@ -10,7 +10,7 @@ Windows 10 / 11, macOS 및 Linux(x64 및 ARM64):
 |---|---|---|---|
 | 설치 방법 | Scoop, `install.ps1` 스크립트(winget은 검토 중) | Homebrew, `install.sh` 스크립트 | `install.sh` 스크립트 |
 | 만료 확인 | 상주 트레이 프로세스, 작업 스케줄러를 대체 수단으로 사용 | 사용자 launchd 에이전트 | `systemd --user` 타이머, systemd가 없으면 사용자 crontab |
-| CLI, 묘지와 부활, 자동 등록(선택 사항), 삭제 가드, 에이전트 연동(hook, Skill, MCP), Docker 컨테이너, 폴더 정책 | 지원 | 지원 | 지원 |
+| CLI, 묘지와 부활, 자동 등록(선택 사항), 삭제 가드, 에이전트 연동(hook, Skill, MCP), Docker 및 Podman 컨테이너, 폴더 정책 | 지원 | 지원 | 지원 |
 | 트레이, 작은 창, 시작 메뉴와 바탕 화면 바로 가기 | 지원 | macOS 유니버설 DMG: [작은 창과 메뉴 막대](./desktop) | Ubuntu 24.04 amd64: [창과 트레이](./desktop) |
 | 파일 관리자의 컨텍스트 메뉴와 매장 날짜 | 탐색기 | Finder: 빠른 동작, 날짜 태그 | Nautilus: 스크립트 · Dolphin: 메뉴, 날짜 태그 |
 | 휴지통 모드 | 지원 | 묘지만 사용 | 지원 |
@@ -128,7 +128,7 @@ obit resurrect --last        # undo the last deletion
 | 에이전트가 매장된 파일에 접근할 때 일어나는 일 | [묘지 알림](./grave-notices) |
 | Downloads와 Desktop 같은 폴더의 수명 | [폴더 정책](./folder-policies) |
 | 명령줄 없이 Obituary 사용 | [창, 트레이 및 컨텍스트 메뉴](./desktop) |
-| 세션에서 시작한 Docker 컨테이너 | [Docker 컨테이너](./docker) |
+| 세션에서 시작한 Docker 및 Podman 컨테이너, Docker 로컬 볼륨 | [Docker 및 Podman 컨테이너와 볼륨](./docker) |
 | 모든 명령 | [명령](./commands) |
 | Obituary 제거 | [제거](./uninstall) |
 | 그 밖의 내용 | [FAQ](./faq) |

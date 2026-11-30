@@ -1,6 +1,6 @@
-# Docker コンテナーとボリューム
+# Docker・Podman コンテナーとボリューム
 
-エージェントのセッション中に起動したコンテナにも寿命を設定できます。
+エージェントのセッション中に起動した Docker コンテナと独立した Podman コンテナにも寿命を設定できます。
 
 ```powershell
 obit docker add web-1 3d       # register a container by name or ID; it expires in three days
@@ -73,3 +73,19 @@ Docker は Linux コンテナーモードで使ってください。対象は追
 自動登録は既定で無効です。Obituary はコンテナを探しませんが、`obit docker add` で個別に登録できます。有効にすると、セッション終了時に、その間に作成されたコンテナをバックグラウンドで探します。対象は Compose の作業ディレクトリかバインドマウントがプロジェクト内にあるものだけです。それ以外は別の場所で起動した可能性があるため何もしません。該当するコンテナは寿命 3 日で登録し、後から通知します。`obit spare <id>` で取り消すと、同じセッションでは再登録しません。セッションを Git プロジェクトの外（ホームディレクトリなど）で開始した場合や、複数のセッションが同じコンテナを作成したと判断された場合は、起動元を特定できないため提案にとどめ、承認を待ちます。`[proposals] mode = "ask"` の場合も提案のみで、`obit approve` の後に追跡を始めます。
 
 提案はコンテナごとに一件までです。フックが Docker を呼び出すことはありません。Docker が未インストールまたは停止中なら通知せずに処理をスキップし、理由は `obit doctor` で確認できます。停止中はコンテナの提案を承認できません。`obit proposals` とウィンドウの「For you」にその旨が表示され、Docker を起動すれば承認できます。
+
+## 独立した Podman コンテナー
+
+Pod に属さない独立した Podman コンテナーも共通の寿命フロー（`kind: "podman-container"`）に対応しており、v18 台帳内の既存の Docker コンテナー・ボリューム記録と後方互換性を保って共存します。
+
+```bash
+obit podman add web-1 3d       # register a standalone Podman container by name or ID
+obit podman list               # list tracked standalone Podman containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+`obit podman add <name-or-id> <lifespan>` はコンテナー名、短い ID、または完全な 64 文字 ID を受け取り、`--at` や `--note` オプションはありません。登録すると `#<id> podman:<name> (<12-char-id>)  expires <time>` を表示します。期限前には `obit extend <id> <lifespan>` や `obit spare <id>` を台帳番号で実行できます。
+
+- **独立した非 Pod コンテナーのみ対象**：Pod メンバー、infra コンテナー、`kube play` サービスコンテナー、および `--rm`（AutoRemove）付きコンテナーは登録時に拒否され、自動提案にも入りません。Pod、イメージ、ボリューム、ビルドキャッシュ、Podman Machine 仮想マシンには一切触れません。
+- **期限切れは停止、完全な ID と固定エンジンで検証**：期限切れで `podman stop` を実行して書き込み可能レイヤーを残し、墓地（`obit graveyard --json` では `kind == "podman-container"`）へ移ります。保持期間（`[graveyard] retention_days`、既定 7 日間）内は `obit resurrect <id>` で再起動して追跡を終了でき、保持期間中に手動起動されたコンテナーは保持して追跡を終了します。保持期間を過ぎてから `-v`・`-f` なしで `podman rm` を実行します。ごみ箱モードはコンテナーには適用されません。毎回の操作前に完全な 64 文字 ID、作成時刻、固定された Podman エンジンとストレージ（ローカルの rootless/rootful ストレージ、または Windows/macOS の Podman Machine 既定接続）を再確認します。
+- **自動検出と診断**：自動登録が有効な場合、セッション終了時に Compose 作業ディレクトリ（`com.docker.compose.project.working_dir` または `io.podman.compose.working_dir`）またはプロジェクト内のバインドマウントから新規の独立 Podman コンテナーを検出します（寿命 3 日、Docker と同じ提案・承認ルール）。Podman が未インストールまたは利用できない場合は静かにスキップし、`obit doctor` で `podman` を `INFO` として報告します（記録がある場合は `podman-targets` も検査）。Podman が停止中は関連提案を承認できません。

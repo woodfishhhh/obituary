@@ -19,7 +19,7 @@ El proceso residente registra los archivos después de la escritura, por lo que 
 
 Actívalo desde Settings o For you, o define `[proposals] mode` en `config.toml`.
 
-- `"tiered"` registra directamente los archivos creados por el agente en esta sesión y los [contenedores Docker](./docker) iniciados para el proyecto. Un archivo solo entra directamente si el hook observó la escritura, no estaba en la instantánea inicial y su fecha de creación es posterior al inicio de la sesión. Se avisa al agente y aparece en `obit proposals` y en «Handled automatically» de For you. Los archivos anteriores a la sesión o cuya escritura no observó el hook solo generan una propuesta. `obit approve <id>` registra lo propuesto para el proyecto; desde entonces sus coincidencias de reglas pueden registrarse directamente. `obit reject <id>` rechaza el registro automático en este proyecto.
+- `"tiered"` registra directamente los archivos creados por el agente en esta sesión y los contenedores iniciados para el proyecto (contenedores Docker y contenedores independientes de Podman; consulta [Contenedores Docker y Podman y volúmenes](./docker)). Un archivo solo entra directamente si el hook observó la escritura, no estaba en la instantánea inicial y su fecha de creación es posterior al inicio de la sesión. Se avisa al agente y aparece en `obit proposals` y en «Handled automatically» de For you. Los archivos anteriores a la sesión o cuya escritura no observó el hook solo generan una propuesta. `obit approve <id>` registra lo propuesto para el proyecto; desde entonces sus coincidencias de reglas pueden registrarse directamente. `obit reject <id>` rechaza el registro automático en este proyecto.
 - `"auto"` registra directamente todo lo que encuentre el registro automático y te informa después.
 - `"ask"` convierte todo en una propuesta pendiente de aprobación.
 
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Git se consulta de nuevo antes del entierro.** Lo registrado por regla o propuesta no se entierra si ya está en un commit cuando caduca.
 - **Las propuestas caducan solas.** Los elementos confirmados o eliminados se quitan, y una propuesta vacía se retira, queda en el registro de auditoría y no cuenta como rechazo.
 
-Los volúmenes nunca se registran automáticamente. Obituary solo trata los que registres o entierres expresamente y no elimina imágenes ni redes.
+Los volúmenes nunca se registran automáticamente. Obituary solo trata los volúmenes de Docker que registres o entierres expresamente; en Podman solo gestiona contenedores independientes fuera de un Pod y deja intactos Pods, imágenes, volúmenes y redes.
 
 ## Reglamento
 

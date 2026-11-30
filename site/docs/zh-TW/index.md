@@ -10,7 +10,7 @@ Windows 10 / 11、macOS 和 Linux（x64 和 ARM64）：
 |---|---|---|---|
 | 安裝方式 | Scoop、`install.ps1` 指令碼（winget 審核中） | Homebrew、`install.sh` 指令碼 | `install.sh` 指令碼 |
 | 到期檢查 | 常駐系統匣程序，工作排程器作為備援 | 使用者的 launchd 代理程式 | `systemd --user` 計時器；沒有 systemd 時使用使用者 crontab |
-| 命令列、墓地與復活、自動登記（可選）、刪除護欄、agent 整合（hook、Skill、MCP）、Docker 容器、資料夾策略 | 有 | 有 | 有 |
+| 命令列、墓地與復活、自動登記（可選）、刪除護欄、agent 整合（hook、Skill、MCP）、Docker 與 Podman 容器、資料夾策略 | 有 | 有 | 有 |
 | 系統匣、小視窗、開始功能表和桌面捷徑 | 有 | macOS 通用 DMG：[小視窗與選單列系統匣](./desktop) | Ubuntu 24.04 amd64：[小視窗與系統匣](./desktop) |
 | 檔案管理員的右鍵選單與下葬日期 | 檔案總管 | Finder：快速動作、日期標籤 | Nautilus：指令稿 · Dolphin：選單、日期標籤 |
 | 資源回收筒模式 | 有 | 僅墓地 | 有 |
@@ -128,7 +128,7 @@ obit resurrect --last        # undo the last deletion
 | agent 觸及已下葬檔案時會發生什麼 | [墓地通知](./grave-notices) |
 | 為下載和桌面等資料夾設定壽命 | [資料夾策略](./folder-policies) |
 | 不使用命令列也能使用 Obituary | [小視窗、系統匣和內容功能表](./desktop) |
-| 工作階段中啟動的 Docker 容器 | [Docker 容器](./docker) |
+| 工作階段中啟動的 Docker 與 Podman 容器、Docker 本機資料卷 | [Docker 與 Podman 容器與資料卷](./docker) |
 | 所有命令 | [命令](./commands) |
 | 移除 Obituary | [解除安裝](./uninstall) |
 | 其他內容 | [常見問題](./faq) |

@@ -113,11 +113,11 @@ Si ce n’est pas installé, installez-le avec `obit init -g --agent <nom>`, en 
 
 Quand la ligne de l’agent dans `obit doctor` (par exemple `claude`) est en `PASS` et indique `integration is current`, il est installé ; si vous utilisez la garde de suppression, une ligne comme `claude-guard-rm` doit indiquer `registered: yes`. Lancez `obit doctor` dans le terminal d’où vous démarrez l’agent : si une variable d’environnement a désactivé les hooks, cette ligne passe en `WARN` et nomme la variable.
 
-## La proposition d’un conteneur Docker ne peut pas être approuvée
+## La proposition d’un conteneur Docker ou Podman ne peut pas être approuvée
 
-Dans la fenêtre, « Approve » est grisé sur la proposition d’un conteneur, et la carte indique « Docker is not running: start Docker to decide on this proposal. ». Enregistrer un conteneur revient à demander à Docker son identifiant complet et sa date de création, ce qui est impossible tant que Docker est arrêté. Démarrez Docker Desktop ou Docker Engine et approuvez de nouveau ; quand on peut cliquer sur « Approve » et que `obit docker list` affiche le conteneur, c’est bon.
+Dans la fenêtre, « Approve » est grisé sur la proposition d’un conteneur et la carte indique que Docker ou Podman n’est pas démarré. Enregistrer un conteneur revient à demander au moteur d’origine son identifiant complet et sa date de création, ce qui est impossible tant que le moteur est arrêté. Démarrez Docker Desktop / Docker Engine, ou Podman local / Podman Machine, puis approuvez de nouveau ; quand on peut cliquer sur « Approve » et que `obit docker list` ou `obit podman list` affiche le conteneur, c’est bon. Si Podman n’est pas installé ou reste indisponible, `obit doctor` indique `podman` en `INFO` et ignore discrètement la découverte des conteneurs autonomes.
 
-Quand un conteneur expire, Obituary se contente de l’arrêter et conserve sa couche inscriptible, et le ressusciter le redémarre ; un conteneur arrêté n’est supprimé qu’après la période de rétention.
+Quand un conteneur expire, Obituary se contente de l’arrêter et conserve sa couche inscriptible, et le ressusciter le redémarre ; un conteneur arrêté n’est supprimé qu’après la période de rétention, sans toucher aux volumes ni aux images.
 
 ## La mise au cimetière d’un volume Docker n’est pas confirmée
 

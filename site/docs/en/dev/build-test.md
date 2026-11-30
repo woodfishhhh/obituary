@@ -27,7 +27,7 @@ golangci-lint run ./...
 go test -short ./...
 ```
 
-Run the affected package's full tests locally. The full repository suite and mutation tests run in CI; MCP and delete-guard mutations run in shards on a schedule or on demand. For changes that move, bury or delete files, see the [safety model](./safety).
+Run the affected package's full tests locally. The full repository suite, real-engine E2E suites (`-tags docker_e2e` and `-tags podman_e2e`) and mutation tests run in CI; MCP and delete-guard mutations run in shards on a schedule or on demand. For changes that move, bury or delete files, see the [safety model](./safety).
 
 The website builds independently. In `site/`, use the workspace's pinned pnpm version and check both deployment targets:
 

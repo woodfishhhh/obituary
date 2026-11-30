@@ -1,6 +1,6 @@
-# Contenedores y volúmenes de Docker
+# Contenedores Docker y Podman y volúmenes
 
-También puedes asignar una vida útil a los contenedores que se inicien durante una sesión del agente.
+También puedes asignar una vida útil a los contenedores de Docker y a los contenedores independientes de Podman que se inicien durante una sesión del agente.
 
 ```powershell
 obit docker add web-1 3d       # register a container by name or ID; it expires in three days
@@ -73,3 +73,19 @@ La protección contra borrados reconoce `docker volume rm`, `docker volume remov
 Por defecto, el registro automático está desactivado: Obituary no busca contenedores, pero puedes registrar uno con `obit docker add`. Si lo activas, al finalizar la sesión busca en segundo plano los contenedores creados durante ella. Solo incluye aquellos cuyo directorio de trabajo de Compose o cuyos montajes de tipo bind están dentro del proyecto. Los demás podrían haberse iniciado en otro lugar y no se tocan. Asigna a los que encuentra una vida útil de tres días y te avisa después. Si cancelas el registro con `obit spare <id>`, esa sesión no volverá a registrar el contenedor. Si la sesión se ejecutó fuera de un proyecto Git (por ejemplo, en tu directorio personal), o si varias sesiones reclaman el mismo contenedor, no se sabe quién lo inició: Obituary presenta una propuesta y espera tu aprobación. Con `[proposals] mode = "ask"` también presenta propuestas y solo inicia el seguimiento tras `obit approve`.
 
 Se crea como máximo una propuesta por contenedor. Los hooks nunca invocan Docker. Si no está instalado o no se está ejecutando, se omite el paso sin interrumpirte; `obit doctor` explica el motivo. Mientras Docker no esté en ejecución, no se pueden aprobar propuestas de contenedores. `obit proposals` y la página de decisiones de la ventana lo indican. Podrás aprobarlas cuando se inicie Docker.
+
+## Contenedores independientes de Podman
+
+Los contenedores independientes de Podman (fuera de un Pod) siguen el mismo flujo de vida útil (`kind: "podman-container"`) y conviven en el registro v18 con los contenedores y volúmenes de Docker manteniendo total retrocompatibilidad.
+
+```bash
+obit podman add web-1 3d       # register a standalone Podman container by name or ID
+obit podman list               # list tracked standalone Podman containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+`obit podman add <name-or-id> <lifespan>` acepta un nombre de contenedor, un ID corto o el ID completo de 64 caracteres, sin opciones `--at` ni `--note`. Al registrarlo muestra `#<id> podman:<name> (<12-char-id>)  expires <time>`. Antes de que caduque puedes usar el número de registro con `obit extend <id> <lifespan>` o `obit spare <id>`.
+
+- **Solo contenedores independientes fuera de un Pod**: los miembros de un Pod, los contenedores infra, los contenedores de servicio de `kube play` y los iniciados con `--rm` (AutoRemove) se rechazan al registrar y nunca se proponen. Los Pods, imágenes, volúmenes, cachés de compilación y máquinas virtuales de Podman Machine quedan intactos.
+- **Al caducar se detiene, con verificación de ID completo y motor fijado**: al caducar, Obituary ejecuta `podman stop` conservando la capa de escritura y pasa el contenedor al cementerio (`kind == "podman-container"` en `obit graveyard --json`) durante `[graveyard] retention_days` (7 días por defecto). En ese plazo `obit resurrect <id>` lo inicia y deja de seguirlo; si lo reinicias manualmente durante la retención, Obituary lo conserva y deja de seguirlo. Solo pasado el plazo ejecuta `podman rm` (sin `-v` ni `-f`). El modo de papelera no se aplica a contenedores. Cada operación vuelve a verificar el ID completo de 64 caracteres, la hora de creación y el motor y almacenamiento de Podman fijados (almacenamiento local rootless/rootful o la conexión nombrada predeterminada de Podman Machine en Windows/macOS).
+- **Descubrimiento automático y diagnóstico**: con el registro automático activado, al cerrar la sesión se detectan en segundo plano los contenedores independientes de Podman creados en ella mediante el directorio de trabajo de Compose (`com.docker.compose.project.working_dir` o `io.podman.compose.working_dir`) o montajes bind dentro del proyecto (vida útil de 3 días, mismas reglas de propuesta y aprobación que Docker). Si Podman no está instalado o no está disponible, se omite sin ruido y `obit doctor` informa `podman` como `INFO` (y revisa `podman-targets` si existen registros). Las propuestas de Podman solo pueden aprobarse cuando Podman está en marcha.

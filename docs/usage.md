@@ -63,7 +63,7 @@ obit doctor              # 体检，一个方面一行；完整报告存成 HTML
 - **需要时打开自动登记**：常驻进程会在写入后处理自动登记，刚写的文件可能要稍等片刻才会出现在 `obit list` 中。在小窗口「设置」或「待你决定」页切换，或在 `config.toml` 里设 `[proposals] mode`：
   - `"tiered"`（分级）：下面两类直接登记，事后告诉 agent，也列在 `obit proposals` 和「待你决定」的「已自动处理」里，`obit spare <编号>` 撤回（东西留在原处、不再计时），`obit extend <编号> <寿命>` 续命，下葬了就 `obit resurrect <编号>`：
     1. **agent 这次会话自己新建的文件**：hook 看着它写的，会话开始时的快照里没有它、它上面的文件夹和它里面的东西，文件系统记的创建时间也在会话开始之后（改名、挪过来的旧文件夹创建时间不变，照样算你的）。规则认得的按规则的寿命登记。
-    2. **会话里为这个项目起的 Docker 容器**（见下面「Docker 容器」）。
+    2. **会话里为这个项目起的容器**（Docker 容器与 Podman 独立容器，见下面「Docker 容器」和「Podman 独立容器」）。
 
     其余的先提议：会话开始前就在的文件、hook 没看到 agent 写的文件（比如会话期间别的程序生成的），讣告只列成提议，等你 `obit approve <id>`；批准一个项目的提议后，这个项目里规则认得的东西以后都直接登记，`obit reject <id>` 则表示以后别再自动登记这个项目（拒绝过的项目在任何模式下都不会被直接登记）。超大的东西（超过 1 GB 或 200 个文件）不是 agent 新建的，也先提议。
   - `"auto"`（全自动）：自动登记找到的东西都直接进，只事后告诉你。
@@ -178,12 +178,15 @@ Docker 必须使用 Linux 容器模式。只支持本地作用域、使用 `loca
 
 ```bash
 obit podman add web-1 3d       # 按名字或 ID 登记一个独立 Podman 容器，三天后到期
-obit podman list               # 列出正在跟踪的 Podman 容器（--json 可用）
+obit podman list               # 列出正在跟踪的独立 Podman 容器（--json 可用）
 obit resurrect <编号>          # 在保留期内重新启动已停止的容器
 ```
 
-- 仅支持独立非 Pod 容器：属于 Pod 的容器和带 `--rm` 启动的容器会被拒绝登记，也不会进入自动提议；Pod、镜像和卷保持不动。
-- 到期后执行 `podman stop` 并保留可写层；保留期（`[graveyard] retention_days`，默认 7 天）内可通过 `obit graveyard` 查看并用 `obit resurrect <编号>` 启动；保留期内被手动重启过的容器会保留并停止跟踪；保留期过后才执行 `podman rm`（不带 `-v` 和 `-f`）。本机未安装或未运行 Podman 时静默跳过，`obit doctor` 会如实说明。
+`obit podman add <容器名或 ID> <时长>` 接收容器名、短 ID 或完整 64 位 ID，不支持 `--at` 或 `--note`；登记后输出 `#<编号> podman:<名字> (<12位短ID>)  到期 <时间>`，到期前同样可用 `obit extend <编号> <时长>` 续命或 `obit spare <编号>` 取消跟踪。
+
+- **仅限独立非 Pod 容器**：属于 Pod 的成员容器、infra 容器、`kube play` 服务容器以及带 `--rm`（AutoRemove）启动的容器都会被拒绝登记，也不会进入自动提议；Pod、镜像、卷、构建缓存和 Podman Machine 虚拟机保持不动。
+- **到期 = 停下，按完整 ID 与引擎身份核对**：到期执行 `podman stop` 并保留可写层，进入墓地（`obit graveyard --json` 中 `kind == "podman-container"`）；保留期（`[graveyard] retention_days`，默认 7 天）内可用 `obit resurrect <编号>` 启动并结束跟踪；保留期内被手动启动过的容器会保留并停止跟踪；保留期过后才执行 `podman rm`（不带 `-v` 和 `-f`）。回收站模式不适用于容器。每次操作都会重新核对完整 ID、创建时间以及绑定的 Podman 引擎与存储身份（本机 rootless/rootful 存储目录，或 Windows/macOS Podman Machine 默认命名连接），防止切换连接后误操作别处同名容器。
+- **自动发现与诊断**：打开自动登记后，会话结束时同样会在后台按 compose 工作目录（`com.docker.compose.project.working_dir` 或 `io.podman.compose.working_dir`）或项目内绑定挂载发现新建的独立 Podman 容器（默认 3 天寿命，与 Docker 容器沿用同一套提议与审批规则）；与既有 v18 账本中的 Docker 容器与卷记录向后兼容共存。本机未安装或未运行 Podman 时静默跳过，`obit doctor` 会以 `INFO` 如实说明（检查 `podman` 与 `podman-targets`）；Podman 不可用时无法批准相关容器提议。
 
 ## 删除护栏：agent 删掉的东西都能复活
 

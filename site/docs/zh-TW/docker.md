@@ -1,6 +1,6 @@
-# Docker 容器與資料卷
+# Docker 與 Podman 容器與資料卷
 
-在 agent 工作階段中啟動的容器也可以設定壽命。
+在 agent 工作階段中啟動的 Docker 容器與 Podman 獨立容器也可以設定壽命。
 
 ```powershell
 obit docker add web-1 3d       # 按名字或 ID 登记一个容器，三天后到期
@@ -73,3 +73,19 @@ Docker 必須使用 Linux 容器模式。僅支援本機範圍、採用 `local` 
 自動登記預設關閉；此時訃告不會尋找容器，你仍可用 `obit docker add` 自行登記。開啟後，訃告會在工作階段結束時，從背景尋找這段期間建立的容器，只納入 Compose 工作目錄或繫結掛載位於專案內的容器。其他容器可能是你在別處啟動的，不會受影響。符合條件的容器會登記 3 天壽命，事後通知你；用 `obit spare <编号>` 取消後，同一工作階段不會再次登記該容器。如果工作階段不在 Git 專案內（例如從家目錄啟動），或有多個工作階段認領同一個容器，就無法確定是誰啟動的，只會列為提議等你核准。設為 `[proposals] mode = "ask"` 時也會先提出建議，執行 `obit approve` 後才開始追蹤。
 
 每個容器最多只會產生一項提議。Hook 不會呼叫 Docker；如果未安裝或未啟動 Docker，訃告會直接略過，`obit doctor` 可查看原因。Docker 未執行時不能核准容器提議，`obit proposals` 和小視窗的「待你決定」頁都會說明；啟動 Docker 後即可核准。
+
+## Podman 獨立容器
+
+Podman 獨立非 Pod 容器同樣納入統一壽命流程（`kind: "podman-container"`），並與既有 v18 帳本中的 Docker 容器與資料卷記錄向後相容共存。
+
+```bash
+obit podman add web-1 3d       # 依名稱或 ID 登記一個獨立 Podman 容器，三天後到期
+obit podman list               # 列出追蹤中的獨立 Podman 容器（--json 可用）
+obit resurrect <編號>          # 在保留期內重新啟動已停止的容器
+```
+
+`obit podman add <容器名或 ID> <時長>` 接受容器名、短 ID 或完整 64 位元 ID，不支援 `--at` 或 `--note`；登記後會輸出 `#<編號> podman:<名稱> (<12位短ID>)  到期 <時間>`。到期前同樣可用 `obit extend <編號> <時長>` 延長壽命，或用 `obit spare <編號>` 取消追蹤。
+
+- **僅限獨立非 Pod 容器**：屬於 Pod 的成員容器、infra 容器、`kube play` 服務容器以及加上 `--rm`（AutoRemove）啟動的容器都會被拒絕登記，也不會進入自動提議；Pod、映像檔、資料卷、建置快取與 Podman Machine 虛擬機均保持不動。
+- **到期即停止，依完整 ID 與引擎身分核對**：到期執行 `podman stop` 並保留可寫層，移入墓地（`obit graveyard --json` 中 `kind == "podman-container"`）；保留期（`[graveyard] retention_days`，預設 7 天）內可用 `obit resurrect <編號>` 重新啟動並停止追蹤；保留期內若由你手動啟動過，訃告會保留它並停止追蹤；保留期過後才會執行 `podman rm`（不帶 `-v` 或 `-f`）。資源回收筒模式不適用於容器。每次操作都會重新核對完整 64 位元 ID、建立時間與綁定的 Podman 引擎及儲存身分（本機 rootless/rootful 儲存目錄，或 Windows/macOS Podman Machine 預設命名連線）。
+- **工作階段自動發現與診斷**：開啟自動登記後，工作階段結束時同樣會在背景依 Compose 工作目錄（`com.docker.compose.project.working_dir` 或 `io.podman.compose.working_dir`）或專案內繫結掛載發現新建的獨立 Podman 容器（預設 3 天壽命，沿用與 Docker 容器相同的提議與核准規則）。本機未安裝或未執行 Podman 時會直接略過，`obit doctor` 以 `INFO` 說明（檢查 `podman` 與 `podman-targets`）；Podman 不可用時無法核准相關容器提議。

@@ -10,7 +10,7 @@
 |---|---|---|---|
 | 怎么装 | Scoop、安装脚本 `install.ps1`（winget 审核中） | Homebrew、安装脚本 `install.sh` | 安装脚本 `install.sh` |
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
-| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker 容器、文件夹策略 | 有 | 有 | 有 |
+| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker 与 Podman 容器、文件夹策略 | 有 | 有 | 有 |
 | 托盘、小窗口、开始菜单和桌面快捷方式 | 有 | macOS 通用 DMG：[小窗口和菜单栏托盘](./desktop) | Ubuntu 24.04 amd64：[小窗口和托盘](./desktop) |
 | 文件管理器里的右键菜单和下葬日期 | 资源管理器 | Finder：快速操作、日期标签 | Nautilus：脚本 · Dolphin：菜单、日期标签 |
 | 回收站模式 | 有 | 只用墓地 | 有 |
@@ -127,7 +127,7 @@ obit resurrect --last        # 撤销上一次删除
 | agent 又用到已经下葬的文件时会发生什么 | [墓地提醒](./grave-notices) |
 | 给下载、桌面这类文件夹设寿命 | [文件夹策略](./folder-policies) |
 | 不用命令行也能用 | [小窗口、托盘和右键菜单](./desktop) |
-| 会话里起的 Docker 容器 | [Docker 容器](./docker) |
+| 会话里起的 Docker 与 Podman 容器、Docker 本地卷 | [Docker 与 Podman 容器和卷](./docker) |
 | 每条命令的用法 | [命令参考](./commands) |
 | 撤掉讣告 | [卸载](./uninstall) |
 | 其他问题 | [常见问题](./faq) |

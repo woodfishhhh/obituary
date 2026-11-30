@@ -113,11 +113,11 @@ obit doctor --verbose      # 各エージェントの接続状況
 
 `obit doctor` のそのエージェントの行（たとえば `claude`）が `PASS` で `integration is current` と書かれていれば、インストールされています。削除ガードを使っている場合は、`claude-guard-rm` のような行に `registered: yes` と出るはずです。エージェントを起動するのと同じターミナルで `obit doctor` を実行してください。環境変数でフックが無効になっていると、その行が `WARN` になり、変数名が表示されます。
 
-## Docker コンテナーの提案を承認できない
+## Docker・Podman コンテナーの提案を承認できない
 
-小窓で、コンテナーの提案の「Approve」がグレーアウトし、カードに「Docker is not running: start Docker to decide on this proposal.」と出ています。コンテナーを登録するには、Docker にそのフル ID と作成時刻を問い合わせる必要があり、Docker が止まっているとそれができません。Docker Desktop か Docker Engine を起動してから、もう一度承認してください。「Approve」がクリックでき、`obit docker list` にそのコンテナーが表示されれば、成功です。
+小窓で、コンテナーの提案の「Approve」がグレーアウトし、カードに Docker または Podman が停止中と表示されています。コンテナーを登録するには、元のエンジンにフル ID と作成時刻を問い合わせる必要があり、エンジンが止まっているとそれができません。Docker Desktop / Docker Engine、またはローカルの Podman / Podman Machine を起動してからもう一度承認してください。「Approve」がクリックでき、`obit docker list` や `obit podman list` にそのコンテナーが表示されれば成功です。Podman が未インストールまたは利用できない場合、`obit doctor` は `podman` を `INFO` として報告し、独立コンテナー検出を静かにスキップします。
 
-コンテナーの期限が切れると、Obituary はそれを停止して書き込み可能レイヤーを残すだけで、復活すると再び起動します。停止したコンテナーが削除されるのは、保持期間が過ぎてからです。
+コンテナーの期限が切れると、Obituary はそれを停止して書き込み可能レイヤーを残すだけで、復活すると再び起動します。停止したコンテナーが削除されるのは保持期間が過ぎてからで、ボリュームやイメージは削除しません。
 
 ## Docker ボリュームの埋葬を確認できない
 

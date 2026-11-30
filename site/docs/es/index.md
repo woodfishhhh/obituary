@@ -10,7 +10,7 @@ Windows 10 / 11, macOS y Linux (x64 y ARM64):
 |---|---|---|---|
 | Instalar con | Scoop, el script `install.ps1` (winget en revisión) | Homebrew, el script `install.sh` | el script `install.sh` |
 | Comprobación de caducidad | proceso residente de la bandeja, Programador de tareas como alternativa | agente launchd del usuario | temporizador `systemd --user`; crontab de usuario si no hay systemd |
-| CLI, cementerio y resurrección, registro automático (opcional), guardia de eliminación, integración con agentes (hooks, Skill, MCP), contenedores Docker, políticas de carpetas | sí | sí | sí |
+| CLI, cementerio y resurrección, registro automático (opcional), guardia de eliminación, integración con agentes (hooks, Skill, MCP), contenedores Docker y Podman, políticas de carpetas | sí | sí | sí |
 | Bandeja, ventana pequeña, menú Inicio y accesos directos del escritorio | sí | DMG universal de macOS: [ventana y barra de menús](./desktop) | Ubuntu 24.04 amd64: [ventana y bandeja](./desktop) |
 | Menú contextual y fechas de entierro en el gestor de archivos | Explorador | Finder: Acciones rápidas, Etiquetas de fecha | Nautilus: Scripts · Dolphin: menú, Etiquetas de fecha |
 | Modo de papelera de reciclaje | sí | solo el cementerio | sí |
@@ -128,7 +128,7 @@ Todo lo demás está en [Comandos](./commands).
 | Qué ocurre cuando un agente accede a un archivo enterrado | [Avisos del cementerio](./grave-notices) |
 | Vidas útiles para carpetas como Descargas y Escritorio | [Políticas de carpetas](./folder-policies) |
 | Usar Obituary sin la línea de comandos | [Ventana, bandeja y menú contextual](./desktop) |
-| Contenedores Docker iniciados en una sesión | [Contenedores Docker](./docker) |
+| Contenedores Docker y Podman independientes y volúmenes locales de Docker | [Contenedores Docker y Podman y volúmenes](./docker) |
 | Todos los comandos | [Comandos](./commands) |
 | Eliminar Obituary | [Desinstalar](./uninstall) |
 | Cualquier otra cosa | [Preguntas frecuentes](./faq) |

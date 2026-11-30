@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## 폴더 정책 및 Docker
+## 폴더 정책, Docker 및 Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-`obit mark --docker-volume cache 3d`(`add`도 가능)를 실행하면 `cache`를 3일 뒤에 매장합니다. 지금 매장하려면 `obit bury --docker-volume -- cache`를 실행하세요. [Docker 컨테이너와 볼륨](./docker)
+`obit mark --docker-volume cache 3d`(`add`도 가능)를 실행하면 `cache`를 3일 뒤에 매장합니다. 지금 매장하려면 `obit bury --docker-volume -- cache`를 실행하세요. Podman은 독립 비-Pod 컨테이너만 지원하며 Pod, 이미지, 볼륨은 그대로 둡니다. [Docker 및 Podman 컨테이너와 볼륨](./docker)
 
 ## 에이전트 연동과 백그라운드 작업
 
@@ -852,6 +854,38 @@ MCP stdio로 Obituary 도구를 제공합니다
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Pod에 속하지 않은 독립 Podman 컨테이너를 변하지 않는 전체 ID와 생성 시각으로 추적합니다. 만료되면 컨테이너를 중지하고 쓰기 가능한 레이어는 유지합니다. 부활시키면 컨테이너를 시작합니다. [graveyard] retention_days가 지나면 영구 삭제가 중지된 컨테이너를 제거하며 볼륨이나 이미지는 제거하지 않습니다. Pod 소속 컨테이너와 --rm 컨테이너는 거부됩니다.
+
+사용법: `obit podman [command]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | podman 도움말 |
+
+### `obit podman add`
+
+독립 Podman 컨테이너 하나를 등록합니다. 만료되면 컨테이너를 중지합니다
+
+사용법: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add 도움말 |
+| `--json` | 없음 | `false` | JSON으로 출력합니다 |
+
+### `obit podman list`
+
+등록된 독립 Podman 컨테이너를 나열합니다
+
+사용법: `obit podman list [flags]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list 도움말 |
+| `--json` | 없음 | `false` | JSON으로 출력합니다 |
 
 ### `obit proposals`
 

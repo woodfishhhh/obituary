@@ -1,6 +1,6 @@
-# Docker containers and volumes
+# Docker & Podman containers and volumes
 
-Containers started in an agent session can have a lifespan too.
+Docker containers and standalone Podman containers started in an agent session can have a lifespan too.
 
 ```powershell
 obit docker add web-1 3d       # register a container by name or ID; it expires in three days
@@ -73,3 +73,19 @@ The delete guard recognizes `docker volume rm`, `docker volume remove`, `docker 
 While automatic registration is off (the default) Obituary does not look for containers; `obit docker add` above registers one. With it on, when a session ends Obituary looks in the background for the containers created during it: only those whose compose working directory or bind mounts are inside the project; others may be ones you started elsewhere and are left alone. Those found get a 3-day lifespan and you are told afterwards; after `obit spare <id>` the session does not register that container again. When the session did not run in a Git project (one opened in your home folder, say), or several sessions claim the same container, it is unclear who started it, so it waits as a proposal for your approval. With `[proposals] mode = "ask"` they are proposed instead and tracked only after `obit approve`.
 
 Each container gets one proposal at most. Hooks never call Docker; if Docker is not installed or not running, this is skipped quietly and `obit doctor` explains why. A container proposal cannot be approved while Docker is not running; `obit proposals` and the window's For you page say so, and it can be approved once Docker is up.
+
+## Standalone Podman containers
+
+Standalone non-Pod Podman containers share the same lifespan flow (`kind: "podman-container"`) and coexist with existing Docker container and volume records in the v18 ledger without breaking backward compatibility.
+
+```bash
+obit podman add web-1 3d       # register a standalone Podman container by name or ID
+obit podman list               # list tracked standalone Podman containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+`obit podman add <name-or-id> <lifespan>` accepts a container name, a short ID or the full 64-character ID, with no `--at` or `--note` flags. It prints `#<id> podman:<name> (<12-char-id>)  expires <time>`. Before expiry, use `obit extend <id> <lifespan>` or `obit spare <id>` with the ledger number.
+
+- **Standalone non-Pod containers only.** Pod members, infra containers, `kube play` service containers and containers started with `--rm` (AutoRemove) are refused at registration and never proposed; Pods, images, volumes, build caches and Podman Machine VMs are left untouched.
+- **Expiry means stopping, verified by full ID and pinned engine.** At expiry Obituary runs `podman stop` and keeps the writable layer; the container enters the graveyard (`kind == "podman-container"` in `obit graveyard --json`) for `[graveyard] retention_days` (7 days by default), where `obit resurrect <id>` starts it and stops tracking it. If you restart the container yourself during retention, Obituary keeps it and stops tracking it. Only after retention does Obituary run `podman rm` (never `-v` or `-f`). Recycle mode does not apply to containers. Every stop, start or remove re-verifies the full 64-character ID, creation time and pinned Podman engine/storage target (local rootless/rootful storage root, or the default named Podman Machine connection on Windows/macOS).
+- **Auto-discovery and diagnostics.** With automatic registration enabled, session finish discovers standalone Podman containers created during the session via compose working directory (`com.docker.compose.project.working_dir` or `io.podman.compose.working_dir`) or a bind mount inside the project (3-day lifespan, following the same tiered/ask proposal rules as Docker). When Podman is not installed or unavailable, Obituary skips it quietly and `obit doctor` reports `podman` as `INFO` (and checks `podman-targets` when records exist); Podman proposals cannot be approved until Podman is running.

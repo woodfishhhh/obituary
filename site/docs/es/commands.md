@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## Políticas de carpeta y Docker
+## Políticas de carpeta, Docker y Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-Con `obit mark --docker-volume cache 3d` (también `add`), `cache` se enterrará dentro de tres días. Para enterrarlo ahora, usa `obit bury --docker-volume -- cache`. [Contenedores y volúmenes de Docker](./docker)
+Con `obit mark --docker-volume cache 3d` (también `add`), `cache` se enterrará dentro de tres días. Para enterrarlo ahora, usa `obit bury --docker-volume -- cache`. Podman admite solo contenedores independientes fuera de un Pod y no toca Pods, imágenes ni volúmenes. [Contenedores Docker y Podman y volúmenes](./docker)
 
 ## Integración y tareas en segundo plano
 
@@ -861,6 +863,38 @@ Ejemplos:
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Hacer seguimiento de contenedores independientes de Podman (fuera de un Pod) por su ID completo inmutable y su fecha de creación. Al caducar, el contenedor se detiene y se conserva su capa de escritura. Al resucitarlo, se inicia. Una vez transcurridos los días de [graveyard] retention_days, la eliminación definitiva borra los contenedores detenidos sin borrar volúmenes ni imágenes. Los miembros de un Pod y los contenedores con --rm se rechazan.
+
+Uso: `obit podman [command]`
+
+| Parámetro | Corto | Valor predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ayuda de podman |
+
+### `obit podman add`
+
+Registrar un contenedor independiente de Podman; al caducar se detiene
+
+Uso: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| Parámetro | Corto | Valor predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ayuda de add |
+| `--json` | ninguno | `false` | Imprimir JSON |
+
+### `obit podman list`
+
+Listar los contenedores independientes de Podman registrados
+
+Uso: `obit podman list [flags]`
+
+| Parámetro | Corto | Valor predeterminado | Descripción |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Ayuda de list |
+| `--json` | ninguno | `false` | Imprimir JSON |
 
 ### `obit proposals`
 
