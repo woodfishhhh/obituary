@@ -113,11 +113,11 @@ obit doctor --verbose      # 每個 agent 的接入情況
 
 `obit doctor` 裡這個 agent 的那一行（例如 `claude`）是 `PASS`、寫著 `integration is current`，就是裝好了；使用刪除護欄的話，`claude-guard-rm` 這樣的行要寫 `registered: yes`。在啟動 agent 的同一個終端機裡執行 `obit doctor`，如果環境變數把 hook 關掉了，這一行會變成 `WARN`，並寫出是哪個變數。
 
-## Docker 容器的提議無法批准
+## Docker 或 Podman 容器的提議無法批准
 
-小視窗裡容器提議的「Approve」點不了，卡片上寫著「Docker is not running: start Docker to decide on this proposal.」，意思是 Docker 沒有執行，要先啟動它才能處理這則提議。登記容器要向 Docker 確認它完整的 ID 和建立時間，Docker 沒執行就確認不了。啟動 Docker Desktop 或 Docker Engine，再批准；「Approve」可以點了，`obit docker list` 裡列出這個容器，就是好了。
+小視窗裡容器提議的「Approve」點不了，卡片上寫著 Docker 或 Podman 沒有執行（對應引擎不可用）。登記容器要向原引擎確認它完整的 ID 和建立時間，引擎沒執行就確認不了。啟動 Docker Desktop / Docker Engine，或啟動本機 Podman / Podman Machine 後再批准；「Approve」可以點了，`obit docker list` 或 `obit podman list` 裡列出這個容器，就是好了。本機未安裝或未執行 Podman 時，`obit doctor` 會將 `podman` 標為 `INFO` 並略過獨立容器發現。
 
-容器到期時，訃告只是把它停掉，可寫層保留，復活時再重新啟動；保留期過後才會刪除已停止的容器。
+容器到期時，訃告只是把它停掉，可寫層保留，復活時再重新啟動；保留期過後才會刪除已停止的容器，不會刪除資料卷與映像檔。
 
 ## 無法確認 Docker 資料卷已下葬
 

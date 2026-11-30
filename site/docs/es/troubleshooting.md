@@ -113,11 +113,11 @@ Si no está instalado, instálalo con `obit init -g --agent <nombre>`, y añade 
 
 Cuando la línea del agente en `obit doctor` (por ejemplo `claude`) es `PASS` y dice `integration is current`, está instalado; si usas la guardia de eliminación, una línea como `claude-guard-rm` debería decir `registered: yes`. Ejecuta `obit doctor` en la misma terminal desde la que arrancas el agente: si una variable de entorno ha desactivado los hooks, esa línea pasa a `WARN` y nombra la variable.
 
-## No se puede aprobar la propuesta de un contenedor Docker
+## No se puede aprobar la propuesta de un contenedor Docker o Podman
 
-«Approve» en la propuesta de un contenedor aparece atenuado en la ventana, y la tarjeta dice «Docker is not running: start Docker to decide on this proposal.». Registrar un contenedor significa preguntarle a Docker su ID completo y su fecha de creación, y eso no se puede hacer con Docker apagado. Inicia Docker Desktop o Docker Engine y vuelve a aprobar; cuando se pueda hacer clic en «Approve» y `obit docker list` muestre el contenedor, ha funcionado.
+«Approve» en la propuesta de un contenedor aparece atenuado en la ventana y la tarjeta indica que Docker o Podman no está en ejecución. Registrar un contenedor significa pedir al motor original su ID completo y su fecha de creación, algo imposible mientras el motor está detenido. Inicia Docker Desktop / Docker Engine, o Podman local / Podman Machine, y vuelve a aprobar; cuando se pueda hacer clic en «Approve» y `obit docker list` o `obit podman list` muestre el contenedor, ha funcionado. Si Podman no está instalado o no está disponible, `obit doctor` muestra `podman` como `INFO` y omite silenciosamente el descubrimiento de contenedores independientes.
 
-Cuando un contenedor caduca, Obituary solo lo detiene y conserva su capa de escritura, y resucitarlo lo vuelve a iniciar; un contenedor detenido se elimina únicamente después del periodo de retención.
+Cuando un contenedor caduca, Obituary solo lo detiene y conserva su capa de escritura, y resucitarlo lo vuelve a iniciar; un contenedor detenido se elimina únicamente después del periodo de retención, sin tocar volúmenes ni imágenes.
 
 ## No se ha confirmado el entierro de un volumen de Docker
 

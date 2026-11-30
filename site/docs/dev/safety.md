@@ -11,4 +11,6 @@
 | 复活 | 先验证坟墓归属、清单和恢复父目录，再用 `MovePinnedInto` 恢复。原名被占用时另取名字，不覆盖。 |
 | 火化 | 只有显式或到期的 `Purge` 流程可以永久移除已验证坟墓里的用户内容。回收站失败不是火化许可。 |
 
-`ErrNotFound` 表示已确认不存在，`ErrUnsafe` 表示拒绝。权限错误、共享冲突等暂时性失败不是「文件消失」；保留记录以便重试。审计写入失败不能撤掉已完成操作的状态。具体平台的保证和限制见[文件系统契约](https://github.com/woodfishhhh/obituary/blob/main/docs/architecture.md)。
+`ErrNotFound` 表示已确认不存在，`ErrUnsafe` 表示拒绝。权限错误、共享冲突等暂时性失败不是「文件消失」；保留记录以便重试。审计写入失败不能撤掉已完成操作的状态。
+
+外部资源提供者（Docker 容器、Docker 本地卷、Podman 独立非 Pod 容器）沿用同一条安全底线：所有引擎调用都在账本锁外执行，先写持久意图、事后回读核验；每次操作复核完整 64 位 ID、创建时间与固定的引擎/存储目标，火化前校验 `StartedAt` 漂移与删除前后 ID 清单，不确定即保留。Podman 明确拒绝 Pod 成员、infra、`kube play` 服务与 `--rm` 容器，不删卷和镜像。具体平台的保证和限制见[文件系统契约](https://github.com/woodfishhhh/obituary/blob/main/docs/architecture.md)。

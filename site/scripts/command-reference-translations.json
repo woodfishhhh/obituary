@@ -3409,6 +3409,124 @@
       }
     }
   },
+  "obit podman": {
+    "summary": {
+      "source": "Track standalone non-Pod Podman containers by immutable full ID and creation time. Expiry stops the container and retains its writable layer. Resurrection starts it. After [graveyard] retention_days, purge removes stopped containers without removing volumes or images. Pod members and --rm containers are refused.",
+      "translations": {
+        "zh": "按不可变的完整 ID 和创建时间跟踪独立的非 Pod Podman 容器。到期时停止容器并保留它的可写层，复活时启动它。过了 [graveyard] retention_days 之后，火化会移除已停止的容器，但不移除卷或镜像。Pod 成员容器和 --rm 容器会被拒绝。",
+        "zh-TW": "依不可變的完整 ID 和建立時間追蹤獨立的非 Pod Podman 容器。到期時停止容器並保留它的可寫層，復活時啟動它。超過 [graveyard] retention_days 之後，永久刪除會移除已停止的容器，但不會移除磁碟區或映像檔。Pod 成員容器與 --rm 容器會被拒絕。",
+        "ja": "Pod に属さない独立した Podman コンテナを、不変の完全な ID と作成時刻で追跡する。期限が切れるとコンテナを停止し、書き込み可能なレイヤーは保持する。復活させると起動する。[graveyard] retention_days が過ぎると、永久削除で停止中のコンテナを削除するが、ボリュームやイメージは削除しない。Pod メンバーのコンテナと --rm コンテナは拒否される。",
+        "ko": "Pod에 속하지 않은 독립 Podman 컨테이너를 변하지 않는 전체 ID와 생성 시각으로 추적합니다. 만료되면 컨테이너를 중지하고 쓰기 가능한 레이어는 유지합니다. 부활시키면 컨테이너를 시작합니다. [graveyard] retention_days가 지나면 영구 삭제가 중지된 컨테이너를 제거하며 볼륨이나 이미지는 제거하지 않습니다. Pod 소속 컨테이너와 --rm 컨테이너는 거부됩니다.",
+        "es": "Hacer seguimiento de contenedores independientes de Podman (fuera de un Pod) por su ID completo inmutable y su fecha de creación. Al caducar, el contenedor se detiene y se conserva su capa de escritura. Al resucitarlo, se inicia. Una vez transcurridos los días de [graveyard] retention_days, la eliminación definitiva borra los contenedores detenidos sin borrar volúmenes ni imágenes. Los miembros de un Pod y los contenedores con --rm se rechazan.",
+        "fr": "Suivre les conteneurs Podman autonomes (hors Pod) par leur ID complet immuable et leur date de création. À l’expiration, le conteneur est arrêté et sa couche accessible en écriture est conservée. La résurrection le démarre. Une fois écoulés les jours de [graveyard] retention_days, la suppression définitive retire les conteneurs arrêtés sans toucher aux volumes ni aux images. Les membres d’un Pod et les conteneurs lancés avec --rm sont refusés.",
+        "de": "Eigenständige Podman-Container (außerhalb eines Pods) anhand ihrer unveränderlichen vollständigen ID und Erstellungszeit verfolgen. Beim Ablauf wird der Container gestoppt und seine beschreibbare Schicht bleibt erhalten. Beim Wiederbeleben wird er gestartet. Nach Ablauf von [graveyard] retention_days entfernt das endgültige Löschen gestoppte Container, ohne Volumes oder Images zu entfernen. Pod-Mitglieder und --rm-Container werden abgelehnt.",
+        "pt-BR": "Acompanhar contêineres Podman independentes (fora de Pods) pelo ID completo imutável e pela data de criação. No vencimento, o contêiner é parado e sua camada gravável é mantida. A ressurreição o inicia. Depois de [graveyard] retention_days, a exclusão permanente remove contêineres parados sem remover volumes nem imagens. Membros de Pod e contêineres com --rm são recusados.",
+        "ru": "Отслеживать автономные контейнеры Podman (вне Pod) по неизменяемому полному ID и времени создания. По истечении срока контейнер останавливается, а его слой для записи сохраняется. Воскрешение запускает контейнер. Когда пройдёт [graveyard] retention_days, окончательное удаление убирает остановленные контейнеры, не трогая тома и образы. Участники Pod и контейнеры с --rm отклоняются."
+      }
+    },
+    "--help": {
+      "source": "help for podman",
+      "translations": {
+        "zh": "podman 的帮助",
+        "zh-TW": "podman 的說明",
+        "ja": "podman のヘルプ",
+        "ko": "podman 도움말",
+        "es": "Ayuda de podman",
+        "fr": "Aide pour podman",
+        "de": "Hilfe zu podman",
+        "pt-BR": "Ajuda de podman",
+        "ru": "Справка по podman"
+      }
+    }
+  },
+  "obit podman add": {
+    "summary": {
+      "source": "Register one standalone Podman container; expiry stops it",
+      "translations": {
+        "zh": "登记一个独立 Podman 容器；到期时停止它",
+        "zh-TW": "登記一個獨立 Podman 容器；到期時停止它",
+        "ja": "独立した Podman コンテナを 1 つ登録する。期限が切れると停止する",
+        "ko": "독립 Podman 컨테이너 하나를 등록합니다. 만료되면 컨테이너를 중지합니다",
+        "es": "Registrar un contenedor independiente de Podman; al caducar se detiene",
+        "fr": "Enregistrer un conteneur Podman autonome ; l’expiration l’arrête",
+        "de": "Einen eigenständigen Podman-Container registrieren; beim Ablauf wird er gestoppt",
+        "pt-BR": "Registrar um contêiner Podman independente; no vencimento ele é parado",
+        "ru": "Зарегистрировать один автономный контейнер Podman; по истечении срока он останавливается"
+      }
+    },
+    "--help": {
+      "source": "help for add",
+      "translations": {
+        "zh": "add 的帮助",
+        "zh-TW": "add 的說明",
+        "ja": "add のヘルプ",
+        "ko": "add 도움말",
+        "es": "Ayuda de add",
+        "fr": "Aide pour add",
+        "de": "Hilfe zu add",
+        "pt-BR": "Ajuda de add",
+        "ru": "Справка по add"
+      }
+    },
+    "--json": {
+      "source": "print JSON",
+      "translations": {
+        "zh": "输出 JSON",
+        "zh-TW": "輸出 JSON",
+        "ja": "JSON を出力する",
+        "ko": "JSON으로 출력합니다",
+        "es": "Imprimir JSON",
+        "fr": "Afficher le JSON",
+        "de": "JSON ausgeben",
+        "pt-BR": "Imprimir JSON",
+        "ru": "Вывести JSON"
+      }
+    }
+  },
+  "obit podman list": {
+    "summary": {
+      "source": "List registered standalone Podman containers",
+      "translations": {
+        "zh": "列出已登记的独立 Podman 容器",
+        "zh-TW": "列出已登記的獨立 Podman 容器",
+        "ja": "登録済みの独立した Podman コンテナを一覧表示する",
+        "ko": "등록된 독립 Podman 컨테이너를 나열합니다",
+        "es": "Listar los contenedores independientes de Podman registrados",
+        "fr": "Lister les conteneurs Podman autonomes enregistrés",
+        "de": "Registrierte eigenständige Podman-Container auflisten",
+        "pt-BR": "Listar os contêineres Podman independentes registrados",
+        "ru": "Показать список зарегистрированных автономных контейнеров Podman"
+      }
+    },
+    "--help": {
+      "source": "help for list",
+      "translations": {
+        "zh": "list 的帮助",
+        "zh-TW": "list 的說明",
+        "ja": "list のヘルプ",
+        "ko": "list 도움말",
+        "es": "Ayuda de list",
+        "fr": "Aide pour list",
+        "de": "Hilfe zu list",
+        "pt-BR": "Ajuda de list",
+        "ru": "Справка по list"
+      }
+    },
+    "--json": {
+      "source": "print JSON",
+      "translations": {
+        "zh": "输出 JSON",
+        "zh-TW": "輸出 JSON",
+        "ja": "JSON を出力する",
+        "ko": "JSON으로 출력합니다",
+        "es": "Imprimir JSON",
+        "fr": "Afficher le JSON",
+        "de": "JSON ausgeben",
+        "pt-BR": "Imprimir JSON",
+        "ru": "Вывести JSON"
+      }
+    }
+  },
   "obit proposals": {
     "summary": {
       "source": "Registrations waiting for your approval, and those made without asking",

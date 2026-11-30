@@ -19,7 +19,7 @@ The resident processes automatic registrations after a write, so a new file may 
 
 Switch it in the window's Settings or For you page, or set `[proposals] mode` in `config.toml`:
 
-- `"tiered"`: files the agent created in its session (the hook watched it write them, they were not there when the session started, and the file system created them after it started) and Docker containers the session started for the project (see [Docker containers](./docker)) go in directly; the agent is told afterwards, and they are listed in `obit proposals` and under Handled automatically on the For you page. The rest becomes a proposal: files that were there before the session, or files the hook did not see the agent write. `obit approve <id>` registers it and lets rule matches in that project register directly from then on; `obit reject <id>` means never register automatically in this project.
+- `"tiered"`: files the agent created in its session (the hook watched it write them, they were not there when the session started, and the file system created them after it started) and containers the session started for the project (Docker containers and standalone Podman containers; see [Docker & Podman containers and volumes](./docker)) go in directly; the agent is told afterwards, and they are listed in `obit proposals` and under Handled automatically on the For you page. The rest becomes a proposal: files that were there before the session, or files the hook did not see the agent write. `obit approve <id>` registers it and lets rule matches in that project register directly from then on; `obit reject <id>` means never register automatically in this project.
 - `"auto"`: whatever automatic registration finds goes in directly and you are told afterwards.
 - `"ask"`: everything waits as a proposal first.
 
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Git is asked again before burial.** Anything registered by rule or proposal is not buried if it has been committed by the time it expires.
 - **Proposals expire on their own.** Entries that were committed or deleted are dropped, and proposals with nothing left are withdrawn (recorded in the audit log, not counted as a rejection).
 
-Volumes are never registered automatically. Obituary only handles a volume you explicitly mark or bury; it does not remove images or networks.
+Volumes are never registered automatically. Obituary only handles Docker volumes you explicitly mark or bury; Podman is limited to standalone non-Pod containers, leaving Pods, images, volumes and networks untouched.
 
 ## Rules
 

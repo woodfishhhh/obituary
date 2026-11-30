@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## Правила для папок и Docker
+## Правила для папок, Docker и Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-Команда `obit mark --docker-volume cache 3d` (вместо `mark` можно написать `add`) назначает тому `cache` срок в три дня. Чтобы похоронить его сразу, выполните `obit bury --docker-volume -- cache`. [Контейнеры и тома Docker](./docker)
+Команда `obit mark --docker-volume cache 3d` (вместо `mark` можно написать `add`) назначает тому `cache` срок в три дня. Чтобы похоронить его сразу, выполните `obit bury --docker-volume -- cache`. Поддержка Podman охватывает только автономные контейнеры вне Pod и не трогает Pod, образы и тома. [Контейнеры Docker и Podman и тома](./docker)
 
 ## Интеграция и фоновая работа
 
@@ -861,6 +863,38 @@ obit init --show --format markdown > docs/agents.md
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Отслеживать автономные контейнеры Podman (вне Pod) по неизменяемому полному ID и времени создания. По истечении срока контейнер останавливается, а его слой для записи сохраняется. Воскрешение запускает контейнер. Когда пройдёт [graveyard] retention_days, окончательное удаление убирает остановленные контейнеры, не трогая тома и образы. Участники Pod и контейнеры с --rm отклоняются.
+
+Использование: `obit podman [command]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по podman |
+
+### `obit podman add`
+
+Зарегистрировать один автономный контейнер Podman; по истечении срока он останавливается
+
+Использование: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по add |
+| `--json` | нет | `false` | Вывести JSON |
+
+### `obit podman list`
+
+Показать список зарегистрированных автономных контейнеров Podman
+
+Использование: `obit podman list [flags]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по list |
+| `--json` | нет | `false` | Вывести JSON |
 
 ### `obit proposals`
 

@@ -61,7 +61,7 @@ Once installed:
 - **Turn automatic registration on when you want it**, in the window's Settings or For you page, or with `[proposals] mode` in `config.toml`:
   - `"tiered"`: two kinds are registered directly instead of proposed. The agent is told afterwards, they are listed under "registered without asking" in `obit proposals` and under Handled automatically on the For you page, `obit spare <id>` undoes one (it stays where it is, without a lifespan), `obit extend <id> <lifespan>` keeps it longer, and `obit resurrect <id>` brings back one already buried:
     1. **Files the agent created in its session**: the hook watched it write them, the session's start snapshot lists neither them, a folder above them nor anything inside them, and the file system created them after the session started (an older folder renamed or moved into place keeps its creation time and still counts as yours). Rule matches get the rule's lifespan.
-    2. **Docker containers the session started for the project** (see Docker containers below).
+    2. **Containers the session started for the project** (Docker containers and standalone Podman containers; see Docker containers and Standalone Podman containers below).
 
     Everything else is proposed: files that existed before the session, and files the hook did not see the agent write (made by another program during the session), wait for `obit approve <id>`. Approving a project's proposal lets rule matches there register directly from then on; `obit reject <id>` means never register automatically in this project (a declined project is never registered directly, in any mode). Large things (over 1 GB or 200 files) the agent did not create are proposed as well.
   - `"auto"`: whatever automatic registration finds goes in directly, and you are told afterwards.
@@ -176,12 +176,15 @@ The delete guard recognizes `docker volume rm`, `docker volume remove`, `docker 
 
 ```bash
 obit podman add web-1 3d       # register a standalone Podman container by name or ID
-obit podman list               # list tracked Podman containers (--json works too)
+obit podman list               # list tracked standalone Podman containers (--json works too)
 obit resurrect <id>            # start a stopped container during retention
 ```
 
-- Only standalone non-Pod containers are supported: containers belonging to a Pod and containers started with `--rm` are refused and never proposed; Pods, images and volumes are left untouched.
-- At expiry Obituary runs `podman stop` and keeps the writable layer; during retention (`[graveyard] retention_days`, 7 days by default) the container appears in `obit graveyard` and can be started with `obit resurrect <id>`. If you restart the container yourself during retention, Obituary keeps it and stops tracking it. Only after retention does Obituary run `podman rm` (never `-v` or `-f`). When Podman is not installed or unavailable, Obituary skips it quietly and `obit doctor` reports the status.
+`obit podman add <name-or-id> <lifespan>` accepts a container name, a short ID or the full 64-character ID, and has no `--at` or `--note` flags. It prints `#<id> podman:<name> (<12-char-id>)  expires <time>`, and before expiry you can run `obit extend <id> <lifespan>` or `obit spare <id>` using the ledger number.
+
+- **Standalone non-Pod containers only.** Pod members, infra containers, `kube play` service containers and containers started with `--rm` (AutoRemove) are refused at registration and never proposed; Pods, images, volumes, build caches and Podman Machine VMs are left untouched.
+- **Expiry means stopping, verified by full ID and pinned engine.** At expiry Obituary runs `podman stop` and keeps the writable layer; the container moves into the graveyard (`kind == "podman-container"` in `obit graveyard --json`) for `[graveyard] retention_days` (7 days by default), where `obit resurrect <id>` starts it and stops tracking it. If you restart the container yourself during retention, Obituary keeps it and stops tracking it. Only after retention does Obituary run `podman rm` (never `-v` or `-f`). Recycle mode does not apply to containers. Every stop, start or remove re-verifies the full ID, creation time and pinned Podman engine/storage identity (local rootless/rootful storage root, or the default named Podman Machine connection on Windows/macOS).
+- **Auto-discovery, diagnostics and ledger compatibility.** With automatic registration enabled, session finish discovers standalone Podman containers created during the session via compose working directory (`com.docker.compose.project.working_dir` or `io.podman.compose.working_dir`) or a bind mount inside the project (3-day lifespan, following the same tiered/ask proposal rules as Docker). Records coexist with existing Docker container and volume entries in the v18 ledger without breaking backward compatibility. When Podman is not installed or unavailable, Obituary skips it quietly and `obit doctor` reports `podman` as `INFO` (and checks `podman-targets` when records exist); Podman proposals cannot be approved until Podman is running.
 
 ## Delete guard: anything an agent deletes can come back
 

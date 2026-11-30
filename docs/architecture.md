@@ -261,8 +261,10 @@ flowchart TD
 ### Podman 独立容器（`extres` 提供者）
 
 - 通过 `internal/core/extres` 组合契约（`Provider`、`RetentionPolicy`、`IdentityMatcher`、`RemovalVerifier`、`AvailabilityScoper`、`Doctor`、`Discoverer`）接入独立包 `internal/podman`（`kind: "podman-container"`）。`core/extres`、`core/ledger`、`core/lifecycle`、`auto` 均不导入 `internal/podman`；条目、墓地、提议候选通过可选 `external` 凭证字段与 `externalIntents` 持久意图与 v18 账本向后兼容共存，不改动既有 Docker 容器和卷的账本结构。
-- 安全准入仅限独立非 Pod 容器：登记、核验、下葬、复活、火化与会话发现阶段均显式拒绝 Pod 成员容器（`Pod` / `PodName` / `IsInfra`）与 `--rm`（`AutoRemove`）容器；不触碰 Pod、镜像、卷、构建缓存或 Podman Machine VM。
-- 沿用「锁外外部调用 + 事前持久意图 + 事后回读核验」协议：固定 Podman 引擎与存储身份（`Target`），全量容器 ID 与名冲突检测、下葬前持久化 `StartedAt`、火化前核对 `StartedAt` 漂移与人工重启保留、删除前后容器 ID 清单比对（防连带消失），不确定即保留冻结。本机未安装 `podman` 或引擎不可达时静默降级并在 `obit doctor` 中以 `INFO` 说明。
+- 安全准入仅限独立非 Pod 容器：登记、核验、下葬、复活、火化与会话发现阶段均显式拒绝 Pod 成员容器（`Pod` / `PodName` / `IsInfra`）、`kube play` 服务容器（`IsService`）与 `--rm`（`AutoRemove`）容器；不触碰 Pod、镜像、卷、构建缓存或 Podman Machine VM。
+- 目标固定（`Target`）：本地模式固定 `graphRoot` 与 `EngineID`，并在调用本地 `podman` 前剔除空字符串 `CONTAINER_HOST=""` / `CONTAINER_CONNECTION=""`（Podman 5+ 会将空值视为 `--remote` 模式）；显式远端模式固定 `--connection` 或 `--url`；Windows / macOS 上的 Podman Machine 隐式远端模式（`serviceIsRemote` 为真且未设置环境变量）通过 `podman system connection list --format json` 解析默认命名连接并固定 `--connection <name>`（保留 SSH 身份与机器配置，不将 `remoteSocket.path` 写入 `--url`），若无默认命名连接则保持 `EngineID` 固定的隐式远端模式。
+- 沿用「锁外外部调用 + 事前持久意图 + 事后回读核验」协议：全量 64 位容器 ID 与名冲突检测、下葬前在 `BeforeSend` 中于账本锁内复核条目一致与仍到期（避免并发 `extend` / `spare` 触发无谓的停后再启）、下葬前持久化 `StartedAt`、火化前核对 `StartedAt` 漂移与人工重启保留（从未启动过、下葬前后 `StartedAt` 均为零值且仍停止的容器可在保留期后火化；一旦启动过即视为人工接管并保留停止跟踪）、删除前后容器 ID 清单比对（防连带消失），不确定即保留冻结。
+- `app.ProposalViews` 通过 `AvailabilityScoper` 按 `(kind, scope)` 缓存探活并在不可达时返回 `podman-unavailable`；会话发现按 `com.docker.compose.project.working_dir`、`io.podman.compose.working_dir` 或项目内绑定挂载归属（默认 3 天寿命）。本机未安装 `podman` 或引擎不可达时静默降级并在 `obit doctor` 中以 `INFO` 说明（检查项为 `podman` 与 `podman-targets`）。
 
 ### hook
 
@@ -404,7 +406,7 @@ POSIX 没有「在同一个源句柄上改名」，所以换一种做法：先�
 
 | 文件 | 内容 |
 |---|---|
-| `store.json` | v18 热账本：条目、提议、自动登记回执（`autoReceipts`，可选字段，旧版本读写时丢掉不影响别的）、项目状态、策略、统计、待投递审计、容器意图、数据归属，以及墓地引用和完整安全索引；通过 `store.lock` 串行提交，经 `os.Root` 按目录句柄替换 |
+| `store.json` | v18 热账本：条目、提议、自动登记回执（`autoReceipts`，可选字段，旧版本读写时丢掉不影响别的）、项目状态、策略、统计、待投递审计、容器与外部资源意图（`containerIntents` / `externalIntents`）、数据归属，以及墓地引用和完整安全索引；通过 `store.lock` 串行提交，经 `os.Root` 按目录句柄替换 |
 | `graveyard.<generation>.json` | 不可变墓地快照：`burials`、`restoreCleanups` 和 `parentChains` / `operations` / `origins` / `volumes` 去重表；由热账本的 `{generation,file,hash}` 引用，校验版本、DataID、generation 和 SHA-256 后才能使用 |
 | `store.v<版本>-<SHA-256>.json.bak` | 升级前的完整原字节；保留为回退证据，不覆盖不同内容。最新的一份一直保留；更早的满 30 天、且内容仍与名字里的哈希一致时，由 Tick 删除（数据目录不能下葬，所以讣告自己清理） |
 | `audit.jsonl` | 审计日志（`obit log`） |

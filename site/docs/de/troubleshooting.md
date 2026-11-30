@@ -113,11 +113,11 @@ Ist es nicht installiert, installiere es mit `obit init -g --agent <Name>`, und 
 
 Ist die Zeile des Agenten in `obit doctor` (zum Beispiel `claude`) `PASS` und lautet `integration is current`, ist er installiert; nutzt du den Löschschutz, sollte eine Zeile wie `claude-guard-rm` `registered: yes` zeigen. Führe `obit doctor` in demselben Terminal aus, aus dem du den Agenten startest: Hat eine Umgebungsvariable die Hooks abgeschaltet, wird diese Zeile zu `WARN` und nennt die Variable.
 
-## Der Vorschlag für einen Docker-Container lässt sich nicht genehmigen
+## Der Vorschlag für einen Docker- oder Podman-Container lässt sich nicht genehmigen
 
-„Approve“ bei einem Container-Vorschlag ist im Fenster ausgegraut, und die Karte sagt „Docker is not running: start Docker to decide on this proposal.“ Einen Container zu registrieren heißt, Docker nach seiner vollständigen ID und seiner Erstellungszeit zu fragen, und das geht nicht, solange Docker aus ist. Starte Docker Desktop oder die Docker Engine und genehmige erneut; lässt sich „Approve“ anklicken und zeigt `obit docker list` den Container, hat es geklappt.
+„Approve“ bei einem Container-Vorschlag ist im Fenster ausgegraut, und die Karte weist darauf hin, dass Docker oder Podman nicht läuft. Einen Container zu registrieren heißt, die ursprüngliche Engine nach seiner vollständigen ID und Erstellungszeit zu fragen, was bei gestoppter Engine nicht möglich ist. Starte Docker Desktop / Docker Engine oder lokales Podman / Podman Machine und genehmige erneut; lässt sich „Approve“ anklicken und zeigt `obit docker list` oder `obit podman list` den Container, hat es geklappt. Ist Podman nicht installiert oder nicht erreichbar, meldet `obit doctor` den Eintrag `podman` als `INFO` und überspringt die Erkennung eigenständiger Container still.
 
-Läuft ein Container ab, hält Obituary ihn nur an und behält seine beschreibbare Schicht, und beim Wiederbeleben wird er neu gestartet; ein angehaltener Container wird erst nach der Aufbewahrungsfrist gelöscht.
+Läuft ein Container ab, hält Obituary ihn nur an und behält seine beschreibbare Schicht, und beim Wiederbeleben wird er neu gestartet; ein angehaltener Container wird erst nach der Aufbewahrungsfrist gelöscht, Volumes und Images bleiben unberührt.
 
 ## Die Bestattung eines Docker-Volumes ist unbestätigt
 

@@ -49,7 +49,7 @@ obit reject 3                    # 拒绝
 $dir = obit mktemp 1d            # 会自动下葬的临时目录
 ```
 
-## 文件夹策略与 Docker
+## 文件夹策略、Docker 与 Podman
 
 ```powershell
 obit watch C:\Users\你\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\你\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-运行 `obit mark --docker-volume cache 3d`（也可用 `add`）让 `cache` 三天后下葬；要立即下葬，运行 `obit bury --docker-volume -- cache`。[Docker 容器和卷](./docker)
+运行 `obit mark --docker-volume cache 3d`（也可用 `add`）让 `cache` 三天后下葬；要立即下葬，运行 `obit bury --docker-volume -- cache`。Podman 仅支持独立非 Pod 容器，不触碰 Pod、镜像和卷。[Docker 与 Podman 容器和卷](./docker)
 
 ## 接入与后台
 
@@ -861,6 +863,38 @@ obit init --show --format markdown > docs/agents.md
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+按不可变的完整 ID 和创建时间跟踪独立的非 Pod Podman 容器。到期时停止容器并保留它的可写层，复活时启动它。过了 [graveyard] retention_days 之后，火化会移除已停止的容器，但不移除卷或镜像。Pod 成员容器和 --rm 容器会被拒绝。
+
+用法: `obit podman [command]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | podman 的帮助 |
+
+### `obit podman add`
+
+登记一个独立 Podman 容器；到期时停止它
+
+用法: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add 的帮助 |
+| `--json` | 无 | `false` | 输出 JSON |
+
+### `obit podman list`
+
+列出已登记的独立 Podman 容器
+
+用法: `obit podman list [flags]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list 的帮助 |
+| `--json` | 无 | `false` | 输出 JSON |
 
 ### `obit proposals`
 

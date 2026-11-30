@@ -113,11 +113,11 @@ Se não estiver instalado, instale com `obit init -g --agent <nome>`, acrescenta
 
 Quando a linha do agente no `obit doctor` (por exemplo `claude`) é `PASS` e diz `integration is current`, ele está instalado; se você usa o guardião de exclusão, uma linha como `claude-guard-rm` deve dizer `registered: yes`. Execute `obit doctor` no mesmo terminal em que você inicia o agente: se uma variável de ambiente desligou os hooks, essa linha vira `WARN` e nomeia a variável.
 
-## A proposta de um contêiner Docker não pode ser aprovada
+## A proposta de um contêiner Docker ou Podman não pode ser aprovada
 
-“Approve” na proposta de um contêiner aparece esmaecido na janela, e o cartão diz “Docker is not running: start Docker to decide on this proposal.” Registrar um contêiner significa perguntar ao Docker o ID completo e a hora de criação dele, o que não dá para fazer com o Docker desligado. Inicie o Docker Desktop ou o Docker Engine e aprove de novo; quando for possível clicar em “Approve” e `obit docker list` mostrar o contêiner, funcionou.
+“Approve” na proposta de um contêiner aparece esmaecido na janela e o cartão indica que o Docker ou o Podman não está em execução. Registrar um contêiner significa perguntar ao motor de origem o ID completo e a hora de criação, o que não é possível com o motor parado. Inicie o Docker Desktop / Docker Engine, ou o Podman local / Podman Machine, e aprove de novo; quando for possível clicar em “Approve” e `obit docker list` ou `obit podman list` mostrar o contêiner, funcionou. Quando o Podman não está instalado ou disponível, `obit doctor` mostra `podman` como `INFO` e ignora silenciosamente a descoberta de contêineres independentes.
 
-Quando um contêiner expira, o Obituary apenas o para e mantém sua camada gravável, e ressuscitá-lo o inicia de novo; um contêiner parado só é excluído depois do período de retenção.
+Quando um contêiner expira, o Obituary apenas o para e mantém sua camada gravável, e ressuscitá-lo o inicia de novo; um contêiner parado só é excluído depois do período de retenção, sem remover volumes nem imagens.
 
 ## O enterro do volume do Docker não foi confirmado
 

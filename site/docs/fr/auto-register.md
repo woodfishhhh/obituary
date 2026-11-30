@@ -19,7 +19,7 @@ Le processus résident traite les inscriptions automatiques après l’écriture
 
 Activez-le dans Settings ou For you, ou définissez `[proposals] mode` dans `config.toml`.
 
-- `"tiered"` enregistre directement les fichiers créés par l’agent pendant la session et les [conteneurs Docker](./docker) démarrés pour le projet. Un fichier doit avoir été observé par le hook, être absent de l’instantané initial et avoir une date de création postérieure au début de la session. L’agent est informé et l’élément apparaît dans `obit proposals` et sous « Handled automatically » dans For you. Les fichiers déjà présents ou non observés par le hook deviennent seulement des propositions. `obit approve <id>` enregistre les éléments proposés ; les correspondances de règles du projet sont ensuite enregistrées directement. `obit reject <id>` refuse l’enregistrement automatique dans ce projet.
+- `"tiered"` enregistre directement les fichiers créés par l’agent pendant la session et les conteneurs démarrés pour le projet (conteneurs Docker et conteneurs Podman autonomes ; voir [Conteneurs Docker et Podman, et volumes](./docker)). Un fichier doit avoir été observé par le hook, être absent de l’instantané initial et avoir une date de création postérieure au début de la session. L’agent est informé et l’élément apparaît dans `obit proposals` et sous « Handled automatically » dans For you. Les fichiers déjà présents ou non observés par le hook deviennent seulement des propositions. `obit approve <id>` enregistre les éléments proposés ; les correspondances de règles du projet sont ensuite enregistrées directement. `obit reject <id>` refuse l’enregistrement automatique dans ce projet.
 - `"auto"` enregistre directement tout ce que trouve l’enregistrement automatique et vous en informe ensuite.
 - `"ask"` transforme tout en proposition en attente d’approbation.
 
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Git est consulté une nouvelle fois avant l’enterrement.** Un élément enregistré par règle ou proposition n’est pas enterré s’il figure dans un commit à l’échéance.
 - **Les propositions expirent automatiquement.** Les éléments validés ou supprimés sont retirés ; une proposition vide est supprimée, inscrite dans le journal d’audit et ne compte pas comme un refus.
 
-Les volumes ne sont jamais enregistrés automatiquement. Obituary ne traite que ceux que vous enregistrez ou enterrez explicitement et ne supprime ni les images ni les réseaux.
+Les volumes ne sont jamais enregistrés automatiquement. Obituary ne traite que les volumes Docker que vous enregistrez ou enterrez explicitement ; côté Podman, seuls les conteneurs autonomes hors Pod sont pris en charge, sans toucher aux Pods, images, volumes ni réseaux.
 
 ## Règles
 

@@ -49,7 +49,7 @@ obit reject 3                    # reject
 $dir = obit mktemp 1d            # a temporary folder that buries itself
 ```
 
-## Folder policies and Docker
+## Folder policies, Docker and Podman
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
@@ -57,9 +57,11 @@ obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
+obit podman add web-1 3d
+obit podman list
 ```
 
-Use `obit mark --docker-volume cache 3d` (`add` is an alias) to bury `cache` in three days, or `obit bury --docker-volume -- cache` to bury it now. [Docker containers and volumes](./docker)
+Use `obit mark --docker-volume cache 3d` (`add` is an alias) to bury `cache` in three days, or `obit bury --docker-volume -- cache` to bury it now. Podman support covers standalone non-Pod containers only and leaves Pods, images and volumes untouched. [Docker & Podman containers and volumes](./docker)
 
 ## Integration and background
 
@@ -861,6 +863,38 @@ Examples:
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit podman`
+
+Track standalone non-Pod Podman containers by immutable full ID and creation time. Expiry stops the container and retains its writable layer. Resurrection starts it. After [graveyard] retention_days, purge removes stopped containers without removing volumes or images. Pod members and --rm containers are refused.
+
+Usage: `obit podman [command]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for podman |
+
+### `obit podman add`
+
+Register one standalone Podman container; expiry stops it
+
+Usage: `obit podman add <container name|ID> <lifespan> [flags]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for add |
+| `--json` | none | `false` | print JSON |
+
+### `obit podman list`
+
+List registered standalone Podman containers
+
+Usage: `obit podman list [flags]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for list |
+| `--json` | none | `false` | print JSON |
 
 ### `obit proposals`
 

@@ -10,7 +10,7 @@ Windows 10 / 11, macOS et Linux (x64 et ARM64) :
 |---|---|---|---|
 | Installer avec | Scoop, le script `install.ps1` (winget en cours d’examen) | Homebrew, le script `install.sh` | le script `install.sh` |
 | Vérification des échéances | processus résident dans la zone de notification, Planificateur de tâches en secours | agent launchd de l’utilisateur | minuteur `systemd --user` ; crontab utilisateur sans systemd |
-| CLI, cimetière et résurrection, enregistrement automatique (facultatif), garde de suppression, intégration aux agents (hooks, Skill, MCP), conteneurs Docker, politiques de dossiers | oui | oui | oui |
+| CLI, cimetière et résurrection, enregistrement automatique (facultatif), garde de suppression, intégration aux agents (hooks, Skill, MCP), conteneurs Docker et Podman, politiques de dossiers | oui | oui | oui |
 | Zone de notification, petite fenêtre, menu Démarrer et raccourcis du bureau | oui | DMG universel macOS : [fenêtre et barre des menus](./desktop) | Ubuntu 24.04 amd64 : [fenêtre et zone de notification](./desktop) |
 | Menu contextuel et dates d’enterrement dans le gestionnaire de fichiers | Explorateur | Finder : Actions rapides, Étiquettes de date | Nautilus : Scripts · Dolphin : menu, Étiquettes de date |
 | Mode Corbeille | oui | cimetière uniquement | oui |
@@ -128,7 +128,7 @@ Pour tout le reste, consultez [Commandes](./commands).
 | Ce qui se passe lorsqu’un agent accède à un fichier enterré | [Notifications du cimetière](./grave-notices) |
 | Durées de vie des dossiers comme Téléchargements et Bureau | [Politiques de dossiers](./folder-policies) |
 | Utiliser Obituary sans la ligne de commande | [Fenêtre, zone de notification et menu contextuel](./desktop) |
-| Conteneurs Docker lancés pendant une session | [Conteneurs Docker](./docker) |
+| Conteneurs Docker et Podman autonomes, et volumes locaux Docker | [Conteneurs Docker et Podman, et volumes](./docker) |
 | Toutes les commandes | [Commandes](./commands) |
 | Supprimer Obituary | [Désinstaller](./uninstall) |
 | Tout le reste | [FAQ](./faq) |

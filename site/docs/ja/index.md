@@ -10,7 +10,7 @@ Windows 10 / 11、macOS、Linux（x64 と ARM64）：
 |---|---|---|---|
 | インストール方法 | Scoop、`install.ps1` スクリプト（winget は審査中） | Homebrew、`install.sh` スクリプト | `install.sh` スクリプト |
 | 期限の確認 | 常駐トレイプロセス、タスク スケジューラが代替 | ユーザーの launchd エージェント | `systemd --user` タイマー、systemd がない場合はユーザーの crontab |
-| CLI、墓地と復活、自動登録（任意）、削除ガード、エージェント連携（hook、Skill、MCP）、Docker コンテナ、フォルダーポリシー | あり | あり | あり |
+| CLI、墓地と復活、自動登録（任意）、削除ガード、エージェント連携（hook、Skill、MCP）、Docker・Podman コンテナ、フォルダーポリシー | あり | あり | あり |
 | トレイ、小さなウィンドウ、スタートメニューとデスクトップショートカット | あり | macOS ユニバーサル DMG：[小窓とメニューバー](./desktop) | Ubuntu 24.04 amd64：[ウィンドウとトレイ](./desktop) |
 | ファイルマネージャーのコンテキストメニューと埋葬日 | エクスプローラー | Finder: クイックアクション、日付タグ | Nautilus: スクリプト · Dolphin: メニュー、日付タグ |
 | ごみ箱モード | あり | 墓地のみ | あり |
@@ -128,7 +128,7 @@ obit resurrect --last        # undo the last deletion
 | エージェントが埋葬されたファイルにアクセスしたときの動作 | [墓地からの通知](./grave-notices) |
 | Downloads や Desktop などのフォルダーに設定する寿命 | [フォルダーポリシー](./folder-policies) |
 | コマンドラインを使わずに Obituary を使う方法 | [ウィンドウ、トレイ、コンテキストメニュー](./desktop) |
-| セッション中に起動した Docker コンテナ | [Docker コンテナ](./docker) |
+| セッション中に起動した Docker・Podman コンテナ、Docker ボリューム | [Docker・Podman コンテナーとボリューム](./docker) |
 | すべてのコマンド | [コマンド一覧](./commands) |
 | Obituary の削除 | [アンインストール](./uninstall) |
 | その他 | [よくある質問](./faq) |

@@ -113,11 +113,11 @@ If it is not installed, install it with `obit init -g --agent <name>`, adding `-
 
 When the agent's line in `obit doctor` (`claude`, for example) is `PASS` and says `integration is current`, it is installed; if you use the delete guard, a line such as `claude-guard-rm` should say `registered: yes`. Run `obit doctor` in the same terminal you start the agent from: if an environment variable has switched the hooks off, that line becomes `WARN` and names the variable.
 
-## A Docker container proposal cannot be approved
+## A Docker or Podman container proposal cannot be approved
 
-"Approve" on a container proposal in the window is greyed out, and the card says "Docker is not running: start Docker to decide on this proposal." Registering a container means asking Docker for its full ID and creation time, which cannot be done while Docker is off. Start Docker Desktop or Docker Engine and approve again; when "Approve" can be clicked and `obit docker list` shows the container, it worked.
+"Approve" on a container proposal in the window is greyed out, and the card says Docker or Podman is not running. Registering a container means asking the originating engine for its full ID and creation time, which cannot be done while the engine is off. Start Docker Desktop / Docker Engine, or start local Podman / Podman Machine, and approve again; when "Approve" can be clicked and `obit docker list` or `obit podman list` shows the container, it worked. When Podman is not installed or unavailable, `obit doctor` reports `podman` as `INFO` and skips standalone container discovery quietly.
 
-When a container expires, Obituary only stops it and keeps its writable layer, and resurrecting starts it again; a stopped container is deleted only after the retention period.
+When a container expires, Obituary only stops it and keeps its writable layer, and resurrecting starts it again; a stopped container is deleted only after the retention period, leaving volumes and images untouched.
 
 ## The Docker volume was not confirmed as buried
 
