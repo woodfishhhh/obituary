@@ -1364,3 +1364,105 @@ func TestWSLUnregisterHookDecisions(t *testing.T) {
 		})
 	}
 }
+
+func TestContainerVolumeGuidance(t *testing.T) {
+	t.Parallel()
+	const podmanExport = "podman volume export <name> -o <backup.tar>"
+	const dockerBackup = "docker run --rm -v <volume>:/data -v <backup-dir>:/backup busybox tar cf /backup/<volume>.tar -C /data ."
+	for _, tc := range []struct {
+		name    string
+		shell   guardrm.Shell
+		command string
+		want    []string
+	}{
+		{"podman-volume-rm", guardrm.Bash, "podman --url ssh://admin:hunter2@host/sock volume rm secretvol",
+			[]string{"`podman volume rm` permanently destroys Podman volume data", "cannot bury or resurrect", podmanExport}},
+		{"podman-volume-prune-ps", guardrm.PowerShell, `& 'C:\Program Files\RedHat\Podman\podman.exe' volume prune -f`,
+			[]string{"`podman volume prune`", podmanExport}},
+		{"podman-compose-down", guardrm.Bash, "podman compose down -fv", []string{"`podman compose down --volumes`", podmanExport}},
+		{"podman-compose-binary-cmd", guardrm.CMD, "podman-compose.exe down -v", []string{"`podman-compose down --volumes`", podmanExport}},
+		{"podman-system-prune", guardrm.Bash, "podman system prune -af --volumes", []string{"`podman system prune --volumes`", podmanExport}},
+		{"podman-rm", guardrm.PowerShell, "podman rm -fvl", []string{"`podman rm --volumes`", podmanExport}},
+		{"podman-xargs", guardrm.Bash, "podman volume ls -q | xargs podman volume rm", []string{"`xargs podman volume rm`", podmanExport}},
+		{"podman-system-reset", guardrm.Bash, "podman --connection prod system reset -f",
+			[]string{"`podman system reset` permanently deletes every Podman container, image, pod and volume", podmanExport, "user confirms it manually"}},
+		{"podman-system-reset-cmd", guardrm.CMD, `cmd /c "podman system reset"`, []string{"`podman system reset`", podmanExport}},
+		{"docker-rm", guardrm.Bash, "docker rm -fv secretapp", []string{"`docker rm --volumes`", "without `-v`/`--volumes` keeps the volumes", dockerBackup}},
+		{"docker-container-rm-ps", guardrm.PowerShell, "docker container rm --volumes=true app", []string{"`docker container rm --volumes`", dockerBackup}},
+		{"docker-compose-binary", guardrm.Bash, "docker-compose -f compose.yml down -v", []string{"`docker-compose down --volumes`", dockerBackup}},
+		{"docker-compose-cmd", guardrm.CMD, `"C:\Program Files\Docker\docker-compose.exe" down --volumes`, []string{"`docker-compose down --volumes`", dockerBackup}},
+		{"docker-compose-plugin", guardrm.Bash, "docker compose down -vf", []string{"`docker compose down --volumes`", dockerBackup}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := deletionGuidance(Event{Command: tc.command, Shell: tc.shell}, "no supported deletion command", func() string {
+				t.Error("container guidance must not resolve the obit executable")
+				return "obit"
+			})
+			for _, phrase := range append([]string{"Obituary's delete guard is on:", "No "}, tc.want...) {
+				if !strings.Contains(got, phrase) {
+					t.Errorf("guidance lacks %q: %q", phrase, got)
+				}
+			}
+			// Operands and connection details are never echoed back.
+			for _, forbidden := range []string{"obit bury", "docker-volume", "<path>", "git-clean", "hunter2", "secretvol", "secretapp"} {
+				if strings.Contains(got, forbidden) {
+					t.Errorf("guidance contains %q: %q", forbidden, got)
+				}
+			}
+			if len(got) > maxContext {
+				t.Errorf("guidance exceeds maxContext: %d", len(got))
+			}
+		})
+	}
+}
+
+func TestContainerVolumeHookDecisions(t *testing.T) {
+	t.Setenv("OBIT_GUARD_RM", "1")
+	t.Setenv("OBIT_DISABLED", "0")
+	const podmanExport = "podman volume export <name> -o <backup.tar>"
+	const dockerKeep = "without `-v`/`--volumes` keeps the volumes"
+	for _, tc := range []struct {
+		name, agent, tool string
+		input             map[string]any
+		want              string // "" allows the command
+	}{
+		{"claude-bash-podman-volume", "claude", "Bash", map[string]any{"command": "podman volume rm db"}, podmanExport},
+		{"claude-bash-podman-reset", "claude", "Bash", map[string]any{"command": "podman ps && podman system reset -f"}, "podman system reset"},
+		{"claude-ps-podman-path", "claude", "PowerShell", map[string]any{"command": `& 'C:\Program Files\RedHat\Podman\podman.exe' rm -fv app`}, podmanExport},
+		{"claude-bash-podman-compose", "claude", "Bash", map[string]any{"command": "podman-compose -f compose.yml down --volumes"}, podmanExport},
+		{"claude-bash-cmd-c-podman", "claude", "Bash", map[string]any{"command": `cmd /c "podman volume prune -f"`}, podmanExport},
+		{"codex-cmd-podman", "codex", "exec_command", map[string]any{"cmd": "podman system prune --volumes", "shell": "cmd.exe"}, podmanExport},
+		{"codex-cmd-argv-podman", "codex", "local_shell", map[string]any{"command": []string{"cmd.exe", "/c", `"C:\Program Files\RedHat\Podman\podman.exe" system reset`}}, "podman system reset"},
+		{"codex-pwsh-argv-podman", "codex", "local_shell", map[string]any{"command": []string{"pwsh.exe", "-NoProfile", "-Command", "podman compose down -v"}}, podmanExport},
+		{"claude-bash-docker-rm", "claude", "Bash", map[string]any{"command": "docker rm -fv app"}, dockerKeep},
+		{"claude-ps-docker-compose", "claude", "PowerShell", map[string]any{"command": "docker-compose.exe down --volumes=true"}, dockerKeep},
+		{"codex-cmd-docker-container-rm", "codex", "exec_command", map[string]any{"cmd": "docker container rm -vf app", "shell": "cmd.exe"}, dockerKeep},
+		{"claude-bash-docker-volume-rewrite", "claude", "Bash", map[string]any{"command": "docker volume rm cache"}, "bury --docker-volume cache"},
+		{"claude-bash-podman-ls", "claude", "Bash", map[string]any{"command": "podman volume ls"}, ""},
+		{"claude-bash-podman-version", "claude", "Bash", map[string]any{"command": "podman --version"}, ""},
+		{"claude-bash-podman-help", "claude", "Bash", map[string]any{"command": "podman volume rm -- --help"}, ""},
+		{"claude-bash-podman-rm", "claude", "Bash", map[string]any{"command": "podman rm app"}, ""},
+		{"claude-bash-echo", "claude", "Bash", map[string]any{"command": `echo "podman volume rm db"`}, ""},
+		{"claude-ps-compose-file", "claude", "PowerShell", map[string]any{"command": "podman compose -f v.yml down"}, ""},
+		{"claude-bash-docker-compose-plain", "claude", "Bash", map[string]any{"command": "docker-compose down"}, ""},
+		{"claude-bash-docker-rm-false", "claude", "Bash", map[string]any{"command": "docker rm -v=false app"}, ""},
+		{"codex-cmd-rem", "codex", "exec_command", map[string]any{"cmd": "rem podman system reset", "shell": "cmd.exe"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &auto.Engine{Svc: &lifecycle.Service{Store: ledger.Store{Home: t.TempDir()}}}
+			payload, _ := json.Marshal(map[string]any{
+				"hook_event_name": "PreToolUse",
+				"cwd":             `C:\repo`,
+				"tool_name":       tc.tool,
+				"tool_input":      tc.input,
+			})
+			var out bytes.Buffer
+			Run(tc.agent, e, bytes.NewReader(payload), &out, nil)
+			denied := bytes.Contains(out.Bytes(), []byte(`"permissionDecision":"deny"`))
+			if denied != (tc.want != "") || !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("denied=%v, want %q; output=%s", denied, tc.want, out.String())
+			}
+		})
+	}
+}

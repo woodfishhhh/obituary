@@ -6,9 +6,11 @@
 obit init -g --guard-rm                 # Claude Code; add --agent codex for Codex. Off by default
 ```
 
-削除ガードは `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（または `--volumes`）、`docker system prune --volumes` を認識します。単純な `docker volume rm` で名前が明示されている場合に限り、`obit bury --docker-volume` を提案します。
+削除ガードは `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（または `--volumes`）、単体の `docker-compose down -v`、匿名ボリュームごとコンテナーを削除する `docker rm -v` / `docker container rm -v`、`docker system prune --volumes` を認識します。`-fv` や `-vf` のような短いオプションの組み合わせも対象で、`-f v.yml` のような値に含まれる `v` は数えません。単純な `docker volume rm` で名前が明示されている場合に限り、`obit bury --docker-volume` を提案します。`docker rm -v`、`docker compose down -v`、`docker-compose down -v` の拒否メッセージでは、`-v` を外せばボリュームが残ること、データを残すなら先に手動でバックアップすることを案内します。
 
 削除ガードは、WSL ディストリビューション全体と仮想ディスク（`ext4.vhdx`）を永久に削除する `wsl --unregister`（`wsl.exe`、フルパス、`=` 形式、`cmd /c` や `powershell -Command` 経由の呼び出しを含む）も停止します。Obituary は WSL ディストリビューションを埋葬・復元しないため、拒否メッセージでは手動確認前のバックアップ手順として `wsl --export <distro> <backup.tar>` を案内します。`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` などの読み取り専用または非破壊コマンドはそのまま通ります。
+
+削除ガードは Podman のデータ削除コマンドも停止します。対象は `podman volume rm`（または `remove`）、`podman volume prune`、`podman compose down -v`、単体の `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`、そしてマシン上のすべてのコンテナー、イメージ、Pod、ボリュームを削除する `podman system reset` です（`podman.exe`、フルパス、`--connection`・`--url`・`--root` などのグローバルオプション、`-fv` のような短いオプションの組み合わせ、`cmd /c` や `powershell -Command` 経由の呼び出しを含む）。Obituary は Podman のボリュームを埋葬・復元せず、これらのコマンドを `obit bury --docker-volume` に書き換えることもありません。拒否メッセージでは手動確認前のバックアップ手順として `podman volume export <name> -o <backup.tar>` を案内します。`podman volume ls`、`-v` なしの `podman compose down`、`podman rm <container>`、`podman --version`、および `--help`・`--dry-run`・`--volumes=false` を付けたコマンドはそのまま通ります。
 
 ## 実際の実行例
 

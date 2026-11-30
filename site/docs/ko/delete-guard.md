@@ -6,9 +6,11 @@
 obit init -g --guard-rm                 # Claude Code; add --agent codex for Codex. Off by default
 ```
 
-삭제 가드는 `docker volume rm`, `docker volume remove`, `docker volume prune`, `docker compose down -v`(또는 `--volumes`), `docker system prune --volumes`를 인식합니다. 단순한 `docker volume rm` 명령에 볼륨 이름이 명시된 경우에만 `obit bury --docker-volume`를 제안합니다.
+삭제 가드는 `docker volume rm`, `docker volume remove`, `docker volume prune`, `docker compose down -v`(또는 `--volumes`), 단독 실행 파일 `docker-compose down -v`, 익명 볼륨까지 함께 지우는 `docker rm -v` / `docker container rm -v`, `docker system prune --volumes`를 인식합니다. `-fv`, `-vf` 같은 짧은 옵션 묶음도 인식하며, `-f v.yml`처럼 옵션 값에 들어 있는 `v`는 세지 않습니다. 단순한 `docker volume rm` 명령에 볼륨 이름이 명시된 경우에만 `obit bury --docker-volume`를 제안합니다. `docker rm -v`, `docker compose down -v`, `docker-compose down -v`를 거부할 때는 `-v`를 빼면 볼륨이 남는다는 점과, 데이터를 남기려면 먼저 직접 백업하라는 점을 안내합니다.
 
 삭제 가드는 WSL 배포판 전체와 가상 디스크(`ext4.vhdx`)를 영구 삭제하는 `wsl --unregister`(`wsl.exe`, 전체 경로, `=` 형식, `cmd /c` 및 `powershell -Command` 경유 호출 포함)도 차단합니다. Obituary는 WSL 배포판을 매장하거나 부활시키지 않으므로, 거부 안내에서는 수동 확인 전 백업 단계로 `wsl --export <distro> <backup.tar>`를 제시합니다. `wsl --list`, `wsl --status`, `wsl --export`, `wsl --terminate`, `wsl --shutdown` 같은 읽기 전용 또는 비파괴 명령은 그대로 통과합니다.
+
+삭제 가드는 Podman의 데이터 삭제 명령도 차단합니다. 대상은 `podman volume rm`(또는 `remove`), `podman volume prune`, `podman compose down -v`, 단독 실행 파일 `podman-compose down -v`, `podman system prune --volumes`, `podman rm -v` / `podman container rm -v`, 그리고 이 컴퓨터의 모든 컨테이너, 이미지, Pod, 볼륨을 지우는 `podman system reset`입니다(`podman.exe`, 전체 경로, `--connection`·`--url`·`--root` 같은 전역 옵션, `-fv` 같은 짧은 옵션 묶음, `cmd /c` 및 `powershell -Command` 경유 호출 포함). Obituary는 Podman 볼륨을 매장하거나 부활시키지 않으며 이 명령들을 `obit bury --docker-volume`로 바꾸지도 않습니다. 거부 안내에서는 수동 확인 전 백업 단계로 `podman volume export <name> -o <backup.tar>`를 제시합니다. `podman volume ls`, `-v` 없는 `podman compose down`, `podman rm <container>`, `podman --version`, 그리고 `--help`·`--dry-run`·`--volumes=false`가 붙은 명령은 그대로 통과합니다.
 
 ## 실제 실행 예
 

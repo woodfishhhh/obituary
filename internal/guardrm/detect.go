@@ -236,6 +236,10 @@ func commandDeletionDepth(words []string, powerShell bool, wrapperDepth int) str
 		return gitDeletion(words[1:])
 	case name == "docker":
 		return dockerDeletion(words[1:])
+	case name == "podman":
+		return podmanDeletion(words[1:])
+	case name == "docker-compose" || name == "podman-compose":
+		return composeDeletion(name, words[1:])
 	case name == "wsl":
 		return wslDeletion(words[1:])
 	case name == "cmd":

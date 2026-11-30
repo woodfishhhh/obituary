@@ -75,6 +75,9 @@ func deletionGuidance(ev Event, why string, resolve func() string) string {
 	if deletion == "" {
 		return ""
 	}
+	if guidance := containerGuidance(deletion); guidance != "" {
+		return guidance
+	}
 	if strings.Contains(deletion, "docker ") {
 		return "Obituary's delete guard is on: this Docker command can delete volume data. No exact equivalent applies; review the explicit volume names on the intended Docker daemon."
 	}
@@ -97,6 +100,27 @@ func wslUnregisterGuidance(distro string) string {
 		target = distro
 	}
 	return fmt.Sprintf("Obituary's delete guard is on: `wsl --unregister` permanently deletes the entire WSL distribution and its virtual disk (`ext4.vhdx`), which Obituary cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `wsl --export %s <backup.tar>`.", target)
+}
+
+const (
+	podmanResetGuidance  = "Obituary's delete guard is on: `podman system reset` permanently deletes every Podman container, image, pod and volume on this machine, which Obituary cannot bury or resurrect. No obit equivalent applies; before the user confirms it manually, the safe step is to export each important volume with `podman volume export <name> -o <backup.tar>` (`podman volume ls` lists them)."
+	podmanVolumeGuidance = "Obituary's delete guard is on: `%s` permanently destroys Podman volume data, which Obituary cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `podman volume export <name> -o <backup.tar>` for each affected volume (`podman volume ls` lists them)."
+	dockerVolumeGuidance = "Obituary's delete guard is on: `%s` permanently deletes Docker volume data together with the containers. No exact obit equivalent applies; the same command without `-v`/`--volumes` keeps the volumes. To keep their data, back up each affected volume before manual user confirmation, for example `docker run --rm -v <volume>:/data -v <backup-dir>:/backup busybox tar cf /backup/<volume>.tar -C /data .`."
+)
+
+// containerGuidance covers container commands whose volume data no obit command
+// can restore. It quotes only the recognized command label, never operands, and
+// never suggests `obit bury --docker-volume` for Podman's separate storage.
+func containerGuidance(deletion string) string {
+	switch {
+	case strings.Contains(deletion, "podman system reset"):
+		return podmanResetGuidance
+	case strings.Contains(deletion, "podman"):
+		return fmt.Sprintf(podmanVolumeGuidance, deletion)
+	case strings.Contains(deletion, "docker") && (strings.HasSuffix(deletion, "rm --volumes") || strings.HasSuffix(deletion, "down --volumes")):
+		return fmt.Sprintf(dockerVolumeGuidance, deletion)
+	}
+	return ""
 }
 
 func deleteGuardContext(ev Event) (guardrm.Context, string) {

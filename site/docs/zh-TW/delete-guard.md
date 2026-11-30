@@ -6,9 +6,11 @@ agent 把使用者目錄或整個磁碟刪掉已不是假設；這種事人們�
 obit init -g --guard-rm                 # Claude Code；Codex 加 --agent codex。默认不开
 ```
 
-刪除防護能辨識 `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（或 `--volumes`）及 `docker system prune --volumes`。只有直接以 `docker volume rm` 指定卷名時才建議改用 `obit bury --docker-volume`，不會猜測批次清理的目標。
+刪除防護能辨識 `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（或 `--volumes`）、獨立的 `docker-compose down -v`、連同匿名卷一起刪除容器的 `docker rm -v` / `docker container rm -v` 及 `docker system prune --volumes`，`-fv`、`-vf` 這類組合短參數也算，`-f v.yml` 這類參數值裡的 `v` 不算。只有直接以 `docker volume rm` 指定卷名時才建議改用 `obit bury --docker-volume`，不會猜測批次清理的目標。`docker rm -v`、`docker compose down -v` 與 `docker-compose down -v` 被攔下時會說明去掉 `-v` 即可保留卷，要留資料就先手動備份。
 
 刪除防護也會攔截會永久銷毀整個發行版及其虛擬磁碟（`ext4.vhdx`）的 `wsl --unregister`（包含 `wsl.exe`、完整路徑、`=` 寫法以及透過 `cmd /c`、`powershell -Command` 呼叫的形式）。WSL 發行版不納入訃告下葬與復活，攔下時會提示先執行 `wsl --export <distro> <backup.tar>` 匯出備份，再由使用者確認手動執行；`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` 等唯讀或非銷毀命令不受影響。
+
+刪除防護也會攔截 Podman 的刪資料命令：`podman volume rm`（或 `remove`）、`podman volume prune`、`podman compose down -v`、獨立的 `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`，以及會清空本機所有容器、映像、Pod 與卷的 `podman system reset`（包含 `podman.exe`、完整路徑、`--connection`、`--url`、`--root` 等全域參數、`-fv` 這類組合短參數以及透過 `cmd /c`、`powershell -Command` 呼叫的形式）。Podman 的卷不納入訃告下葬與復活，也不會被改寫成 `obit bury --docker-volume`；攔下時會提示先執行 `podman volume export <name> -o <backup.tar>` 匯出要保留的卷，再由使用者確認手動執行。`podman volume ls`、不帶 `-v` 的 `podman compose down`、`podman rm <容器>`、`podman --version` 以及帶 `--help`、`--dry-run`、`--volumes=false` 的命令不受影響。
 
 ## 一次真實的執行
 
