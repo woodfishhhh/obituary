@@ -55,8 +55,8 @@ func testPodmanOwnershipAndExpiryStop(t *testing.T, env *isolatedPodmanEnv) {
 	if err != nil || len(approved) != 1 || lifecycle.Failed(approved[0].Results) {
 		t.Fatalf("approve: %+v %v", approved, err)
 	}
-	// Expiry stops both containers (not rm); pre-retention purge is refused.
-	f.now = f.now.Add(48 * time.Hour)
+	// Approved container proposals use LeftoverLifespan (7d); advance past 7d to trigger expiry stop.
+	f.now = f.now.Add(8 * 24 * time.Hour)
 	rows, err := f.svc.Sweep(false)
 	if err != nil || len(rows) != 2 || rows[0].Action != lifecycle.ActionBuried || rows[1].Action != lifecycle.ActionBuried {
 		t.Fatalf("expired sweep: %+v %v", rows, err)
