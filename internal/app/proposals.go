@@ -7,6 +7,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 )
 
@@ -95,6 +96,8 @@ func proposalDoctor(svc *lifecycle.Service, kind string) extres.Doctor {
 		return docker.NewVolumeProvider(nil)
 	case podman.KindContainer:
 		return podman.NewContainerProvider(nil)
+	case nerdctl.KindContainer:
+		return nerdctl.NewContainerProvider(nil)
 	}
 	return nil
 }

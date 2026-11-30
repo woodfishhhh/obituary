@@ -12,6 +12,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 )
 
@@ -130,6 +131,50 @@ func TestProposalViewsPodmanCredentialScopedAvailabilityCaching(t *testing.T) {
 	views := ProposalViews(svc, proposals)
 	if len(views) != 3 || views[0].Blocked != podman.BlockedPodmanUnavailable || views[1].Blocked != podman.BlockedPodmanUnavailable || views[2].Blocked != "" {
 		t.Fatalf("unexpected scoped podman views: %+v", views)
+	}
+	if client.calls[targetA.ScopeKey()] != 1 || client.calls[targetB.ScopeKey()] != 1 {
+		t.Fatalf("expected 1 probe per distinct pinned target, got %+v", client.calls)
+	}
+}
+
+type scopedNerdctlClient struct {
+	nerdctl.Client
+	calls map[string]int
+	down  string
+}
+
+func (c *scopedNerdctlClient) ListIDs(ctx context.Context) ([]string, error) {
+	scope := "default"
+	if target := nerdctl.TargetFromContext(ctx); target != nil {
+		scope = target.ScopeKey()
+	}
+	c.calls[scope]++
+	if scope == c.down {
+		return nil, nerdctl.ErrUnavailable
+	}
+	return nil, nil
+}
+
+func TestProposalViewsNerdctlCredentialScopedAvailabilityCaching(t *testing.T) {
+	targetA := &nerdctl.Target{Mode: "default", Namespace: "default", Hostname: "host-a", EngineID: "eng-a"}
+	targetB := &nerdctl.Target{Mode: "explicit", Address: "unix:///alt/containerd.sock", Namespace: "dev", Hostname: "host-b", EngineID: "eng-b"}
+	client := &scopedNerdctlClient{calls: map[string]int{}, down: targetA.ScopeKey()}
+	prov := nerdctl.NewContainerProvider(client)
+	svc := &lifecycle.Service{Providers: map[string]extres.Provider{nerdctl.KindContainer: prov}}
+
+	now := time.Now().UTC()
+	credA1 := nerdctl.EncodeContainerCredential(nerdctl.Identity{Target: targetA, ID: strings.Repeat("1", 64), Name: "a1", Created: now})
+	credA2 := nerdctl.EncodeContainerCredential(nerdctl.Identity{Target: targetA, ID: strings.Repeat("2", 64), Name: "a2", Created: now})
+	credB1 := nerdctl.EncodeContainerCredential(nerdctl.Identity{Target: targetB, ID: strings.Repeat("3", 64), Name: "b1", Created: now})
+
+	proposals := []ledger.Proposal{
+		{ID: 1, Candidates: []ledger.Candidate{{Kind: nerdctl.KindContainer, External: &credA1, Path: credA1.Display}}},
+		{ID: 2, Candidates: []ledger.Candidate{{Kind: nerdctl.KindContainer, External: &credA2, Path: credA2.Display}}},
+		{ID: 3, Candidates: []ledger.Candidate{{Kind: nerdctl.KindContainer, External: &credB1, Path: credB1.Display}}},
+	}
+	views := ProposalViews(svc, proposals)
+	if len(views) != 3 || views[0].Blocked != nerdctl.BlockedNerdctlUnavailable || views[1].Blocked != nerdctl.BlockedNerdctlUnavailable || views[2].Blocked != "" {
+		t.Fatalf("unexpected scoped nerdctl views: %+v", views)
 	}
 	if client.calls[targetA.ScopeKey()] != 1 || client.calls[targetB.ScopeKey()] != 1 {
 		t.Fatalf("expected 1 probe per distinct pinned target, got %+v", client.calls)

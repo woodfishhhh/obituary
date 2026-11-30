@@ -84,6 +84,15 @@ func (lang diagnostics) localizeProviderDetail(item extres.DoctorCheck) (string,
 	case "podman-targets-missing":
 		n, _ := strconv.Atoi(item.Data["count"])
 		return fmt.Sprintf(lang.Text("cli.doctor.podman_targets_missing", nil), n), true
+	case "nerdctl-available":
+		return lang.Text("cli.doctor.nerdctl_available", nil), true
+	case "nerdctl-unavailable":
+		return lang.Text("cli.doctor.nerdctl_unavailable", nil) + item.Data["diagnostic"], true
+	case "nerdctl-targets-ok":
+		return lang.Text("cli.doctor.nerdctl_targets_ok", nil), true
+	case "nerdctl-targets-missing":
+		n, _ := strconv.Atoi(item.Data["count"])
+		return fmt.Sprintf(lang.Text("cli.doctor.nerdctl_targets_missing", nil), n), true
 	}
 	return lang.localizeVolumeDetail(item)
 }

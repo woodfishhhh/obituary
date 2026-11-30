@@ -3,6 +3,7 @@ package i18n
 var chinese = map[Key]string{
 	StartDocker:          "需要先启动 Docker 才能处理这条提议。",
 	StartPodman:          "需要先启动 Podman（或检查 Podman 连接）才能处理这条提议。",
+	StartNerdctl:         "需要先启动 containerd / Rancher Desktop（或检查 nerdctl 配置）才能处理这条提议。",
 	BuryNow:              "现在埋掉（可恢复）",
 	ExplorerBurialLabel:  "%s（%s 下葬）",
 	MenuMarked:           "已放进讣告 %d 项，%s后下葬，%d 项失败。",

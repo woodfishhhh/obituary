@@ -259,8 +259,17 @@ func knownExternal(state ledger.State, prov extres.Provider, cred extres.Credent
 
 func (e *Engine) approveExternal(p ledger.Proposal, c ledger.Candidate, class string) ([]lifecycle.Result, bool, error) {
 	results, retry, err := e.Svc.ApproveExternal(p, c, class)
-	if errors.Is(err, extres.ErrUnavailable) && c.Kind == "podman-container" {
-		err = errors.New(config.UILanguage().Text(i18n.StartPodman))
+	if errors.Is(err, extres.ErrUnavailable) {
+		var key i18n.Key
+		switch c.Kind {
+		case "podman-container":
+			key = i18n.StartPodman
+		case "nerdctl-container":
+			key = i18n.StartNerdctl
+		default:
+			return results, retry, err
+		}
+		err = errors.New(config.UILanguage().Text(key))
 		for i := range results {
 			results[i].Error = err.Error()
 		}

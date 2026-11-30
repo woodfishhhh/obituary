@@ -14,6 +14,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/auto"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 	"github.com/woodfishhhh/obituary/internal/winfs"
@@ -305,7 +306,7 @@ func TestOpenRegistersDockerProviders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{ledger.KindContainer, ledger.KindDockerVolume, podman.KindContainer} {
+	for _, kind := range []string{ledger.KindContainer, ledger.KindDockerVolume, podman.KindContainer, nerdctl.KindContainer} {
 		p, ok := svc.Providers[kind]
 		if !ok || p == nil || p.Kind() != kind {
 			t.Fatalf("app.Open did not register %q provider: %+v", kind, svc.Providers)

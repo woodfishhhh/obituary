@@ -33,7 +33,7 @@ func NewCmd() *cobra.Command {
 				if r.Error != "" {
 					fmt.Fprintln(os.Stderr, cmdutil.Text("cli.error_prefix"), cmdutil.ReferenceText(cmdutil.Localizer(), r.Err, r.Error))
 				} else {
-					if r.Item.Kind == ledger.KindContainer || r.Item.Kind == "podman-container" {
+					if r.Item.Kind == ledger.KindContainer || r.Item.Kind == "podman-container" || r.Item.Kind == "nerdctl-container" {
 						fmt.Printf(cmdutil.Text("cli.cancel.canceled_container_kept"), r.Item.ID, r.Item.Path)
 					} else {
 						fmt.Printf(cmdutil.Text("cli.cancel.canceled_kept_on_disk"), r.Item.ID, r.Item.Path)

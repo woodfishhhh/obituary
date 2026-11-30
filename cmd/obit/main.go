@@ -27,6 +27,7 @@ import (
 	logcmd "github.com/woodfishhhh/obituary/internal/cli/log"
 	mcpcmd "github.com/woodfishhhh/obituary/internal/cli/mcp"
 	mktempcmd "github.com/woodfishhhh/obituary/internal/cli/mktemp"
+	nerdctlcmd "github.com/woodfishhhh/obituary/internal/cli/nerdctl"
 	podmancmd "github.com/woodfishhhh/obituary/internal/cli/podman"
 	proposalscmd "github.com/woodfishhhh/obituary/internal/cli/proposals"
 	purgecmd "github.com/woodfishhhh/obituary/internal/cli/purge"
@@ -77,7 +78,7 @@ func newRoot(args []string) *cobra.Command {
 		proposalscmd.NewDecideCmd("reject", "Reject proposals", false),
 		initcmd.NewCmd(), hookcmd.NewCmd(), logcmd.NewCmd(), configcmd.NewCmd(),
 		daemoncmd.NewCmd(), doctorcmd.NewCmd(), contextmenucmd.NewCmd(),
-		watchcmd.NewCmd(), dockercmd.NewCmd(), podmancmd.NewCmd(),
+		watchcmd.NewCmd(), dockercmd.NewCmd(), podmancmd.NewCmd(), nerdctlcmd.NewCmd(),
 		uninstallcmd.NewCmd(), updatecmd.NewCmd(),
 	)
 	root.AddCommand(
