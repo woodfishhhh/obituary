@@ -36,9 +36,13 @@ func (s *Service) executeExternalStop(p *ExternalIntent, requireDue bool, out *O
 	_, err := s.verifyExternal(*p)
 	if err == nil {
 		var writeErr error
-		err, writeErr = s.sendExternalStop(p)
+		err, writeErr = s.sendExternalStop(p, requireDue)
 		if writeErr != nil {
 			return writeErr
+		}
+		if errors.Is(err, ErrUnsafe) && p.Phase == "prepared" {
+			out.Action = ActionSkipped
+			return nil
 		}
 	}
 	if err != nil {
@@ -62,38 +66,31 @@ func (s *Service) dryRunStopExternal(p ExternalIntent, out Outcome) Outcome {
 	return out
 }
 
-func (s *Service) sendExternalStop(p *ExternalIntent) (error, error) {
+func (s *Service) sendExternalStop(p *ExternalIntent, requireDue bool) (error, error) {
 	prov, ok := s.provider(p.Kind)
 	if !ok {
 		return extres.ErrUnavailable, nil
 	}
 	var writeErr error
+	aborted := false
 	hooks := extres.MutateHooks{
 		BeforeSend: func(_ string, raw json.RawMessage) error {
-			var ev extres.StopEvidence
-			if len(raw) > 0 {
-				if err := json.Unmarshal(raw, &ev); err != nil {
-					return err
-				}
+			err, skipped := s.markExternalStopSent(p, requireDue, raw)
+			if err != nil {
+				writeErr = err
+				return err
 			}
-			writeErr = s.updateExternalIntent(p, func(p *ExternalIntent) {
-				item := *p.Item
-				if ev.Updated != nil && ledger.ValidExternalCredential(p.Kind, *ev.Updated) {
-					updated := *ev.Updated
-					item.External = &updated
-				}
-				p.Item = &item
-				p.Phase = "sent"
-				running := ev.Running
-				p.WasRunning = &running
-				p.StopTimeout = ev.StopTimeout
-				p.StopWait = ev.StopWait
-				p.RunningSince = nil
-			})
-			return writeErr
+			if skipped {
+				aborted = true
+				return ErrUnsafe
+			}
+			return nil
 		},
 	}
 	_, err := prov.Bury(s.Store.Context(), *externalIntentCredential(*p), hooks)
+	if aborted {
+		return ErrUnsafe, nil
+	}
 	if errors.Is(err, extres.ErrNotSent) && p.Phase == "sent" {
 		writeErr = s.updateExternalIntent(p, func(p *ExternalIntent) { p.Phase = "prepared" })
 	}
@@ -101,6 +98,56 @@ func (s *Service) sendExternalStop(p *ExternalIntent) (error, error) {
 		writeErr = s.updateExternalIntent(p, func(p *ExternalIntent) { p.Phase = "confirmed" })
 	}
 	return err, writeErr
+}
+
+func (s *Service) markExternalStopSent(p *ExternalIntent, requireDue bool, raw json.RawMessage) (error, bool) {
+	var ev extres.StopEvidence
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &ev); err != nil {
+			return err, false
+		}
+	}
+	next := applyStopEvidence(*p, ev)
+	skipped := false
+	err := s.Store.UpdateGraveyard(func(st *State) error {
+		if err := checkExternalIntent(st, *p); err != nil {
+			return err
+		}
+		if !s.externalItemReadyForStop(st, *p.Item, requireDue) {
+			dropExternalIntent(st, *p)
+			skipped = true
+			return nil
+		}
+		*externalIntent(st, externalIntentID(*p)) = next
+		return nil
+	})
+	if err == nil && !skipped {
+		*p = next
+	}
+	return err, skipped
+}
+
+func (s *Service) externalItemReadyForStop(st *State, item Item, requireDue bool) bool {
+	if !s.sameExternalItem(st, item) {
+		return false
+	}
+	return !requireDue || st.Items[st.Index(item.ID)].Due(s.now())
+}
+
+func applyStopEvidence(p ExternalIntent, ev extres.StopEvidence) ExternalIntent {
+	item := *p.Item
+	if ev.Updated != nil && ledger.ValidExternalCredential(p.Kind, *ev.Updated) {
+		updated := *ev.Updated
+		item.External = &updated
+	}
+	p.Item = &item
+	p.Phase = "sent"
+	running := ev.Running
+	p.WasRunning = &running
+	p.StopTimeout = ev.StopTimeout
+	p.StopWait = ev.StopWait
+	p.RunningSince = nil
+	return p
 }
 
 func (s *Service) settleExternalStop(p ExternalIntent, out *Outcome) error {

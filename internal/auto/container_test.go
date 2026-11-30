@@ -196,12 +196,16 @@ type stubDiscovererProvider struct {
 	extres.Provider
 	kind       string
 	candidates []extres.Candidate
+	validate   func(extres.Credential) error
 	calls      int
 	lastWindow extres.SessionWindow
 }
 
 func (s *stubDiscovererProvider) Kind() string { return s.kind }
-func (s *stubDiscovererProvider) Validate(extres.Credential) error {
+func (s *stubDiscovererProvider) Validate(cred extres.Credential) error {
+	if s.validate != nil {
+		return s.validate(cred)
+	}
 	return nil
 }
 func (s *stubDiscovererProvider) Discover(_ context.Context, w extres.SessionWindow) ([]extres.Candidate, error) {
@@ -382,10 +386,24 @@ func TestFinishExternalSecondaryGuardsRejectZeroCreatedAndRelativeProject(t *tes
 		})
 	}
 	good := mkCred("1", "good", now.Add(-time.Minute))
+	badPayloadCred := extres.Credential{
+		Kind:    podman.KindContainer,
+		Key:     "podman:bad-id",
+		Display: "podman:bad",
+		Payload: []byte(`{"id":"not-64-hex"}`),
+	}
+	emptyPayloadCred := extres.Credential{
+		Kind:    podman.KindContainer,
+		Key:     "podman:empty",
+		Display: "podman:empty",
+	}
 	disc := &stubDiscovererProvider{
-		kind: podman.KindContainer,
+		kind:     podman.KindContainer,
+		validate: podman.NewContainerProvider(nil).Validate,
 		candidates: []extres.Candidate{
 			{Credential: good, Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
+			{Credential: badPayloadCred, Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
+			{Credential: emptyPayloadCred, Project: r.root, Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
 			{Credential: mkCred("2", "zero-ts", now.Add(-time.Minute)), Project: r.root, Reason: "bind mount"},
 			{Credential: mkCred("3", "rel-proj", now.Add(-time.Minute)), Project: ".", Reason: "bind mount", CreatedAt: now.Add(-time.Minute)},
 			{Credential: mkCred("4", "no-reason", now.Add(-time.Minute)), Project: r.root, Reason: "", CreatedAt: now.Add(-time.Minute)},

@@ -66,14 +66,16 @@ type Container struct {
 	Pod         string
 	PodName     string
 	IsInfra     bool
+	IsService   bool
 	Labels      map[string]string
 	Binds       []string
 	Volumes     []string
 }
 
-// InPod reports whether the container is a member of or infra container for a Podman Pod.
+// InPod reports whether the container is a member of or infra/service container
+// for a Podman Pod or kube play service.
 func (c Container) InPod() bool {
-	return strings.TrimSpace(c.Pod) != "" || strings.TrimSpace(c.PodName) != "" || c.IsInfra
+	return strings.TrimSpace(c.Pod) != "" || strings.TrimSpace(c.PodName) != "" || c.IsInfra || c.IsService
 }
 
 // Client abstracts Podman container operations for providers and tests.
@@ -161,13 +163,14 @@ func isNotFoundStderr(stderr, ref string) bool {
 }
 
 type inspection struct {
-	ID      string `json:"Id"`
-	Created time.Time
-	Name    string
-	Pod     string
-	PodName string
-	IsInfra bool
-	State   struct {
+	ID        string `json:"Id"`
+	Created   time.Time
+	Name      string
+	Pod       string
+	PodName   string
+	IsInfra   bool
+	IsService bool
+	State     struct {
 		Running   bool
 		StartedAt *time.Time
 	}
@@ -250,6 +253,7 @@ func (c CLI) decodeInspection(row inspection) (Container, error) {
 		Pod:         row.Pod,
 		PodName:     row.PodName,
 		IsInfra:     row.IsInfra,
+		IsService:   row.IsService,
 		Labels:      row.Config.Labels,
 	}
 	for _, mount := range row.Mounts {
@@ -349,6 +353,9 @@ func (c CLI) Start(ctx context.Context, want Identity) error {
 	}
 	if got.InPod() {
 		return ErrPodMember
+	}
+	if got.AutoRemove {
+		return ErrAutoRemove
 	}
 	if err := bound.noNameCollision(ctx, want); err != nil {
 		return err

@@ -230,7 +230,11 @@ func TestExternalPodmanAdmissionGuards(t *testing.T) {
 	if _, err := f.svc.AddExternal(podman.KindContainer, "pod-child", core.AddOptions{ExpiresAt: f.clock.Add(time.Hour)}); !errors.Is(err, podman.ErrPodMember) {
 		t.Fatalf("expected ErrPodMember, got %v", err)
 	}
-	stub.row.Pod, stub.row.AutoRemove = "", true
+	stub.row.Pod, stub.row.IsService = "", true
+	if _, err := f.svc.AddExternal(podman.KindContainer, "pod-child", core.AddOptions{ExpiresAt: f.clock.Add(time.Hour)}); !errors.Is(err, podman.ErrPodMember) {
+		t.Fatalf("expected ErrPodMember for IsService, got %v", err)
+	}
+	stub.row.IsService, stub.row.AutoRemove = false, true
 	if _, err := f.svc.AddExternal(podman.KindContainer, "pod-child", core.AddOptions{ExpiresAt: f.clock.Add(time.Hour)}); !errors.Is(err, podman.ErrAutoRemove) {
 		t.Fatalf("expected ErrAutoRemove, got %v", err)
 	}
@@ -397,5 +401,36 @@ func TestExternalPodmanLostAndApproveExternal(t *testing.T) {
 	res, retry, err := f.svc.ApproveExternal(prop, cand, "")
 	if err != nil || retry || len(res) != 1 || res[0].Item == nil || res[0].Item.Kind != podman.KindContainer {
 		t.Fatalf("ApproveExternal: res=%+v retry=%v err=%v", res, retry, err)
+	}
+}
+
+func TestExternalPodmanRequireDueBlocksWhenRevUnchanged(t *testing.T) {
+	f, stub, it := podmanFixture(t)
+	dueTime := f.clock.Add(2 * time.Hour)
+	calls := 0
+	f.svc.Now = func() time.Time {
+		calls++
+		// Call 1 is sweepExternal's pre-filter (Due == true). Call 2 is
+		// beginExternalIntent before UpdateGraveyard: push ExpiresAt into the
+		// future WITHOUT bumping Rev so only requireDue intercepts the stop.
+		if calls == 2 {
+			if err := f.svc.Store.Update(func(st *core.State) error {
+				if idx := st.Index(it.ID); idx >= 0 {
+					st.Items[idx].ExpiresAt = dueTime.Add(24 * time.Hour)
+				}
+				return nil
+			}); err != nil {
+				t.Errorf("update ExpiresAt without Rev bump: %v", err)
+			}
+		}
+		return dueTime
+	}
+	rows, err := f.svc.Sweep(false)
+	if err != nil || len(rows) != 1 || rows[0].Action != core.ActionSkipped || len(stub.calls) != 0 || !stub.row.Running {
+		t.Fatalf("expected requireDue skip with zero stop calls: rows=%+v calls=%v running=%v err=%v", rows, stub.calls, stub.row.Running, err)
+	}
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.ExternalIntents) != 0 || len(st.Items) != 1 || st.Items[0].Rev != it.Rev {
+		t.Fatalf("unexpected ledger state after requireDue skip: intents=%+v items=%+v err=%v", st.ExternalIntents, st.Items, err)
 	}
 }

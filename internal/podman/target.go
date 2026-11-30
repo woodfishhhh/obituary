@@ -1,6 +1,7 @@
 package podman
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,10 @@ func (t Target) Endpoint() string {
 		return t.URL
 	case t.Connection != "":
 		return "connection://" + t.Connection
+	case t.Mode == "remote" && t.GraphRoot != "":
+		return "remote://" + t.GraphRoot
+	case t.Mode == "remote":
+		return "remote://default"
 	case t.GraphRoot != "":
 		return "local://" + t.GraphRoot
 	default:
@@ -115,7 +120,7 @@ type infoReply struct {
 func (c CLI) bind(ctx context.Context) (CLI, error) {
 	t := c.selectedTarget(ctx)
 	probe := c
-	if t.Connection != "" || t.URL != "" || t.Mode == "local" {
+	if t.Connection != "" || t.URL != "" || t.Mode != "" {
 		probe.target = &t
 	}
 	out, err := probe.run(ctx, "info", "--format", "json")
@@ -125,6 +130,9 @@ func (c CLI) bind(ctx context.Context) (CLI, error) {
 	var info infoReply
 	if err := json.Unmarshal(out, &info); err != nil {
 		return c, fmt.Errorf("parse podman info: %w", err)
+	}
+	if t.URL == "" && t.Connection == "" && t.EngineID == "" && info.Host.ServiceIsRemote {
+		t.Connection = probe.defaultConnection(ctx)
 	}
 	observed, err := targetFromInfo(t, info)
 	if err != nil {
@@ -140,22 +148,48 @@ func (c CLI) bind(ctx context.Context) (CLI, error) {
 	return c, nil
 }
 
+type connectionEntry struct {
+	Name    string `json:"Name"`
+	Default bool   `json:"Default"`
+}
+
+// defaultConnection resolves the default Podman system connection name when
+// Podman runs in implicit remote mode (e.g. Podman Machine on Windows/macOS).
+// Using --connection preserves SSH identity and machine configuration, whereas
+// passing remoteSocket.path via --url loses both.
+func (c CLI) defaultConnection(ctx context.Context) string {
+	out, err := c.run(ctx, "system", "connection", "list", "--format", "json")
+	if err != nil {
+		return ""
+	}
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return ""
+	}
+	var entries []connectionEntry
+	if err := json.Unmarshal(trimmed, &entries); err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if !entry.Default {
+			continue
+		}
+		if name := strings.TrimSpace(entry.Name); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
 func targetFromInfo(base Target, info infoReply) (Target, error) {
 	graphRoot := strings.TrimSpace(info.Store.GraphRoot)
 	remoteSocket := strings.TrimSpace(info.Host.RemoteSocket.Path)
 	if graphRoot == "" && remoteSocket == "" {
 		return Target{}, ErrTarget
 	}
-	mode := base.Mode
-	if mode == "" {
-		if info.Host.ServiceIsRemote || base.Connection != "" || base.URL != "" {
-			mode = "remote"
-		} else {
-			mode = "local"
-		}
-	}
-	if base.URL == "" && base.Connection == "" && mode == "remote" && remoteSocket != "" {
-		base.URL = remoteSocket
+	mode := "local"
+	if info.Host.ServiceIsRemote || base.Connection != "" || base.URL != "" {
+		mode = "remote"
 	}
 	base.Mode = mode
 	base.GraphRoot = graphRoot

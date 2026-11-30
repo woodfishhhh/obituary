@@ -42,10 +42,12 @@ func TestPodmanCLIFullLifecycleAndAdmissionGuards(t *testing.T) {
 	podNamed.PodName = "my-pod"
 	podInfra := sampleRow("d", "pod-infra", true)
 	podInfra.IsInfra = true
+	podService := sampleRow("f", "pod-service", true)
+	podService.IsService = true
 	autoRm := sampleRow("e", "ephemeral", true)
 	autoRm.AutoRemove = true
 
-	testenv.WritePodman(t, state, standalone, podMember, podNamed, podInfra, autoRm)
+	testenv.WritePodman(t, state, standalone, podMember, podNamed, podInfra, podService, autoRm)
 
 	got, err := cli.Inspect(context.Background(), "web")
 	if err != nil || got.ID != standalone.ID || got.Target == nil || !got.Target.Valid() {
@@ -71,14 +73,14 @@ func TestPodmanCLIFullLifecycleAndAdmissionGuards(t *testing.T) {
 	}
 	var preIDs []string
 	reclaimed, err := cli.Remove(context.Background(), got.Identity, func(ids []string) error { preIDs = ids; return nil })
-	if err != nil || reclaimed || len(preIDs) != 5 {
+	if err != nil || reclaimed || len(preIDs) != 6 {
 		t.Fatalf("Remove standalone: reclaimed=%v preIDs=%d err=%v", reclaimed, len(preIDs), err)
 	}
 	if _, err := cli.Inspect(context.Background(), got.ID); !errors.Is(err, podman.ErrNotFound) || !errors.Is(err, extres.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after rm, got %v", err)
 	}
 
-	// Refuse Pod members and AutoRemove containers on Stop/Start/Remove.
+	// Refuse Pod/service members and AutoRemove containers on Stop/Start/Remove.
 	for _, tc := range []struct {
 		name string
 		row  podman.Container
@@ -87,6 +89,7 @@ func TestPodmanCLIFullLifecycleAndAdmissionGuards(t *testing.T) {
 		{"pod-id", podMember, podman.ErrPodMember},
 		{"pod-name", podNamed, podman.ErrPodMember},
 		{"pod-infra", podInfra, podman.ErrPodMember},
+		{"pod-service", podService, podman.ErrPodMember},
 		{"auto-remove", autoRm, podman.ErrAutoRemove},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,6 +99,9 @@ func TestPodmanCLIFullLifecycleAndAdmissionGuards(t *testing.T) {
 			}
 			if err := cli.Stop(context.Background(), inspected.Identity, nil); !errors.Is(err, tc.want) || !errors.Is(err, podman.ErrNotSent) {
 				t.Fatalf("Stop %s: err=%v, want %v + ErrNotSent", tc.name, err, tc.want)
+			}
+			if err := cli.Start(context.Background(), inspected.Identity); !errors.Is(err, tc.want) {
+				t.Fatalf("Start %s: err=%v, want %v", tc.name, err, tc.want)
 			}
 			if _, err := cli.Remove(context.Background(), inspected.Identity, nil); !errors.Is(err, tc.want) {
 				t.Fatalf("Remove %s: err=%v, want %v", tc.name, err, tc.want)
@@ -206,11 +212,20 @@ func TestPodmanStopWaitAndReclaimedRules(t *testing.T) {
 		t.Fatalf("infinite StopWait = %v, want 24h", got)
 	}
 
-	// Missing StartedAt refuses deletion conservatively.
-	noStamp := c.Identity
-	noStamp.StartedAt = ""
-	if reclaimed, err := c.Reclaimed(noStamp); reclaimed || err == nil {
-		t.Fatalf("expected error when burial StartedAt missing: reclaimed=%v err=%v", reclaimed, err)
+	// Never-started container at burial: still never started -> not reclaimed (purge allowed).
+	neverStarted := c
+	neverStarted.StartedAt = ""
+	noStamp := neverStarted.Identity
+	if reclaimed, err := neverStarted.Reclaimed(noStamp); reclaimed || err != nil {
+		t.Fatalf("never-started container still stopped should allow purge: reclaimed=%v err=%v", reclaimed, err)
+	}
+	// Never-started container at burial, started once later then stopped -> reclaimed (protected).
+	if reclaimed, err := c.Reclaimed(noStamp); !reclaimed || err != nil {
+		t.Fatalf("never-started container started later must be reclaimed: reclaimed=%v err=%v", reclaimed, err)
+	}
+	// Burial had StartedAt, but live inspect now reports empty StartedAt -> conservatively refused.
+	if reclaimed, err := neverStarted.Reclaimed(c.Identity); reclaimed || err == nil {
+		t.Fatalf("expected error when live StartedAt vanished: reclaimed=%v err=%v", reclaimed, err)
 	}
 	// Running container is always reclaimed.
 	c.Running = true
@@ -226,5 +241,207 @@ func TestPodmanCheckRemovalDetectsCollateralDisappearance(t *testing.T) {
 	}
 	if err := podman.CheckRemoval([]string{a, b}, []string{}, a); !errors.Is(err, podman.ErrAmbiguousAction) {
 		t.Fatalf("expected ErrAmbiguousAction when neighbor vanished, got %v", err)
+	}
+}
+
+func TestPodmanRemoteMachineDefaultConnectionAndImplicitFallback(t *testing.T) {
+	if testing.Short() {
+		t.Skip("fake Podman executable")
+	}
+	t.Run("podman-machine-uses-default-connection-never-url", func(t *testing.T) {
+		exe, state, logPath := testenv.FakePodman(t)
+		t.Setenv("OBIT_FAKE_PODMAN_SERVICE_IS_REMOTE", "1")
+		t.Setenv("OBIT_FAKE_PODMAN_REMOTE_SOCKET", "ssh://core@127.0.0.1:54321/run/user/1000/podman/podman.sock")
+		t.Setenv("OBIT_FAKE_PODMAN_REJECT_URL", "1")
+		t.Setenv("OBIT_FAKE_PODMAN_DEFAULT_CONN", "podman-machine-default")
+		t.Setenv("OBIT_FAKE_PODMAN_CONNECTIONS", `[{"Name":"other","Default":false},{"Name":"podman-machine-default","Default":true,"IsMachine":true}]`)
+
+		cli := podman.CLI{Executable: exe}
+		row := sampleRow("7", "machine-app", true)
+		testenv.WritePodman(t, state, row)
+
+		got, err := cli.Inspect(context.Background(), "machine-app")
+		if err != nil {
+			t.Fatalf("Inspect on Podman Machine: %v", err)
+		}
+		if got.Target == nil || got.Target.Mode != "remote" || got.Target.Connection != "podman-machine-default" || got.Target.URL != "" {
+			t.Fatalf("unexpected Podman Machine target: %+v", got.Target)
+		}
+		if err := cli.Stop(context.Background(), got.Identity, nil); err != nil {
+			t.Fatalf("Stop on Podman Machine: %v", err)
+		}
+		if err := cli.Start(context.Background(), got.Identity); err != nil {
+			t.Fatalf("Start on Podman Machine: %v", err)
+		}
+		if err := cli.Stop(context.Background(), got.Identity, func(c podman.Container) error { got.StartedAt = c.StartedAt; return nil }); err != nil {
+			t.Fatalf("second Stop on Podman Machine: %v", err)
+		}
+		if reclaimed, err := cli.Remove(context.Background(), got.Identity, nil); err != nil || reclaimed {
+			t.Fatalf("Remove on Podman Machine: reclaimed=%v err=%v", reclaimed, err)
+		}
+		sawConn := false
+		for _, call := range testenv.PodmanCalls(t, logPath) {
+			for i, arg := range call {
+				if arg == "--url" {
+					t.Fatalf("Podman Machine must never pass --url: %v", call)
+				}
+				if arg == "--connection" && i+1 < len(call) && call[i+1] == "podman-machine-default" {
+					sawConn = true
+				}
+			}
+		}
+		if !sawConn {
+			t.Fatalf("expected --connection podman-machine-default in call log")
+		}
+	})
+
+	for _, tc := range []struct {
+		name string
+		envK string
+		envV string
+	}{
+		{"implicit-remote-empty-connections", "OBIT_FAKE_PODMAN_CONNECTIONS", "[]"},
+		{"implicit-remote-connection-list-fails", "OBIT_FAKE_PODMAN_CONNECTIONS_FAIL", "1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			exe, state, logPath := testenv.FakePodman(t)
+			t.Setenv("OBIT_FAKE_PODMAN_SERVICE_IS_REMOTE", "1")
+			t.Setenv("OBIT_FAKE_PODMAN_REMOTE_SOCKET", "/run/user/1000/podman/podman.sock")
+			t.Setenv("OBIT_FAKE_PODMAN_REJECT_URL", "1")
+			t.Setenv(tc.envK, tc.envV)
+
+			cli := podman.CLI{Executable: exe}
+			row := sampleRow("8", "implicit-app", true)
+			testenv.WritePodman(t, state, row)
+
+			got, err := cli.Inspect(context.Background(), "implicit-app")
+			if err != nil {
+				t.Fatalf("Inspect implicit remote: %v", err)
+			}
+			if got.Target == nil || got.Target.Mode != "remote" || got.Target.Connection != "" || got.Target.URL != "" || !got.Target.Valid() {
+				t.Fatalf("unexpected implicit remote target: %+v", got.Target)
+			}
+			if err := cli.Stop(context.Background(), got.Identity, nil); err != nil {
+				t.Fatalf("Stop implicit remote: %v", err)
+			}
+			for _, call := range testenv.PodmanCalls(t, logPath) {
+				for _, arg := range call {
+					if arg == "--url" || arg == "--connection" {
+						t.Fatalf("implicit remote must not pass %s: %v", arg, call)
+					}
+				}
+			}
+			t.Setenv("OBIT_FAKE_PODMAN_GRAPHROOT", "/var/tmp/switched-remote-store")
+			if _, err := cli.Inspect(podman.WithTarget(context.Background(), got.Target), got.ID); !errors.Is(err, podman.ErrTarget) {
+				t.Fatalf("expected ErrTarget when implicit remote EngineID drifts, got %v", err)
+			}
+		})
+	}
+}
+
+func TestPodmanTargetEnvStrippingAndPreservation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("fake Podman executable")
+	}
+	exe, state, logPath := testenv.FakePodman(t)
+	cli := podman.CLI{Executable: exe}
+	localRow := sampleRow("9", "local-app", false)
+	remoteRow := sampleRow("a", "remote-app", false)
+	testenv.WritePodman(t, state, localRow)
+	testenv.WritePodman(t, state+".other", remoteRow)
+
+	// Empty and whitespace CONTAINER_HOST/CONTAINER_CONNECTION are stripped to keep local mode.
+	for _, val := range []string{"", "   "} {
+		t.Setenv("CONTAINER_HOST", val)
+		t.Setenv("CONTAINER_CONNECTION", val)
+		got, err := cli.Inspect(context.Background(), "local-app")
+		if err != nil {
+			t.Fatalf("Inspect with blank env %q failed: %v", val, err)
+		}
+		if got.Target == nil || got.Target.Mode != "local" || got.Target.Connection != "" || got.Target.URL != "" {
+			t.Fatalf("expected local target with blank env %q, got %+v", val, got.Target)
+		}
+	}
+
+	// Non-empty explicit CONTAINER_CONNECTION is preserved.
+	t.Setenv("CONTAINER_HOST", "")
+	t.Setenv("CONTAINER_CONNECTION", "prod-box")
+	gotConn, err := cli.Inspect(context.Background(), "remote-app")
+	if err != nil {
+		t.Fatalf("Inspect with CONTAINER_CONNECTION: %v", err)
+	}
+	if gotConn.Target == nil || gotConn.Target.Mode != "remote" || gotConn.Target.Connection != "prod-box" || gotConn.Target.URL != "" {
+		t.Fatalf("expected pinned --connection target, got %+v", gotConn.Target)
+	}
+
+	// Non-empty explicit CONTAINER_HOST is preserved.
+	t.Setenv("CONTAINER_CONNECTION", "")
+	t.Setenv("CONTAINER_HOST", "ssh://user@host/run/podman.sock")
+	gotURL, err := cli.Inspect(context.Background(), "remote-app")
+	if err != nil {
+		t.Fatalf("Inspect with CONTAINER_HOST: %v", err)
+	}
+	if gotURL.Target == nil || gotURL.Target.Mode != "remote" || gotURL.Target.URL != "ssh://user@host/run/podman.sock" || gotURL.Target.Connection != "" {
+		t.Fatalf("expected pinned --url target, got %+v", gotURL.Target)
+	}
+
+	var sawConn, sawURL bool
+	for _, call := range testenv.PodmanCalls(t, logPath) {
+		for i, arg := range call {
+			if arg == "--connection" && i+1 < len(call) && call[i+1] == "prod-box" {
+				sawConn = true
+			}
+			if arg == "--url" && i+1 < len(call) && call[i+1] == "ssh://user@host/run/podman.sock" {
+				sawURL = true
+			}
+		}
+	}
+	if !sawConn || !sawURL {
+		t.Fatalf("expected both explicit --connection and --url calls recorded: conn=%v url=%v", sawConn, sawURL)
+	}
+}
+
+func TestPodmanNeverStartedPurgeAndReclaim(t *testing.T) {
+	if testing.Short() {
+		t.Skip("fake Podman executable")
+	}
+	exe, state, _ := testenv.FakePodman(t)
+	cli := podman.CLI{Executable: exe}
+	unused := sampleRow("c", "created-only", false)
+	unused.StartedAt = ""
+	reclaimedRow := sampleRow("d", "created-then-started", false)
+	reclaimedRow.StartedAt = ""
+	testenv.WritePodman(t, state, unused, reclaimedRow)
+
+	// Never started at burial and still never started -> Remove purges cleanly.
+	gotUnused, err := cli.Inspect(context.Background(), "created-only")
+	if err != nil || gotUnused.StartedAt != "" {
+		t.Fatalf("Inspect unused: got=%+v err=%v", gotUnused, err)
+	}
+	reclaimed, err := cli.Remove(context.Background(), gotUnused.Identity, nil)
+	if err != nil || reclaimed {
+		t.Fatalf("Remove never-started container: reclaimed=%v err=%v", reclaimed, err)
+	}
+	if _, err := cli.Inspect(context.Background(), gotUnused.ID); !errors.Is(err, podman.ErrNotFound) {
+		t.Fatalf("expected never-started container removed, got %v", err)
+	}
+
+	// Never started at burial, then started once and stopped -> Remove preserves as reclaimed.
+	gotReclaimed, err := cli.Inspect(context.Background(), "created-then-started")
+	if err != nil || gotReclaimed.StartedAt != "" {
+		t.Fatalf("Inspect reclaimed candidate: got=%+v err=%v", gotReclaimed, err)
+	}
+	if err := cli.Start(context.Background(), gotReclaimed.Identity); err != nil {
+		t.Fatal(err)
+	}
+	if err := cli.Stop(context.Background(), gotReclaimed.Identity, nil); err != nil {
+		t.Fatal(err)
+	}
+	reclaimed, err = cli.Remove(context.Background(), gotReclaimed.Identity, nil)
+	if err != nil || !reclaimed {
+		t.Fatalf("expected reclaimed=true after starting never-started container, got reclaimed=%v err=%v", reclaimed, err)
+	}
+	if _, err := cli.Inspect(context.Background(), gotReclaimed.ID); err != nil {
+		t.Fatalf("reclaimed container must be preserved: %v", err)
 	}
 }

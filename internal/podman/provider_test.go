@@ -118,11 +118,14 @@ func TestContainerProviderContractAndAdmission(t *testing.T) {
 	podC := sampleRow("b", "pod-member", true)
 	podC.Target = validTarget()
 	podC.Pod = strings.Repeat("9", 64)
+	svcC := sampleRow("d", "kube-service", true)
+	svcC.Target = validTarget()
+	svcC.IsService = true
 	rmC := sampleRow("c", "rm-only", true)
 	rmC.Target = validTarget()
 	rmC.AutoRemove = true
 
-	client := &stubClient{rows: map[string]podman.Container{c.ID: c, podC.ID: podC, rmC.ID: rmC}}
+	client := &stubClient{rows: map[string]podman.Container{c.ID: c, podC.ID: podC, svcC.ID: svcC, rmC.ID: rmC}}
 	prov := podman.NewContainerProvider(client)
 
 	if prov.Kind() != podman.KindContainer || !prov.RequireElapsedRetention() || !prov.ExcludeFromRecycleMode() {
@@ -133,6 +136,12 @@ func TestContainerProviderContractAndAdmission(t *testing.T) {
 	}
 	if _, err := prov.Inspect(context.Background(), "pod-member"); !errors.Is(err, podman.ErrPodMember) {
 		t.Fatalf("expected ErrPodMember on Pod container, got %v", err)
+	}
+	if _, err := prov.Inspect(context.Background(), "kube-service"); !errors.Is(err, podman.ErrPodMember) {
+		t.Fatalf("expected ErrPodMember on IsService container, got %v", err)
+	}
+	if _, err := prov.Verify(context.Background(), podman.EncodeContainerCredential(svcC.Identity)); !errors.Is(err, podman.ErrPodMember) {
+		t.Fatalf("expected ErrPodMember on Verify of IsService container, got %v", err)
 	}
 	if _, err := prov.Inspect(context.Background(), "rm-only"); !errors.Is(err, podman.ErrAutoRemove) {
 		t.Fatalf("expected ErrAutoRemove on --rm container, got %v", err)
@@ -160,13 +169,25 @@ func TestContainerProviderContractAndAdmission(t *testing.T) {
 		t.Fatalf("Bury evidence = %+v err=%v", gotEv, err)
 	}
 
-	// Verify detects reclaimed when StartedAt drifts.
+	// Verify detects reclaimed when StartedAt drifts, including from zero StartedAt.
 	drifted := client.rows[c.ID]
 	drifted.StartedAt = time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC).Format(time.RFC3339Nano)
 	client.rows[c.ID] = drifted
 	obs, err := prov.Verify(context.Background(), *gotEv.Updated)
 	if err != nil || obs.Verdict != extres.VerdictReclaimed {
 		t.Fatalf("expected VerdictReclaimed on StartedAt drift, got obs=%+v err=%v", obs, err)
+	}
+	zeroID := c.Identity
+	zeroID.StartedAt = ""
+	obs, err = prov.Verify(context.Background(), podman.EncodeContainerCredential(zeroID))
+	if err != nil || obs.Verdict != extres.VerdictReclaimed {
+		t.Fatalf("expected VerdictReclaimed when never-started burial gained StartedAt, got obs=%+v err=%v", obs, err)
+	}
+	drifted.StartedAt = ""
+	client.rows[c.ID] = drifted
+	obs, err = prov.Verify(context.Background(), podman.EncodeContainerCredential(zeroID))
+	if err != nil || obs.Verdict != extres.VerdictPresent {
+		t.Fatalf("expected VerdictPresent when never-started burial remains unstarted, got obs=%+v err=%v", obs, err)
 	}
 
 	// Resurrect & Purge.

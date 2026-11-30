@@ -29,11 +29,17 @@ func sameTarget(a, b *Target) bool {
 }
 
 // Reclaimed compares engine-reported StartedAt timestamps, never local wall clocks.
+// A container that was never started at burial (zero StartedAt) and remains
+// stopped with a zero StartedAt at purge was never reclaimed and may be purged;
+// starting it once (non-zero StartedAt or currently running) marks it reclaimed.
 func (c Container) Reclaimed(stopped Identity) (bool, error) {
 	if c.Running {
 		return true, nil
 	}
-	if stopped.StartedAt == "" || c.StartedAt == "" {
+	if stopped.StartedAt == "" {
+		return c.StartedAt != "", nil
+	}
+	if c.StartedAt == "" {
 		return false, errors.New("cannot verify podman container start time at burial; container kept; use obit resurrect to reclaim it")
 	}
 	return c.StartedAt != stopped.StartedAt, nil

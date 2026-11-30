@@ -10,13 +10,14 @@ import (
 )
 
 type container struct {
-	ID      string `json:"Id"`
-	Created time.Time
-	Name    string
-	Pod     string
-	PodName string
-	IsInfra bool
-	State   struct {
+	ID        string `json:"Id"`
+	Created   time.Time
+	Name      string
+	Pod       string
+	PodName   string
+	IsInfra   bool
+	IsService bool
+	State     struct {
 		Running   bool
 		StartedAt time.Time
 	}
@@ -56,9 +57,15 @@ func run() error {
 		time.Sleep(8 * time.Second)
 		return nil
 	}
-	args, conn, url := commandArgs(os.Args[1:])
+	args, conn, url, err := commandArgs(os.Args[1:])
+	if err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		return fmt.Errorf("missing command")
+	}
+	if url != "" && os.Getenv("OBIT_FAKE_PODMAN_REJECT_URL") == "1" {
+		return fmt.Errorf("cannot connect to Podman via --url %s: ssh identity required", url)
 	}
 	if os.Getenv("OBIT_FAKE_PODMAN_AFTER_STOP_HANG") == args[0] {
 		if _, err := os.Stat(os.Getenv("OBIT_FAKE_PODMAN_STATE") + ".stopped"); err == nil {
@@ -67,6 +74,9 @@ func run() error {
 	}
 	if args[0] == "info" {
 		return emitInfo(conn, url)
+	}
+	if len(args) >= 3 && args[0] == "system" && args[1] == "connection" && args[2] == "list" {
+		return emitConnections()
 	}
 	path := statePath(conn, url)
 	data, err := os.ReadFile(path)
@@ -92,9 +102,19 @@ func run() error {
 	return action(path, args, rows)
 }
 
-func commandArgs(args []string) (rest []string, conn, url string) {
-	conn = os.Getenv("CONTAINER_CONNECTION")
-	url = os.Getenv("CONTAINER_HOST")
+func commandArgs(args []string) (rest []string, conn, url string, err error) {
+	if v, ok := os.LookupEnv("CONTAINER_CONNECTION"); ok {
+		if strings.TrimSpace(v) == "" {
+			return nil, "", "", fmt.Errorf("cannot connect to Podman: empty CONTAINER_CONNECTION triggers remote mode")
+		}
+		conn = v
+	}
+	if v, ok := os.LookupEnv("CONTAINER_HOST"); ok {
+		if strings.TrimSpace(v) == "" {
+			return nil, "", "", fmt.Errorf("cannot connect to Podman: empty CONTAINER_HOST triggers remote mode")
+		}
+		url = v
+	}
 	for len(args) >= 2 {
 		switch args[0] {
 		case "--connection":
@@ -104,15 +124,28 @@ func commandArgs(args []string) (rest []string, conn, url string) {
 			url, conn = args[1], ""
 			args = args[2:]
 		default:
-			return args, conn, url
+			return args, conn, url, nil
 		}
 	}
-	return args, conn, url
+	return args, conn, url, nil
+}
+
+func emitConnections() error {
+	if os.Getenv("OBIT_FAKE_PODMAN_CONNECTIONS_FAIL") != "" {
+		return fmt.Errorf("system connection list unavailable")
+	}
+	raw := os.Getenv("OBIT_FAKE_PODMAN_CONNECTIONS")
+	if raw == "" {
+		raw = "[]"
+	}
+	_, err := fmt.Fprintln(os.Stdout, raw)
+	return err
 }
 
 func statePath(conn, url string) string {
 	path := os.Getenv("OBIT_FAKE_PODMAN_STATE")
-	if conn != "" || url != "" {
+	defaultConn := os.Getenv("OBIT_FAKE_PODMAN_DEFAULT_CONN")
+	if (conn != "" && conn != defaultConn) || url != "" {
 		return path + ".other"
 	}
 	return path
@@ -123,7 +156,8 @@ func emitInfo(conn, url string) error {
 	if graphRoot == "" {
 		graphRoot = "/var/tmp/fake-podman-storage"
 	}
-	if conn != "" {
+	defaultConn := os.Getenv("OBIT_FAKE_PODMAN_DEFAULT_CONN")
+	if conn != "" && conn != defaultConn {
 		graphRoot = "/remote/" + conn
 	} else if url != "" {
 		graphRoot = "/remote/" + url
@@ -132,12 +166,17 @@ func emitInfo(conn, url string) error {
 	if host == "" {
 		host = "fake-podman-host"
 	}
+	remoteSocket := url
+	if remoteSocket == "" {
+		remoteSocket = os.Getenv("OBIT_FAKE_PODMAN_REMOTE_SOCKET")
+	}
+	serviceIsRemote := conn != "" || url != "" || os.Getenv("OBIT_FAKE_PODMAN_SERVICE_IS_REMOTE") == "1"
 	reply := map[string]any{
 		"host": map[string]any{
 			"hostname":        host,
 			"os":              "linux",
-			"serviceIsRemote": conn != "" || url != "",
-			"remoteSocket":    map[string]any{"path": url},
+			"serviceIsRemote": serviceIsRemote,
+			"remoteSocket":    map[string]any{"path": remoteSocket},
 			"security":        map[string]any{"rootless": true},
 		},
 		"store": map[string]any{

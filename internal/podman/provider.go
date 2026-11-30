@@ -162,11 +162,8 @@ func observeContainer(want Identity, got Container) (extres.Observation, error) 
 	if got.AutoRemove {
 		return extres.Observation{Verdict: extres.VerdictPresent, Active: got.Running, Detail: ErrAutoRemove.Error(), Updated: &updated}, ErrAutoRemove
 	}
-	if want.StartedAt != "" {
-		reclaimed, err := got.Reclaimed(want)
-		if err == nil && reclaimed {
-			return extres.Observation{Verdict: extres.VerdictReclaimed, Active: got.Running, Detail: ErrReclaimed.Error(), Updated: &updated}, nil
-		}
+	if reclaimed, err := got.Reclaimed(want); err == nil && reclaimed {
+		return extres.Observation{Verdict: extres.VerdictReclaimed, Active: got.Running, Detail: ErrReclaimed.Error(), Updated: &updated}, nil
 	}
 	return extres.Observation{Verdict: extres.VerdictPresent, Active: got.Running, Updated: &updated}, nil
 }

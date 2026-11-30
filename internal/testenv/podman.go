@@ -67,6 +67,7 @@ func WritePodman(t *testing.T, statePath string, rows ...podman.Container) {
 			"Pod":        row.Pod,
 			"PodName":    row.PodName,
 			"IsInfra":    row.IsInfra,
+			"IsService":  row.IsService,
 			"State":      stateObj,
 			"Config":     map[string]any{"Labels": row.Labels, "StopTimeout": row.StopTimeout},
 			"HostConfig": map[string]bool{"AutoRemove": row.AutoRemove},

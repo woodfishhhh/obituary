@@ -34,6 +34,12 @@ func TestContainerProviderDiscoverFiltersAndAttributes(t *testing.T) {
 	podRow.Pod = strings.Repeat("9", 64)
 	podRow.Binds = []string{projectRoot}
 
+	serviceRow := sampleRow("9", "kube-service", true)
+	serviceRow.Target = validTarget()
+	serviceRow.Created = inWindow
+	serviceRow.IsService = true
+	serviceRow.Binds = []string{projectRoot}
+
 	autoRmRow := sampleRow("4", "rm-container", true)
 	autoRmRow.Target = validTarget()
 	autoRmRow.Created = inWindow
@@ -64,6 +70,7 @@ func TestContainerProviderDiscoverFiltersAndAttributes(t *testing.T) {
 		composeRow.ID:     composeRow,
 		bindRow.ID:        bindRow,
 		podRow.ID:         podRow,
+		serviceRow.ID:     serviceRow,
 		autoRmRow.ID:      autoRmRow,
 		oldRow.ID:         oldRow,
 		zeroCreatedRow.ID: zeroCreatedRow,
