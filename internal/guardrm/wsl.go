@@ -13,8 +13,17 @@ const (
 )
 
 func nativeEqualsCommand(word string) bool {
-	name := strings.TrimSuffix(commandBase(word), ".exe")
-	return name == "docker" || name == "wsl"
+	switch strings.TrimSuffix(commandBase(word), ".exe") {
+	case "docker", "docker-compose", "podman", "podman-compose", "wsl":
+		return true
+	}
+	return false
+}
+
+// wrappedDeletion keeps what nested cmd and PowerShell wrappers report to WSL
+// and container data deletions; other nested commands stay out of scope.
+func wrappedDeletion(found string) bool {
+	return strings.Contains(found, "wsl --unregister") || strings.HasPrefix(found, "docker") || strings.HasPrefix(found, "podman")
 }
 
 func safeWSLDistroName(name string) bool {
@@ -142,7 +151,8 @@ func joinCmdArgs(args []string) string {
 }
 
 // cmdLineWSLDeletion scans a CMD command string statically for command-position
-// wsl --unregister (or nested cmd/powershell wrappers). Other CMD commands pass.
+// wsl --unregister and Docker/Podman data deletions (or nested cmd/powershell
+// wrappers). Other CMD commands pass.
 func cmdLineWSLDeletion(s string, depth int) string {
 	if depth >= maxWrapperDepth {
 		return ""
@@ -360,7 +370,7 @@ func psCommandTailWSLDeletion(rest []string, depth int) string {
 
 func psScriptWSLDeletion(script string, depth int) string {
 	found := powerShellDeletionDepth(script, depth)
-	if strings.Contains(found, "wsl --unregister") {
+	if wrappedDeletion(found) {
 		return found
 	}
 	return ""
@@ -371,13 +381,19 @@ func wslWrapperWords(first string, args []string, depth int) string {
 	if strings.ContainsRune(base, 0) {
 		return ""
 	}
-	switch strings.TrimSuffix(base, ".exe") {
+	switch name := strings.TrimSuffix(base, ".exe"); name {
 	case "wsl":
 		return wslDeletion(args)
 	case "cmd":
 		return cmdWSLDeletion(args, depth)
 	case "powershell", "pwsh":
 		return psWrapperWSLDeletion(args, depth)
+	case "docker":
+		return dockerDeletion(args)
+	case "podman":
+		return podmanDeletion(args)
+	case "docker-compose", "podman-compose":
+		return composeDeletion(name, args)
 	}
 	return ""
 }
