@@ -294,20 +294,31 @@ def nautilus():
     expandable = [n for n in root if n.getState().contains(pyatspi.STATE_EXPANDABLE)]
     assert len(expandable) == 1, f"the context menu has {len(root)} items and {len(expandable)} submenus, expected exactly the Scripts submenu"
     press(expandable[0])
-    scripts_page = poll(lambda: page() != tuple(n.getState().contains(pyatspi.STATE_EXPANDABLE) for n in root) and menu_items(), 10, "the Scripts page")
+    scripts_page = poll(lambda: (items := menu_items()) and 2 <= len(items) < len(root) and items, 10, "the Scripts page")
     scripts = shot("nautilus-scripts-page")
     read_popup(scripts, geometry(pwin))
     assert len(scripts_page) >= 2, "the Scripts page lists no folder"
     press(scripts_page[1])  # [0] is the back row, [1] the FileTomb folder
-    obit_page = poll(lambda: len(menu_items()) >= 7 and menu_items(), 10, "the FileTomb page with its six actions")
+    # Wait for GTK4's popover stack transition to finish so the previous Scripts
+    # page items are no longer STATE_SHOWING alongside the 7 FileTomb items.
+    try:
+        obit_page = poll(lambda: (items := menu_items()) and len(items) == 7 and items, 10, "the FileTomb page to settle to 7 items")
+    except RuntimeError:
+        items = poll(lambda: len(menu_items()) >= 7 and menu_items(), 5, "the FileTomb page with its six actions")
+        filtered = [n for n in items if n not in scripts_page]
+        obit_page = filtered if len(filtered) >= 7 else items
+    time.sleep(.3)
     filetomb = shot("nautilus-filetomb-page")
     rows = read_popup(filetomb, geometry(pwin))
     action_rows(rows, DIR_ROWS, "nautilus FileTomb page")
     seven = row_for(rows, "7 days")
-    index = [r["y"] for r in rows].index(seven["y"]) if len(rows) == len(obit_page) else 2  # [0] is the back row
-    log(f"NAUTILUS pressing menu item {index} of {len(obit_page)}, read as {rows[min(index, len(rows) - 1)]['text']!r}")
+    row_index = [r["y"] for r in rows].index(seven["y"])
+    log(f"NAUTILUS pressing menu item {row_index} of {len(obit_page)} (rows={len(rows)}), read as {seven['text']!r} at ({seven['x']},{seven['y']})")
     record("nautilus-menu", "PASS", f"Scripts page {len(scripts_page)} entries; FileTomb page {len(obit_page)} entries: {[r['text'] for r in rows]}")
-    press(obit_page[index])
+    if len(rows) == len(obit_page):
+        press(obit_page[row_index])
+    else:
+        mouse(seven["x"], seven["y"], "1")
     time.sleep(1.5)
     shot("nautilus-after-click")
     got = expect_ledger("nautilus-7d", [NSAMPLE])
