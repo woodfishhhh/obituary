@@ -9,10 +9,11 @@ import (
 )
 
 type plan struct {
-	version string
-	channel string
-	dir     string
-	source  string
+	version  string
+	channel  string
+	dir      string
+	source   string
+	wingetID string
 }
 
 // CanApply reports channel support, independently of whether a release is newer.
@@ -47,7 +48,13 @@ func newPlan(channel, exe, current, target string) (plan, error) {
 	if !Newer(current, target) {
 		return plan{}, errors.New("no newer stable release; run obit update --check to refresh release information")
 	}
-	return plan{strings.TrimPrefix(target, "v"), channel, filepath.Dir(exe), DetectSource(exe)}, nil
+	return plan{
+		version:  strings.TrimPrefix(target, "v"),
+		channel:  channel,
+		dir:      filepath.Dir(exe),
+		source:   DetectSource(exe),
+		wingetID: wingetPackageID(exe),
+	}, nil
 }
 
 func (p plan) script() string {
@@ -65,7 +72,11 @@ func (p plan) argv(script string) []string {
 	case "scoop":
 		return []string{"scoop", "update", "obituary"}
 	case "winget":
-		return []string{"winget", "upgrade", "--id", wingetPackageID(filepath.Join(p.dir, "obit.exe")), "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}
+		id := p.wingetID
+		if id == "" {
+			id = wingetPackageID(filepath.Join(p.dir, "obit.exe"))
+		}
+		return []string{"winget", "upgrade", "--id", id, "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}
 	case "homebrew":
 		return []string{"brew", "upgrade", "--cask", "obituary"}
 	}

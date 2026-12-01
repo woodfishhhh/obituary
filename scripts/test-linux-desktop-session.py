@@ -63,7 +63,7 @@ def probe():
 
     layout = until(populated)
     labels = [s for _, _, s in layout]
-    for name in ['Open Obituary', 'Recently buried', 'Expiring soon', 'Pause', 'Open data directory', 'Quit']:
+    for name in ['Open FileTomb', 'Recently buried', 'Expiring soon', 'Pause', 'Open data directory', 'Quit']:
         assert any(label.startswith(name) for label in labels), (name, labels)
     (evidence / 'registered-menu.json').write_text(json.dumps(dict(sender=sender, item=path, menu=menu_path, rows=layout), indent=2))
     # A private GTK observer renders the actual menu labels; this is not a GNOME panel screenshot.

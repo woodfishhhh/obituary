@@ -40,9 +40,9 @@ echo 'calendar fixture' > "$HOME/calendar-note"
 test ! -e "$HOME/restore-note"
 "$BIN/obit" list
 "$BIN/obit-gui" & gui=$!
-window_for() { timeout 20 xdotool search --sync --all --onlyvisible --pid "$1" --name '^Obituary' | head -1; }
+window_for() { timeout 20 xdotool search --sync --all --onlyvisible --pid "$1" --name '^FileTomb' | head -1; }
 win=$(window_for "$gui")
-test "$(xdotool getwindowname "$win")" = "Obituary ($OBIT_HOME)"
+test "$(xdotool getwindowname "$win")" = "FileTomb ($OBIT_HOME)"
 for _ in $(seq 1 80); do
   import -window "$win" "$EVIDENCE/calendar-live.png"
   pixels=$(identify -format '%[standard_deviation]' "$EVIDENCE/calendar-live.png" 2>/dev/null || true)
@@ -56,7 +56,7 @@ test -s "$EVIDENCE/calendar-live.png"
 OBIT_HOME="$HOME/other" "$BIN/obit-gui" & other=$!
 otherwin=$(window_for "$other")
 test "$win" != "$otherwin"
-test "$(xdotool getwindowname "$otherwin")" = "Obituary ($HOME/other)"
+test "$(xdotool getwindowname "$otherwin")" = "FileTomb ($HOME/other)"
 for home in "$OBIT_HOME" "$HOME/other"; do
   rc=0; OBIT_HOME="$home" timeout 15 "$BIN/obit-gui" || rc=$?; test "$rc" = 1
 done
