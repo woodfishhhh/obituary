@@ -14,10 +14,13 @@ import (
 
 func NewCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "context-menu <resurrect|policy> <path>...", Hidden: true, Args: cobra.MinimumNArgs(2),
+		Use: "context-menu <resurrect|policy> [path]...", Hidden: true, Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch args[0] {
 			case "policy":
+				if len(args) < 2 {
+					return errors.New(cmdutil.Text("cli.context_menu.policy_requires_path"))
+				}
 				return proposePolicies(cmd, args[1:])
 			case "resurrect":
 				return resurrectLatest(cmd)

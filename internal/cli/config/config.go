@@ -11,6 +11,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/config"
+	"github.com/woodfishhhh/obituary/internal/contextmenu"
 	"github.com/woodfishhhh/obituary/internal/i18n"
 	"github.com/woodfishhhh/obituary/internal/integrate"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
@@ -87,6 +88,7 @@ func applyLanguage(language string) error {
 	if err := integrate.Apply([]integrate.Change{change}); err != nil {
 		return err
 	}
+	_ = contextmenu.SyncShellLanguage(language)
 	fmt.Printf("language = %q\n", language)
 	return nil
 }

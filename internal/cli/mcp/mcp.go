@@ -8,7 +8,7 @@ import (
 
 func NewCmd(version string) *cobra.Command {
 	return &cobra.Command{
-		Use: "mcp", Short: "Serve Obituary tools over MCP stdio", Args: cobra.NoArgs,
+		Use: "mcp", Short: "Serve FileTomb tools over MCP stdio", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			svc, err := cmdutil.Open()
 			if err != nil {

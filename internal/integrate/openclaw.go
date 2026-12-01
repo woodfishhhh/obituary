@@ -57,7 +57,7 @@ func PlanOpenClaw(s Scope, commands Commands, uninstall bool) ([]Change, error) 
 		}
 		assets = append(assets, block)
 	} else {
-		manual = manual.described(describe(`%s%s`, manual.display, describe("; global workspace rules have no unique target: add Obituary instructions to the active agent workspace AGENTS.md manually")))
+		manual = manual.described(describe(`%s%s`, manual.display, describe("; global workspace rules have no unique target: add FileTomb instructions to the active agent workspace AGENTS.md manually")))
 	}
 	return append(assets, manual), nil
 }
@@ -73,7 +73,7 @@ func PlanOpenClawMCP(s Scope, executable string, uninstall bool) ([]Change, erro
 		if err != nil {
 			return nil, err
 		}
-		operation = describe("set mcp.servers.obituary to %s only if absent or owned by Obituary", string(entry))
+		operation = describe("set mcp.servers.obituary to %s only if absent or owned by FileTomb", string(entry))
 	}
 	return []Change{Change{Path: config, Action: "preserve", Manual: true}.described(describe("manual MCP step required: in the OpenClaw Control UI for %s, %s; Gateway owns this JSON5 state; confirm native local Windows execution, then reload it yourself; project MCP activation also uses this Gateway configuration", config, operation))}, nil
 }

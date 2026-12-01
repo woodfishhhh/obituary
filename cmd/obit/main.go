@@ -60,7 +60,7 @@ func main() {
 func newRoot(args []string) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "obit",
-		Short:         "Obituary (讣告), the trash bin for AI agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from",
+		Short:         "FileTomb (文件墓碑), the trash bin & lifespan guard for AI coding agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from (CLI: obit)",
 		Version:       buildinfo.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,

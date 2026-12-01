@@ -31,7 +31,7 @@ func TestExplorerMenuCommandFlow(t *testing.T) {
 	notices := 0
 	notify := func(title, message string) error {
 		notices++
-		if title != "讣告：操作完成" || message == "" {
+		if title != "文件墓碑：操作完成" || message == "" {
 			t.Fatal(title, message)
 		}
 		return nil

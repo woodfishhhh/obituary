@@ -33,7 +33,11 @@ func (r *lockedRegistry) CompareAndSwap(c Change) error {
 	if !reflect.DeepEqual(r.trees[c.Path], c.Before) {
 		return errors.New("changed")
 	}
-	r.trees[c.Path] = c.After
+	if c.After == nil {
+		delete(r.trees, c.Path)
+	} else {
+		r.trees[c.Path] = c.After
+	}
 	return nil
 }
 

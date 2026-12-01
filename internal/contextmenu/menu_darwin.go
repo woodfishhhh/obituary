@@ -48,3 +48,11 @@ func nativeMenus(exe string, lang i18n.Language) (map[string]Tree, error) {
 	}
 	return files, nil
 }
+
+func legacyMenus() ([]string, error) {
+	home, err := userdirs.Home()
+	if err != nil {
+		return nil, err
+	}
+	return legacyDarwinMenuPaths(home), nil
+}

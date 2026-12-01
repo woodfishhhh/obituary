@@ -10,14 +10,17 @@ import (
 func TestApplyArgv(t *testing.T) {
 	for _, tc := range []struct {
 		channel string
+		exe     string
 		want    []string
 	}{
-		{"scoop", []string{"scoop", "update", "obituary"}},
-		{"winget", []string{"winget", "upgrade", "--id", "woodfishhhh.Obituary", "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}},
-		{"homebrew", []string{"brew", "upgrade", "--cask", "obituary"}},
+		{"scoop", "obit", []string{"scoop", "update", "obituary"}},
+		{"winget", "obit", []string{"winget", "upgrade", "--id", "woodfishhhh.FileTomb", "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}},
+		{"winget", `C:\Users\test\AppData\Local\Microsoft\WinGet\Packages\woodfishhhh.FileTomb_abc\obit.exe`, []string{"winget", "upgrade", "--id", "woodfishhhh.FileTomb", "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}},
+		{"winget", `C:\Users\test\AppData\Local\Microsoft\WinGet\Packages\woodfishhhh.Obituary_abc\obit.exe`, []string{"winget", "upgrade", "--id", "woodfishhhh.Obituary", "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}},
+		{"homebrew", "obit", []string{"brew", "upgrade", "--cask", "obituary"}},
 	} {
-		t.Run(tc.channel, func(t *testing.T) {
-			p, err := newPlan(tc.channel, "obit", "1.3.2", "v1.4.0")
+		t.Run(tc.channel+"/"+filepath.Base(filepath.Dir(tc.exe)), func(t *testing.T) {
+			p, err := newPlan(tc.channel, tc.exe, "1.3.2", "v1.4.0")
 			if err != nil || !reflect.DeepEqual(p.argv(""), tc.want) {
 				t.Fatalf("plan=%+v argv=%q err=%v", p, p.argv(""), err)
 			}

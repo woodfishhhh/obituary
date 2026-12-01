@@ -25,6 +25,9 @@ func TestWinRTHStringPreservesUTF16(t *testing.T) {
 			if equal, _, err := compare.Call(buffer, uintptr(size), uintptr(unsafe.Pointer(&expected[0])), uintptr(size), 0); equal != 2 {
 				t.Fatalf("HSTRING differs from %q: %v", value, err)
 			}
+			if got := hstringToString(handle); got != value {
+				t.Fatalf("hstringToString = %q, want %q", got, value)
+			}
 			return nil
 		}); err != nil {
 			t.Fatal(err)

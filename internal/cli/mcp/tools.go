@@ -230,7 +230,7 @@ func statsMCP(svc *lifecycle.Service, _ struct{}) mcpReply {
 		DeleteGuard guardrm.Counts `json:"deleteGuard"`
 	}{sum, counts}, err)
 	if sum.QuotaPendingCount > 0 {
-		reply.Warning = "Oversized item(s) exceeded graveyard.max_size and are waiting in pending decisions (obit_proposals); do not bypass Obituary with raw rm."
+		reply.Warning = "Oversized item(s) exceeded graveyard.max_size and are waiting in pending decisions (obit_proposals); do not bypass FileTomb with raw rm."
 	}
 	return reply
 }

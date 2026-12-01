@@ -232,7 +232,7 @@ func TestDeleteGuardMutations(t *testing.T) {
 			"./internal/cli/stats", "TestDeleteStatsWithLongCommand"},
 		{"long-denial", "internal/hook/delete_guard.go",
 			"return deleteReason(equivalent, summary), nil",
-			`full := fmt.Sprintf("Obituary's delete guard is on: ` + "`%s`" + ` provides restorable deletion; ` + "`obit resurrect`" + ` restores graveyard entries.", equivalent); if len(full) > maxContext { return "", nil }; return deleteReason(equivalent, summary), nil`,
+			`full := fmt.Sprintf("FileTomb's delete guard is on: ` + "`%s`" + ` provides restorable deletion; ` + "`obit resurrect`" + ` restores graveyard entries.", equivalent); if len(full) > maxContext { return "", nil }; return deleteReason(equivalent, summary), nil`,
 			"./internal/hook", "TestPreToolUseLongCommandStillDenies"},
 		{"unsupported-rm-options", "internal/guardrm/options.go",
 			`case "--preserve-root":`, `case "--preserve-root", "--preserve-root=all", "--one-file-system":`,

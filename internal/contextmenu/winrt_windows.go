@@ -15,16 +15,18 @@ import (
 // shells out to PowerShell; go-ole's winrt.go counts runes rather than UTF-16 units
 // for HSTRING, truncating non-BMP filenames. Neither fits this direct native path.
 var (
-	combase                = windows.NewLazySystemDLL("combase.dll")
-	roInitialize           = combase.NewProc("RoInitialize")
-	roUninitialize         = combase.NewProc("RoUninitialize")
-	roActivateInstance     = combase.NewProc("RoActivateInstance")
-	roGetActivationFactory = combase.NewProc("RoGetActivationFactory")
-	windowsCreateString    = combase.NewProc("WindowsCreateString")
-	windowsDeleteString    = combase.NewProc("WindowsDeleteString")
+	combase                   = windows.NewLazySystemDLL("combase.dll")
+	roInitialize              = combase.NewProc("RoInitialize")
+	roUninitialize            = combase.NewProc("RoUninitialize")
+	roActivateInstance        = combase.NewProc("RoActivateInstance")
+	roGetActivationFactory    = combase.NewProc("RoGetActivationFactory")
+	windowsCreateString       = combase.NewProc("WindowsCreateString")
+	windowsDeleteString       = combase.NewProc("WindowsDeleteString")
+	windowsGetStringRawBuffer = combase.NewProc("WindowsGetStringRawBuffer")
+	rtlMoveMemory             = windows.NewLazySystemDLL("kernel32.dll").NewProc("RtlMoveMemory")
 )
 
-type runtimeObject struct{ vtable *[16]uintptr }
+type runtimeObject struct{ vtable *[32]uintptr }
 
 //go:uintptrescapes
 func (o *runtimeObject) call(method int, args ...uintptr) uintptr {
@@ -84,4 +86,26 @@ func (o *runtimeObject) query(iid *windows.GUID) (*runtimeObject, error) {
 	var result *runtimeObject
 	err := winrtError(o.call(0, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&result))), "query WinRT interface")
 	return result, err
+}
+
+func hstringToString(handle uintptr) string {
+	if handle == 0 {
+		return ""
+	}
+	var length uint32
+	ptr, _, _ := windowsGetStringRawBuffer.Call(handle, uintptr(unsafe.Pointer(&length)))
+	if ptr == 0 || length == 0 {
+		return ""
+	}
+	buf := make([]uint16, length)
+	_, _, _ = rtlMoveMemory.Call(uintptr(unsafe.Pointer(&buf[0])), ptr, uintptr(length)*2)
+	return windows.UTF16ToString(buf)
+}
+
+func takeHString(handle uintptr) string {
+	if handle == 0 {
+		return ""
+	}
+	defer windowsDeleteString.Call(handle)
+	return hstringToString(handle)
 }

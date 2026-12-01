@@ -51,6 +51,6 @@ func composeRuleChanges(changes []Change) (Change, error) {
 	}
 	first.Action, first.data = "unchanged", nil
 	first = setIntegrationData(first, data)
-	first.Detail = "combined Obituary rule blocks; surrounding user text retained"
+	first.Detail = "combined FileTomb rule blocks; surrounding user text retained"
 	return first, nil
 }

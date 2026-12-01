@@ -17,6 +17,27 @@ import (
 // ContextMenuRegistry is injectable so command tests never register real verbs.
 var ContextMenuRegistry = contextmenu.UserRegistry
 
+func printWindowsMenuPlan(out io.Writer, plan *contextmenu.WindowsMenuPlan) {
+	if plan == nil {
+		return
+	}
+	switch plan.SparseAction {
+	case "register":
+		fmt.Fprintf(out, cmdutil.Text("cli.init.win11_preview_register"), cmdutil.Column(cmdutil.Localizer(), cmdutil.Localizer().Label("create")), contextmenu.SparsePackageName, plan.SparseDir, plan.ExternalLocation)
+	case "remove":
+		fmt.Fprintf(out, cmdutil.Text("cli.init.win11_preview_remove"), cmdutil.Column(cmdutil.Localizer(), cmdutil.Localizer().Label("remove")), contextmenu.SparsePackageName, plan.SparseDir)
+	}
+	if plan.ShellLanguage != "" {
+		fmt.Fprintf(out, cmdutil.Text("cli.init.win11_preview_lang"), cmdutil.Column(cmdutil.Localizer(), cmdutil.Localizer().Label("update")), contextmenu.ShellRegKey, plan.ShellLanguage)
+	}
+	if plan.RemoveShellLang {
+		fmt.Fprintf(out, cmdutil.Text("cli.init.win11_preview_remove_lang"), cmdutil.Column(cmdutil.Localizer(), cmdutil.Localizer().Label("remove")), contextmenu.ShellRegKey)
+	}
+	for _, change := range plan.RegistryChanges {
+		printContextMenuChange(out, change)
+	}
+}
+
 func printContextMenuChange(out io.Writer, change contextmenu.Change) {
 	action, tree := "update", change.After
 	if change.Before == nil {

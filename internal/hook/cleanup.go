@@ -40,7 +40,7 @@ func stopCleanup(e *auto.Engine, root, session string) (delivery, error) {
 	if claimed, err := e.MarkCleanup(root, session, auto.CleanupAsked); err != nil || !claimed {
 		return delivery{}, err
 	}
-	text := fmt.Sprintf("Obituary (讣告) session check, made once per session: this session created %s that %s no lifespan and that Git does not track: %s. "+
+	text := fmt.Sprintf("FileTomb (文件墓碑) session check, made once per session: this session created %s that %s no lifespan and that Git does not track: %s. "+
 		"Scratch among them (debug scripts, logs, screenshots, temporary output) gets a lifespan with `obit mark <path> 2d`, or goes to the graveyard now with `obit bury <path>`; "+
 		"deliverables stay where they are. Only the files listed here are in question.",
 		textutil.Count(len(files), "file"), plural(len(files), "has", "have"), listCleanup(files, root))
@@ -62,7 +62,7 @@ func earlierCleanups(e *auto.Engine, root string, context *delivery) {
 			}
 			continue
 		}
-		text := fmt.Sprintf("Obituary (讣告): an earlier agent session in this project created %s that still %s no lifespan and that Git does not track: %s. "+
+		text := fmt.Sprintf("FileTomb (文件墓碑): an earlier agent session in this project created %s that still %s no lifespan and that Git does not track: %s. "+
 			"Scratch among them (debug scripts, logs, screenshots, temporary output) can get a lifespan with `obit mark <path> 2d`; deliverables stay where they are. "+
 			"Only the files listed here are in question.",
 			textutil.Count(len(files), "file"), plural(len(files), "has", "have"), listCleanup(files, root))

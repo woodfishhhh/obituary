@@ -1,4 +1,4 @@
-// Command obitd is the Obituary background process: it recycles items when
+// Command obitd is the FileTomb background process: it recycles items when
 // their lifespan runs out. Build it with -ldflags=-H=windowsgui so it runs
 // without a console window; `obit daemon` starts and stops it.
 package main
@@ -31,6 +31,7 @@ func main() {
 	once := flag.Bool("once", false, "do one round of work (reap and purge) and exit")
 	menu := flag.Bool("context-menu", false, "run an explicit Explorer action and show its result")
 	menuServer := flag.Bool("context-menu-server", false, "receive an Explorer selection through COM")
+	menuStdin := flag.Bool("context-menu-stdin", false, "receive an Explorer selection as NUL-separated UTF-8 paths on stdin")
 	withTray := flag.Bool("tray", defaultTray == "true", "show the resident tray icon")
 	supervise := flag.Bool("supervise", false, "supervise the Windows login tray")
 	managed := flag.Bool("managed", false, "apply the crash budget for a system-managed tray")
@@ -43,12 +44,17 @@ func main() {
 		app.SendUsage(*usageStamp)
 		return
 	}
-	if *menu || *menuServer {
-		run := contextmenu.Run
-		if *menuServer {
-			run = contextmenu.RunDropServer
+	if *menu || *menuServer || *menuStdin {
+		var err error
+		switch {
+		case *menuStdin:
+			err = contextmenu.RunFromStdin(flag.Args(), os.Stdin, contextmenu.Execute, contextmenu.Notify)
+		case *menuServer:
+			err = contextmenu.RunDropServer(flag.Args(), contextmenu.Execute, contextmenu.Notify)
+		default:
+			err = contextmenu.Run(flag.Args(), contextmenu.Execute, contextmenu.Notify)
 		}
-		if err := run(flag.Args(), contextmenu.Execute, contextmenu.Notify); err != nil {
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

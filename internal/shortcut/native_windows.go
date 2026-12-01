@@ -56,7 +56,7 @@ func withLink(data []byte, use func(*ole.IDispatch, string) error) error {
 
 func (Native) Encode(target string) (data []byte, err error) {
 	err = withLink(nil, func(link *ole.IDispatch, path string) error {
-		for key, value := range map[string]string{"TargetPath": target, "WorkingDirectory": filepath.Dir(target), "IconLocation": target + ",0", "Description": "Obituary init shortcut"} {
+		for key, value := range map[string]string{"TargetPath": target, "WorkingDirectory": filepath.Dir(target), "IconLocation": target + ",0", "Description": "FileTomb init shortcut"} {
 			result, err := oleutil.PutProperty(link, key, value)
 			if err != nil {
 				return err
@@ -75,14 +75,22 @@ func (Native) Encode(target string) (data []byte, err error) {
 }
 
 func (Native) Target(data []byte) (target string, err error) {
+	return readLinkProperty(data, "TargetPath")
+}
+
+func (Native) Description(data []byte) (string, error) {
+	return readLinkProperty(data, "Description")
+}
+
+func readLinkProperty(data []byte, prop string) (out string, err error) {
 	err = withLink(data, func(link *ole.IDispatch, _ string) error {
-		value, err := oleutil.GetProperty(link, "TargetPath")
+		value, err := oleutil.GetProperty(link, prop)
 		if err != nil {
 			return err
 		}
 		defer value.Clear()
-		target = value.ToString()
+		out = value.ToString()
 		return nil
 	})
-	return target, err
+	return out, err
 }

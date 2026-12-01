@@ -93,6 +93,7 @@ func (p plan) installManual(ctx context.Context, s session) (installed string, e
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
 	names := programs(runtime.GOOS, runtime.GOARCH)
+	optional := optionalPrograms(runtime.GOOS, runtime.GOARCH)
 	name, err := p.archive()
 	if err != nil {
 		return "", err
@@ -106,9 +107,11 @@ func (p plan) installManual(ctx context.Context, s session) (installed string, e
 		return "", fmt.Errorf("prepare update folder: %w", err)
 	}
 	defer func() { s.retire(tx) }()
-	if err := extractPrograms(data, name, names, tx.staged); err != nil {
+	extracted, err := extractReleasePrograms(data, name, names, optional, tx.staged)
+	if err != nil {
 		return "", err
 	}
+	tx.names = extracted
 	s.progress.phase(PhaseReady)
 	if err := s.wait(); err != nil {
 		return "", err
@@ -119,7 +122,7 @@ func (p plan) installManual(ctx context.Context, s session) (installed string, e
 	if err := s.stop(); err != nil {
 		return "", err
 	}
-	fmt.Fprintf(s.log, "Updating the programs in %s from %s to %s: %v\n", tx.dir, s.current, p.version, names)
+	fmt.Fprintf(s.log, "Updating the programs in %s from %s to %s: %v\n", tx.dir, s.current, p.version, extracted)
 	s.progress.phase(PhaseInstalling)
 	if err := tx.commit(); err != nil {
 		return "", tx.abort(err)

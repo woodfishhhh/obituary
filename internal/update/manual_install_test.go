@@ -385,3 +385,53 @@ func TestManualUpdateRefusesAnInstallThatCannotUpdate(t *testing.T) {
 		t.Fatalf("err=%v steps=%q", err, rec.order())
 	}
 }
+
+func TestManualUpdateHandlesOptionalWindowsShellExtDLL(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("filetomb-shell.dll is Windows-only")
+	}
+	t.Run("1x_without_dll_upgrades_to_2x_with_dll", func(t *testing.T) {
+		f := newInstall(t, "version=1.8.0")
+		files := map[string][]byte{shellExtName: []byte("dll-v2")}
+		for _, p := range programs(runtime.GOOS, runtime.GOARCH) {
+			files[p] = fakeProgram("version=2.0.0")
+		}
+		src, _ := release{version: "2.0.0", files: files}.serve(t, nil)
+		res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "1.8.0", "2.0.0", (&recorder{}).hooks(), fakeRun(t), fixedSources(src))
+		if err != nil || !res.Success {
+			t.Fatalf("result=%+v err=%v", res, err)
+		}
+		got, err := os.ReadFile(filepath.Join(f.dir, shellExtName))
+		if err != nil || string(got) != "dll-v2" {
+			t.Fatalf("dll=%q err=%v", got, err)
+		}
+	})
+	t.Run("2x_replaces_existing_dll_via_same_volume_rename", func(t *testing.T) {
+		f := newInstall(t, "version=2.0.0")
+		dllPath := filepath.Join(f.dir, shellExtName)
+		if err := os.WriteFile(dllPath, []byte("dll-v2.0.0"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string][]byte{shellExtName: []byte("dll-v2.0.1")}
+		for _, p := range programs(runtime.GOOS, runtime.GOARCH) {
+			files[p] = fakeProgram("version=2.0.1")
+		}
+		src, _ := release{version: "2.0.1", files: files}.serve(t, nil)
+		res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "2.0.0", "2.0.1", (&recorder{}).hooks(), fakeRun(t), fixedSources(src))
+		if err != nil || !res.Success {
+			t.Fatalf("result=%+v err=%v", res, err)
+		}
+		got, err := os.ReadFile(dllPath)
+		if err != nil || string(got) != "dll-v2.0.1" {
+			t.Fatalf("new dll=%q err=%v", got, err)
+		}
+		folders := f.updateFolders(t)
+		if len(folders) != 1 {
+			t.Fatalf("folders=%v", folders)
+		}
+		oldDLL, err := os.ReadFile(filepath.Join(folders[0], "old", shellExtName))
+		if err != nil || string(oldDLL) != "dll-v2.0.0" {
+			t.Fatalf("old dll=%q err=%v", oldDLL, err)
+		}
+	})
+}

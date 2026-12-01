@@ -36,7 +36,7 @@ func TestUserRegistryRejectsInvalidRoot(t *testing.T) {
 
 func TestContextMenuPreservesNonStringRegistryValues(t *testing.T) {
 	reg := WindowsRegistry{Root: testenv.ClassesKey(t)}
-	path := `*\shell\Obituary.Mark`
+	path := `*\shell\FileTomb.Mark`
 	key := testenv.ClassesSubkey(t, reg.Root, path)
 	if err := key.SetDWordValue("user value", 42); err != nil {
 		t.Fatal(err)

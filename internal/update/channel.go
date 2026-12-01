@@ -25,7 +25,7 @@ func Channel(executable, wingetPackages string, hasReceipt bool) string {
 		prefix := cleanPath(wingetPackages) + "/"
 		if rest, ok := strings.CutPrefix(exe, prefix); ok {
 			pkg, _, nested := strings.Cut(rest, "/")
-			if nested && strings.HasPrefix(pkg, "woodfishhhh.obituary_") {
+			if nested && (strings.HasPrefix(pkg, "woodfishhhh.filetomb_") || strings.HasPrefix(pkg, "woodfishhhh.obituary_")) {
 				return "winget"
 			}
 		}
@@ -81,6 +81,14 @@ func DetectSource(executable string) string {
 	return "github"
 }
 
+func wingetPackageID(executable string) string {
+	exe := cleanPath(executable)
+	if strings.Contains(exe, "/woodfishhhh.obituary_") && !strings.Contains(exe, "/woodfishhhh.filetomb_") {
+		return "woodfishhhh.Obituary"
+	}
+	return "woodfishhhh.FileTomb"
+}
+
 // Command is display-only. A version is validated before it enters shell text.
 func Command(channel, latest, executable string) string {
 	if !stable(latest) {
@@ -90,7 +98,7 @@ func Command(channel, latest, executable string) string {
 	case "scoop":
 		return "scoop update obituary"
 	case "winget":
-		return "winget upgrade woodfishhhh.Obituary"
+		return "winget upgrade " + wingetPackageID(executable)
 	case "homebrew":
 		return "brew upgrade --cask obituary"
 	case "script":

@@ -142,16 +142,16 @@ func TestInitShortcutUninstallPreservesForeignEntry(t *testing.T) {
 	t.Setenv("OBIT_START_MENU_DIR", filepath.Join(root, "Programs"))
 	t.Setenv("OBIT_USER_HOME", filepath.Join(root, "user"))
 	clitest.WriteFixture(t, filepath.Join(root, "bin", "obit-gui.exe"), "fixture")
-	foreign := filepath.Join(root, "Programs", "Obituary.lnk")
+	foreign := filepath.Join(root, "Programs", "FileTomb.lnk")
 	clitest.WriteFixture(t, foreign, filepath.Join(root, "bin", "obit-gui.exe"))
 	if out, _, err := clitest.Execute(t, initcmd.NewCmdWithExecutable(exe), "--yes"); err != nil {
 		t.Fatal(out, err)
 	}
-	desktop := filepath.Join(root, "user", "Desktop", "讣告 Obituary.lnk")
+	desktop := filepath.Join(root, "user", "Desktop", "文件墓碑 FileTomb.lnk")
 	if _, err := os.Stat(desktop); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "Programs", "讣告 Obituary.lnk")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "Programs", "文件墓碑 FileTomb.lnk")); !os.IsNotExist(err) {
 		t.Fatal("duplicate Start menu shortcut", err)
 	}
 	if out, _, err := clitest.Execute(t, initcmd.NewCmdWithExecutable(exe), "--uninstall", "--yes"); err != nil {

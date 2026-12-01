@@ -65,7 +65,7 @@ func (p plan) argv(script string) []string {
 	case "scoop":
 		return []string{"scoop", "update", "obituary"}
 	case "winget":
-		return []string{"winget", "upgrade", "--id", "woodfishhhh.Obituary", "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}
+		return []string{"winget", "upgrade", "--id", wingetPackageID(filepath.Join(p.dir, "obit.exe")), "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"}
 	case "homebrew":
 		return []string{"brew", "upgrade", "--cask", "obituary"}
 	}

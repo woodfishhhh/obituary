@@ -50,7 +50,7 @@ func guardDelete(home string, ev Event) (string, error) {
 	return "", nil
 }
 
-const codexWindowsEmbeddedDeletionReason = "Obituary's delete guard is on: Codex on Windows passes commands through another shell, where quoting may fail, so a deletion inside backticks or $(...) in this command may really execute, even inside quotes or a quoted heredoc. Text containing backticks stays inert when an editing tool writes it to a file and the command receives the file path."
+const codexWindowsEmbeddedDeletionReason = "FileTomb's delete guard is on: Codex on Windows passes commands through another shell, where quoting may fail, so a deletion inside backticks or $(...) in this command may really execute, even inside quotes or a quoted heredoc. Text containing backticks stays inert when an editing tool writes it to a file and the command receives the file path."
 
 // codexWindowsEmbeddedDeletion needs no shell, working directory or
 // executable: whichever shell finally reads the text, the deletion can run.
@@ -84,14 +84,14 @@ func deletionGuidance(ev Event, why string, resolve func() string) string {
 		return guidance
 	}
 	if strings.Contains(deletion, "docker ") {
-		return "Obituary's delete guard is on: this Docker command can delete volume data. No exact equivalent applies; review the explicit volume names on the intended Docker daemon."
+		return "FileTomb's delete guard is on: this Docker command can delete volume data. No exact equivalent applies; review the explicit volume names on the intended Docker daemon."
 	}
 	executable := resolve()
 	// Statements, not instructions: the agent reads this as tool context.
 	const discovered = " For targets selected at runtime, the safe alternative is to list and review the paths first, then give them as explicit operands to `%s rm -- <path>...`."
-	reason := fmt.Sprintf("Obituary's delete guard is on: `%s` deletes permanently and no exact obit equivalent applies to this command (%s). `%s bury <path>...` provides restorable deletion for literal paths, `%s git-clean` for git clean; `obit resurrect` restores graveyard entries."+discovered, deletion, why, executable, executable, executable)
+	reason := fmt.Sprintf("FileTomb's delete guard is on: `%s` deletes permanently and no exact obit equivalent applies to this command (%s). `%s bury <path>...` provides restorable deletion for literal paths, `%s git-clean` for git clean; `obit resurrect` restores graveyard entries."+discovered, deletion, why, executable, executable, executable)
 	if len(reason) > maxContext {
-		reason = fmt.Sprintf("Obituary's delete guard is on: `%s` deletes permanently and no exact obit equivalent applies to this command. `obit bury <path>...` provides restorable deletion for literal paths, `obit git-clean` for git clean, through the installed obit executable."+discovered, deletion, "obit")
+		reason = fmt.Sprintf("FileTomb's delete guard is on: `%s` deletes permanently and no exact obit equivalent applies to this command. `obit bury <path>...` provides restorable deletion for literal paths, `obit git-clean` for git clean, through the installed obit executable."+discovered, deletion, "obit")
 	}
 	return reason
 }
@@ -101,13 +101,13 @@ func wslUnregisterGuidance(distro string) string {
 	if distro != "" {
 		target = distro
 	}
-	return fmt.Sprintf("Obituary's delete guard is on: `wsl --unregister` permanently deletes the entire WSL distribution and its virtual disk (`ext4.vhdx`), which Obituary cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `wsl --export %s <backup.tar>`.", target)
+	return fmt.Sprintf("FileTomb's delete guard is on: `wsl --unregister` permanently deletes the entire WSL distribution and its virtual disk (`ext4.vhdx`), which FileTomb cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `wsl --export %s <backup.tar>`.", target)
 }
 
 const (
-	podmanResetGuidance  = "Obituary's delete guard is on: `podman system reset` permanently deletes every Podman container, image, pod and volume on this machine, which Obituary cannot bury or resurrect. No obit equivalent applies; before the user confirms it manually, the safe step is to export each important volume with `podman volume export <name> -o <backup.tar>` (`podman volume ls` lists them)."
-	podmanVolumeGuidance = "Obituary's delete guard is on: `%s` permanently destroys Podman volume data, which Obituary cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `podman volume export <name> -o <backup.tar>` for each affected volume (`podman volume ls` lists them)."
-	dockerVolumeGuidance = "Obituary's delete guard is on: `%s` permanently deletes Docker volume data together with the containers. No exact obit equivalent applies; the same command without `-v`/`--volumes` keeps the volumes. To keep their data, back up each affected volume before manual user confirmation, for example `docker run --rm -v <volume>:/data -v <backup-dir>:/backup busybox tar cf /backup/<volume>.tar -C /data .`."
+	podmanResetGuidance  = "FileTomb's delete guard is on: `podman system reset` permanently deletes every Podman container, image, pod and volume on this machine, which FileTomb cannot bury or resurrect. No obit equivalent applies; before the user confirms it manually, the safe step is to export each important volume with `podman volume export <name> -o <backup.tar>` (`podman volume ls` lists them)."
+	podmanVolumeGuidance = "FileTomb's delete guard is on: `%s` permanently destroys Podman volume data, which FileTomb cannot bury or resurrect. No obit equivalent applies; the safe backup step before manual user confirmation is `podman volume export <name> -o <backup.tar>` for each affected volume (`podman volume ls` lists them)."
+	dockerVolumeGuidance = "FileTomb's delete guard is on: `%s` permanently deletes Docker volume data together with the containers. No exact obit equivalent applies; the same command without `-v`/`--volumes` keeps the volumes. To keep their data, back up each affected volume before manual user confirmation, for example `docker run --rm -v <volume>:/data -v <backup-dir>:/backup busybox tar cf /backup/<volume>.tar -C /data .`."
 )
 
 // containerGuidance covers container commands whose volume data no obit command
@@ -215,14 +215,14 @@ func obitOnPATHIsSelf(self string) bool {
 func deleteReason(equivalent, summary string) string {
 	// This message is independent of config: recycle mode uses the system Recycle
 	// Bin, while resurrect applies specifically to graveyard entries.
-	reason := fmt.Sprintf("Obituary's delete guard is on: `%s` provides restorable deletion; `obit resurrect` restores graveyard entries.", equivalent)
+	reason := fmt.Sprintf("FileTomb's delete guard is on: `%s` provides restorable deletion; `obit resurrect` restores graveyard entries.", equivalent)
 	if len(reason) > maxContext {
-		reason = "Obituary's delete guard is on: " + summary + " provides restorable deletion."
+		reason = "FileTomb's delete guard is on: " + summary + " provides restorable deletion."
 	}
 	if len(reason) > maxContext {
 		// Even an exceptionally long executable path must not revoke deny or
 		// produce a truncated command that could select different operands.
-		reason = "Obituary's delete guard is on: a restorable deletion command is available through the installed obit executable."
+		reason = "FileTomb's delete guard is on: a restorable deletion command is available through the installed obit executable."
 	}
 	return reason
 }

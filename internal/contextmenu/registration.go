@@ -18,10 +18,17 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const AppID = "Obituary.ContextMenu"
-const ownerName = "ObituaryOwner"
-const manifestName = "ObituaryManifest"
-const owner = "obituary-context-menu-v1"
+const (
+	AppID        = "FileTomb.ContextMenu"
+	ownerName    = "FileTombOwner"
+	manifestName = "FileTombManifest"
+	owner        = "filetomb-context-menu-v2"
+
+	legacyAppID        = "Obituary.ContextMenu"
+	legacyOwnerName    = "ObituaryOwner"
+	legacyManifestName = "ObituaryManifest"
+	legacyOwner        = "obituary-context-menu-v1"
+)
 
 // Tree contains relative key paths and REG_SZ values. A nil Tree means absent.
 type Tree map[string]map[string]string
@@ -46,6 +53,7 @@ func Plan(reg Registry, executable string, uninstall bool) ([]Change, error) {
 }
 
 // PlanLanguage previews the requested language without changing config or keys.
+// It also plans atomic removal of owned 1.x Obituary.* keys to prevent duplicates.
 func PlanLanguage(reg Registry, executable string, uninstall bool, language i18n.Language) ([]Change, error) {
 	wanted, err := registration(executable, language)
 	if err != nil {
@@ -58,7 +66,7 @@ func PlanLanguage(reg Registry, executable string, uninstall bool, language i18n
 			return nil, fmt.Errorf("inspect %s: %w", path, err)
 		}
 		if before != nil && !owned(before) {
-			return nil, fmt.Errorf("preserved %s: not owned by Obituary or changed since installation", path)
+			return nil, fmt.Errorf("preserved %s: not owned by FileTomb or changed since installation", path)
 		}
 		after := wanted[path]
 		if uninstall {
@@ -67,6 +75,28 @@ func PlanLanguage(reg Registry, executable string, uninstall bool, language i18n
 		if !reflect.DeepEqual(before, after) {
 			changes = append(changes, Change{path, before, after})
 		}
+	}
+	legacyChanges, err := planOwnedRemovals(reg, legacyClassicPaths())
+	if err != nil {
+		return nil, err
+	}
+	return append(changes, legacyChanges...), nil
+}
+
+func planOwnedRemovals(reg Registry, paths []string) ([]Change, error) {
+	var changes []Change
+	for _, path := range paths {
+		before, err := reg.ReadTree(path)
+		if err != nil {
+			return nil, fmt.Errorf("inspect %s: %w", path, err)
+		}
+		if before == nil {
+			continue
+		}
+		if !owned(before) {
+			return nil, fmt.Errorf("preserved %s: not owned by FileTomb or changed since installation", path)
+		}
+		changes = append(changes, Change{Path: path, Before: before, After: nil})
 	}
 	return changes, nil
 }
@@ -105,7 +135,14 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 		st.Installed = st.Installed || tree != nil
 		actual[path] = tree
 	}
-	st.Current = reflect.DeepEqual(actual, wanted)
+	legacyFound, err := existingPaths(reg, legacyClassicPaths())
+	if err != nil {
+		return st, err
+	}
+	if len(legacyFound) > 0 {
+		st.Installed = true
+	}
+	st.Current = len(legacyFound) == 0 && reflect.DeepEqual(actual, wanted)
 	switch {
 	case !st.Installed:
 		st.Detail = l.HostText("not installed; obit init --context-menu --yes")
@@ -122,7 +159,7 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 		if err != nil {
 			return st, err
 		}
-		st.LabelLanguageMismatch = reflect.DeepEqual(actual, alternate)
+		st.LabelLanguageMismatch = len(legacyFound) == 0 && reflect.DeepEqual(actual, alternate)
 		if st.LabelLanguageMismatch {
 			wanted = alternate
 			if l == nil {
@@ -134,6 +171,9 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 		}
 	}
 	var entries []string
+	for _, path := range legacyFound {
+		st.Detail += path + "; "
+	}
 	for _, path := range sortedKeys(wanted) {
 		if st.Installed && !reflect.DeepEqual(actual[path], wanted[path]) {
 			st.Detail += path + "; "
@@ -142,6 +182,20 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 	}
 	st.Detail += "\n" + strings.Join(entries, "\n")
 	return st, nil
+}
+
+func existingPaths(reg Registry, paths []string) ([]string, error) {
+	var found []string
+	for _, path := range paths {
+		tree, err := reg.ReadTree(path)
+		if err != nil {
+			return nil, err
+		}
+		if tree != nil {
+			found = append(found, path)
+		}
+	}
+	return found, nil
 }
 
 func registrationDetails(l *i18n.Localizer, path string, actual, wanted Tree) []string {
@@ -172,19 +226,69 @@ func registrationDetails(l *i18n.Localizer, path string, actual, wanted Tree) []
 }
 
 func owned(tree Tree) bool {
+	return ownedBy(tree, ownerName, manifestName, owner) ||
+		ownedBy(tree, legacyOwnerName, legacyManifestName, legacyOwner)
+}
+
+func ownedBy(tree Tree, keyName, manName, expectedOwner string) bool {
 	root := tree[""]
-	if root[ownerName] != owner {
+	if root[keyName] != expectedOwner {
 		return false
 	}
 	var saved Tree
-	if json.Unmarshal([]byte(root[manifestName]), &saved) != nil {
+	if json.Unmarshal([]byte(root[manName]), &saved) != nil {
 		return false
 	}
 	actual := maps.Clone(tree)
 	actual[""] = maps.Clone(root)
-	delete(actual[""], ownerName)
-	delete(actual[""], manifestName)
+	delete(actual[""], keyName)
+	delete(actual[""], manName)
 	return reflect.DeepEqual(actual, saved)
+}
+
+func legacyClassicPaths() []string {
+	return []string{
+		legacyAppID,
+		`AppUserModelId\` + legacyAppID,
+		`*\shell\Obituary.Mark`,
+		`*\shell\Obituary.Bury`,
+		`*\shell\Obituary.Resurrect`,
+		`Directory\shell\Obituary.Mark`,
+		`Directory\shell\Obituary.Bury`,
+		`Directory\shell\Obituary.Resurrect`,
+		`Directory\Background\shell\Obituary.Policy`,
+	}
+}
+
+func classicVerbPaths() []string {
+	paths := []string{
+		AppID,
+		`*\shell\FileTomb.Mark`,
+		`*\shell\FileTomb.Bury`,
+		`*\shell\FileTomb.Resurrect`,
+		`Directory\shell\FileTomb.Mark`,
+		`Directory\shell\FileTomb.Bury`,
+		`Directory\shell\FileTomb.Resurrect`,
+		`Directory\Background\shell\FileTomb.Policy`,
+	}
+	for _, action := range []string{"1d", "7d", "30d", "bury"} {
+		paths = append(paths, `CLSID\`+dropClasses[action])
+	}
+	return paths
+}
+
+func appUserModelTree(language i18n.Language) (Tree, error) {
+	tree := Tree{"": {"DisplayName": language.Text(i18n.AppName)}}
+	return signTree(tree)
+}
+
+func signTree(tree Tree) (Tree, error) {
+	data, err := json.Marshal(tree)
+	if err != nil {
+		return nil, err
+	}
+	tree[""][ownerName], tree[""][manifestName] = owner, string(data)
+	return tree, nil
 }
 
 func registration(executable string, language i18n.Language) (map[string]Tree, error) {
@@ -196,6 +300,7 @@ func registration(executable string, language i18n.Language) (map[string]Tree, e
 		return nil, errors.New("context menu requires an absolute executable path without quotes")
 	}
 	daemon := filepath.Join(filepath.Dir(abs), "obitd.exe")
+	icon := daemon + ",-3"
 	command := func(action, operand string) string {
 		// No shell: Explorer -> GUI obitd -> CreateProcess(obit.exe). Quote even
 		// placeholder arguments with no spaces; Explorer substitutes them later.
@@ -209,30 +314,30 @@ func registration(executable string, language i18n.Language) (map[string]Tree, e
 		}
 	}
 	for _, association := range []string{"*", "Directory"} {
-		wanted[association+`\shell\Obituary.Mark`] = Tree{"": {
-			"MUIVerb": language.Text(i18n.Mark), "ExtendedSubCommandsKey": AppID, "MultiSelectModel": "Player",
+		wanted[association+`\shell\FileTomb.Mark`] = Tree{"": {
+			"MUIVerb": language.Text(i18n.Mark), "Icon": icon, "ExtendedSubCommandsKey": AppID, "MultiSelectModel": "Player",
 		}}
-		wanted[association+`\shell\Obituary.Bury`] = Tree{
-			"":           {"MUIVerb": language.Text(i18n.BuryNow), "MultiSelectModel": "Player"},
+		wanted[association+`\shell\FileTomb.Bury`] = Tree{
+			"":           {"MUIVerb": language.Text(i18n.BuryNow), "Icon": icon, "MultiSelectModel": "Player"},
 			"DropTarget": {"CLSID": dropClasses["bury"]},
 		}
-		wanted[association+`\shell\Obituary.Resurrect`] = Tree{
-			"":        {"MUIVerb": language.Text(i18n.ResurrectLatest), "MultiSelectModel": "Single"},
+		wanted[association+`\shell\FileTomb.Resurrect`] = Tree{
+			"":        {"MUIVerb": language.Text(i18n.ResurrectLatest), "Icon": icon, "MultiSelectModel": "Single"},
 			"command": {"": command("resurrect", "%1")},
 		}
 	}
-	wanted[`Directory\Background\shell\Obituary.Policy`] = Tree{
+	wanted[`Directory\Background\shell\FileTomb.Policy`] = Tree{
 		// A volume root ends in a backslash, which would escape the closing
 		// argv quote. The directory's \. suffix preserves its meaning.
-		"": {"MUIVerb": language.Text(i18n.FolderPolicy)}, "command": {"": command("policy", `%V\.`)},
+		"": {"MUIVerb": language.Text(i18n.FolderPolicy), "Icon": icon}, "command": {"": command("policy", `%V\.`)},
 	}
 	wanted[`AppUserModelId\`+AppID] = Tree{"": {"DisplayName": language.Text(i18n.AppName)}}
-	for _, tree := range wanted {
-		data, err := json.Marshal(tree)
+	for path, tree := range wanted {
+		signed, err := signTree(tree)
 		if err != nil {
 			return nil, err
 		}
-		tree[""][ownerName], tree[""][manifestName] = owner, string(data)
+		wanted[path] = signed
 	}
 	return wanted, nil
 }

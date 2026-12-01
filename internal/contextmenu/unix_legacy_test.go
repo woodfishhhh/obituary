@@ -1,0 +1,116 @@
+package contextmenu
+
+import (
+	"maps"
+	"path/filepath"
+	"testing"
+
+	"github.com/woodfishhhh/obituary/internal/i18n"
+)
+
+type memoryMenuRegistry struct {
+	trees map[string]Tree
+}
+
+func (m *memoryMenuRegistry) ReadTree(path string) (Tree, error) { return m.trees[path], nil }
+func (m *memoryMenuRegistry) Lock() (func(), error)              { return func() {}, nil }
+func (m *memoryMenuRegistry) CompareAndSwap(c Change) error {
+	if c.After == nil {
+		delete(m.trees, c.Path)
+	} else {
+		m.trees[c.Path] = c.After
+	}
+	return nil
+}
+
+func TestUnixLegacy1xMenuMigration(t *testing.T) {
+	t.Run("darwin_removes_owned_legacy_workflows_and_preserves_edited", func(t *testing.T) {
+		home := filepath.Join(t.TempDir(), "user")
+		legacy := legacyDarwinMenuPaths(home)
+		if len(legacy) != 12 {
+			t.Fatalf("expected 12 legacy darwin files (6 workflows x 2), got %d", len(legacy))
+		}
+		reg := &memoryMenuRegistry{trees: map[string]Tree{}}
+		ownedPlist := legacy[0]
+		ownedWflow := legacy[1]
+		editedPlist := legacy[2]
+		editedWflow := legacy[3]
+		reg.trees[ownedPlist] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><plist/>", 0600), "mode": "600"}}
+		reg.trees[ownedWflow] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow/>", 0600), "mode": "600"}}
+		reg.trees[editedPlist] = Tree{"": {"data": "<?xml version=\"1.0\"?><user-edited/>", "mode": "600"}}
+		reg.trees[editedWflow] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow/>", 0600), "mode": "600"}}
+
+		wantPath := filepath.Join(home, "Library", "Services", i18n.English.Text(i18n.Mark)+" · "+i18n.English.Text(i18n.OneDay)+".workflow", "Contents", "Info.plist")
+		want := map[string]Tree{
+			wantPath: {"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><new/>", 0600), "mode": "600"}},
+		}
+		all := maps.Clone(want)
+		for _, p := range legacy {
+			all[p] = nil
+		}
+		changes, err := planUnixMenuChanges("darwin", reg, all, want, false)
+		if err != nil {
+			t.Fatalf("plan darwin migration: %v", err)
+		}
+		if _, err := ApplyWithReceipt(reg, changes); err != nil {
+			t.Fatalf("apply darwin migration: %v", err)
+		}
+		if reg.trees[ownedPlist] != nil || reg.trees[ownedWflow] != nil {
+			t.Fatalf("owned 1.x workflow survived upgrade: %v", reg.trees)
+		}
+		if reg.trees[wantPath] == nil {
+			t.Fatalf("new 2.0 workflow was not installed")
+		}
+		if reg.trees[editedPlist] == nil || reg.trees[editedWflow] == nil {
+			t.Fatalf("user-edited 1.x workflow bundle was not preserved")
+		}
+	})
+
+	t.Run("linux_removes_owned_obituary_scripts_and_recognizes_container", func(t *testing.T) {
+		base := filepath.Join(t.TempDir(), "xdg-data")
+		legacy := legacyLinuxMenuPaths(base)
+		if len(legacy) != 12 {
+			t.Fatalf("expected 12 legacy linux scripts (6 actions x 2 languages), got %d", len(legacy))
+		}
+		for _, p := range legacy {
+			wantDir := filepath.Join(base, "nautilus", "scripts", "Obituary")
+			if got := unixContainerFor("linux", p); got != wantDir {
+				t.Fatalf("unixContainerFor(%q) = %q, want %q", p, got, wantDir)
+			}
+		}
+		newScript := filepath.Join(base, "nautilus", "scripts", "FileTomb", i18n.English.Text(i18n.Mark)+" · "+i18n.English.Text(i18n.SevenDays))
+		if got := unixContainerFor("linux", newScript); got != filepath.Join(base, "nautilus", "scripts", "FileTomb") {
+			t.Fatalf("new linux container = %q", got)
+		}
+
+		reg := &memoryMenuRegistry{trees: map[string]Tree{}}
+		ownedOld := legacy[0]
+		editedOld := legacy[1]
+		reg.trees[ownedOld] = Tree{"": {"data": stampedUnixMenu("#!/bin/sh\necho old", 0700), "mode": "700"}}
+		reg.trees[editedOld] = Tree{"": {"data": "#!/bin/sh\n# user custom script\n", "mode": "700"}}
+
+		want := map[string]Tree{
+			newScript: {"": {"data": stampedUnixMenu("#!/bin/sh\necho new", 0700), "mode": "700"}},
+		}
+		all := maps.Clone(want)
+		for _, p := range legacy {
+			all[p] = nil
+		}
+		changes, err := planUnixMenuChanges("linux", reg, all, want, false)
+		if err != nil {
+			t.Fatalf("plan linux migration: %v", err)
+		}
+		if _, err := ApplyWithReceipt(reg, changes); err != nil {
+			t.Fatalf("apply linux migration: %v", err)
+		}
+		if reg.trees[ownedOld] != nil {
+			t.Fatalf("owned 1.x linux script survived upgrade")
+		}
+		if reg.trees[editedOld] == nil {
+			t.Fatalf("user-edited 1.x linux script was removed")
+		}
+		if reg.trees[newScript] == nil {
+			t.Fatalf("new 2.0 linux script was not installed")
+		}
+	})
+}

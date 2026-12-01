@@ -221,6 +221,12 @@ func (p *AutostartPlan) writeNewEntry() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
+	if p.Before != "" {
+		if err := os.Rename(tmpName, p.path); err != nil {
+			return fmt.Errorf("write autostart entry: %w", err)
+		}
+		return nil
+	}
 	if err := os.Link(tmpName, p.path); err != nil {
 		return fmt.Errorf("write autostart entry: %w", err)
 	}
@@ -241,11 +247,12 @@ func PlanAutostart(_ RunRegistry, daemon, home, config string, enabled bool) (*A
 		return nil, errors.New("autostart paths must fit on a single desktop entry line")
 	}
 	content := desktopEntry(daemon, home, config)
+	legacy := legacyDesktopEntry(daemon, home, config)
 	after := ""
 	if enabled {
 		after = content
 	}
-	if before != "" && before != content {
+	if before != "" && before != content && before != legacy {
 		return nil, fmt.Errorf("preserving edited or foreign autostart entry: %s", path)
 	}
 	unit, want, have, err := readTrayUnit(daemon, home, config)
@@ -277,7 +284,15 @@ func readAutostart(path string) (string, error) {
 }
 
 func desktopEntry(daemon, home, config string) string {
-	return "[Desktop Entry]\nType=Application\nName=Obituary\nComment=Keep expiring files safe\nExec=" + desktopArg(daemon) + " --tray --home " + desktopArg(home) + " --config-dir " + desktopArg(config) + "\nIcon=obituary\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-Obituary-Managed=true\n"
+	return desktopEntryWithName("FileTomb", daemon, home, config)
+}
+
+func legacyDesktopEntry(daemon, home, config string) string {
+	return desktopEntryWithName("Obituary", daemon, home, config)
+}
+
+func desktopEntryWithName(name, daemon, home, config string) string {
+	return "[Desktop Entry]\nType=Application\nName=" + name + "\nComment=Keep expiring files safe\nExec=" + desktopArg(daemon) + " --tray --home " + desktopArg(home) + " --config-dir " + desktopArg(config) + "\nIcon=obituary\nTerminal=false\nX-GNOME-Autostart-enabled=true\nX-Obituary-Managed=true\n"
 }
 
 func desktopArg(value string) string {

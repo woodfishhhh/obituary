@@ -84,7 +84,7 @@ func legacyDiscoveryDenied(message string, roots []string) bool {
 // PermissionHint also explains the fail-open degradation when doctor can read
 // the data directory but the hook account cannot write its log or ledger.
 // PermissionReportHint requests evidence, without promising an installer fix.
-const PermissionReportHint = "把讣告升级到最新版后，再出现时把这一行发给维护者"
+const PermissionReportHint = "把文件墓碑升级到最新版后，再出现时把这一行发给维护者"
 
 const PermissionHint = "The hook continues without blocking the agent; affected work is skipped or deferred. " +
 	"obit doctor under the same account diagnoses access. A writable OBIT_HOME must be explicitly configured and uses a separate ledger; no automatic fallback is created."
@@ -184,23 +184,23 @@ func describeProposal(p ledger.Proposal, consent string) string {
 func describeProposalCandidates(p ledger.Proposal, consent, candidates string) string {
 	switch p.Kind {
 	case ledger.ProposalContainer:
-		return fmt.Sprintf("Obituary proposal #%d, recommended for approval: the session started %s tied to this project by a compose working directory or a bind mount: %s. "+
+		return fmt.Sprintf("FileTomb proposal #%d, recommended for approval: the session started %s tied to this project by a compose working directory or a bind mount: %s. "+
 			"Approval (`obit approve %d`) gives each a %s lifespan; at expiry the container is stopped with its writable layer kept, `obit resurrect` starts it again, and volumes are never touched. `obit reject %d` leaves them unmanaged.",
 			p.ID, textutil.Count(len(p.Candidates), "container"), candidates, p.ID, auto.LeftoverLifespan, p.ID)
 	case ledger.ProposalOnboard:
 		if consent == ledger.ConsentApproved {
-			return fmt.Sprintf("Obituary proposal #%d: automatic registration in this project is already approved. These candidates remain pending after temporary problems: %s. `obit approve %d` is available to retry them.",
+			return fmt.Sprintf("FileTomb proposal #%d: automatic registration in this project is already approved. These candidates remain pending after temporary problems: %s. `obit approve %d` is available to retry them.",
 				p.ID, candidates, p.ID)
 		}
-		return fmt.Sprintf("Obituary (讣告) proposal #%d, recommended for approval: %s in this project could get lifespans by rule, %s in total: %s. "+
-			"Obituary registers these only once the user approves; approval also lets it handle such artefacts here automatically from then on, and each is buried at expiry and stays restorable until it is purged. "+
+		return fmt.Sprintf("FileTomb (文件墓碑) proposal #%d, recommended for approval: %s in this project could get lifespans by rule, %s in total: %s. "+
+			"FileTomb registers these only once the user approves; approval also lets it handle such artefacts here automatically from then on, and each is buried at expiry and stays restorable until it is purged. "+
 			"The user can approve with `obit approve %d` or decline with `obit reject %d`.",
 			p.ID, textutil.Count(len(p.Candidates), "agent artefact"), textutil.Bytes(p.Size()), candidates, p.ID, p.ID)
 	case ledger.ProposalLarge:
-		return fmt.Sprintf("Obituary proposal #%d, recommended for approval: %s (%s) matched a rule: %s. Approval (`obit approve %d`) registers them with the rule's lifespan; each is buried at expiry and stays restorable until it is purged.",
+		return fmt.Sprintf("FileTomb proposal #%d, recommended for approval: %s (%s) matched a rule: %s. Approval (`obit approve %d`) registers them with the rule's lifespan; each is buried at expiry and stays restorable until it is purged.",
 			p.ID, textutil.Count(len(p.Candidates), "unusually large artefact"), textutil.Bytes(p.Size()), candidates, p.ID)
 	default:
-		return fmt.Sprintf("Obituary proposal #%d, recommended for approval: an earlier session left %s that Git ignores and tools regenerate (dependencies, build output, caches), %s in total: %s. "+
+		return fmt.Sprintf("FileTomb proposal #%d, recommended for approval: an earlier session left %s that Git ignores and tools regenerate (dependencies, build output, caches), %s in total: %s. "+
 			"Approval (`obit approve %d`) gives each a %s lifespan; at expiry each is buried and stays restorable until it is purged. "+
 			"Files Git does not ignore are uncommitted work and are never proposed. `obit reject %d` leaves these unmanaged.",
 			p.ID, textutil.Count(len(p.Candidates), "regenerable item"), textutil.Bytes(p.Size()), candidates, p.ID, auto.LeftoverLifespan, p.ID)
@@ -295,10 +295,10 @@ func expiringContext(due []ledger.Item, root, mode string) string {
 	if mode == lifecycle.ModeRecycle {
 		destination = "sent to the system Recycle Bin (restore from the Recycle Bin)"
 	}
-	text := fmt.Sprintf("Obituary (讣告): %s in this project will expire within 24 hours and will be %s: %s. `obit extend <id> <lifespan>` keeps one longer.",
+	text := fmt.Sprintf("FileTomb (文件墓碑): %s in this project will expire within 24 hours and will be %s: %s. `obit extend <id> <lifespan>` keeps one longer.",
 		textutil.Count(len(due), "item"), destination, strings.Join(parts, ", "))
 	if len(text) > maxContext/2 {
-		text = fmt.Sprintf("Obituary: %s will expire within 24 hours; `obit list` shows the list and `obit extend <id> <lifespan>` keeps one longer.", textutil.Count(len(due), "item"))
+		text = fmt.Sprintf("FileTomb: %s will expire within 24 hours; `obit list` shows the list and `obit extend <id> <lifespan>` keeps one longer.", textutil.Count(len(due), "item"))
 	}
 	return text
 }

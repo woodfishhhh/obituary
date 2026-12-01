@@ -41,7 +41,7 @@ func TestReportIsSelfContainedAndKeepsEveryDetail(t *testing.T) {
 		}
 	}
 	for _, want := range []string{
-		`<html lang="en">`, "Obituary doctor report", "Found 2 problems (4 checks).", `C:\data`, `C:\bin\obit.exe`, "2026-11-24 15:04:05",
+		`<html lang="en">`, "FileTomb doctor report", "Found 2 problems (4 checks).", `C:\data`, `C:\bin\obit.exe`, "2026-11-24 15:04:05",
 		"PATH resolves to C:\\Users\\me\\bin\\obit.exe; &lt;b&gt;typing obit&lt;/b&gt; runs another executable", // escaped, and not cut at the first clause
 		"WARN *\\shell\\Obituary.Bury [] Bury now",
 		"delete guard: supported; Bash tool", "fix: obit init --context-menu --yes",
@@ -65,7 +65,7 @@ func TestReportFollowsTheInterfaceLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`<html lang="zh-CN">`, "讣告体检报告", "发现 2 个问题（共检查 4 项）。", "资源管理器与右键菜单", "没有上传到任何地方", "修复：obit init --context-menu --yes"} {
+	for _, want := range []string{`<html lang="zh-CN">`, "文件墓碑体检报告", "发现 2 个问题（共检查 4 项）。", "资源管理器与右键菜单", "没有上传到任何地方", "修复：obit init --context-menu --yes"} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("report lacks %q", want)
 		}

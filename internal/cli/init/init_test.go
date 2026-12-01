@@ -19,7 +19,7 @@ import (
 func TestInitUpdateNotice(t *testing.T) {
 	clitest.CommandDir(t)
 	_, executable := clitest.DoctorFixture(t)
-	const notice = `Obituary checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://obituary.woodfish.site/docs/en/privacy`
+	const notice = `FileTomb checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy`
 	args := []string{"-g", "--agent", "claude,codex", "--no-context-menu", "--no-shortcuts"}
 	for _, tc := range []struct {
 		name      string
@@ -49,7 +49,7 @@ func TestInitUpdateNotice(t *testing.T) {
 			}
 			if tc.name == "install" {
 				want := "installed; restart Claude Code\n" +
-					"installed. Codex only runs hooks you have trusted: start Codex, run /hooks and trust Obituary's hooks (project hooks also need the project to be trusted).\n" + notice + "\n"
+					"installed. Codex only runs hooks you have trusted: start Codex, run /hooks and trust FileTomb's hooks (project hooks also need the project to be trusted).\n" + notice + "\n"
 				if !strings.HasSuffix(out, want) {
 					t.Fatalf("installation summary changed: %s", out)
 				}

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "name": "obituary",
-  "displayName": "Obituary",
+  "displayName": "FileTomb",
   "version": "1.0.0",
-  "description": "Obituary, the trash bin for AI agents: restorable deletion and file lifespans for local Windows workspaces.",
-  "author": "Obituary contributors",
+  "description": "FileTomb, the trash bin & lifespan guard for AI coding agents: restorable deletion and file lifespans for local Windows workspaces.",
+  "author": "FileTomb contributors",
   "icon": "icon.png",
   "category": "Code",
   "exampleQueries": [],

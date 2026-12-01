@@ -26,8 +26,8 @@ func nativeMenus(exe string, lang i18n.Language) (map[string]Tree, error) {
 	desktopExe := launcher(exe, env, desktopQuote)
 	for _, a := range menuActions {
 		label := a.label(lang)
-		script := "#!/bin/sh\n# Obituary file action\n[ \"$#\" -gt 0 ] || exit 1\nexec " + a.command(launcher(exe, env, shellQuote), "\"$@\"") + "\n"
-		files[filepath.Join(base, "nautilus/scripts/Obituary", label)] = menuFile(script, 0700)
+		script := "#!/bin/sh\n# FileTomb file action\n[ \"$#\" -gt 0 ] || exit 1\nexec " + a.command(launcher(exe, env, shellQuote), "\"$@\"") + "\n"
+		files[filepath.Join(base, "nautilus/scripts/FileTomb", label)] = menuFile(script, 0700)
 		register := func(id, filters string) {
 			desktop := "[Desktop Entry]\nType=Service\n" + filters + "\nActions=obituary;\nX-KDE-Protocol=file\nX-KDE-Submenu=" + lang.Text(i18n.AppName) + "\n\n[Desktop Action obituary]\nName=" + label + "\nExec=" + a.command(desktopExe, "%F") + "\n"
 			files[filepath.Join(base, "kio/servicemenus/obituary-"+id+".desktop")] = menuFile(desktop, 0700)
@@ -41,4 +41,12 @@ func nativeMenus(exe string, lang i18n.Language) (map[string]Tree, error) {
 		}
 	}
 	return files, nil
+}
+
+func legacyMenus() ([]string, error) {
+	base, err := userdirs.TrashData()
+	if err != nil {
+		return nil, err
+	}
+	return legacyLinuxMenuPaths(base), nil
 }

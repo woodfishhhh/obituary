@@ -14,7 +14,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/integrate"
 )
 
-const updateNotice = `Obituary checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://obituary.woodfish.site/docs/en/privacy`
+const updateNotice = `FileTomb checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy`
 
 func NewCmd() *cobra.Command { return NewCmdWithExecutable(nil) }
 
@@ -31,11 +31,11 @@ func NewCmdWithExecutable(executable cmdutil.Executable) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Install (or --uninstall) Obituary's hooks and instructions for an agent",
+		Short: "Install (or --uninstall) FileTomb's hooks and instructions for an agent",
 		Example: `  obit init -g                 # Claude Code, for every project (~/.claude)
   obit init                    # Claude Code, this project only (.claude/)
   obit init -g --agent codex   # Codex (~/.codex/hooks.json + AGENTS.md)
-  obit init -g --uninstall     # remove only what Obituary added
+  obit init -g --uninstall     # remove only what FileTomb added
   obit init -g --show          # what is installed
   obit init --show --format markdown > docs/agents.md`,
 		Args: cobra.NoArgs,
@@ -163,16 +163,16 @@ func NewCmdWithExecutable(executable cmdutil.Executable) *cobra.Command {
 	}
 	cmd.Flags().StringSliceVar(&agents, "agent", []string{"claude"}, "agents to integrate with (repeat or comma-separate; default: claude)")
 	cmd.Flags().BoolVarP(&global, "global", "g", false, "user-wide instead of this project")
-	cmd.Flags().BoolVar(&uninstall, "uninstall", false, "remove what Obituary added")
+	cmd.Flags().BoolVar(&uninstall, "uninstall", false, "remove what FileTomb added")
 	cmd.Flags().BoolVar(&show, "show", false, "show what is installed")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, "with --show: list every agent's capability details")
 	cmd.Flags().StringVar(&format, "format", "text", "output format for --show: text or markdown (agent coverage)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "only print the changes")
 	cmd.Flags().BoolVar(&yes, "yes", false, "apply without asking")
 	cmd.Flags().BoolVar(&guardRM, "guard-rm", false, "deny supported deletion commands with restorable obit alternatives")
-	cmd.Flags().BoolVar(&withMCP, "mcp", false, "register the Obituary MCP stdio server")
-	cmd.Flags().BoolVar(&withSkill, "skill", false, "install the Obituary Agent Skill (enabled by default)")
-	cmd.Flags().BoolVar(&noSkill, "no-skill", false, "leave the Obituary Agent Skill unchanged")
+	cmd.Flags().BoolVar(&withMCP, "mcp", false, "register the FileTomb MCP stdio server")
+	cmd.Flags().BoolVar(&withSkill, "skill", false, "install the FileTomb Agent Skill (enabled by default)")
+	cmd.Flags().BoolVar(&noSkill, "no-skill", false, "leave the FileTomb Agent Skill unchanged")
 	cmd.Flags().BoolVar(&withContextMenu, "context-menu", false, "install file manager context menus (enabled by default)")
 	cmd.Flags().BoolVar(&noContextMenu, "no-context-menu", false, "skip file manager context menus")
 	cmd.Flags().BoolVar(&noShortcuts, "no-shortcuts", false, "skip Start menu and desktop shortcuts")
