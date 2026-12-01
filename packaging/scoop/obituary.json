@@ -1,10 +1,10 @@
 {
     "version": "GENERATED_BY_GORELEASER",
-    "description": "The trash bin for AI agents. Give files a lifespan and restore them from a graveyard.",
-    "homepage": "https://github.com/woodfishhhh/obituary",
+    "description": "The trash bin & lifespan guard for AI coding agents. Give files a lifespan and restore them from a graveyard.",
+    "homepage": "https://filetomb.woodfish.site",
     "license": "MIT",
     "architecture": {
-        "64bit": { "shortcuts": [["obit-gui.exe", "Obituary", "", "obit-gui.exe"]] }
+        "64bit": { "shortcuts": [["obit-gui.exe", "FileTomb", "", "obit-gui.exe"]] }
     },
     "pre_uninstall": [
         "try { Start-Process -FilePath (Join-Path $dir 'obit.exe') -ArgumentList 'daemon','stop' -WindowStyle Hidden -Wait -ErrorAction Stop } catch { Write-Warning $_ }",
@@ -20,9 +20,9 @@
         "}"
     ],
     "notes": [
-        "Obituary checks for updates at most once a day, reading only public release information. You can turn off \"Check for updates automatically\" in Settings or set check = false under [update] in config.toml. Privacy: https://obituary.woodfish.site/docs/en/privacy",
+        "FileTomb checks for updates at most once a day, reading only public release information. You can turn off \"Check for updates automatically\" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy",
         "Before removing binaries, run obit uninstall --yes in the current project; data is kept by default.",
-        "Close Obituary programs before upgrading. Keep obit.exe and obitd.exe in the same directory.",
-        "The amd64 package also includes obit-gui.exe and requires WebView2 Runtime; arm64 includes only the CLI and daemon."
+        "Close FileTomb programs before upgrading. Keep obit.exe, obitd.exe and filetomb-shell.dll in the same directory.",
+        "The amd64 package also includes obit-gui.exe and requires WebView2 Runtime; arm64 includes the CLI, daemon and shell extension."
     ]
 }

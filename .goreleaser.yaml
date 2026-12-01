@@ -92,6 +92,8 @@ archives:
       - LICENSE
       - src: packaging/README.txt
         strip_parent: true
+      - src: "build/shell-ext/{{ .Arch }}/filetomb-shell.dll"
+        strip_parent: true
   - id: darwin
     ids: [obit-darwin, obitd-darwin]
     formats: [tar.gz]
@@ -139,24 +141,24 @@ scoops:
     url_template: "https://github.com/woodfishhhh/obituary/releases/download/v{{ .Version }}/{{ .ArtifactName }}"
 
 winget:
-  - name: obituary
+  - name: filetomb
     ids: [windows]
-    package_identifier: woodfishhhh.Obituary
-    package_name: Obituary
+    package_identifier: woodfishhhh.FileTomb
+    package_name: FileTomb
     publisher: woodfishhhh
     publisher_url: https://github.com/woodfishhhh
     publisher_support_url: https://github.com/woodfishhhh/obituary/issues
-    homepage: https://github.com/woodfishhhh/obituary
-    short_description: The trash bin for AI agents. Give files a lifespan and restore them from a graveyard.
+    homepage: https://filetomb.woodfish.site
+    short_description: The trash bin & lifespan guard for AI coding agents. Give files a lifespan and restore them from a graveyard.
     license: MIT
     license_url: https://github.com/woodfishhhh/obituary/blob/main/LICENSE
     installation_notes: >-
       Before removing binaries, run obit uninstall --yes in the current project;
       data is kept by default. The desktop GUI is available on amd64 only and
-      requires WebView2 Runtime. Close Obituary programs before upgrading.
-      Obituary checks for updates at most once a day, reading only public release information.
+      requires WebView2 Runtime. Close FileTomb programs before upgrading.
+      FileTomb checks for updates at most once a day, reading only public release information.
       You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml.
-      Privacy: https://obituary.woodfish.site/docs/en/privacy
+      Privacy: https://filetomb.woodfish.site/docs/en/privacy
     repository:
       owner: microsoft
       name: winget-pkgs
@@ -172,8 +174,8 @@ homebrew_casks:
       name: homebrew-tap
     directory: Casks
     skip_upload: true
-    homepage: https://obituary.woodfish.site
-    description: "Trash bin for AI agents: files get a lifespan and stay restorable"
+    homepage: https://filetomb.woodfish.site
+    description: "FileTomb — the trash bin & lifespan guard for AI coding agents"
     license: MIT
     url:
       template: "https://github.com/woodfishhhh/obituary/releases/download/v{{ .Version }}/{{ .ArtifactName }}"

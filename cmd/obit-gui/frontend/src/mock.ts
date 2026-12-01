@@ -329,11 +329,11 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     },
     PlanContextMenu: (on) => {
       const entries: [string, string, string][] = [
-        ["*\\shell\\Obituary.Mark", "文件的右键菜单", "写讣告"],
-        ["*\\shell\\Obituary.Resurrect", "文件的右键菜单", "复活最近下葬的"],
-        ["Directory\\shell\\Obituary.Mark", "文件夹的右键菜单", "写讣告"],
-        ["Directory\\Background\\shell\\Obituary.Policy", "文件夹空白处的右键菜单", "设置文件夹策略"],
-        ["Obituary.ContextMenu", "「写讣告」的子菜单", "1 小时、1 天、7 天、30 天"],
+        ["*\\shell\\FileTomb.Mark", "文件的右键菜单", "放进文件墓碑"],
+        ["*\\shell\\FileTomb.Resurrect", "文件的右键菜单", "复活最近下葬的"],
+        ["Directory\\shell\\FileTomb.Mark", "文件夹的右键菜单", "放进文件墓碑"],
+        ["Directory\\Background\\shell\\FileTomb.Policy", "文件夹空白处的右键菜单", "设置文件夹策略"],
+        ["FileTomb.ContextMenu", "「放进文件墓碑」的子菜单", "1 天、7 天、30 天"],
       ];
       const keys = entries.map(([key]) => key);
       const changes = on === settings.contextMenuInstalled && settings.contextMenuCurrent ? [] : entries.map(([key, target, label]) => ({ key, target, before: on ? "" : label, after: on ? label : "" }));
@@ -354,11 +354,11 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     PlanLanguage: (language) => {
       const next = language === "zh-CN" || language === "en" ? language : "auto";
       const effective = next === "auto" ? windowsLanguage() : next;
-      const menuName = (l: string) => (l === "en" ? "Obituary" : "讣告");
+      const menuName = (l: string) => (l === "en" ? "FileTomb" : "文件墓碑");
       return plan("language", next === settings.language ? [] : [
         { target: "[ui] language", before: settings.language ?? "auto", after: next },
         ...(settings.contextMenuInstalled && effective !== settings.effectiveLanguage
-          ? [{ target: "HKCU\\Software\\Classes\\*\\shell\\Obituary (MUIVerb)", before: menuName(settings.effectiveLanguage ?? "zh-CN"), after: menuName(effective) }]
+          ? [{ target: "HKCU\\Software\\Classes\\*\\shell\\FileTomb (MUIVerb)", before: menuName(settings.effectiveLanguage ?? "zh-CN"), after: menuName(effective) }]
           : []),
       ], () => { settings.language = next; settings.effectiveLanguage = effective; });
     },
@@ -376,8 +376,8 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     PlanUpdateCheck: (on) => plan("updateCheck", on === update.enabled ? [] : [{ target: "[update] check", before: String(update.enabled), after: String(on) }], () => { update.enabled = on; }),
     PlanTrayIcon: (on) => plan("trayIcon", on === settings.trayIcon ? [] : [{ target: "[ui] tray", before: String(settings.trayIcon), after: String(on) }], () => { settings.trayIcon = on; }),
     PlanTaskbar: (on) => plan("taskbar", on === settings.taskbar ? [] : [{ target: "[ui] taskbar", before: String(settings.taskbar), after: String(on) }], () => { settings.taskbar = on; }),
-    PlanStartMenu: (on) => plan("startMenu", on === settings.startMenu ? [] : [{ target: "开始菜单：讣告 Obituary", before: on ? "" : "讣告 Obituary.lnk", after: on ? "讣告 Obituary.lnk" : "" }], () => { settings.startMenu = on; }),
-    PlanDesktopShortcut: (on) => plan("desktopShortcut", on === settings.desktopShortcut ? [] : [{ target: "桌面：讣告 Obituary", before: on ? "" : "讣告 Obituary.lnk", after: on ? "讣告 Obituary.lnk" : "" }], () => { settings.desktopShortcut = on; }),
+    PlanStartMenu: (on) => plan("startMenu", on === settings.startMenu ? [] : [{ target: "开始菜单：文件墓碑 FileTomb", before: on ? "" : "文件墓碑 FileTomb.lnk", after: on ? "文件墓碑 FileTomb.lnk" : "" }], () => { settings.startMenu = on; }),
+    PlanDesktopShortcut: (on) => plan("desktopShortcut", on === settings.desktopShortcut ? [] : [{ target: "桌面：文件墓碑 FileTomb", before: on ? "" : "文件墓碑 FileTomb.lnk", after: on ? "文件墓碑 FileTomb.lnk" : "" }], () => { settings.desktopShortcut = on; }),
     PlanPause: (paused) => plan("pause", paused === settings.paused ? [] : [{ target: "paused", before: String(settings.paused), after: String(paused) }], () => { settings.paused = paused; }),
     ApplyPlan: (id) => {
       const apply = plans.get(id);

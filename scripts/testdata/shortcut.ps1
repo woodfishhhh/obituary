@@ -1,4 +1,4 @@
-param([string]$Path, [string]$ReplaceTarget)
+param([string]$Path, [string]$ReplaceTarget, [string]$Description = 'User shortcut')
 $ErrorActionPreference = 'Stop'
 # WScript.Shell cannot load or save a .lnk whose name has characters outside
 # the system ANSI code page (the Chinese name on English Windows), so it works
@@ -9,12 +9,14 @@ try {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($work)
     if ($ReplaceTarget) {
+        $parent = Split-Path -Parent $Path
+        if ($parent -and -not (Test-Path -LiteralPath $parent)) { $null = New-Item -ItemType Directory -Path $parent -Force }
         $shortcut.TargetPath = $ReplaceTarget
-        $shortcut.Description = 'User shortcut'
+        $shortcut.Description = $Description
         $shortcut.Save()
         [IO.File]::Copy($work, $Path, $true)
     }
-    @{ target = $shortcut.TargetPath; icon = $shortcut.IconLocation; workingDirectory = $shortcut.WorkingDirectory } | ConvertTo-Json -Compress
+    @{ target = $shortcut.TargetPath; icon = $shortcut.IconLocation; workingDirectory = $shortcut.WorkingDirectory; description = $shortcut.Description } | ConvertTo-Json -Compress
 }
 finally {
     if (Test-Path -LiteralPath $work) { [IO.File]::Delete($work) }

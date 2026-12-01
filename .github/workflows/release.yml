@@ -20,7 +20,40 @@ jobs:
   macos-desktop:
     uses: ./.github/workflows/macos-acceptance.yml
 
+  build-win-shell-ext:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goarch: amd64, msvc_arch: x64, runner: windows-latest }
+          - { goarch: arm64, msvc_arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    name: build-win-shell-ext (${{ matrix.goarch }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: ${{ matrix.msvc_arch }}
+      - name: Build and test filetomb-shell.dll (${{ matrix.goarch }})
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ver = $env:TAG -replace '^v', ''
+          windows/shell-ext/build.ps1 -Compiler msvc -Arch ${{ matrix.msvc_arch }} -Version $ver -BuildDir "$env:RUNNER_TEMP/shell-ext/${{ matrix.goarch }}" -RunTests
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: win-shell-ext-${{ matrix.goarch }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/shell-ext/${{ matrix.goarch }}/filetomb-shell.dll
+
   build:
+    needs: [build-win-shell-ext]
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -30,6 +63,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Exclude downloaded shell extension from git dirty check
+        shell: pwsh
+        run: Add-Content -Path .git/info/exclude -Value '/build/'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-shell-ext-amd64
+          path: build/shell-ext/amd64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: win-shell-ext-arm64
+          path: build/shell-ext/arm64
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod

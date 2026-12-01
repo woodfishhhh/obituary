@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { notesFor } from "./notes.ts";
 
-const zh = ["# 讣告 1.6.0", "", "- **Linux 小窗口（预览版）**：Ubuntu 24.04（amd64）可用 `.deb` 安装。", "- Windows 安装脚本现在直接校验 SHA-256 和解压安装包。"].join("\n");
-const en = ["# Obituary 1.6.0", "", "- **Linux desktop window (preview)**: install the `.deb` on Ubuntu 24.04 (amd64).", "- The Windows installer now verifies SHA-256 and extracts the archive."].join("\n");
+const zh = ["# 文件墓碑 2.0.0", "", "- **Linux 小窗口（预览版）**：Ubuntu 24.04（amd64）可用 `.deb` 安装。", "- Windows 安装脚本现在直接校验 SHA-256 和解压安装包。"].join("\n");
+const en = ["# FileTomb 2.0.0", "", "- **Linux desktop window (preview)**: install the `.deb` on Ubuntu 24.04 (amd64).", "- The Windows installer now verifies SHA-256 and extracts the archive."].join("\n");
 
 test("a bilingual release shows only the window's language", () => {
   const both = `${zh}\n\n---\n\n${en}\n`;
@@ -47,7 +47,7 @@ test("a table separator or a dash inside text is not a rule", () => {
 });
 
 test("a few Han characters in English notes do not make them Chinese", () => {
-  const named = `# Obituary 1.6.0 (讣告)\n\n- ${"A long English sentence about the release. ".repeat(4)}`;
+  const named = `# FileTomb 2.0.0 (文件墓碑)\n\n- ${"A long English sentence about the release. ".repeat(4)}`;
   assert.equal(notesFor(`${zh}\n\n---\n\n${named}`, "en"), named.trim());
 });
 

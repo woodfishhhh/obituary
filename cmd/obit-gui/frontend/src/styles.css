@@ -304,7 +304,7 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .log-line .entry .ref, .log-line .entry .where, .log-line .entry .why { color: var(--muted); }
 .log-line .entry .where { overflow-wrap: anywhere; }
 
-/* Settings: what Obituary has cleared, and the three steps (Life). */
+/* Settings: what FileTomb has cleared, and the three steps (Life). */
 .life { padding: 18px 20px 16px; margin-bottom: 18px; }
 .life-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 14px; }
 .life-label { font-weight: 600; }

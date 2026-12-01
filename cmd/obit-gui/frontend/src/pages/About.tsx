@@ -9,6 +9,7 @@ import type { Api, ApplyProgress, Plan, UpdateInfo } from "../types";
 import { Button, useConfirm, useToast } from "../ui";
 
 const REPO = "https://github.com/woodfishhhh/obituary";
+const WEBSITE = "https://filetomb.woodfish.site";
 const channels = ["scoop", "winget", "script", "other"] as const;
 const channelText = (c: string) => t(`upd.channel.${(channels as readonly string[]).includes(c) ? (c as (typeof channels)[number]) : "other"}`);
 
@@ -221,6 +222,7 @@ function NewRelease({ info }: { info: UpdateInfo }) {
       ) : null}
       <div className="about-links">
         {info.url ? <Link href={info.url}>{t("upd.open")}</Link> : null}
+        <Link href={WEBSITE}>{t("upd.website")}</Link>
         <Link href={REPO}>{t("upd.repo")}</Link>
       </div>
     </div>

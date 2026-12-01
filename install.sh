@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Download a versioned release and verify it before extracting any bytes.
+# Download a versioned FileTomb release and verify it before extracting any bytes.
 set -euo pipefail
 
 usage() {
   cat <<'USAGE'
 Usage: bash install.sh [options]
+  Install FileTomb (obit and obitd) after mandatory SHA-256 verification.
   --version VERSION   Release to install (default: the latest release)
   --install-dir DIR   Install obit and obitd (default: ~/.local/bin)
   --architecture ARCH  amd64 or arm64 (default: native architecture)
@@ -12,6 +13,7 @@ Usage: bash install.sh [options]
   --base-url URL     HTTPS release directory, or loopback HTTP for snapshots
   --dry-run          Print the source and destination without writing files
 The script never edits PATH or shell startup files. Rerun it to upgrade.
+Docs: https://filetomb.woodfish.site/docs/en/
 USAGE
 }
 
@@ -170,9 +172,10 @@ printf '{"owner":"obituary-install-sh-v1","source":"%s"}\n' "$download_source" >
 mv -f -- "$transaction/receipt" "$install_dir/.obituary-install.json"
 rm -f -- "$transaction/obit.old" "$transaction/obitd.old"
 rmdir -- "$transaction"
-printf 'Installed obit and obitd in %s\n' "$install_dir"
+printf 'Installed FileTomb %s (obit and obitd) in %s\n' "$version" "$install_dir"
 case ":$PATH:" in
   *":$install_dir:"*) ;;
   *) printf 'Add this directory to PATH in your shell configuration:\n  export PATH=%q:"$PATH"\n' "$install_dir" ;;
 esac
 printf 'Next: obit --version; obit init --dry-run; obit daemon enable --dry-run; obit doctor\n'
+printf 'Docs: https://filetomb.woodfish.site/docs/en/\n'

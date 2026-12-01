@@ -10,7 +10,10 @@ import test from 'node:test';
 
 const execute = promisify(execFile);
 const sha256 = data => createHash('sha256').update(data).digest('hex');
-const updateNotice = 'Obituary checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://obituary.woodfish.site/docs/en/privacy';
+const updateNotice = 'FileTomb checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy';
+const shortcutFileName = '文件墓碑 FileTomb.lnk';
+const legacyShortcutFileName = '讣告 Obituary.lnk';
+const legacyAsciiShortcutFileName = 'Obituary.lnk';
 
 // Windows integration test; first build the snapshot and set
 // OBIT_INSTALL_TEST_ROOT to a disposable directory created by obit mktemp.
@@ -46,6 +49,13 @@ test('install verified snapshot releases without changing the user PATH', {
   const armZip = await readFile(join(dist, armArchiveName));
   const checksums = await readFile(join(dist, 'checksums.txt'));
   const checksumEntry = `${sha256(zip)}  ${archiveName}\n`;
+  // Build a 1.x-compatible zip fixture without filetomb-shell.dll to verify backward compatibility.
+  const legacyZipPath = join(root, 'legacy-1x.zip');
+  await copyFile(join(dist, archiveName), legacyZipPath);
+  await execute(join(process.env.ProgramFiles, 'PowerShell/7/pwsh.exe'), ['-NoProfile', '-NonInteractive', '-Command',
+    'Add-Type -AssemblyName System.IO.Compression.FileSystem; $z = [IO.Compression.ZipFile]::Open($env:OBIT_LEGACY_ZIP, "Update"); $e = $z.GetEntry("filetomb-shell.dll"); if ($e) { $e.Delete() }; $z.Dispose()'],
+    { env: { ...env, OBIT_LEGACY_ZIP: legacyZipPath }, windowsHide: true });
+  const legacyZip = await readFile(legacyZipPath);
   const downloadsBefore = new Set(await readdir(downloads));
   let requests = 0;
   const seen = [];
@@ -69,10 +79,11 @@ test('install verified snapshot releases without changing the user PATH', {
         duplicate: checksumEntry + checksumEntry,
         malformed: `not-a-sha256  ${archiveName}\n`,
         incomplete: `${sha256(armZip)}  ${archiveName}\n`,
+        'legacy-1x': `${sha256(legacyZip)}  ${archiveName}\n`,
       };
       res.end(variants[scenario] ?? checksums);
     } else if (file === archiveName) {
-      const variants = { corrupt: Buffer.concat([zip, Buffer.from('corrupt')]), incomplete: armZip };
+      const variants = { corrupt: Buffer.concat([zip, Buffer.from('corrupt')]), incomplete: armZip, 'legacy-1x': legacyZip };
       send(req, res, scenario, variants[scenario] ?? zip);
     } else if (file === armArchiveName) {
       send(req, res, scenario, armZip);
@@ -95,10 +106,11 @@ test('install verified snapshot releases without changing the user PATH', {
     assert.equal(receipt.owner, 'obituary-install-v1');
     assert.equal(receipt.source, source);
   }
-  async function shortcut(destination, shell = ps7, target) {
+  async function shortcut(destination, shell = ps7, target, name = shortcutFileName, description) {
     const result = await execute(shell, ['-NoProfile', '-NonInteractive', '-File',
-      resolve('scripts/testdata/shortcut.ps1'), '-Path', join(`${destination}-menu`, '讣告 Obituary.lnk'),
-      ...(target ? ['-ReplaceTarget', target] : [])], { env, windowsHide: true });
+      resolve('scripts/testdata/shortcut.ps1'), '-Path', join(`${destination}-menu`, name),
+      ...(target ? ['-ReplaceTarget', target] : []),
+      ...(description ? ['-Description', description] : [])], { env, windowsHide: true });
     return JSON.parse(result.stdout);
   }
   let runs = 0;
@@ -160,15 +172,15 @@ test('install verified snapshot releases without changing the user PATH', {
     assert.ok(scoopTemplate.pre_uninstall.length > 0);
     assert.deepEqual(manifest.pre_uninstall, scoopTemplate.pre_uninstall);
     assert.equal(manifest.notes.filter(note => note === updateNotice).length, 1);
-    assert.deepEqual(manifest.architecture['64bit'].shortcuts, [['obit-gui.exe', 'Obituary', '', 'obit-gui.exe']]);
+    assert.deepEqual(manifest.architecture['64bit'].shortcuts, [['obit-gui.exe', 'FileTomb', '', 'obit-gui.exe']]);
     assert.equal(manifest.architecture.arm64.shortcuts, undefined);
-    const winget = await readFile(join(dist, 'winget/manifests/w/woodfishhhh/Obituary', version,
-      'woodfishhhh.Obituary.installer.yaml'), 'utf8');
+    const winget = await readFile(join(dist, 'winget/manifests/w/woodfishhhh/FileTomb', version,
+      'woodfishhhh.FileTomb.installer.yaml'), 'utf8');
     assert.match(winget, /^ArchiveBinariesDependOnPath: true$/m);
     assert.ok(winget.includes(`InstallerSha256: ${sha256(zip)}`));
     assert.ok(winget.includes(`InstallerSha256: ${sha256(armZip)}`));
-    const locale = await readFile(join(dist, 'winget/manifests/w/woodfishhhh/Obituary', version,
-      'woodfishhhh.Obituary.locale.en-US.yaml'), 'utf8');
+    const locale = await readFile(join(dist, 'winget/manifests/w/woodfishhhh/FileTomb', version,
+      'woodfishhhh.FileTomb.locale.en-US.yaml'), 'utf8');
     const notes = locale.match(/^InstallationNotes: (.+)$/m)?.[1];
     assert.ok(notes, 'WinGet default locale has installation notes');
     // WinGet's defaultLocale schema caps InstallationNotes at 10,000 characters.
@@ -191,27 +203,57 @@ test('install verified snapshot releases without changing the user PATH', {
     const result = await run('good');
     assert.equal(result.code, 0, result.stderr);
     assert.match(result.stdout, /SHA-256 verified:/);
-    assert.deepEqual((await readdir(install)).sort(), ['.obituary-install.json', 'LICENSE', 'README.txt', 'obit-gui.exe', 'obit.exe', 'obitd.exe']);
+    assert.match(result.stdout, new RegExp(`Installed FileTomb ${version.replaceAll('.', '\\.')}`));
+    assert.deepEqual((await readdir(install)).sort(), ['.obituary-install.json', 'LICENSE', 'README.txt', 'filetomb-shell.dll', 'obit-gui.exe', 'obit.exe', 'obitd.exe']);
     await assertReceiptSource(install, 'custom');
     const { stdout } = await execute(join(install, 'obit.exe'), ['--version'], { env, windowsHide: true });
     assert.ok(stdout.includes(version), stdout);
     await execute(join(install, 'obit.exe'), ['daemon', 'stop'], { env, windowsHide: true });
-    await stat(join(`${install}-menu`, '讣告 Obituary.lnk'));
+    await stat(join(`${install}-menu`, shortcutFileName));
     const link = await shortcut(install);
     assert.equal(link.target.toLowerCase(), join(install, 'obit-gui.exe').toLowerCase());
     assert.equal(link.workingDirectory.toLowerCase(), install.toLowerCase());
     assert.equal(link.icon.toLowerCase(), `${join(install, 'obit-gui.exe')},0`.toLowerCase());
+    assert.equal(link.description, 'FileTomb installer shortcut');
   });
   const installedHash = sha256(await readFile(join(install, 'obit.exe')));
-  await t.test('arm64 installs CLI and daemon without requiring an unavailable GUI', async () => {
+  const installedShellHash = sha256(await readFile(join(install, 'filetomb-shell.dll')));
+  await t.test('arm64 installs CLI, daemon and shell extension without requiring an unavailable GUI', async () => {
     const destination = join(root, 'installed-arm64');
     const result = await run('good', [], ps7, destination, 'arm64');
     assert.equal(result.code, 0, result.stderr);
-    assert.deepEqual((await readdir(destination)).sort(), ['.obituary-install.json', 'LICENSE', 'README.txt', 'obit.exe', 'obitd.exe']);
+    assert.deepEqual((await readdir(destination)).sort(), ['.obituary-install.json', 'LICENSE', 'README.txt', 'filetomb-shell.dll', 'obit.exe', 'obitd.exe']);
     await assert.rejects(stat(`${destination}-menu`), { code: 'ENOENT' });
   });
-  await t.test('repeat installation replaces an older binary and preserves unrelated files', async () => {
+  await t.test('legacy 1.x archive without filetomb-shell.dll installs cleanly', async () => {
+    const destination = join(root, 'installed-legacy-1x');
+    const result = await run('legacy-1x', [], ps7, destination, 'amd64');
+    assert.equal(result.code, 0, result.stderr);
+    assert.deepEqual((await readdir(destination)).sort(), ['.obituary-install.json', 'LICENSE', 'README.txt', 'obit-gui.exe', 'obit.exe', 'obitd.exe']);
+  });
+  await t.test('install migrates owned 1.x shortcuts and preserves foreign legacy shortcuts', async () => {
+    const destination = join(root, 'shortcut-migration');
+    const targetGui = join(destination, 'obit-gui.exe');
+    await shortcut(destination, ps7, targetGui, legacyShortcutFileName, 'Obituary installer shortcut');
+    await shortcut(destination, ps7, targetGui, legacyAsciiShortcutFileName, 'Obituary installer shortcut');
+    const result = await run('good', [], ps7, destination, 'amd64');
+    assert.equal(result.code, 0, result.stderr);
+    await stat(join(`${destination}-menu`, shortcutFileName));
+    await assert.rejects(stat(join(`${destination}-menu`, legacyShortcutFileName)), { code: 'ENOENT' });
+    await assert.rejects(stat(join(`${destination}-menu`, legacyAsciiShortcutFileName)), { code: 'ENOENT' });
+
+    const foreignDest = join(root, 'shortcut-foreign-legacy');
+    const foreignTarget = join(root, 'some-other-app.exe');
+    await shortcut(foreignDest, ps7, foreignTarget, legacyAsciiShortcutFileName, 'User shortcut');
+    const foreignResult = await run('good', [], ps7, foreignDest, 'amd64');
+    assert.equal(foreignResult.code, 0, foreignResult.stderr);
+    await stat(join(`${foreignDest}-menu`, shortcutFileName));
+    const kept = await shortcut(foreignDest, ps7, undefined, legacyAsciiShortcutFileName);
+    assert.equal(kept.target.toLowerCase(), foreignTarget.toLowerCase());
+  });
+  await t.test('repeat installation replaces older binaries and shell extension and preserves unrelated files', async () => {
     await writeFile(join(install, 'obit.exe'), 'old release');
+    await writeFile(join(install, 'filetomb-shell.dll'), 'old shell dll');
     await writeFile(join(install, 'keep.txt'), 'user file');
     const receiptPath = join(install, '.obituary-install.json');
     const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
@@ -220,6 +262,7 @@ test('install verified snapshot releases without changing the user PATH', {
     const result = await run('upgrade', [], ps7, install, 'AMD64');
     assert.equal(result.code, 0, result.stderr);
     assert.equal(sha256(await readFile(join(install, 'obit.exe'))), installedHash);
+    assert.equal(sha256(await readFile(join(install, 'filetomb-shell.dll'))), installedShellHash);
     assert.equal(await readFile(join(install, 'keep.txt'), 'utf8'), 'user file');
     await assertReceiptSource(install, 'custom');
   });
@@ -260,7 +303,7 @@ test('install verified snapshot releases without changing the user PATH', {
   // Each source in the order it was first asked; the download takes several requests.
   const distinct = urls => [...new Set(urls)];
   const mirrorRequests = from => distinct(seen.slice(from).filter(url => url.startsWith('/mirror/')));
-  const installedNames = ['.obituary-install.json', 'LICENSE', 'README.txt', 'obit-gui.exe', 'obit.exe', 'obitd.exe'];
+  const installedNames = ['.obituary-install.json', 'LICENSE', 'README.txt', 'filetomb-shell.dll', 'obit-gui.exe', 'obit.exe', 'obitd.exe'];
   for (const [engine, shell] of engines) {
     await t.test(`${engine} falls back to the mirror when GitHub does not answer`, async () => {
       const destination = join(root, `${engine}-fallback`);
@@ -333,7 +376,7 @@ test('install verified snapshot releases without changing the user PATH', {
     assert.equal(result.code, 0, result.stderr);
     assert.equal(sha256(await readFile(join(root, 'installed-ps5/obit.exe'))), installedHash);
   });
-  const files = ['obit.exe', 'obitd.exe', 'LICENSE', 'README.txt', 'obit-gui.exe'];
+  const files = ['obit.exe', 'obitd.exe', 'LICENSE', 'README.txt', 'obit-gui.exe', 'filetomb-shell.dll'];
   for (const [engine, shell] of engines) {
     for (const kind of ['hardlink', 'junction', 'directory', 'install-junction', 'parent-junction']) {
       await t.test(`${engine} rejects ${kind} and preserves external content`, async () => {
@@ -368,7 +411,7 @@ test('install verified snapshot releases without changing the user PATH', {
   const locker = join(root, 'install-lock.exe');
   await execute('go', ['build', '-o', locker, './scripts/testdata/install-lock.go'], { env, windowsHide: true });
   for (const [engine, shell] of engines) {
-    await t.test(`${engine} restores all five old files when the second file is locked`, async () => {
+    await t.test(`${engine} restores all old files when the second file is locked`, async () => {
       const destination = join(root, `${engine}-locked`);
       await mkdir(destination);
       for (const name of files) await writeFile(join(destination, name), `OLD-${name}`);
@@ -530,29 +573,34 @@ test('install verified snapshot releases without changing the user PATH', {
       const result = await run('remove', ['-Uninstall', '-WhatIf'], shell, destination);
       assert.equal(result.code, 0, result.stderr);
       await stat(join(destination, 'obit.exe'));
-      await stat(join(`${destination}-menu`, '讣告 Obituary.lnk'));
+      await stat(join(destination, 'filetomb-shell.dll'));
+      await stat(join(`${destination}-menu`, shortcutFileName));
       assert.deepEqual(await readFile(callLog).catch(error => { if (error.code === 'ENOENT') return null; throw error; }), callsBefore);
     });
-    await t.test(`${engine} uninstalls integrations before removing owned files and shortcut`, async () => {
+    await t.test(`${engine} uninstalls integrations before removing owned files, shell extension and shortcuts`, async () => {
       const destination = join(root, `${engine}-uninstall`);
       await prepareUninstall(destination, shell);
+      await shortcut(destination, shell, join(destination, 'obit-gui.exe'), legacyShortcutFileName, 'Obituary installer shortcut');
       const result = await run('remove', ['-Uninstall'], shell, destination);
       assert.equal(result.code, 0, result.stderr);
       assert.deepEqual(JSON.parse(await readFile(callLog, 'utf8')), ['uninstall', '--yes']);
       await assert.rejects(stat(destination), { code: 'ENOENT' });
-      await assert.rejects(stat(join(`${destination}-menu`, '讣告 Obituary.lnk')), { code: 'ENOENT' });
+      await assert.rejects(stat(join(`${destination}-menu`, shortcutFileName)), { code: 'ENOENT' });
+      await assert.rejects(stat(join(`${destination}-menu`, legacyShortcutFileName)), { code: 'ENOENT' });
     });
-    await t.test(`${engine} preserves user files and modified installed files`, async () => {
+    await t.test(`${engine} preserves user files and modified installed files including filetomb-shell.dll`, async () => {
       const destination = join(root, `${engine}-uninstall-preserve`);
       await prepareUninstall(destination, shell);
       await writeFile(join(destination, 'notes.txt'), 'USER NOTE');
       await writeFile(join(destination, 'README.txt'), 'EDITED BY USER');
+      await writeFile(join(destination, 'filetomb-shell.dll'), 'MODIFIED SHELL DLL');
       const result = await run('remove', ['-Uninstall'], shell, destination);
       assert.equal(result.code, 0, result.stderr);
       assert.match(result.stdout, /Preserving directory/);
       assert.equal(await readFile(join(destination, 'notes.txt'), 'utf8'), 'USER NOTE');
       assert.equal(await readFile(join(destination, 'README.txt'), 'utf8'), 'EDITED BY USER');
-      assert.deepEqual((await readdir(destination)).sort(), ['README.txt', 'notes.txt']);
+      assert.equal(await readFile(join(destination, 'filetomb-shell.dll'), 'utf8'), 'MODIFIED SHELL DLL');
+      assert.deepEqual((await readdir(destination)).sort(), ['README.txt', 'filetomb-shell.dll', 'notes.txt']);
     });
     await t.test(`${engine} keeps the installation when integration cleanup fails`, async () => {
       const destination = join(root, `${engine}-uninstall-failure`);
@@ -564,7 +612,8 @@ test('install verified snapshot releases without changing the user PATH', {
       assert.notEqual(result.code, 0);
       assert.match(result.stderr, /obit uninstall failed/);
       await stat(join(destination, 'obit.exe'));
-      await stat(join(`${destination}-menu`, '讣告 Obituary.lnk'));
+      await stat(join(destination, 'filetomb-shell.dll'));
+      await stat(join(`${destination}-menu`, shortcutFileName));
     });
     await t.test(`${engine} preserves a shortcut changed by the user`, async () => {
       const destination = join(root, `${engine}-uninstall-shortcut`);
@@ -617,7 +666,7 @@ test('install verified snapshot releases without changing the user PATH', {
     const before = await readFile(ledger);
     const result = await run('remove', ['-Uninstall'], ps7, destination);
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /Uninstalled integrations and background services/);
+    assert.match(result.stdout, /(Uninstalled integrations and background services|已卸载接入和后台服务)/);
     assert.equal(await readFile(rules, 'utf8'), '# USER RULES\n');
     await assert.rejects(stat(join(env.CLAUDE_CONFIG_DIR, 'OBIT.md')), {code: 'ENOENT'});
     assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')), {theme: 'dark'});

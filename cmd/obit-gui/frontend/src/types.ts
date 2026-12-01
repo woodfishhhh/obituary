@@ -205,10 +205,10 @@ export interface Settings {
   sessionSummary?: boolean;
   // [hooks] session_cleanup; missing on an older backend.
   sessionCleanup?: boolean;
-  // What Obituary has buried so far; missing on an older backend.
+  // What FileTomb has buried so far; missing on an older backend.
   lifetime?: Lifetime;
-  // Where Obituary shows up: the tray icon, the window on the taskbar, and
-  // the shortcuts Obituary made. Missing on an older backend.
+  // Where FileTomb shows up: the tray icon, the window on the taskbar, and
+  // the shortcuts FileTomb made. Missing on an older backend.
   trayIcon?: boolean;
   taskbar?: boolean;
   startMenu?: boolean;

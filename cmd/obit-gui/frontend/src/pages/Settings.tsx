@@ -435,7 +435,7 @@ function AddWatch({ downloads }: { downloads?: string }) {
   );
 }
 
-// What Obituary has cleared so far, and the three steps every item goes
+// What FileTomb has cleared so far, and the three steps every item goes
 // through, so the words on the other pages mean something.
 function Life({ lifetime, days }: { lifetime?: Lifetime; days: number }) {
   const steps: [string, string][] = [[t("life.step1"), t("life.step1Text")], [t("life.step2"), t("life.step2Text")], [t("life.step3"), t("life.step3Text", days)]];

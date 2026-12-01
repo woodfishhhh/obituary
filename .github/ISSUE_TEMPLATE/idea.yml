@@ -1,12 +1,12 @@
 name: 想法 / Idea
-description: 想让讣告多做点什么。 / Something you'd like Obituary to do.
+description: 想让文件墓碑多做点什么。 / Something you'd like FileTomb to do.
 labels: [enhancement]
 body:
   - type: textarea
     id: problem
     attributes:
       label: 遇到了什么麻烦 / The problem
-      description: 用讣告时卡在哪里，现在怎么绕过去的。 / Where you got stuck and how you work around it today.
+      description: 用文件墓碑时卡在哪里，现在怎么绕过去的。 / Where you got stuck and how you work around it today.
     validations:
       required: true
   - type: textarea

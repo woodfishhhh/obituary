@@ -87,6 +87,8 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(subprocess.check_output([str(dest / "obit")], env=env, text=True), "obit fixture\n")
             self.assertTrue((dest / "obitd").stat().st_mode & 0o111)
             self.assertIn("SHA-256 verified", result.stdout)
+            self.assertIn(f"Installed FileTomb {self.version}", result.stdout)
+            self.assertIn("https://filetomb.woodfish.site/docs/en/", result.stdout)
             receipt = json.loads((dest / ".obituary-install.json").read_text())
             self.assertEqual(receipt, {"owner": "obituary-install-sh-v1", "source": "custom"})
         self.assertEqual(list(Path(env["HOME"]).iterdir()), [])
@@ -117,6 +119,10 @@ class InstallerTests(unittest.TestCase):
         result = subprocess.run([*args, "--mirror", "cn", "--dry-run"], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("https://cn.obituary.woodfish.site/download/", result.stdout)
+        help_out = subprocess.run(["bash", str(ROOT / "install.sh"), "--help"], text=True, capture_output=True)
+        self.assertEqual(help_out.returncode, 0, help_out.stderr)
+        self.assertIn("FileTomb", help_out.stdout)
+        self.assertIn("https://filetomb.woodfish.site/docs/en/", help_out.stdout)
 
     @unittest.skipUnless(os.environ.get("OBIT_INSTALL_TEST_DIST"), "supply snapshot archives to test a real binary")
     def test_real_snapshot(self):

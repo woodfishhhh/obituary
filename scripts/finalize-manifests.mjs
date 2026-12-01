@@ -20,8 +20,8 @@ console.log(`Scoop manifest with package metadata: ${target}`);
 // 1.9+ installer schema supports it: obit locates obitd relative to os.Executable,
 // so expose the extracted directory on PATH rather than a WinGet Links symlink.
 // Reference: microsoft/winget-pkgs doc/manifest/schema/1.10.0/installer.md.
-const installerPath = join(dist, 'winget/manifests/w/woodfishhhh/Obituary', generated.version,
-  'woodfishhhh.Obituary.installer.yaml');
+const installerPath = join(dist, 'winget/manifests/w/woodfishhhh/FileTomb', generated.version,
+  'woodfishhhh.FileTomb.installer.yaml');
 const installer = readFileSync(installerPath, 'utf8');
 if (!/^ArchiveBinariesDependOnPath:/m.test(installer)) {
   writeFileSync(installerPath, installer.replace(/^InstallerType: zip$/m,

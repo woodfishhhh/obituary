@@ -3,7 +3,7 @@ import { t } from "./i18n";
 
 export { bytes };
 
-// Notes written by Obituary itself are stored in a fixed English form; show them in the window's language.
+// Notes written by FileTomb itself are stored in a fixed English form; show them in the window's language.
 // Approval writes "approved #16 (rule *.log (builtin:10))"; once approved the
 // proposal is gone, so its number says less than the rule that matched.
 export function noteText(note?: string): string {

@@ -60,7 +60,7 @@ export default function Playground() {
   return (
     <div className="pg">
       <header className="pg-bar">
-        <div className="pg-title"><img src="icon.png" alt="" /> 讣告 · 界面试验场</div>
+        <div className="pg-title"><img src="icon.png" alt="" /> 文件墓碑 · 界面试验场</div>
         <label>页面<select value={page} onChange={(e) => setPage(e.target.value as PageId)}>{pageOptions.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         <label>语言<select value={language} onChange={(e) => setLanguage(e.target.value as Lang)}><option value="zh">中文</option><option value="en">English</option></select></label>
         <label>数据<select value={scenario} onChange={(e) => setScenario(e.target.value as Scenario)}><option value="normal">正常</option><option value="busy">很多</option><option value="empty">空</option></select></label>

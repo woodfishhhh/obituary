@@ -40,7 +40,7 @@ func TestVersionInfo(t *testing.T) {
 					t.Fatalf("fixed version: file=%v product=%v", decoded.FileVersion, decoded.ProductVersion)
 				}
 				for key, want := range map[string]string{
-					"ProductName": "Obituary 讣告", "FileDescription": app.description,
+					"ProductName": productName, "FileDescription": app.description,
 					"CompanyName": "woodfishhhh", "LegalCopyright": "Copyright (c) 2026 woodfishhhh",
 					"FileVersion": tc.release, "ProductVersion": tc.release, "OriginalFilename": app.name + ".exe",
 				} {

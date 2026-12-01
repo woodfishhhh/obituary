@@ -46,12 +46,12 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-<key>CFBundleDisplayName</key><string>Obituary</string>
+<key>CFBundleDisplayName</key><string>FileTomb</string>
 <key>CFBundleExecutable</key><string>obit-gui</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
 <key>CFBundleIdentifier</key><string>site.woodfish.obituary.gui</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-<key>CFBundleName</key><string>Obituary</string>
+<key>CFBundleName</key><string>FileTomb</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$version</string>
@@ -76,7 +76,7 @@ codesign --force --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"
 
 dmg="$out/obituary_${version}_darwin_universal.dmg"
-hdiutil create -volname Obituary -srcfolder "$bundle" -ov -format UDZO "$dmg" >/dev/null
+hdiutil create -volname FileTomb -srcfolder "$bundle" -ov -format UDZO "$dmg" >/dev/null
 hdiutil verify "$dmg" >/dev/null
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" > checksums.txt)
 

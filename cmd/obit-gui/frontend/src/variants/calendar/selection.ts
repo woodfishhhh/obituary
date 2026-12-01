@@ -64,7 +64,7 @@ export interface BuryPolicy {
 }
 
 // In recycle mode, plain files go straight to the system Recycle Bin and cannot
-// be undone inside Obituary, so any selection containing a plain file always asks.
+// be undone inside FileTomb, so any selection containing a plain file always asks.
 // Until the effective burial mode is known, plain-file bury actions stay disabled
 // instead of degrading to an unconfirmed graveyard bury.
 export function evaluateBuryPolicy(

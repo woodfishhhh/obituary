@@ -1,5 +1,5 @@
 name: 问题 / Bug
-description: 讣告做错了什么。带上你的修复最好。 / Something Obituary got wrong. Best with your fix.
+description: 文件墓碑做错了什么。带上你的修复最好。 / Something FileTomb got wrong. Best with your fix.
 labels: [bug]
 body:
   - type: textarea

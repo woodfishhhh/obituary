@@ -1,5 +1,5 @@
 # Builds site/ twice: the GitHub Pages build and the mainland China mirror
-# build. https://obituary.woodfish.site/ resolves to Pages abroad (custom
+# build. https://filetomb.woodfish.site/ resolves to Pages abroad (custom
 # domain, CNAME in the build) and to the mirror server inside China; the
 # mirror build is copied there when the deploy key is configured. Both serve
 # the landing page at / and the docs at /docs/. A daily run refreshes the contributor wall and star charts.

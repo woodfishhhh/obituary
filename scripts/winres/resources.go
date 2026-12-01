@@ -27,6 +27,14 @@ const appIconID = winres.ID(3)
 // icon comes from this ID. Its group points at the same images.
 const classIconID = winres.ID(32512)
 
+// FileTomb Windows 11 Explorer shell extension icon ID (windows/shell-ext/res/resource.h).
+const shellExtIconID = winres.ID(101)
+
+const (
+	productName  = "FileTomb 文件墓碑"
+	shellExtName = "filetomb-shell.dll"
+)
+
 //go:embed obituary.manifest
 var manifest []byte
 
@@ -40,7 +48,7 @@ type application struct {
 
 var applications = []application{
 	{"obit", "命令行", []winres.Arch{winres.ArchAMD64, winres.ArchARM64}, pe.IMAGE_SUBSYSTEM_WINDOWS_CUI},
-	{"obitd", "讣告 Obituary", []winres.Arch{winres.ArchAMD64, winres.ArchARM64}, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI},
+	{"obitd", "文件墓碑 FileTomb", []winres.Arch{winres.ArchAMD64, winres.ArchARM64}, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI},
 	{"obit-gui", "小窗口", []winres.Arch{winres.ArchAMD64}, pe.IMAGE_SUBSYSTEM_WINDOWS_GUI},
 }
 
@@ -156,32 +164,48 @@ func resources(root string, app application, release string, icon *winres.Icon) 
 var versionPattern = regexp.MustCompile(`^([0-9]+)\.([0-9]+)\.([0-9]+)(?:[-+][0-9A-Za-z.+-]+)?$`)
 var copyrightPattern = regexp.MustCompile(`(?m)^Copyright \(c\) [0-9]{4} (.+)\r?$`)
 
-func versionInfo(root string, app application, release string) (*version.Info, error) {
+func parseVersion(release string) ([4]uint16, error) {
+	var fixed [4]uint16
 	parts := versionPattern.FindStringSubmatch(release)
 	if parts == nil {
-		return nil, fmt.Errorf("version %q must have major.minor.patch with an optional prerelease/build suffix", release)
+		return fixed, fmt.Errorf("version %q must have major.minor.patch with an optional prerelease/build suffix", release)
 	}
-	var fixed [4]uint16
 	for i, part := range parts[1:] {
 		n, err := strconv.ParseUint(part, 10, 16)
 		if err != nil {
-			return nil, fmt.Errorf("version component %q exceeds Windows' 16-bit range: %w", part, err)
+			return fixed, fmt.Errorf("version component %q exceeds Windows' 16-bit range: %w", part, err)
 		}
 		fixed[i] = uint16(n)
 	}
+	return fixed, nil
+}
+
+func licenseCopyright(root string) (company, notice string, err error) {
 	license, err := os.ReadFile(filepath.Join(root, "LICENSE"))
 	if err != nil {
-		return nil, err
+		return "", "", err
 	}
 	copyright := copyrightPattern.FindStringSubmatch(string(license))
 	if copyright == nil {
-		return nil, fmt.Errorf("LICENSE has no copyright holder")
+		return "", "", fmt.Errorf("LICENSE has no copyright holder")
+	}
+	return strings.TrimSpace(copyright[1]), strings.TrimSpace(copyright[0]), nil
+}
+
+func versionInfo(root string, app application, release string) (*version.Info, error) {
+	fixed, err := parseVersion(release)
+	if err != nil {
+		return nil, err
+	}
+	company, notice, err := licenseCopyright(root)
+	if err != nil {
+		return nil, err
 	}
 	vi := &version.Info{FileVersion: fixed, ProductVersion: fixed}
 	vi.Flags.Prerelease = strings.Contains(release, "-")
 	for key, value := range map[string]string{
-		version.ProductName: "Obituary 讣告", version.FileDescription: app.description,
-		version.CompanyName: strings.TrimSpace(copyright[1]), version.LegalCopyright: strings.TrimSpace(copyright[0]),
+		version.ProductName: productName, version.FileDescription: app.description,
+		version.CompanyName: company, version.LegalCopyright: notice,
 		version.FileVersion: release, version.ProductVersion: release,
 		version.InternalName: app.name, version.OriginalFilename: app.name + ".exe",
 	} {

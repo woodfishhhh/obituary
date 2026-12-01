@@ -1,20 +1,20 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-Installs an Obituary release (the latest unless -Version names one) after
+Installs a FileTomb release (the latest unless -Version names one) after
 mandatory SHA-256 verification.
 .EXAMPLE
 ./install.ps1
 .EXAMPLE
-./install.ps1 -Version 1.2.3 -WhatIf
+./install.ps1 -Version 2.0.0 -WhatIf
 .EXAMPLE
-./install.ps1 -Version 1.2.3 -InstallDir C:\Temp\obituary -NoPath
+./install.ps1 -Version 2.0.0 -InstallDir C:\Temp\obituary -NoPath
 .EXAMPLE
-./install.ps1 -Version 1.2.3 -Mirror cn
+./install.ps1 -Version 2.0.0 -Mirror cn
 .NOTES
 The installer downloads the archive, verifies its checksum, then extracts it.
 Checksum verification is mandatory; there is no bypass switch.
-Close Obituary programs before upgrading. Use -Uninstall to remove this
+Close FileTomb programs before upgrading. Use -Uninstall to remove this
 installation and its integrations while retaining the ledger and graveyard.
 BaseUrl may point to an HTTPS mirror or a loopback HTTP snapshot server.
 Without BaseUrl the release comes from GitHub; when GitHub does not answer
@@ -106,8 +106,14 @@ if (-not $Uninstall -and (-not $BaseUrl.IsAbsoluteUri -or
 $InstallDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir)
 $StartMenuDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($StartMenuDir)
 # ASCII source remains readable by Windows PowerShell 5.1 without a UTF-8 BOM.
-$shortcutName = ([string][char]0x8ba3) + ([char]0x544a) + ' Obituary.lnk'
+$shortcutName = ([string][char]0x6587) + ([char]0x4ef6) + ([char]0x5893) + ([char]0x7891) + ' FileTomb.lnk'
 $shortcutPath = Join-Path $StartMenuDir $shortcutName
+$legacyShortcutPaths = @(
+    (Join-Path $StartMenuDir (([string][char]0x8ba3) + ([char]0x544a) + ' Obituary.lnk')),
+    (Join-Path $StartMenuDir 'Obituary.lnk')
+)
+$shortcutDescription = 'FileTomb installer shortcut'
+$ownedShortcutDescriptions = @($shortcutDescription, 'Obituary installer shortcut')
 $receiptPath = Join-Path $InstallDir '.obituary-install.json'
 $archiveName = "obituary_${Version}_windows_${Architecture}.zip"
 $source = if ($BaseUrl) { $BaseUrl.AbsoluteUri.TrimEnd('/') } else { '' }
@@ -117,7 +123,7 @@ $action = if ($Uninstall) { 'Run obit uninstall --yes (keep data), remove owned 
     "Download $archiveName and checksums.txt from $from, verify SHA-256, install and create Start menu shortcut"
 }
 if (-not $NoPath) { $action += $(if ($Uninstall) { ', then remove the unchanged installer-owned PATH entry' } else { ', then add the directory to the user PATH' }) }
-$updateNotice = 'Obituary checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://obituary.woodfish.site/docs/en/privacy'
+$updateNotice = 'FileTomb checks for updates at most once a day, reading only public release information. You can turn off "Check for updates automatically" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy'
 if (-not $PSCmdlet.ShouldProcess($InstallDir, $action)) {
     if ($WhatIfPreference -and -not $Uninstall) { Write-Output $updateNotice }
     return
@@ -214,9 +220,55 @@ public static class ObituaryInstall {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Cannot delete pinned file");
     }
 
+    public static FileStream TryPinFile(string path, out bool busy) {
+        busy = false;
+        try { return PinFile(path); }
+        catch (Win32Exception ex) {
+            if (ex.NativeErrorCode == 5 || ex.NativeErrorCode == 32) { busy = true; return null; }
+            throw;
+        }
+    }
+
+    public static FileStream PinFileWithRetry(string path, int attempts, int delayMs) {
+        for (int i = 0; i < attempts; i++) {
+            try { return PinFile(path); }
+            catch (Win32Exception ex) {
+                if (i + 1 >= attempts || (ex.NativeErrorCode != 5 && ex.NativeErrorCode != 32)) throw;
+                System.Threading.Thread.Sleep(delayMs);
+            }
+        }
+        return PinFile(path);
+    }
+
+    public static void MoveWithRetry(string source, string destination, int attempts, int delayMs) {
+        for (int i = 0; i < attempts; i++) {
+            try { File.Move(source, destination); return; }
+            catch (IOException) {
+                if (i + 1 >= attempts) throw;
+                System.Threading.Thread.Sleep(delayMs);
+            } catch (UnauthorizedAccessException) {
+                if (i + 1 >= attempts) throw;
+                System.Threading.Thread.Sleep(delayMs);
+            }
+        }
+    }
+
     public static void Delete(FileStream stream) {
         Disposition(stream, true);
         stream.Dispose();
+    }
+
+    public static void DeleteWithRetry(FileStream stream, int attempts, int delayMs) {
+        for (int i = 0; i < attempts; i++) {
+            try {
+                Disposition(stream, true);
+                stream.Dispose();
+                return;
+            } catch (Win32Exception ex) {
+                if (i + 1 >= attempts || (ex.NativeErrorCode != 5 && ex.NativeErrorCode != 32)) throw;
+                System.Threading.Thread.Sleep(delayMs);
+            }
+        }
     }
 
     public static void Complete(FileStream cli, FileStream receipt) {
@@ -266,7 +318,7 @@ function Update-StartMenuShortcut([bool]$Remove) {
         if (Test-Path -LiteralPath $shortcutPath) {
             [IO.File]::Copy($shortcutPath, $work)
             $existing = $shell.CreateShortcut($work)
-            if ($existing.TargetPath -ine $target -or $existing.Description -ne 'Obituary installer shortcut') {
+            if ($existing.TargetPath -ine $target -or $ownedShortcutDescriptions -cnotcontains $existing.Description) {
                 throw "Preserving a shortcut not owned by this installation: $shortcutPath"
             }
             [IO.File]::Delete($work)
@@ -275,7 +327,7 @@ function Update-StartMenuShortcut([bool]$Remove) {
         $shortcut.TargetPath = $target
         $shortcut.WorkingDirectory = $InstallDir
         $shortcut.IconLocation = "$target,0"
-        $shortcut.Description = 'Obituary installer shortcut'
+        $shortcut.Description = $shortcutDescription
         $shortcut.Save()
         [IO.File]::Copy($work, $shortcutPath, $true)
         Write-Output "Start menu shortcut: $shortcutPath"
@@ -284,15 +336,18 @@ function Update-StartMenuShortcut([bool]$Remove) {
         if (Test-Path -LiteralPath $work) { [IO.File]::Delete($work) }
         foreach ($handle in $pins) { $handle.Dispose() }
     }
+    foreach ($legacy in $legacyShortcutPaths) {
+        Remove-OwnedShortcut $legacy $false
+    }
 }
 
-function Remove-StartMenuShortcut {
-    if (-not (Test-Path -LiteralPath $shortcutPath)) { return }
+function Remove-OwnedShortcut([string]$Path, [bool]$ThrowOnForeign) {
+    if (-not (Test-Path -LiteralPath $Path)) { return }
     $pins = [ObituaryInstall]::PinDirectories($StartMenuDir)
     $file = $null
     $snapshot = $null
     try {
-        $file = [ObituaryInstall]::PinFile($shortcutPath)
+        $file = [ObituaryInstall]::PinFile($Path)
         if (-not $file) { return }
         # WScript may open without delete sharing. Parse a private copy of the
         # pinned bytes while the original object remains locked for deletion.
@@ -302,8 +357,12 @@ function Remove-StartMenuShortcut {
         $shell = New-Object -ComObject WScript.Shell
         $shortcut = $shell.CreateShortcut($snapshot)
         if ($shortcut.TargetPath -ine (Join-Path $InstallDir 'obit-gui.exe') -or
-            $shortcut.Description -ne 'Obituary installer shortcut') {
-            throw "Preserving a shortcut not owned by this installation: $shortcutPath"
+            $ownedShortcutDescriptions -cnotcontains $shortcut.Description) {
+            if ($ThrowOnForeign) {
+                throw "Preserving a shortcut not owned by this installation: $Path"
+            }
+            Write-Output "Preserving shortcut not owned by this installation: $Path"
+            return
         }
         [ObituaryInstall]::Delete($file)
     }
@@ -314,13 +373,20 @@ function Remove-StartMenuShortcut {
     }
 }
 
+function Remove-StartMenuShortcut {
+    Remove-OwnedShortcut $shortcutPath $true
+    foreach ($legacy in $legacyShortcutPaths) {
+        Remove-OwnedShortcut $legacy $false
+    }
+}
+
 function Read-InstallReceipt([IO.FileStream]$Stream) {
     if (-not $Stream) { throw "No installer receipt at $receiptPath; reinstall first to establish file ownership." }
     $receipt = [ObituaryInstall]::Text($Stream) | ConvertFrom-Json
     if ($receipt.owner -ne 'obituary-install-v1' -or $receipt.directory -ine $InstallDir) {
         throw "Invalid installation ownership receipt: $receiptPath"
     }
-    $allowed = @('obit.exe', 'obitd.exe', 'obit-gui.exe', 'LICENSE', 'README.txt')
+    $allowed = @('obit.exe', 'obitd.exe', 'obit-gui.exe', 'filetomb-shell.dll', 'LICENSE', 'README.txt')
     foreach ($file in $receipt.files) {
         if ($allowed -cnotcontains $file.name -or $file.sha256 -cnotmatch '^[0-9a-fA-F]{64}$') {
             throw "Invalid installed-file receipt: $receiptPath"
@@ -363,9 +429,19 @@ function Uninstall-ReleaseFiles {
         if ($receiptFile) { $opened.Add($receiptFile) }
         $receipt = Read-InstallReceipt $receiptFile
         $owned = @()
+        $deferredShellExt = $null
         foreach ($file in $receipt.files) {
             $path = Join-Path $InstallDir $file.name
-            $handle = [ObituaryInstall]::PinFile($path)
+            if ($file.name -ceq 'filetomb-shell.dll') {
+                $shellBusy = $false
+                $handle = [ObituaryInstall]::TryPinFile($path, [ref]$shellBusy)
+                if ($shellBusy) {
+                    $deferredShellExt = $file
+                    continue
+                }
+            } else {
+                $handle = [ObituaryInstall]::PinFile($path)
+            }
             if (-not $handle) { continue }
             $opened.Add($handle)
             if ([ObituaryInstall]::Hash($handle) -ine $file.sha256) {
@@ -377,12 +453,26 @@ function Uninstall-ReleaseFiles {
         if (@($owned | Where-Object { $_.Name -ceq 'obit.exe' }).Count -ne 1) { throw 'Owned obit.exe is unavailable; integrations were not removed.' }
         & (Join-Path $InstallDir 'obit.exe') uninstall --yes
         if ($LASTEXITCODE -ne 0) { throw "obit uninstall failed ($LASTEXITCODE); installation files retained." }
+        if ($deferredShellExt) {
+            $shellPath = Join-Path $InstallDir $deferredShellExt.name
+            $shellHandle = [ObituaryInstall]::PinFileWithRetry($shellPath, 8, 250)
+            if ($shellHandle) {
+                $opened.Add($shellHandle)
+                if ([ObituaryInstall]::Hash($shellHandle) -ine $deferredShellExt.sha256) {
+                    Write-Output "Preserving modified installed file: $shellPath"
+                } else { $owned += @{ Name = $deferredShellExt.name; Stream = $shellHandle } }
+            }
+        }
         Update-StartMenuShortcut $true
         Remove-InstallPath $receipt @($owned | ForEach-Object { $_.Name })
         # All files were opened with DELETE access before executing anything.
         # Keep the verified CLI until every other owned payload is removed.
         foreach ($file in @($owned | Where-Object { $_.Name -cne 'obit.exe' })) {
-            [ObituaryInstall]::Delete($file.Stream)
+            if ($file.Name -ceq 'filetomb-shell.dll') {
+                [ObituaryInstall]::DeleteWithRetry($file.Stream, 8, 250)
+            } else {
+                [ObituaryInstall]::Delete($file.Stream)
+            }
         }
         $cli = @($owned | Where-Object { $_.Name -ceq 'obit.exe' })[0]
         [ObituaryInstall]::Complete($cli.Stream, $receiptFile)
@@ -467,12 +557,20 @@ function Install-ReleaseFiles($Expanded, $Names) {
             $handle = [ObituaryInstall]::Check($target, $false)
             if ($handle) {
                 $handle.Dispose()
-                [IO.File]::Move($target, (Join-Path $old $name))
+                if ($name -ceq 'filetomb-shell.dll') {
+                    [ObituaryInstall]::MoveWithRetry($target, (Join-Path $old $name), 8, 250)
+                } else {
+                    [IO.File]::Move($target, (Join-Path $old $name))
+                }
                 $saved.Add($name)
             }
         }
         foreach ($name in $Names) {
-            [IO.File]::Move((Join-Path $new $name), (Join-Path $InstallDir $name))
+            if ($name -ceq 'filetomb-shell.dll') {
+                [ObituaryInstall]::MoveWithRetry((Join-Path $new $name), (Join-Path $InstallDir $name), 8, 250)
+            } else {
+                [IO.File]::Move((Join-Path $new $name), (Join-Path $InstallDir $name))
+            }
             $committed.Add($name)
         }
         $removeTransaction = $true
@@ -496,7 +594,21 @@ function Install-ReleaseFiles($Expanded, $Names) {
     finally {
         try {
             if ($transaction -and $removeTransaction) {
-                Remove-Item -LiteralPath $transaction -Recurse -Force
+                $cleaned = $false
+                for ($attempt = 0; $attempt -lt 4; $attempt++) {
+                    try {
+                        Remove-Item -LiteralPath $transaction -Recurse -Force
+                        $cleaned = $true
+                        break
+                    }
+                    catch {
+                        if ($committed.Count -ne $Names.Count -or -not ($saved -ccontains 'filetomb-shell.dll')) { throw }
+                        Start-Sleep -Milliseconds 250
+                    }
+                }
+                if (-not $cleaned) {
+                    Write-Output "Previous shell extension is still in use; leftover directory can be removed after Explorer releases it: $transaction"
+                }
             }
         }
         finally { foreach ($handle in $pins) { $handle.Dispose() } }
@@ -554,6 +666,9 @@ try {
             throw "Release archive is missing $name; refusing to install."
         }
     }
+    if (Test-Path -LiteralPath (Join-Path $expanded 'filetomb-shell.dll') -PathType Leaf) {
+        $files += 'filetomb-shell.dll'
+    }
     $pathAdded = $false
     # Upgrades retain a previous proven addition; a legacy receipt claims none.
     if (Test-Path -LiteralPath $receiptPath) {
@@ -593,7 +708,7 @@ try {
         if (($env:PATH -split ';') -inotcontains $InstallDir) { $env:PATH += ";$InstallDir" }
         Write-Output 'User PATH is ready. Open a new terminal to use obit.'
     }
-    Write-Output "Installed Obituary $Version ($Architecture) in $InstallDir"
+    Write-Output "Installed FileTomb $Version ($Architecture) in $InstallDir"
     Write-Output $updateNotice
 }
 finally {

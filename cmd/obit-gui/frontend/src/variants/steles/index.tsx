@@ -52,7 +52,7 @@ export default function StelesShell({ page, nav, setPage, summary: s, refresh }:
           </defs>
         </svg>
         <nav className="st-rail" aria-label="页面">
-          <img className="st-logo" src="icon.png" alt="讣告" />
+          <img className="st-logo" src="icon.png" alt="文件墓碑" />
           {nav.map((p) => {
             const Icon = icons[p] ?? Inbox;
             return (
