@@ -18,7 +18,7 @@ const shellScript = [
 export const installCode: Record<Os, Partial<Record<Method, readonly string[]>>> = {
   windows: {
     scoop: ["scoop bucket add obituary https://github.com/woodfishhhh/scoop-bucket", "scoop install obituary"],
-    winget: ["winget install woodfishhhh.Obituary"],
+    winget: ["winget install woodfishhhh.FileTomb"],
     script: [
       "irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/install.ps1 -OutFile install.ps1",
       ".\\install.ps1",
@@ -52,7 +52,7 @@ export const archives = (macLabels: [string, string]): Record<Os, { label: strin
 
 // The sentence a user sends to their agent. README.md keeps it in English in every language, so
 // every page does too; only the Simplified Chinese page has its own wording.
-export const agentSentenceEn = "Read https://obituary.woodfish.site/agent-install.md and follow it to install Obituary and connect it to yourself.";
+export const agentSentenceEn = "Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.";
 
 // One real run with the delete guard on: the reason the hook gave Claude Code
 // when it denied `rm -rf build` (without its JSON envelope), and the commands
@@ -60,7 +60,7 @@ export const agentSentenceEn = "Read https://obituary.woodfish.site/agent-instal
 export const guardRun = [
   {
     cmd: "rm -rf build",
-    out: "Obituary's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries.",
+    out: "FileTomb's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries.",
     deny: true,
   },
   { cmd: "obit rm -rf build", out: "" },
@@ -78,7 +78,7 @@ export const emptyVarRun = {
 // The grave notice an agent receives, in the hook's own wording; the path,
 // number and dates are sample values.
 export const graveNotice =
-  'Obituary: "debug.log" was buried as #5 (buried 2026-11-11T09:20:00+08:00, restorable until 2026-11-18T09:20:00+08:00). `obit resurrect 5` restores it.';
+  'FileTomb: "debug.log" was buried as #5 (buried 2026-11-11T09:20:00+08:00, restorable until 2026-11-18T09:20:00+08:00). `obit resurrect 5` restores it.';
 
 
 export type LookId = "calendar" | "palette";

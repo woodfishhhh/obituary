@@ -89,7 +89,7 @@ obit log                 # the full record of everything done
 obit config              # show the configuration; --create writes a commented default
 obit config telemetry off # disable usage reporting and clear the local installation ID; update checks are separate
 obit hook audit          # with OBIT_HOOK_AUDIT=1: what each hook received and did
-obit uninstall           # remove everything Obituary set up (try --dry-run first)
+obit uninstall           # remove everything FileTomb set up (try --dry-run first)
 ```
 
 Query and result commands (`list`, `graveyard`, `proposals`, `stats`, `mark`, `bury`, `resurrect` and others) support `--json` for scripts and agents; delete wrappers such as `obit rm` keep their original command's output format and have no `--json`.
@@ -863,6 +863,38 @@ Examples:
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+Track standalone non-Compose, non-Kubernetes nerdctl containers (containerd / Rancher Desktop) by immutable full ID, namespace and creation time. Expiry stops the container and retains its writable layer. Resurrection starts it. After [graveyard] retention_days, purge removes stopped containers without removing volumes or images. Kubernetes (k8s.io), Compose, service and --rm containers are refused.
+
+Usage: `obit nerdctl [command]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for nerdctl |
+
+### `obit nerdctl add`
+
+Register one standalone nerdctl container; expiry stops it
+
+Usage: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for add |
+| `--json` | none | `false` | print JSON |
+
+### `obit nerdctl list`
+
+List registered standalone nerdctl containers
+
+Usage: `obit nerdctl list [flags]`
+
+| Option | Short | Default | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | help for list |
+| `--json` | none | `false` | print JSON |
 
 ### `obit podman`
 

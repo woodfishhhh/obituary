@@ -1,6 +1,6 @@
 <!-- @content -->
 
-::: details Obituary n’est pas encore installé ?
+::: details FileTomb n’est pas encore installé ?
 
 Téléchargez le script et vérifiez son contenu avant de l’exécuter.
 

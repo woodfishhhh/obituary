@@ -1,16 +1,16 @@
 # Quels fichiers enregistrer
 
-## L’agent et vous décidez ; Obituary enterre à temps
+## L’agent et vous décidez ; FileTomb enterre à temps
 
-L’agent et vous décidez de ce qui entre dans Obituary (par défaut, `[proposals] mode = "off"`) :
+L’agent et vous décidez de ce qui entre dans FileTomb (par défaut, `[proposals] mode = "off"`) :
 
 - **L’agent enregistre ses propres productions.** Il attribue une durée avec `obit mark <path> 2d` à ses scripts de débogage, journaux et captures, crée un espace temporaire avec `obit mktemp 1d` et enterre avec `obit bury` ce qu’il ne sait pas devoir conserver. `obit init` lui explique cette règle.
-- **Vous ajoutez des éléments depuis le menu contextuel.** Dans l’Explorateur, Finder, Nautilus ou Dolphin, faites un clic droit sur des fichiers ou dossiers, choisissez « Add to Obituary », puis 1, 7, 30 jours ou « Bury now (recoverable) ». Voir [Fenêtre, icône de notification et menu contextuel](./desktop).
+- **Vous ajoutez des éléments depuis le menu contextuel.** Dans l’Explorateur, Finder, Nautilus ou Dolphin, faites un clic droit sur des fichiers ou dossiers, choisissez « Add to FileTomb », puis 1, 7, 30 jours ou « Bury now (recoverable) ». Voir [Fenêtre, icône de notification et menu contextuel](./desktop).
 - **Les règles de dossier** attribuent une durée de vie à des dossiers comme Téléchargements. Voir [Règles de dossier](./folder-policies).
 
 Tout élément enregistré est enterré à l’échéance et reste ressuscitable à l’identique pendant sept jours. Rien d’autre n’entre automatiquement.
 
-- **Nettoyage en fin de session.** Quand un agent Claude Code ou Codex va s’arrêter, Obituary liste les fichiers créés pendant la session qui ne sont pas classés. Il lui demande d’attribuer une durée ou d’enterrer scripts, journaux et captures, en conservant les livrables. Une seule notification par session, silencieuse s’il n’y a rien ; les autres agents la reçoivent au début de la session suivante. `[hooks] session_cleanup = false` la désactive.
+- **Nettoyage en fin de session.** Quand un agent Claude Code ou Codex va s’arrêter, FileTomb liste les fichiers créés pendant la session qui ne sont pas classés. Il lui demande d’attribuer une durée ou d’enterrer scripts, journaux et captures, en conservant les livrables. Une seule notification par session, silencieuse s’il n’y a rien ; les autres agents la reçoivent au début de la session suivante. `[hooks] session_cleanup = false` la désactive.
 - **Lors d’une mise à niveau depuis une ancienne version**, ce réglage est désactivé une fois. Les dépendances, sorties de compilation et caches enregistrés automatiquement avant restent sur place, sans durée de vie.
 
 ## Activez l'enregistrement automatique quand vous le souhaitez
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Git est consulté une nouvelle fois avant l’enterrement.** Un élément enregistré par règle ou proposition n’est pas enterré s’il figure dans un commit à l’échéance.
 - **Les propositions expirent automatiquement.** Les éléments validés ou supprimés sont retirés ; une proposition vide est supprimée, inscrite dans le journal d’audit et ne compte pas comme un refus.
 
-Les volumes ne sont jamais enregistrés automatiquement. Obituary ne traite que les volumes Docker que vous enregistrez ou enterrez explicitement ; côté Podman, seuls les conteneurs autonomes hors Pod sont pris en charge, sans toucher aux Pods, images, volumes ni réseaux.
+Les volumes ne sont jamais enregistrés automatiquement. FileTomb ne traite que les volumes Docker que vous enregistrez ou enterrez explicitement ; côté Podman, seuls les conteneurs autonomes hors Pod sont pris en charge, sans toucher aux Pods, images, volumes ni réseaux.
 
 ## Règles
 

@@ -40,13 +40,13 @@ Containers added manually with `obit docker add` are not bound to a project dire
 
 ## Give a volume a lifespan or bury it now
 
-Volumes are never registered automatically. Obituary only handles a volume you explicitly mark or bury; it does not remove images or networks.
+Volumes are never registered automatically. FileTomb only handles a volume you explicitly mark or bury; it does not remove images or networks.
 
 Use `obit mark --docker-volume cache 3d` (`add` is an alias) to bury `cache` in three days, or `obit bury --docker-volume -- cache` to bury it now.
 
 Docker must be in Linux container mode. Only local volumes using the `local` driver without extra options are supported. On first use, Docker pulls a pinned Debian helper image if it is not already available.
 
-Leave room in the graveyard for a full archive. Obituary checks the archive before removing the volume; if archiving fails, the volume stays. A volume referenced even by a stopped container, or whose path overlaps a bind mount, is left alone.
+Leave room in the graveyard for a full archive. FileTomb checks the archive before removing the volume; if archiving fails, the volume stays. A volume referenced even by a stopped container, or whose path overlaps a bind mount, is left alone.
 
 `obit resurrect <id>` recreates the volume under its original name with a permanent `io.obituary.restore` label. If that name already exists, even on an empty volume, nothing is overwritten.
 
@@ -58,19 +58,19 @@ The delete guard recognizes `docker volume rm`, `docker volume remove`, `docker 
 
 - After `docker stop` the container and its writable layer remain; `obit resurrect <id>` runs `docker start` and stops tracking its lifespan.
 - Only after the retention period (`[graveyard] retention_days`, 7 days by default) is it removed with `docker rm`, never with `-v` or `-f`.
-- If you start the container during retention, Obituary keeps it and stops tracking it, even if you stop it again. Older versions did not record the start time: Obituary leaves those containers alone, and you can still run `obit resurrect <id>`.
+- If you start the container during retention, FileTomb keeps it and stops tracking it, even if you stop it again. Older versions did not record the start time: FileTomb leaves those containers alone, and you can still run `obit resurrect <id>`.
 - `obit purge` and `--all` also wait for the retention period for containers. Recycle mode does not apply to containers: they are still stopped first and removed after retention.
 
 ## Identified by full ID
 
 - Names are only for display; before every stop, start or remove the full ID and creation time are checked again, and nothing happens if they differ.
-- Obituary records the Docker context and daemon a container lives on and only ever acts on that daemon, so switching `docker context` cannot redirect it.
-- A container you removed outside Obituary is recorded as removed externally and its record is cleared.
-- A container started with `--rm` (AutoRemove) would be deleted by Docker when stopped, so Obituary refuses to register it.
+- FileTomb records the Docker context and daemon a container lives on and only ever acts on that daemon, so switching `docker context` cannot redirect it.
+- A container you removed outside FileTomb is recorded as removed externally and its record is cleared.
+- A container started with `--rm` (AutoRemove) would be deleted by Docker when stopped, so FileTomb refuses to register it.
 
 ## With automatic registration on, containers from a session are registered too
 
-While automatic registration is off (the default) Obituary does not look for containers; `obit docker add` above registers one. With it on, when a session ends Obituary looks in the background for the containers created during it: only those whose compose working directory or bind mounts are inside the project; others may be ones you started elsewhere and are left alone. Those found get a 3-day lifespan and you are told afterwards; after `obit spare <id>` the session does not register that container again. When the session did not run in a Git project (one opened in your home folder, say), or several sessions claim the same container, it is unclear who started it, so it waits as a proposal for your approval. With `[proposals] mode = "ask"` they are proposed instead and tracked only after `obit approve`.
+While automatic registration is off (the default) FileTomb does not look for containers; `obit docker add` above registers one. With it on, when a session ends FileTomb looks in the background for the containers created during it: only those whose compose working directory or bind mounts are inside the project; others may be ones you started elsewhere and are left alone. Those found get a 3-day lifespan and you are told afterwards; after `obit spare <id>` the session does not register that container again. When the session did not run in a Git project (one opened in your home folder, say), or several sessions claim the same container, it is unclear who started it, so it waits as a proposal for your approval. With `[proposals] mode = "ask"` they are proposed instead and tracked only after `obit approve`.
 
 Each container gets one proposal at most. Hooks never call Docker; if Docker is not installed or not running, this is skipped quietly and `obit doctor` explains why. A container proposal cannot be approved while Docker is not running; `obit proposals` and the window's For you page say so, and it can be approved once Docker is up.
 
@@ -87,5 +87,18 @@ obit resurrect <id>            # start a stopped container during retention
 `obit podman add <name-or-id> <lifespan>` accepts a container name, a short ID or the full 64-character ID, with no `--at` or `--note` flags. It prints `#<id> podman:<name> (<12-char-id>)  expires <time>`. Before expiry, use `obit extend <id> <lifespan>` or `obit spare <id>` with the ledger number.
 
 - **Standalone non-Pod containers only.** Pod members, infra containers, `kube play` service containers and containers started with `--rm` (AutoRemove) are refused at registration and never proposed; Pods, images, volumes, build caches and Podman Machine VMs are left untouched.
-- **Expiry means stopping, verified by full ID and pinned engine.** At expiry Obituary runs `podman stop` and keeps the writable layer; the container enters the graveyard (`kind == "podman-container"` in `obit graveyard --json`) for `[graveyard] retention_days` (7 days by default), where `obit resurrect <id>` starts it and stops tracking it. If you restart the container yourself during retention, Obituary keeps it and stops tracking it. Only after retention does Obituary run `podman rm` (never `-v` or `-f`). Recycle mode does not apply to containers. Every stop, start or remove re-verifies the full 64-character ID, creation time and pinned Podman engine/storage target (local rootless/rootful storage root, or the default named Podman Machine connection on Windows/macOS).
-- **Auto-discovery and diagnostics.** With automatic registration enabled, session finish discovers standalone Podman containers created during the session via compose working directory (`com.docker.compose.project.working_dir` or `io.podman.compose.working_dir`) or a bind mount inside the project (3-day lifespan, following the same tiered/ask proposal rules as Docker). When Podman is not installed or unavailable, Obituary skips it quietly and `obit doctor` reports `podman` as `INFO` (and checks `podman-targets` when records exist); Podman proposals cannot be approved until Podman is running.
+- **Expiry means stopping, verified by full ID and pinned engine.** At expiry FileTomb runs `podman stop` and keeps the writable layer; the container enters the graveyard (`kind == "podman-container"` in `obit graveyard --json`) for `[graveyard] retention_days` (7 days by default), where `obit resurrect <id>` starts it and stops tracking it. If you restart the container yourself during retention, FileTomb keeps it and stops tracking it. Only after retention does FileTomb run `podman rm` (never `-v` or `-f`). Recycle mode does not apply to containers. Every stop, start or remove re-verifies the full 64-character ID, creation time and pinned Podman engine/storage target (local rootless/rootful storage root, or the default named Podman Machine connection on Windows/macOS).
+- **Auto-discovery and diagnostics.** With automatic registration enabled, session finish discovers standalone Podman containers created during the session via compose working directory (`com.docker.compose.project.working_dir` or `io.podman.compose.working_dir`) or a bind mount inside the project (3-day lifespan, following the same tiered/ask proposal rules as Docker). When Podman is not installed or unavailable, FileTomb skips it quietly and `obit doctor` reports `podman` as `INFO` (and checks `podman-targets` when records exist); Podman proposals cannot be approved until Podman is running.
+
+## Standalone nerdctl containers
+
+When using containerd or Rancher Desktop, standalone non-Compose, non-Kubernetes `nerdctl` containers support the same lifespan flow (`kind: "nerdctl-container"`):
+
+```bash
+obit nerdctl add web-1 3d      # register a standalone nerdctl container by name or ID
+obit nerdctl list              # list tracked standalone nerdctl containers (--json works too)
+obit resurrect <id>            # start a stopped container during retention
+```
+
+- **Standalone containers only.** Kubernetes (`k8s.io` namespace), Compose, service and `--rm` (AutoRemove) containers are refused at registration; volumes and images are left untouched.
+- **Expiry means stopping, verified by full ID and namespace.** At expiry FileTomb stops the container while keeping its writable layer and moves it to the graveyard for `[graveyard] retention_days` (7 days by default). Use `obit resurrect <id>` to start it during retention; after retention, purge removes the stopped container without touching volumes or images. Every operation re-verifies the immutable 64-character ID, namespace and creation time.

@@ -30,7 +30,7 @@ En Windows solo se migran las tareas antiguas que coinciden con la definición c
 
 Descarga el DMG universal (`obituary_<versión>_darwin_universal.dmg`) y `checksums.txt` desde la página de la versión, comprueba el SHA-256, abre el DMG, arrastra Obituary.app a Aplicaciones, expulsa el DMG y abre la app desde Aplicaciones. Arrástrala primero porque la entrada de inicio al iniciar sesión guarda dónde está la app, y una app ejecutada directamente desde el DMG ya no está allí cuando se expulsa.
 
-La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. Al activar «Start the tray at sign-in» en Settings de la ventana se instala el LaunchAgent de usuario propio de Obituary para que el icono de la barra de menús aparezca al iniciar sesión; al desactivarlo, se elimina solo esa entrada.
+La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. Al activar «Start the tray at sign-in» en Settings de la ventana se instala el LaunchAgent de usuario propio de FileTomb para que el icono de la barra de menús aparezca al iniciar sesión; al desactivarlo, se elimina solo esa entrada.
 
 Instala la tarea independiente con `obit daemon enable`. Cerrar la ventana o salir desde el icono de la barra de menús no desactiva esa tarea.
 
@@ -38,7 +38,7 @@ Al eliminar `Obituary.app`, tus datos permanecen por defecto en `~/Library/Appli
 
 ### Primer inicio de una app sin firma
 
-La versión no tiene firma de Developer ID ni está notarizada, así que macOS la detiene la primera vez. Después de comprobar que la descarga viene de una página de versiones de confianza y de verificar el SHA-256, ábrela normalmente una vez. Si el sistema dice que no puede verificar al desarrollador, abre Ajustes del Sistema, luego Privacidad y seguridad, busca Obituary al final de la página, elige «Abrir igualmente», confirma otra vez y abre la app de nuevo. No desactives Gatekeeper de forma global para esto ni borres el atributo de cuarentena de forma recursiva. Si el sistema indica que la app está dañada o contiene malware, o que una política de la empresa impide abrirla, detente ahí.
+La versión no tiene firma de Developer ID ni está notarizada, así que macOS la detiene la primera vez. Después de comprobar que la descarga viene de una página de versiones de confianza y de verificar el SHA-256, ábrela normalmente una vez. Si el sistema dice que no puede verificar al desarrollador, abre Ajustes del Sistema, luego Privacidad y seguridad, busca FileTomb al final de la página, elige «Abrir igualmente», confirma otra vez y abre la app de nuevo. No desactives Gatekeeper de forma global para esto ni borres el atributo de cuarentena de forma recursiva. Si el sistema indica que la app está dañada o contiene malware, o que una política de la empresa impide abrirla, detente ahí.
 
 ### La 1.6.0 necesita macOS 26
 
@@ -53,9 +53,9 @@ file=obituary_VERSION_linux_amd64.deb
 grep -F "  $file" checksums.txt | sha256sum --check --strict - && sudo apt install "./$file"
 ```
 
-Después abre Obituary desde la lista de aplicaciones. La ventana usa GTK 3 y WebKitGTK 4.1, y apt los instala junto con el paquete. Los programas están en `/usr/libexec/obituary/`, que no está en tu PATH; para usar `obit` en una terminal, instala la línea de comandos por separado con el script de instalación.
+Después abre FileTomb desde la lista de aplicaciones. La ventana usa GTK 3 y WebKitGTK 4.1, y apt los instala junto con el paquete. Los programas están en `/usr/libexec/obituary/`, que no está en tu PATH; para usar `obit` en una terminal, instala la línea de comandos por separado con el script de instalación.
 
-La bandeja necesita un escritorio que ofrezca StatusNotifierItem, y GNOME no lo hace de forma predeterminada. Allí abres la misma ventana desde la lista de aplicaciones, sin ninguna extensión, pero no hay icono en la bandeja. En escritorios que envían `Activate` de StatusNotifierItem (como KDE), un clic izquierdo en el icono abre la ventana directamente y el clic derecho abre el menú. Para que la bandeja aparezca en tu próximo inicio de sesión, activa «Start the tray at sign-in» en Settings; al desactivarlo se elimina la entrada de inicio que escribió Obituary. Para desinstalar, consulta [Desinstalación](./uninstall).
+La bandeja necesita un escritorio que ofrezca StatusNotifierItem, y GNOME no lo hace de forma predeterminada. Allí abres la misma ventana desde la lista de aplicaciones, sin ninguna extensión, pero no hay icono en la bandeja. En escritorios que envían `Activate` de StatusNotifierItem (como KDE), un clic izquierdo en el icono abre la ventana directamente y el clic derecho abre el menú. Para que la bandeja aparezca en tu próximo inicio de sesión, activa «Start the tray at sign-in» en Settings; al desactivarlo se elimina la entrada de inicio que escribió FileTomb. Para desinstalar, consulta [Desinstalación](./uninstall).
 
 ## Bandeja del sistema
 
@@ -64,15 +64,15 @@ La bandeja necesita un escritorio que ofrezca StatusNotifierItem, y GNOME no lo 
 - ver los entierros recientes y pulsar en uno para resucitarlo;
 - consultar los elementos que caducan en las próximas 24 horas;
 - pausar o reanudar la limpieza automática;
-- abrir la ventana con «Open Obituary» (si `obit-gui.exe` no está junto a `obitd.exe`, una notificación explica el problema);
+- abrir la ventana con «Open FileTomb» (si `obit-gui.exe` no está junto a `obitd.exe`, una notificación explica el problema);
 - salir de la bandeja sin detener la tarea programada.
 
 ## La pequeña ventana
 
-`obit-gui.exe` tiene cinco páginas: Expiring, Graveyard, For you, Settings y Logs. Puedes abrir la ventana desde «Obituary» en Inicio, desde el acceso directo del escritorio, con un doble clic en el icono de la bandeja o con «Open Obituary» en el menú de la bandeja.
+`obit-gui.exe` tiene cinco páginas: Expiring, Graveyard, For you, Settings y Logs. Puedes abrir la ventana desde «FileTomb» en Inicio, desde el acceso directo del escritorio, con un doble clic en el icono de la bandeja o con «Open FileTomb» en el menú de la bandeja.
 
 - La barra superior de la página de inicio indica «Auto registration: off» u «on». Púlsala para abrir los ajustes. Tanto en la parte superior de For you como en Settings puedes elegir entre desactivado (por defecto: solo entra lo que registráis tú y el agente), escalonado, totalmente automático o preguntar siempre. Consulta [Qué se registra](./auto-register). Más abajo, «Handled automatically» muestra lo registrado sin preguntar. Con un clic puedes deshacer el registro (se detiene la cuenta atrás y el elemento queda en su sitio) o prolongar la vida útil.
-- Si un elemento caduca pero no se puede enterrar, por ejemplo porque otro programa mantiene abierto el archivo, aparece en «Burials that failed» de For you, con el motivo y la fecha del siguiente intento. Obituary reintenta a intervalos cada vez mayores. Tras varios fallos se detiene: «Retry» vuelve a intentarlo ahora y «Stop tracking» deja el elemento en su sitio sin seguirlo.
+- Si un elemento caduca pero no se puede enterrar, por ejemplo porque otro programa mantiene abierto el archivo, aparece en «Burials that failed» de For you, con el motivo y la fecha del siguiente intento. FileTomb reintenta a intervalos cada vez mayores. Tras varios fallos se detiene: «Retry» vuelve a intentarlo ahora y «Stop tracking» deja el elemento en su sitio sin seguirlo.
 - En Settings puedes fijar un límite de capacidad del cementerio (preajustes o tamaño personalizado); al reducir el límite se muestra una vista previa de las tumbas que se eliminarán antes de confirmar. Con un límite activo, Graveyard muestra una barra de uso y cualquier elemento individual mayor que el límite permanece en su sitio dentro de For you para que puedas eliminarlo permanentemente, prolongarlo, dejar de seguirlo o subir el límite.
 - Mientras Docker o Podman no estén en ejecución, no podrás aprobar las propuestas de contenedores de ese motor. La tarjeta explica el motivo. Podrás aprobarlas cuando el motor esté en marcha.
 - Al confiar en un archivo `.obitrules`, solo confías en la versión exacta que aparece en la ventana.
@@ -81,9 +81,9 @@ La bandeja necesita un escritorio que ofrezca StatusNotifierItem, y GNOME no lo 
 
 ### Actualizaciones
 
-Instala una versión estable más reciente desde Settings → About and updates. Obituary cierra la ventana y la bandeja, actualiza por el canal de instalación original (Scoop, WinGet o script) y luego intenta restaurar la bandeja y volver a abrir la ventana. Si falla, la misma página muestra el error y la ruta del log.
+Instala una versión estable más reciente desde Settings → About and updates. FileTomb cierra la ventana y la bandeja, actualiza por el canal de instalación original (Scoop, WinGet o script) y luego intenta restaurar la bandeja y volver a abrir la ventana. Si falla, la misma página muestra el error y la ruta del log.
 
-Una copia que descomprimiste tú mismo también se actualiza en su sitio; su botón dice «Download and restart to update». Obituary descarga la versión desde GitHub (desde el espejo de China continental si GitHub no responde en diez segundos), comprueba su SHA-256 y solo entonces cierra la ventana y reemplaza los programas propios de Obituary en esa carpeta (`obit`, `obitd` y `obit-gui`). Los demás archivos de la carpeta no se tocan, y tampoco PATH ni el menú Inicio. Los programas anteriores esperan un día en una carpeta oculta `.obituary-update-…` del mismo lugar y luego pasan al cementerio, donde aún se pueden resucitar; si falla cualquier paso, incluido un `obit` nuevo que no arranca, se restaura la versión anterior. Hace falta una versión estable (no una compilación de desarrollo), todos los programas de la versión en la carpeta como archivos normales y una carpeta donde el usuario actual pueda escribir sin permisos de administrador. Si algo de esto no se cumple, la página indica qué y puedes descargar la copia nueva desde la página de versiones. Desde un terminal, `obit update --apply` hace lo mismo. «What changed» muestra las notas en el idioma de la ventana, o en inglés si no hay traducción.
+Una copia que descomprimiste tú mismo también se actualiza en su sitio; su botón dice «Download and restart to update». FileTomb descarga la versión desde GitHub (desde el espejo de China continental si GitHub no responde en diez segundos), comprueba su SHA-256 y solo entonces cierra la ventana y reemplaza los programas propios de FileTomb en esa carpeta (`obit`, `obitd` y `obit-gui`). Los demás archivos de la carpeta no se tocan, y tampoco PATH ni el menú Inicio. Los programas anteriores esperan un día en una carpeta oculta `.obituary-update-…` del mismo lugar y luego pasan al cementerio, donde aún se pueden resucitar; si falla cualquier paso, incluido un `obit` nuevo que no arranca, se restaura la versión anterior. Hace falta una versión estable (no una compilación de desarrollo), todos los programas de la versión en la carpeta como archivos normales y una carpeta donde el usuario actual pueda escribir sin permisos de administrador. Si algo de esto no se cumple, la página indica qué y puedes descargar la copia nueva desde la página de versiones. Desde un terminal, `obit update --apply` hace lo mismo. «What changed» muestra las notas en el idioma de la ventana, o en inglés si no hay traducción.
 
 ### Ocho estilos
 
@@ -102,16 +102,16 @@ Elige uno en Settings → Appearance. El cambio es inmediato y solo afecta a la 
 
 ## Menú contextual
 
-`obit init` instala por defecto el menú contextual del Explorador solo para el usuario actual. Haz clic con el botón derecho en un archivo o carpeta, elige «Add to Obituary» y selecciona:
+`obit init` instala por defecto el menú contextual del Explorador solo para el usuario actual. Haz clic con el botón derecho en un archivo o carpeta, elige «Add to FileTomb» y selecciona:
 
 - **1 día / 7 días / 30 días**: se entierra al caducar; hasta entonces puedes usarlo normalmente.
 - **Bury now (recoverable)**: va al cementerio de inmediato. Puedes resucitarlo durante la retención, que por defecto es de siete días.
 
-Puedes seleccionar varios archivos a la vez. Una notificación muestra cuántos se añadieron, cuándo se enterrarán y cuántos fallaron. En el menú nuevo de Windows 11 elige «Mostrar más opciones», o mantén Mayús al hacer clic con el botón derecho. `obit init --dry-run` enumera las entradas con sus comandos y `obit doctor` comprueba la instalación.
+Puedes seleccionar varios archivos a la vez. Una notificación muestra cuántos se añadieron, cuándo se enterrarán y cuántos fallaron. En Windows 11 con el modo de programador activado, `obit init` registra la entrada «FileTomb» directamente en el primer nivel del menú contextual sin permisos de administrador (tanto sobre archivos o carpetas seleccionados como en el fondo de la carpeta, limpiando automáticamente las entradas clásicas duplicadas). Si el modo de programador está desactivado, usa automáticamente el menú clásico («Mostrar más opciones» o Mayús+clic derecho) y la página de Ajustes ofrece un acceso directo a la configuración para desarrolladores de Windows para activarlo y actualizar el menú. `obit init --dry-run` enumera las entradas con sus comandos y `obit doctor` comprueba la instalación.
 
 Si tras actualizar todas las etiquetas del menú del Explorador aparecen en otro idioma admitido, el menú sigue funcionando. `obit doctor` lo indica como información (JSON: `installation: label-language-mismatch`). `obit init --context-menu --yes` aplica el idioma actual de la interfaz.
 
-En Finder usa Acciones rápidas; en Nautilus, Scripts → Obituary. Dolphin pasa el mismo destino al pulsar un espacio vacío o una sola carpeta, por lo que no ofrece acciones en ninguno de esos casos. En Dolphin, el submenú Obituary está disponible para un archivo o una selección múltiple, y una política requiere al menos dos carpetas seleccionadas. Para una sola carpeta seleccionada, usa la línea de comandos o Nautilus. Actualiza el menú existente con `obit init --context-menu --yes`.
+En Finder usa Acciones rápidas; en Nautilus, Scripts → FileTomb. Dolphin pasa el mismo destino al pulsar un espacio vacío o una sola carpeta, por lo que no ofrece acciones en ninguno de esos casos. En Dolphin, el submenú FileTomb está disponible para un archivo o una selección múltiple, y una política requiere al menos dos carpetas seleccionadas. Para una sola carpeta seleccionada, usa la línea de comandos o Nautilus. Actualiza el menú existente con `obit init --context-menu --yes`.
 
 ## Iconos y menús
 
@@ -119,11 +119,11 @@ En Finder usa Acciones rápidas; en Nautilus, Scripts → Obituary. Dolphin pasa
 
 | Opción | Qué controla |
 |---|---|
-| Icono de la bandeja | Muestra Obituary en el área de notificación. Ocultarlo no detiene la limpieza. |
+| Icono de la bandeja | Muestra FileTomb en el área de notificación. Ocultarlo no detiene la limpieza. |
 | Icono de la barra de tareas | Si la ventana ocupa un lugar en la barra de tareas mientras está abierta. |
-| Menú Inicio | La entrada «Obituary» en Inicio. |
-| Acceso directo del escritorio | «Obituary» en el escritorio. |
-| Menú contextual | La entrada «Add to Obituary» del Explorador. |
+| Menú Inicio | La entrada «FileTomb» en Inicio. |
+| Acceso directo del escritorio | «FileTomb» en el escritorio. |
+| Menú contextual | La entrada «Add to FileTomb» del Explorador. |
 
 Si no los quieres al instalar, añade `obit init --no-context-menu` para omitir el menú contextual o `--no-shortcuts` para omitir los accesos directos del menú Inicio y del escritorio. Las mismas opciones valen al desinstalar: `obit init --uninstall --no-shortcuts` deja los accesos directos existentes y retira lo demás como de costumbre, y `--no-context-menu` hace lo mismo con el menú contextual.
 

@@ -5,25 +5,25 @@ import type { Strings } from "./types";
 // 한국어. 용어는 README.ko.md에 맞춘다(매장·묘지·부활·수명·만료·등록·삭제 가드·영구 삭제).
 export const ko: Strings = {
   meta: {
-    title: "Obituary — AI 에이전트를 위한 휴지통",
-    description: "Obituary — AI 에이전트를 위한 휴지통. AI가 남긴 것은 수명이 끝나면 스스로 정리되고, AI가 삭제한 것은 7일 동안 되돌릴 수 있습니다. 삭제 가드가 rm -rf를 되살릴 수 있는 매장으로 바꾸는 Windows용 도구입니다.",
+    title: "FileTomb — AI 코딩 에이전트를 위한 휴지통과 수명 가드",
+    description: "FileTomb — AI 코딩 에이전트를 위한 휴지통과 수명 가드. AI가 남긴 것은 수명이 끝나면 스스로 정리되고, AI가 삭제한 것은 7일 동안 되돌릴 수 있습니다. 삭제 가드가 rm -rf를 되살릴 수 있는 매장으로 바꿉니다.",
     ogDescription: "AI가 남긴 것은 수명이 끝나면 스스로 정리되고, AI가 삭제한 것은 7일 동안 되돌릴 수 있습니다. 설치해 두면 신경 쓸 일이 없습니다.",
-    noscript: "Obituary — AI 에이전트를 위한 휴지통: 파일과 폴더에 수명을 부여하고, 수명이 끝나면 묘지에 매장하며, 보관 기간 안에는 언제든 부활시킬 수 있습니다.",
+    noscript: "FileTomb — AI 코딩 에이전트를 위한 휴지통과 수명 가드: 파일과 폴더에 수명을 부여하고, 수명이 끝나면 묘지에 매장하며, 보관 기간 안에는 언제든 부활시킬 수 있습니다.",
     noscriptDocs: "문서 읽기",
   },
   a11y: {
     skip: "본문으로 건너뛰기",
     mainNav: "주 메뉴",
     footerNav: "바닥글",
-    brand: "Obituary",
-    values: "Obituary가 하는 일",
-    wordmark: "Obituary 讣告",
+    brand: "FileTomb",
+    values: "FileTomb가 하는 일",
+    wordmark: "FileTomb 文件墓碑",
     language: "언어",
     hint: { text: "이 페이지는 한국어로도 볼 수 있습니다.", go: "한국어로 보기", close: "닫기" },
   },
   nav: { blog: "블로그", why: "왜 필요한가", life: "수명 주기", window: "작은 창", install: "설치", docs: "문서" },
   hero: {
-    tagline: { before: "Obituary — AI 에이전트를 위한", words: ["휴지통", "수문장", "되돌리기 버튼", "청소 도우미"], after: "", label: "Obituary — AI 에이전트를 위한 휴지통" },
+    tagline: { before: "FileTomb — AI 에이전트를 위한", words: ["휴지통", "수문장", "되돌리기 버튼", "청소 도우미"], after: "", label: "FileTomb — AI 코딩 에이전트를 위한 휴지통과 수명 가드" },
     before: "AI가 만든 파일에 ",
     sparkle: "수명",
     after: "을 주세요",
@@ -32,9 +32,10 @@ export const ko: Strings = {
     systemLabel: "운영체제 선택",
     secondary: "문서 읽기",
     terms: { windows: "Windows 10과 11, MIT 라이선스", macos: "macOS(Apple 실리콘과 Intel), MIT 라이선스", linux: "Linux(x64와 ARM64), MIT 라이선스" } as Record<Os, string>,
+    compat: "FileTomb(구 Obituary) — CLI 명령은 obit 그대로, 1.x와 완벽 호환",
   },
   demo: {
-    label: "직접 조작해 볼 수 있는 Obituary 작은 창 예시입니다. 파일에 마우스를 올리면 수명이 보이고, 클릭해 선택한 뒤 연장하거나 이후 날짜로 끌어 놓을 수 있습니다. 예시 데이터입니다.",
+    label: "직접 조작해 볼 수 있는 FileTomb 작은 창 예시입니다. 파일에 마우스를 올리면 수명이 보이고, 클릭해 선택한 뒤 연장하거나 이후 날짜로 끌어 놓을 수 있습니다. 예시 데이터입니다.",
     card: { path: "원래 경로", left: "남은 시간", life: "수명", expires: "만료", purges: "영구 삭제", buried: "매장", size: "크기", hint: "클릭해 선택한 뒤 연장하거나 추적을 중단" },
     tips: ["마우스를 올리거나 탭해서 수명 보기", "클릭해서 연장", "이후 날짜로 끌기"],
   },
@@ -46,7 +47,7 @@ export const ko: Strings = {
       { title: "더 관리하고 싶다면", line: "오른쪽 클릭으로 파일을 추가하거나, Downloads 폴더에 정책을 설정하거나, 설정에서 자동 등록을 켤 수 있습니다." },
     ],
     agents: ["Claude Code", "Codex", "다른 에이전트"],
-    obit: "Obituary",
+    obit: "FileTomb",
     obitNote: "삭제를 막고 동등한 명령을 안내",
     grave: "묘지",
     graveNote: "기본 7일 보관",
@@ -59,7 +60,7 @@ export const ko: Strings = {
     endDone: "보관 기간 종료, 영구 삭제",
   },
   story: {
-    head: "에이전트 때문에 Obituary를 만들게 됐습니다",
+    head: "에이전트 때문에 FileTomb를 만들게 됐습니다",
     cards: {
       mess: {
         title: "에이전트가 어지르는 속도는 사람이 치우는 속도보다 빠릅니다",
@@ -70,7 +71,7 @@ export const ko: Strings = {
       },
       notice: {
         title: "아직 필요한지 모르겠나요? 먼저 매장하세요",
-        line: "7일 안에 에이전트가 다시 필요로 하면 Obituary가 그 자리에서 번호와 부활 명령을 알려 줍니다.",
+        line: "7일 안에 에이전트가 다시 필요로 하면 FileTomb가 그 자리에서 번호와 부활 명령을 알려 줍니다.",
         call: "에이전트가 읽음",
       },
       guard: {
@@ -116,12 +117,12 @@ export const ko: Strings = {
       graveyard: "이미 매장되어 아직 부활시킬 수 있는 항목입니다. 부활은 원래 위치로 되돌리되 덮어쓰지 않으며, 실제로 삭제되는 것은 영구 삭제뿐입니다.",
       decisions: "매장하지 못한 항목은 이유가 표시되고 한 번의 클릭으로 다시 시도할 수 있습니다. 자동 등록을 켜면 제안도 여기서 결정을 기다립니다.",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `Obituary 작은 창, '${look}' 외관의 '${page}' 페이지(예시 데이터)`,
+    alt: (look: string, page: string) => `FileTomb 작은 창, '${look}' 외관의 '${page}' 페이지(예시 데이터)`,
   },
   table: {
-    head: "에이전트가 하는 일, 그다음에 Obituary가 하는 일",
+    head: "에이전트가 하는 일, 그다음에 FileTomb가 하는 일",
     agentCol: "에이전트",
-    obitCol: "Obituary",
+    obitCol: "FileTomb",
     rows: [
       { agent: "rm -rf build", obit: "삭제 가드가 켜져 있으면 막고 대신 obit rm -rf build를 안내합니다. 항목은 묘지로 가고 되돌릴 수 있습니다." },
       { agent: "obit mark debug.log 2d", obit: "이틀 뒤 매장되고, 그 뒤 7일 동안 원래 상태로 부활시킬 수 있습니다." },
@@ -130,7 +131,7 @@ export const ko: Strings = {
     ],
     promisesHead: "세 가지 약속",
     promises: [
-      { title: "Git이 추적하는 파일은 건드리지 않습니다", line: "Obituary는 Git이 추적하는 파일을 스스로 등록하지 않습니다. 추적되는 파일이 하나라도 있는 폴더는 통째로 제외됩니다." },
+      { title: "Git이 추적하는 파일은 건드리지 않습니다", line: "FileTomb는 Git이 추적하는 파일을 스스로 등록하지 않습니다. 추적되는 파일이 하나라도 있는 폴더는 통째로 제외됩니다." },
       { title: "7일 동안은 부활 가능", line: "매장된 항목은 기본 7일 동안 보관되며, 그동안 obit resurrect로 원래 상태 그대로 되돌릴 수 있습니다(휴지통 모드로 설정한 경우는 제외)." },
       { title: "무엇을 넣을지는 나와 에이전트가 결정", line: "기본값으로는 아무것도 저절로 들어가지 않습니다. 에이전트가 등록한 것과 내가 오른쪽 클릭으로 추가한 것만 들어갑니다. 자동 등록은 직접 켭니다." },
     ],
@@ -141,15 +142,15 @@ export const ko: Strings = {
     global: "현재 사용자 계정에서 실행하세요",
   },
   community: {
-    head: "Obituary를 함께 만들어 가요",
+    head: "FileTomb를 함께 만들어 가요",
     lead: "issue와 PR을 환영합니다. 가장 반가운 것은 수정까지 담긴 issue입니다. 문제를 찾고 직접 고치면 여러분의 아바타가 여기에 올라갑니다.",
     next: "다음은 여러분",
     howTo: "참여 방법",
     stars: "Star 추이",
-    starHistoryAlt: "Obituary 저장소의 Star 수 추이",
+    starHistoryAlt: "FileTomb 저장소의 Star 수 추이",
     qqHead: "QQ 사용자 그룹",
     qqLine: "중국어 사용자가 주로 이야기합니다. QR 코드를 스캔하거나 QQ에서 그룹 번호를 검색하세요.",
-    qqAlt: "Obituary QQ 그룹의 QR 코드, 그룹 번호 1135603207",
+    qqAlt: "FileTomb QQ 그룹의 QR 코드, 그룹 번호 1135603207",
   },
   install: {
     head: "설치",
@@ -158,7 +159,7 @@ export const ko: Strings = {
     payoff: "설치한 뒤 에이전트를 다시 시작하세요. 에이전트가 쓰는 로그와 스크린샷에는 수명이 부여되고, 만료되면 매장되어 7일 동안 부활시킬 수 있습니다. 삭제 가드를 켜면 rm -rf가 되살릴 수 있는 obit rm -rf로 바뀝니다.",
     updateHead: "업데이트와 제거",
     update: {
-      windows: "업데이트: scoop update obituary, winget upgrade woodfishhhh.Obituary, 또는 설치 스크립트를 다시 실행합니다. obit update가 현재 버전과 사용할 명령을 알려 줍니다.",
+      windows: "업데이트: scoop update obituary, winget upgrade woodfishhhh.FileTomb, 또는 설치 스크립트를 다시 실행합니다. obit update가 현재 버전과 사용할 명령을 알려 줍니다.",
       macos: "업데이트: brew upgrade --cask obituary, 또는 설치 스크립트를 다시 실행합니다. obit update가 현재 버전과 최신 버전을 알려 줍니다.",
       linux: "업데이트: 설치 스크립트를 다시 실행합니다. obit update가 현재 버전과 최신 버전을 알려 줍니다.",
     } as Record<Os, string>,

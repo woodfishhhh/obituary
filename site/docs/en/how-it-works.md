@@ -2,7 +2,7 @@
 
 ## The life of a file
 
-1. **Register**: give a file or folder a lifespan, an agent with `obit add debug.log 2h`, you with "Add to Obituary" in Explorer's context menu; see [What goes in](./auto-register).
+1. **Register**: give a file or folder a lifespan, an agent with `obit add debug.log 2h`, you with "Add to FileTomb" in Explorer's context menu; see [What goes in](./auto-register).
 2. **Expire**: `obit list` shows what is left. Before then, `obit extend` adds time and `obit spare` stops tracking it while keeping the file.
 3. **Bury**: when time is up it is reaped into the graveyard (`obit graveyard`), kept 7 days by default.
 4. **Resurrect or purge**: during retention, `obit resurrect <id>` puts it back where it was and never overwrites; after retention it is purged (`obit purge`), the real delete.
@@ -26,12 +26,12 @@ Configuration is `%APPDATA%\obituary\config.toml`; `obit config` shows it and `o
 
 ## Why nothing else can be deleted
 
-- **Purging is the only permanent delete.** Every burial creates its own grave folder and records its file ID. Before purging or resurrecting, Obituary checks that the grave is still that folder, holds exactly one item, and that item is the object that was buried. A damaged ledger or a graveyard swapped for a link therefore cannot delete anything outside the graveyard.
+- **Purging is the only permanent delete.** Every burial creates its own grave folder and records its file ID. Before purging or resurrecting, FileTomb checks that the grave is still that folder, holds exactly one item, and that item is the object that was buried. A damaged ledger or a graveyard swapped for a link therefore cannot delete anything outside the graveyard.
 - **Resurrection only goes back to where it came from.** If the name is taken there, nothing is overwritten: the item comes back next to it as `name (resurrected).ext`, both are kept, and the receipt shows the real path. A deleted parent folder is recreated; a parent that became a junction or symbolic link, a junction retargeted, or a drive letter now on another volume is refused (the grave stays as it is).
 - **Files, not file names.** Every record keeps the volume serial number and 128-bit file ID: renamed or moved files are still found, and a different file now at the old path is left alone. Identity is checked again right before deleting. Files with more than one hard link are refused.
 - **Protected paths.** Drive roots, `C:\Windows`, Program Files, ProgramData, and the user profile, Desktop, Documents, Downloads and similar folders themselves (and their parents) are refused, including redirected ones. Their contents can be given lifespans.
 - **Git repositories.** `obit add` and `obit bury` on a folder containing `.git` at any depth need `--force`, and the check is repeated at expiry; if it cannot finish, the burial is refused.
-- **When unsure, don't delete.** A record is given up only when the file is known to be gone. Access denied, a removed volume and similar cases are retried later. Retries start a minute apart and wait longer each time, up to a day; after 12 failures in a row Obituary stops and waits for you, with the reason in `obit list` and under "Burials that failed" on the window's For you page: `obit extend <id> 1m` (Retry in the window) tries again, `obit spare <id>` (Stop tracking) leaves it where it is. Before a large folder is buried, Obituary searches it for Git repositories for up to 30 seconds and buries it only once the search is done, trying again later if it is not; a folder holding a repository is not buried.
+- **When unsure, don't delete.** A record is given up only when the file is known to be gone. Access denied, a removed volume and similar cases are retried later. Retries start a minute apart and wait longer each time, up to a day; after 12 failures in a row FileTomb stops and waits for you, with the reason in `obit list` and under "Burials that failed" on the window's For you page: `obit extend <id> 1m` (Retry in the window) tries again, `obit spare <id>` (Stop tracking) leaves it where it is. Before a large folder is buried, FileTomb searches it for Git repositories for up to 30 seconds and buries it only once the search is done, trying again later if it is not; a folder holding a repository is not buried.
 - **Everything is recorded.** Every add, extension, cancellation and deletion goes into the audit log (`obit log`).
 
 ## Background

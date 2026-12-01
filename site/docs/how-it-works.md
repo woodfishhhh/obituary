@@ -1,8 +1,8 @@
-# 讣告怎么运作
+# 文件墓碑怎么运作
 
 ## 一个文件的一生
 
-1. **登记**：给文件或文件夹一个寿命。agent 用 `obit add debug.log 2h` 登记，你在资源管理器里右键「放进讣告」，见[什么进讣告](./auto-register)。
+1. **登记**：给文件或文件夹一个寿命。agent 用 `obit add debug.log 2h` 登记，你在资源管理器里右键「放进文件墓碑」，见[什么进文件墓碑](./auto-register)。
 2. **到期**：`obit list` 看谁还剩多久。到期之前可以 `obit extend` 续命，也可以 `obit spare` 饶它一命（不再跟踪，文件保留）。
 3. **下葬**：寿命一到，东西被收进墓地（`obit graveyard` 查看），默认保留 7 天。
 4. **复活或火化**：保留期内 `obit resurrect <编号>` 放回原处，绝不覆盖已有文件；保留期过后火化（`obit purge`），这才是真正删除。
@@ -17,7 +17,7 @@
 
 ```toml
 [graveyard]
-mode = "graveyard"      # 或 "recycle"：普通文件进系统回收站，目录进讣告墓地
+mode = "graveyard"      # 或 "recycle"：普通文件进系统回收站，目录进文件墓碑墓地
 retention_days = 7      # 墓地保留天数
 max_size = ""           # 可选容量上限，如 "5GB"；超限时按最早下葬顺序自动火化，单件超限则留在原处等你决定
 ```

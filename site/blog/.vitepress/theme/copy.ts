@@ -12,8 +12,9 @@ export function dateParts(iso: string, en: boolean) {
 }
 
 const zh = {
-  skip: '跳到正文', mainNav: '主导航', brand: '讣告', section: '开发博客', docs: '文档', dev: '开发文档', themeToLight: '切换到浅色模式', themeToDark: '切换到深色模式',
-  heroTitle: ['讣告是怎么', '做出来', '的'],
+  skip: '跳到正文', mainNav: '主导航', brand: '文件墓碑', section: '开发博客', docs: '文档', dev: '开发文档', themeToLight: '切换到浅色模式', themeToDark: '切换到深色模式',
+  heroTitle: ['文件墓碑是怎么', '做出来', '的'],
+  historyNote: 'FileTomb（文件墓碑，原名 Obituary / 讣告）开发日志 — v2.0.0 前的历史文章保留当时的项目称呼。',
   first: '从第一篇读起', rss: '订阅 RSS',
   count: (n: number) => `${n} 篇文章`, total: (n: number) => `共约 ${n} 分钟阅读`,
   latest: '最新', timeline: '时间线', timelineHint: '按开发日期，从近到远', nth: (n: number) => `第 ${n} 篇`, minutes: (n: number) => `阅读约 ${n} 分钟`, draft: '草稿', read: '阅读',
@@ -23,8 +24,9 @@ const zh = {
   lightboxDialog: '图片放大预览', lightboxClose: '关闭放大预览',
 };
 const en: typeof zh = {
-  skip: 'Skip to content', mainNav: 'Main navigation', brand: 'Obituary', section: 'Development blog', docs: 'Docs', dev: 'Developer guide', themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
-  heroTitle: ['How Obituary got ', 'built', ''],
+  skip: 'Skip to content', mainNav: 'Main navigation', brand: 'FileTomb', section: 'Development blog', docs: 'Docs', dev: 'Developer guide', themeToLight: 'Switch to light mode', themeToDark: 'Switch to dark mode',
+  heroTitle: ['How FileTomb got ', 'built', ''],
+  historyNote: 'Development blog for FileTomb (formerly Obituary) — posts before v2.0.0 keep the original name as historical record.',
   first: 'Start from the first post', rss: 'Subscribe via RSS',
   count: (n) => `${n} posts`, total: (n) => `About ${n} min of reading`,
   latest: 'Latest', timeline: 'Timeline', timelineHint: 'By development date, newest first', nth: (n) => `Post ${n}`, minutes: (n) => `${n} min read`, draft: 'Draft', read: 'Read',

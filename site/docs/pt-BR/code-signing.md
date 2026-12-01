@@ -7,7 +7,7 @@ A [SignPath.io](https://about.signpath.io/) fornece o serviço de assinatura de 
 - Os executáveis `obit.exe`, `obitd.exe` e `obit-gui.exe` incluídos nos arquivos compactados de cada versão.
 - O fluxo de publicação no GitHub Actions ([`release.yml`](https://github.com/woodfishhhh/obituary/blob/main/.github/workflows/release.yml)) compila esses programas automaticamente, usando apenas commits deste repositório que tenham uma tag. Os scripts de compilação e a configuração de CI ficam no mesmo repositório.
 - Cada solicitação de assinatura precisa da aprovação manual de uma das pessoas listadas abaixo.
-- Em Propriedades → Detalhes, os programas exibem o nome do produto “Obituary 讣告” e a versão.
+- Em Propriedades → Detalhes, os programas exibem o nome do produto “FileTomb 文件墓碑” e a versão.
 
 ## Funções da equipe
 

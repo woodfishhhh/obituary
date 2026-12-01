@@ -1,16 +1,16 @@
 # Quais arquivos são registrados
 
-## O agente e você decidem; o Obituary enterra no prazo
+## O agente e você decidem; o FileTomb enterra no prazo
 
-O agente e você decidem o que entra no Obituary (por padrão, `[proposals] mode = "off"`):
+O agente e você decidem o que entra no FileTomb (por padrão, `[proposals] mode = "off"`):
 
 - **O agente registra os próprios resultados.** Ele dá uma vida útil com `obit mark <path> 2d` aos scripts de depuração, logs e capturas que cria, usa `obit mktemp 1d` para obter espaço temporário e enterra com `obit bury` o que não sabe se deve guardar. `obit init` informa o agente sobre essa regra.
-- **Você adiciona pelo menu de contexto.** No Explorador, Finder, Nautilus ou Dolphin, clique com o botão direito em arquivos ou pastas, escolha “Add to Obituary” e selecione 1, 7 ou 30 dias, ou “Bury now (recoverable)”. Veja [Janela, bandeja e menu de contexto](./desktop).
+- **Você adiciona pelo menu de contexto.** No Explorador, Finder, Nautilus ou Dolphin, clique com o botão direito em arquivos ou pastas, escolha “Add to FileTomb” e selecione 1, 7 ou 30 dias, ou “Bury now (recoverable)”. Veja [Janela, bandeja e menu de contexto](./desktop).
 - **Políticas de pastas** atribuem vida útil a pastas como Downloads. Veja [Políticas de pastas](./folder-policies).
 
 Tudo o que for registrado é enterrado quando expira e pode ser ressuscitado como estava durante sete dias. Nada mais entra automaticamente.
 
-- **Arrumação no fim da sessão.** Quando um agente do Claude Code ou Codex está prestes a parar, o Obituary lista os arquivos criados naquela sessão que ainda não foram classificados. Ele pede ao agente que dê vida útil ou enterre scripts, logs e capturas, preservando os entregáveis. O aviso aparece no máximo uma vez por sessão e fica silencioso quando não há nada; outros agentes o recebem no início da sessão seguinte. `[hooks] session_cleanup = false` desativa esse comportamento.
+- **Arrumação no fim da sessão.** Quando um agente do Claude Code ou Codex está prestes a parar, o FileTomb lista os arquivos criados naquela sessão que ainda não foram classificados. Ele pede ao agente que dê vida útil ou enterre scripts, logs e capturas, preservando os entregáveis. O aviso aparece no máximo uma vez por sessão e fica silencioso quando não há nada; outros agentes o recebem no início da sessão seguinte. `[hooks] session_cleanup = false` desativa esse comportamento.
 - **Ao atualizar de uma versão antiga**, esta configuração é desligada uma vez. Dependências, saídas de compilação e caches registrados automaticamente antes continuam no lugar, sem vida útil.
 
 ## Ativar o registro automático quando você quiser
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **O Git é consultado outra vez antes do enterro.** Um item registrado por regra ou proposta não é enterrado se já estiver em um commit quando expirar.
 - **As propostas expiram sozinhas.** Itens confirmados ou excluídos são removidos; propostas vazias são retiradas, registradas no log de auditoria e não contam como rejeição.
 
-Volumes nunca são registrados automaticamente. O Obituary só trata os volumes Docker que você registra ou enterra explicitamente; no Podman, gerencia apenas contêineres independentes fora de Pods e mantém intactos Pods, imagens, volumes e redes.
+Volumes nunca são registrados automaticamente. O FileTomb só trata os volumes Docker que você registra ou enterra explicitamente; no Podman, gerencia apenas contêineres independentes fora de Pods e mantém intactos Pods, imagens, volumes e redes.
 
 ## Regras
 

@@ -2,7 +2,7 @@
 
 ## ¿Por qué no eliminar directamente?
 
-Si eliminas un archivo y luego resulta que lo necesitabas, no puedes recuperarlo. Obituary lo entierra en el cementerio y lo conserva siete días de forma predeterminada. Durante ese plazo, `obit resurrect` lo devuelve a su sitio; la eliminación definitiva solo ocurre después. Si el agente intenta usarlo en esos siete días, recibe en ese momento el número de la tumba y el comando para resucitarlo (véase [Avisos del cementerio](./grave-notices)).
+Si eliminas un archivo y luego resulta que lo necesitabas, no puedes recuperarlo. FileTomb lo entierra en el cementerio y lo conserva siete días de forma predeterminada. Durante ese plazo, `obit resurrect` lo devuelve a su sitio; la eliminación definitiva solo ocurre después. Si el agente intenta usarlo en esos siete días, recibe en ese momento el número de la tumba y el comando para resucitarlo (véase [Avisos del cementerio](./grave-notices)).
 
 ## ¿Funciona en macOS y Linux?
 
@@ -10,7 +10,7 @@ Sí. Ambos cuentan con programas de línea de comandos y en segundo plano para x
 
 ## ¿Qué hago si Windows dice que protegió mi equipo?
 
-Obituary aún no tiene firma de código. Si descargas el archivo comprimido con un navegador y aparece ese aviso, elige «Más información → Ejecutar de todas formas». Scoop, winget y el script de instalación normalmente no provocan el aviso; los tres verifican primero el SHA-256 del archivo.
+FileTomb aún no tiene firma de código. Si descargas el archivo comprimido con un navegador y aparece ese aviso, elige «Más información → Ejecutar de todas formas». Scoop, winget y el script de instalación normalmente no provocan el aviso; los tres verifican primero el SHA-256 del archivo.
 
 ## ¿Hay una ventana en ARM64?
 
@@ -22,7 +22,7 @@ No. El registro automático está desactivado por defecto: solo entran los eleme
 
 ## ¿Qué pasa si Git falla o si mi `.gitignore` abarca muchos archivos?
 
-Antes de registrar nada, Obituary pregunta a Git si el elemento está bajo seguimiento. Si Git no puede responder (no está instalado, se agota el tiempo de espera o el repositorio está dañado), no se registra nada. Las carpetas fuera de repositorios Git nunca se registran automáticamente. Solo tú o el agente podéis darles una vida útil con `obit mark`. Un `.gitignore` muy amplio deja más elementos sin seguimiento, pero el registro automático sigue limitado a las reglas incluidas y al archivo `.obitrules` en el que hayas confiado.
+Antes de registrar nada, FileTomb pregunta a Git si el elemento está bajo seguimiento. Si Git no puede responder (no está instalado, se agota el tiempo de espera o el repositorio está dañado), no se registra nada. Las carpetas fuera de repositorios Git nunca se registran automáticamente. Solo tú o el agente podéis darles una vida útil con `obit mark`. Un `.gitignore` muy amplio deja más elementos sin seguimiento, pero el registro automático sigue limitado a las reglas incluidas y al archivo `.obitrules` en el que hayas confiado.
 
 ## ¿Puede el agente hacer pasar mis archivos por suyos para evitar la propuesta?
 

@@ -2,12 +2,12 @@ import { agentPaths } from '../../.vitepress/agents/paths';
 
 export default agentPaths({
   intro: 'Peça ao agente que use `obit bury` para enterrar arquivos. No modo cemitério, você pode ressuscitá-los com `obit resurrect` durante o período de retenção. Uma pasta de trabalho criada com `obit mktemp 1d` dá aos arquivos temporários nela uma vida útil de um dia.',
-  setup: 'Conectar o Obituary', project: 'Execute este comando na pasta do projeto:', global: 'Execute este comando para sua conta de usuário:', files: 'Locais de configuração padrão:', variant: 'Para a edição {id}, use o comando abaixo. Use o mesmo ID para verificar ou remover a conexão.',
+  setup: 'Conectar o FileTomb', project: 'Execute este comando na pasta do projeto:', global: 'Execute este comando para sua conta de usuário:', files: 'Locais de configuração padrão:', variant: 'Para a edição {id}, use o comando abaixo. Use o mesmo ID para verificar ou remover a conexão.',
   check: 'Verificar a conexão', test: 'Reinicie o agente e peça que ele chame `obit_list`. Uma lista vazia também confirma a conexão. Para ver a configuração salva, execute:',
-  remove: 'Pausar ou desconectar', pause: 'Para pausar as chamadas automáticas, inicie o agente com `OBIT_DISABLED=1`. As chamadas diretas às ferramentas MCP continuam disponíveis.', manualOff: 'Para pausar, peça ao agente que não use o Obituary. Se adicionou a conexão `obituary` manualmente, desative-a no cliente.', disconnect: 'Para remover esta integração, execute o comando abaixo e reinicie o agente. Remova também as entradas que adicionou manualmente. Os arquivos no cemitério permanecem lá.',
+  remove: 'Pausar ou desconectar', pause: 'Para pausar as chamadas automáticas, inicie o agente com `OBIT_DISABLED=1`. As chamadas diretas às ferramentas MCP continuam disponíveis.', manualOff: 'Para pausar, peça ao agente que não use o FileTomb. Se adicionou a conexão `obituary` manualmente, desative-a no cliente.', disconnect: 'Para remover esta integração, execute o comando abaixo e reinicie o agente. Remova também as entradas que adicionou manualmente. Os arquivos no cemitério permanecem lá.',
   notes: {
     claude: 'Use o Claude Code 2.1.139 ou superior. Quando o guardião de exclusão reconhece um comando de exclusão do shell, ele informa ao Claude o comando `obit` equivalente. O arquivo é enterrado quando o Claude executa esse comando.',
-    codex: 'Marque o projeto como confiável e autorize as entradas do Obituary em `/hooks`. No Windows, verifique o shell indicado por `--show` antes de contar com o guardião de exclusão.',
+    codex: 'Marque o projeto como confiável e autorize as entradas do FileTomb em `/hooks`. No Windows, verifique o shell indicado por `--show` antes de contar com o guardião de exclusão.',
     cursor: 'Abra a pasta do projeto no Cursor. Peça explicitamente que ele use `obit bury`: as edições em arquivos locais podem ser observadas, mas os comandos comuns de exclusão do shell não são interceptados.',
     copilot: 'Use a CLI do Copilot ou o ambiente atual do Copilot no VS Code. No antigo ambiente Local, selecione o perfil MCP manualmente.',
     gemini: 'A CLI do Gemini lê a conexão e as opções de gravação no mesmo arquivo. Peça que use `obit bury` nas exclusões.',
@@ -15,7 +15,7 @@ export default agentPaths({
     trae: 'Em Configurações → MCP, habilite o MCP no nível do projeto. As duas edições usam a mesma pasta de projeto.',
     kimi: 'A conexão da conta de usuário dispensa opções de inicialização. Peça ao Kimi que registre os arquivos temporários.',
     vibe: 'Marque o projeto como confiável no Vibe para carregar as configurações locais.',
-    antigravity: 'Abra um único espaço de trabalho local e confira em `/plugins` se o Obituary está ativo.',
+    antigravity: 'Abra um único espaço de trabalho local e confira em `/plugins` se o FileTomb está ativo.',
     codebuddy: 'A CLI usa o primeiro arquivo MCP encontrado na ordem de busca. Na IDE, adicione em Configurações → MCP o servidor local indicado pelo instalador.',
     qoder: 'Reinicie a IDE e verifique na CLI se a pasta é confiável. Uma opção `--settings` explícita pode se sobrepor às configurações do projeto.',
     lingma: 'Nas regras das configurações pessoais, selecione `obituary` e escolha aplicar sempre. Adicione o JSON indicado aos servidores MCP e reinicie a IDE.',

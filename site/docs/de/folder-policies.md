@@ -29,10 +29,10 @@ obit watch "$HOME/Downloads" 2w
 
 ## Datumsanzeige im Explorer {#dates-in-explorer}
 
-Im Downloadordner, auf dem Desktop und in Ordnern mit Richtlinie zeigt der Explorer registrierte Elemente etwa als „name (11-13 burial)“ an. Der tatsächliche Dateiname bleibt unverändert. Der Zusatz folgt der Sprache von Obituary: Bei vereinfachtem Chinesisch erscheint „name（11-13 下葬）“, sonst die englische Form.
+Im Downloadordner, auf dem Desktop und in Ordnern mit Richtlinie zeigt der Explorer registrierte Elemente etwa als „name (11-13 burial)“ an. Der tatsächliche Dateiname bleibt unverändert. Der Zusatz folgt der Sprache von FileTomb: Bei vereinfachtem Chinesisch erscheint „name（11-13 下葬）“, sonst die englische Form.
 
 - Die Datumsangaben stammen aus der versteckten Datei `desktop.ini` im jeweiligen Ordner.
 - Im Abschnitt `[explorer]` der Datei `config.toml` kannst du die Anzeige mit `enabled = false` abschalten oder mit `everywhere = true` überall einschalten.
 - Der Explorer speichert Ordneransichten zwischen. Nach einer Verlängerung kann dasselbe Fenster noch bis zu einer Minute das alte Datum anzeigen.
 
-Finder und Dolphin zeigen das Begräbnisdatum als Tag, ohne die Datei umzubenennen. Eine Verlängerung aktualisiert das Datum. Beim Beenden der Erfassung oder Deinstallieren entfernt Obituary nur eigene Tags. Nautilus zeigt kein Datum an; nutze `obit list`.
+Finder und Dolphin zeigen das Begräbnisdatum als Tag, ohne die Datei umzubenennen. Eine Verlängerung aktualisiert das Datum. Beim Beenden der Erfassung oder Deinstallieren entfernt FileTomb nur eigene Tags. Nautilus zeigt kein Datum an; nutze `obit list`.

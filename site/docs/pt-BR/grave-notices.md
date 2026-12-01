@@ -1,6 +1,6 @@
 # Avisos do cemitério
 
-Enterrar um arquivo em vez de excluí-lo só ajuda se for possível encontrá-lo depois. Quando uma ferramenta do agente acessa um caminho enterrado que ainda pode ser restaurado, ou algum item dentro de um diretório enterrado, o Obituary informa:
+Enterrar um arquivo em vez de excluí-lo só ajuda se for possível encontrá-lo depois. Quando uma ferramenta do agente acessa um caminho enterrado que ainda pode ser restaurado, ou algum item dentro de um diretório enterrado, o FileTomb informa:
 
 - o número do túmulo;
 - quando o item foi enterrado;
@@ -12,9 +12,9 @@ Enterrar um arquivo em vez de excluí-lo só ajuda se for possível encontrá-lo
 - A chamada de ferramenta nunca é bloqueada ou alterada.
 - Cada túmulo é mencionado uma vez por sessão.
 - Claude Code e Codex recebem o aviso antes da execução da ferramenta. Para os demais agentes, `obit init --show` informa em que momento o aviso aparece.
-- Fora disso, não há interrupções. Ao iniciar o trabalho, o agente só precisa saber que o Obituary está disponível, sem ler uma lista antes.
+- Fora disso, não há interrupções. Ao iniciar o trabalho, o agente só precisa saber que o FileTomb está disponível, sem ler uma lista antes.
 
-Se você já instalou o Obituary, execute `obit init` novamente para ativar os avisos do cemitério.
+Se você já instalou o FileTomb, execute `obit init` novamente para ativar os avisos do cemitério.
 
 ## Resumo da sessão (opcional)
 

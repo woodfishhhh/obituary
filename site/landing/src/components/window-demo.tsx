@@ -168,7 +168,7 @@ function FileCard({ c, path, demo, x, y, flip }: { c: Copy; path: string; demo: 
   );
 }
 
-// Settings opens on what Obituary has cleared; the number counts up to its value once.
+// Settings opens on what FileTomb has cleared; the number counts up to its value once.
 function useLifetimeCount(canvas: React.RefObject<HTMLDivElement | null>, lang: string, ready: boolean) {
   const reduce = useReducedMotion();
   useEffect(() => {

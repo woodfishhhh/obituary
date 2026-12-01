@@ -3,7 +3,7 @@ import type { Copy } from "@/copy";
 
 const icons = [GitBranchIcon, ArchiveRestoreIcon, HandIcon];
 
-// What the agent does next to what Obituary does about it, then the three
+// What the agent does next to what FileTomb does about it, then the three
 // things it never does without you.
 export function Promises({ c }: { c: Copy }) {
   const t = c.table;

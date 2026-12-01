@@ -5,29 +5,29 @@ import type { Strings } from "./types";
 // Português (Brasil). Os termos seguem README.pt-BR.md (enterrar, cemitério, ressuscitar, vida útil, expirar, registrar, guardião de exclusão).
 export const ptBR: Strings = {
   meta: {
-    title: "Obituary — a lixeira para agentes de IA",
-    description: "Obituary — a lixeira para agentes de IA. O que sua IA deixa para trás desaparece quando expira; o que sua IA apaga volta por sete dias. Uma ferramenta para Windows cujo guardião de exclusão transforma rm -rf em um enterro reversível.",
+    title: "FileTomb — A lixeira e guardião de vida útil para agentes de código com IA",
+    description: "FileTomb — a lixeira e guardião de vida útil para agentes de código com IA. O que sua IA deixa para trás desaparece quando expira; o que sua IA apaga volta por sete dias. Seu guardião de exclusão transforma rm -rf em um enterro reversível.",
     ogDescription: "O que sua IA deixa para trás desaparece quando expira; o que sua IA apaga volta por sete dias. Instale e esqueça.",
-    noscript: "Obituary — a lixeira para agentes de IA: dê uma vida útil a arquivos e pastas, enterre-os no cemitério quando ela acabar e ressuscite-os durante a retenção.",
+    noscript: "FileTomb — a lixeira e guardião de vida útil para agentes de código com IA: dê uma vida útil a arquivos e pastas, enterre-os no cemitério quando ela acabar e ressuscite-os durante a retenção.",
     noscriptDocs: "Ler a documentação",
   },
   a11y: {
     skip: "Ir para o conteúdo",
     mainNav: "Principal",
     footerNav: "Rodapé",
-    brand: "Obituary",
-    values: "O que o Obituary faz",
-    wordmark: "Obituary 讣告",
+    brand: "FileTomb",
+    values: "O que o FileTomb faz",
+    wordmark: "FileTomb 文件墓碑",
     language: "Idioma",
     hint: { text: "Esta página também está em português.", go: "Ver em português", close: "Fechar aviso" },
   },
   nav: { blog: "Blog", why: "Por quê", life: "Ciclo de vida", window: "A janela", install: "Instalar", docs: "Documentação" },
   hero: {
     tagline: {
-      before: "Obituary —",
+      before: "FileTomb —",
       words: ["a lixeira", "o guardião", "o botão desfazer", "o faxineiro"],
       after: "para agentes de IA",
-      label: "Obituary — a lixeira para agentes de IA",
+      label: "FileTomb — a lixeira e guardião de vida útil para agentes de código com IA",
     },
     before: "Dê uma ",
     sparkle: "vida útil",
@@ -37,9 +37,10 @@ export const ptBR: Strings = {
     systemLabel: "Escolha seu sistema",
     secondary: "Ler a documentação",
     terms: { windows: "Windows 10 e 11, licença MIT", macos: "macOS em Apple silicon e Intel, licença MIT", linux: "Linux em x64 e ARM64, licença MIT" } as Record<Os, string>,
+    compat: "FileTomb (antigo Obituary) — a CLI continua sendo obit, 100% compatível com 1.x",
   },
   demo: {
-    label: "Um exemplo funcional da janela pequena do Obituary: passe o mouse sobre um arquivo para ver sua vida útil, clique para selecioná-lo e prolongá-la, arraste para um dia posterior. Dados de exemplo.",
+    label: "Um exemplo funcional da janela pequena do FileTomb: passe o mouse sobre um arquivo para ver sua vida útil, clique para selecioná-lo e prolongá-la, arraste para um dia posterior. Dados de exemplo.",
     card: { path: "Caminho original", left: "Resta", life: "Vida útil", expires: "Expira", purges: "Excluído", buried: "Enterrado", size: "Tamanho", hint: "Clique para selecionar; depois prolongue ou pare de rastrear" },
     tips: ["Passe o mouse ou toque para ver a vida útil", "Clique para prolongar", "Arraste para um dia posterior"],
   },
@@ -51,7 +52,7 @@ export const ptBR: Strings = {
       { title: "Quando quiser mais controle", line: "Clique com o botão direito em arquivos para adicioná-los, defina uma política para a pasta Downloads ou ligue o registro automático nas Configurações." },
     ],
     agents: ["Claude Code", "Codex", "Outros agentes"],
-    obit: "Obituary",
+    obit: "FileTomb",
     obitNote: "nega a exclusão e oferece o equivalente",
     grave: "Cemitério",
     graveNote: "sete dias por padrão",
@@ -64,7 +65,7 @@ export const ptBR: Strings = {
     endDone: "Retenção acabou, excluído",
   },
   story: {
-    head: "Os agentes nos levaram a criar o Obituary",
+    head: "Os agentes nos levaram a criar o FileTomb",
     cards: {
       mess: {
         title: "Agentes fazem bagunça mais rápido do que as pessoas conseguem arrumar",
@@ -75,7 +76,7 @@ export const ptBR: Strings = {
       },
       notice: {
         title: "Não sabe se ainda precisa? Enterre",
-        line: "Se o agente precisar dele de novo em sete dias, o Obituary informa na hora o número e o comando para ressuscitá-lo.",
+        line: "Se o agente precisar dele de novo em sete dias, o FileTomb informa na hora o número e o comando para ressuscitá-lo.",
         call: "o agente lê",
       },
       guard: {
@@ -121,12 +122,12 @@ export const ptBR: Strings = {
       graveyard: "O que já foi enterrado e ainda pode ser restaurado; ressuscitar devolve ao lugar sem sobrescrever, e só excluir apaga de verdade.",
       decisions: "Enterros que falharam mostram o motivo, com Tentar de novo em um clique; com o registro automático ligado, as propostas também esperam aqui por você.",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `A janela pequena do Obituary no visual ${look}, página ${page}, com dados de exemplo`,
+    alt: (look: string, page: string) => `A janela pequena do FileTomb no visual ${look}, página ${page}, com dados de exemplo`,
   },
   table: {
-    head: "O que o agente faz e o que o Obituary faz em seguida",
+    head: "O que o agente faz e o que o FileTomb faz em seguida",
     agentCol: "O agente",
-    obitCol: "Obituary",
+    obitCol: "FileTomb",
     rows: [
       { agent: "rm -rf build", obit: "Com o guardião de exclusão ligado, é negado e o obit rm -rf build é oferecido no lugar; o item vai para o cemitério e pode voltar." },
       { agent: "obit mark debug.log 2d", obit: "É enterrado em dois dias e pode ser restaurado como estava por mais sete." },
@@ -135,7 +136,7 @@ export const ptBR: Strings = {
     ],
     promisesHead: "Três promessas",
     promises: [
-      { title: "Arquivos rastreados pelo Git ficam em paz", line: "O Obituary nunca registra por conta própria um arquivo que o Git rastreia; uma pasta com um único arquivo rastreado é ignorada inteira." },
+      { title: "Arquivos rastreados pelo Git ficam em paz", line: "O FileTomb nunca registra por conta própria um arquivo que o Git rastreia; uma pasta com um único arquivo rastreado é ignorada inteira." },
       { title: "Restaurável por sete dias", line: "O que é enterrado fica 7 dias por padrão e o obit resurrect devolve como estava (a menos que você tenha escolhido o modo lixeira)." },
       { title: "Você e o agente decidem o que entra", line: "Nada entra sozinho: só o que o agente registra e o que você adiciona; o registro automático é você quem liga." },
     ],
@@ -146,15 +147,15 @@ export const ptBR: Strings = {
     global: "Execute este comando para sua conta de usuário",
   },
   community: {
-    head: "Ajude a melhorar o Obituary",
+    head: "Ajude a melhorar o FileTomb",
     lead: "Issues e pull requests são bem-vindos. O melhor é uma issue que já traz a correção: encontre um problema, conserte e seu avatar aparece aqui.",
     next: "Pode ser você",
     howTo: "Como contribuir",
     stars: "Estrelas ao longo do tempo",
-    starHistoryAlt: "Estrelas do repositório do Obituary ao longo do tempo",
+    starHistoryAlt: "Estrelas do repositório do FileTomb ao longo do tempo",
     qqHead: "Grupo do QQ",
     qqLine: "É onde conversam os usuários que falam chinês: escaneie o código ou procure o número do grupo no QQ.",
-    qqAlt: "QR code do grupo do QQ do Obituary, número 1135603207",
+    qqAlt: "QR code do grupo do QQ do FileTomb, número 1135603207",
   },
   install: {
     head: "Instalar",
@@ -163,7 +164,7 @@ export const ptBR: Strings = {
     payoff: "Depois, reinicie o agente. Os logs e capturas que ele escreve ganham uma vida útil, são enterrados ao expirar e ficam restauráveis por sete dias; com o guardião de exclusão ligado, o rm -rf dele vira um obit rm -rf restaurável.",
     updateHead: "Atualizar e desinstalar",
     update: {
-      windows: "Atualizar: scoop update obituary, winget upgrade woodfishhhh.Obituary ou rode o script de instalação de novo. obit update mostra sua versão e o comando a usar.",
+      windows: "Atualizar: scoop update obituary, winget upgrade woodfishhhh.FileTomb ou rode o script de instalação de novo. obit update mostra sua versão e o comando a usar.",
       macos: "Atualizar: brew upgrade --cask obituary ou rode o script de instalação de novo. obit update mostra sua versão e a mais recente.",
       linux: "Atualizar: rode o script de instalação de novo. obit update mostra sua versão e a mais recente.",
     } as Record<Os, string>,

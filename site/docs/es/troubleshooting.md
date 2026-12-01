@@ -16,7 +16,7 @@ Sabrás que está resuelto cuando `obit --version` muestre una versión y la lí
 
 ## `obit doctor` no encuentra `obitd`
 
-Una línea `FAIL obitd` en `obit doctor` significa que el programa en segundo plano `obitd` no está junto a `obit`. Obituary lo busca en la misma carpeta, así que copiar solo `obit` no basta. Deja `obit` y `obitd` juntos, o vuelve a ejecutar el instalador de la forma en que instalaste. Cuando `obit doctor` muestre `PASS` en esa línea, está resuelto.
+Una línea `FAIL obitd` en `obit doctor` significa que el programa en segundo plano `obitd` no está junto a `obit`. FileTomb lo busca en la misma carpeta, así que copiar solo `obit` no basta. Deja `obit` y `obitd` juntos, o vuelve a ejecutar el instalador de la forma en que instalaste. Cuando `obit doctor` muestre `PASS` en esa línea, está resuelto.
 
 ## Un archivo descargado no supera la suma de comprobación
 
@@ -40,13 +40,13 @@ Cuando los hashes coinciden, Linux y macOS imprimen el nombre del archivo seguid
 
 ## Windows muestra «Windows protegió tu PC»
 
-Windows SmartScreen puede detener un archivo comprimido que descargaste a mano con el navegador, porque los programas de Obituary todavía no tienen firma de código. Con Scoop, winget o el script de instalación casi nunca ocurre. Primero comprueba el SHA-256 como se explica arriba; cuando coincida, elige «Más información» y luego «Ejecutar de todas formas». Si no puedes comprobarlo, o Windows informa de malware y no solo de un editor desconocido, no lo ejecutes.
+Windows SmartScreen puede detener un archivo comprimido que descargaste a mano con el navegador, porque los programas de FileTomb todavía no tienen firma de código. Con Scoop, winget o el script de instalación casi nunca ocurre. Primero comprueba el SHA-256 como se explica arriba; cuando coincida, elige «Más información» y luego «Ejecutar de todas formas». Si no puedes comprobarlo, o Windows informa de malware y no solo de un editor desconocido, no lo ejecutes.
 
 ## La ventana de Windows no se abre
 
-Al hacer clic en Obituary en el menú Inicio o en la bandeja no pasa nada, o te avisa de que falta un componente de ejecución. La ventana se dibuja con el runtime de Microsoft Edge WebView2. Windows 11 lo incluye y la mayoría de los equipos con Windows 10 ya lo tienen, pero donde falta, la ventana no puede arrancar. Descarga e instala el runtime de WebView2 desde Microsoft (la versión Evergreen) y vuelve a hacer clic en Obituary; cuando se abra la ventana, está resuelto.
+Al hacer clic en FileTomb en el menú Inicio o en la bandeja no pasa nada, o te avisa de que falta un componente de ejecución. La ventana se dibuja con el runtime de Microsoft Edge WebView2. Windows 11 lo incluye y la mayoría de los equipos con Windows 10 ya lo tienen, pero donde falta, la ventana no puede arrancar. Descarga e instala el runtime de WebView2 desde Microsoft (la versión Evergreen) y vuelve a hacer clic en FileTomb; cuando se abra la ventana, está resuelto.
 
-De momento la ventana existe solo para x64. El archivo de Windows para ARM64 no incluye `obit-gui.exe`, así que allí usas la línea de comandos. Si «Open Obituary» en el menú de la bandeja muestra una notificación diciendo que no encuentra el programa de la ventana, es que `obit-gui.exe` no está junto a `obitd.exe`, que es justo cómo viene el archivo para ARM64. En x64, pon los dos en la misma carpeta.
+De momento la ventana existe solo para x64. El archivo de Windows para ARM64 no incluye `obit-gui.exe`, así que allí usas la línea de comandos. Si «Open FileTomb» en el menú de la bandeja muestra una notificación diciendo que no encuentra el programa de la ventana, es que `obit-gui.exe` no está junto a `obitd.exe`, que es justo cómo viene el archivo para ARM64. En x64, pon los dos en la misma carpeta.
 
 ## macOS: la app dice que no es compatible con esta versión
 
@@ -54,24 +54,24 @@ La ventana de macOS de la 1.6.0 (`Obituary.app` dentro del DMG) necesita macOS 2
 
 ## macOS: «no se puede verificar el desarrollador»
 
-La app del DMG no tiene firma de Developer ID ni está notarizada, así que Gatekeeper la detiene la primera vez. Después de comprobar el SHA-256, ábrela normalmente una vez. Cuando macOS diga que no puede verificar al desarrollador, ve a Ajustes del Sistema, luego Privacidad y seguridad, busca Obituary al final de la página, elige «Abrir igualmente» y confirma de nuevo. Los pasos están en [Primer inicio de una app sin firma](./desktop#primer-inicio-de-una-app-sin-firma). No desactives Gatekeeper de forma global para esto. Si macOS dice que la app está dañada o contiene malware, es otra cosa y no debes permitirla.
+La app del DMG no tiene firma de Developer ID ni está notarizada, así que Gatekeeper la detiene la primera vez. Después de comprobar el SHA-256, ábrela normalmente una vez. Cuando macOS diga que no puede verificar al desarrollador, ve a Ajustes del Sistema, luego Privacidad y seguridad, busca FileTomb al final de la página, elige «Abrir igualmente» y confirma de nuevo. Los pasos están en [Primer inicio de una app sin firma](./desktop#primer-inicio-de-una-app-sin-firma). No desactives Gatekeeper de forma global para esto. Si macOS dice que la app está dañada o contiene malware, es otra cosa y no debes permitirla.
 
 ## La bandeja no arranca al iniciar sesión (macOS, Ubuntu)
 
-Tras iniciar sesión no hay icono de Obituary en la barra de menús ni en la bandeja. El arranque al iniciar sesión depende de una entrada de inicio: en macOS, el LaunchAgent de usuario `site.woodfish.obituary.tray.supervised`; en Ubuntu, `obituary-tray.service`. Si el interruptor de Settings de la ventana está desactivado, o se movió la app, o el interruptor se activó mientras la app se ejecutaba directamente desde el DMG, la ruta guardada en la entrada ha quedado obsoleta y al iniciar sesión no se encuentra nada.
+Tras iniciar sesión no hay icono de FileTomb en la barra de menús ni en la bandeja. El arranque al iniciar sesión depende de una entrada de inicio: en macOS, el LaunchAgent de usuario `site.woodfish.obituary.tray.supervised`; en Ubuntu, `obituary-tray.service`. Si el interruptor de Settings de la ventana está desactivado, o se movió la app, o el interruptor se activó mientras la app se ejecutaba directamente desde el DMG, la ruta guardada en la entrada ha quedado obsoleta y al iniciar sesión no se encuentra nada.
 
-Abre la ventana y, en Settings, desactiva y vuelve a activar «Start the tray at sign-in» para que Obituary reescriba la entrada. En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio.
+Abre la ventana y, en Settings, desactiva y vuelve a activar «Start the tray at sign-in» para que FileTomb reescriba la entrada. En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio.
 
 ## Ubuntu: la ventana no se abre, o no hay icono en la bandeja
 
-Al hacer clic en Obituary en la lista de aplicaciones no pasa nada, lo que suele significar que falta GTK 3 o WebKitGTK 4.1. `apt install ./….deb` los instala por ti; solo faltan si se eliminaron después o si la instalación se interrumpió a medias. En Ubuntu 24.04 el paquete de GTK 3 se llama `libgtk-3-0t64`; el nombre sin `t64`, `libgtk-3-0`, no existe en esta versión, así que un comando copiado de una guía antigua falla:
+Al hacer clic en FileTomb en la lista de aplicaciones no pasa nada, lo que suele significar que falta GTK 3 o WebKitGTK 4.1. `apt install ./….deb` los instala por ti; solo faltan si se eliminaron después o si la instalación se interrumpió a medias. En Ubuntu 24.04 el paquete de GTK 3 se llama `libgtk-3-0t64`; el nombre sin `t64`, `libgtk-3-0`, no existe en esta versión, así que un comando copiado de una guía antigua falla:
 
 ```bash
 sudo apt update
 sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 ```
 
-Vuelve a abrir Obituary desde la lista de aplicaciones; cuando aparezca la ventana, está resuelto. Si la ventana se abre pero no hay icono en la bandeja, es porque la bandeja necesita que el escritorio ofrezca un host de StatusNotifierItem, y GNOME no lo hace de forma predeterminada. Puedes abrir la misma ventana desde la lista de aplicaciones sin ninguna extensión; para tener el icono, añade a GNOME una extensión que lo admita, como AppIndicator.
+Vuelve a abrir FileTomb desde la lista de aplicaciones; cuando aparezca la ventana, está resuelto. Si la ventana se abre pero no hay icono en la bandeja, es porque la bandeja necesita que el escritorio ofrezca un host de StatusNotifierItem, y GNOME no lo hace de forma predeterminada. Puedes abrir la misma ventana desde la lista de aplicaciones sin ninguna extensión; para tener el icono, añade a GNOME una extensión que lo admita, como AppIndicator.
 
 ## Lo que ha caducado no se está enterrando
 
@@ -85,7 +85,7 @@ Ejecuta `obit daemon enable` para instalar la tarea (en Windows también instala
 
 ## Algo caducó pero no se enterró
 
-El elemento aparece en la página «For you» de la ventana, en «Burials that failed», con un motivo al lado. A menudo un archivo está abierto en un editor, en un cliente de sincronización o en otro programa, y sigue donde estaba. Enterrar es mover el archivo, y eso falla cuando está en uso o te faltan permisos. Obituary no lo fuerza: el original queda intacto, lo reintenta pasado un rato, esperando más cada vez, y tras varios fallos se detiene y espera a que decidas.
+El elemento aparece en la página «For you» de la ventana, en «Burials that failed», con un motivo al lado. A menudo un archivo está abierto en un editor, en un cliente de sincronización o en otro programa, y sigue donde estaba. Enterrar es mover el archivo, y eso falla cuando está en uso o te faltan permisos. FileTomb no lo fuerza: el original queda intacto, lo reintenta pasado un rato, esperando más cada vez, y tras varios fallos se detiene y espera a que decidas.
 
 Cierra lo que tiene el archivo abierto y haz clic en «Retry», o ejecuta `obit sweep`. Si ya no quieres que se ocupe de él, haz clic en «Stop tracking»: el archivo se queda donde está y la cuenta atrás termina. Cuando el elemento desaparece de «Burials that failed» y aparece en `obit graveyard`, se ha enterrado.
 
@@ -95,7 +95,7 @@ Cierra lo que tiene el archivo abierto y haz clic en «Retry», o ejecuta `obit 
 
 ## El archivo de configuración tiene un error
 
-`obit config` dice `config file has errors`, seguido de una ruta, un número de línea y el nombre de una clave. `config.toml` contiene una clave que Obituary no conoce o un valor que no se admite. Obituary no lo ignora en silencio, porque entonces `retention = 30` dejaría vigente la retención de 7 días mientras tú creías que había cambiado. Corrige la ortografía, las comillas o la duración en la línea que indica y vuelve a ejecutar `obit config`; cuando deje de quejarse y la línea `config` de `obit doctor` sea `PASS`, está resuelto. Cómo se escribe cada ajuste está en la [referencia de configuración](./config).
+`obit config` dice `config file has errors`, seguido de una ruta, un número de línea y el nombre de una clave. `config.toml` contiene una clave que FileTomb no conoce o un valor que no se admite. FileTomb no lo ignora en silencio, porque entonces `retention = 30` dejaría vigente la retención de 7 días mientras tú creías que había cambiado. Corrige la ortografía, las comillas o la duración en la línea que indica y vuelve a ejecutar `obit config`; cuando deje de quejarse y la línea `config` de `obit doctor` sea `PASS`, está resuelto. Cómo se escribe cada ajuste está en la [referencia de configuración](./config).
 
 ## Un hook no tiene efecto
 
@@ -109,7 +109,7 @@ obit init --show           # lo instalado en el proyecto actual
 obit doctor --verbose      # cómo está conectado cada agente
 ```
 
-Si no está instalado, instálalo con `obit init -g --agent <nombre>`, y añade `--dry-run` si quieres ver antes el plan. Reinicia después el agente; en Codex, ejecuta también `/hooks` y confía en los hooks de Obituary. Para ver qué recibe realmente el hook, define `OBIT_HOOK_AUDIT=1` en la terminal desde la que arrancas el agente, usa el agente un rato y luego ejecuta `obit hook audit`. Los comandos de borrado denegados no necesitan ese interruptor, porque siempre se registran. Los errores del propio hook van a `hook.log` en el directorio de datos, y la línea `hook-log` de `obit doctor` cuenta los errores de las últimas 24 horas.
+Si no está instalado, instálalo con `obit init -g --agent <nombre>`, y añade `--dry-run` si quieres ver antes el plan. Reinicia después el agente; en Codex, ejecuta también `/hooks` y confía en los hooks de FileTomb. Para ver qué recibe realmente el hook, define `OBIT_HOOK_AUDIT=1` en la terminal desde la que arrancas el agente, usa el agente un rato y luego ejecuta `obit hook audit`. Los comandos de borrado denegados no necesitan ese interruptor, porque siempre se registran. Los errores del propio hook van a `hook.log` en el directorio de datos, y la línea `hook-log` de `obit doctor` cuenta los errores de las últimas 24 horas.
 
 Cuando la línea del agente en `obit doctor` (por ejemplo `claude`) es `PASS` y dice `integration is current`, está instalado; si usas la guardia de eliminación, una línea como `claude-guard-rm` debería decir `registered: yes`. Ejecuta `obit doctor` en la misma terminal desde la que arrancas el agente: si una variable de entorno ha desactivado los hooks, esa línea pasa a `WARN` y nombra la variable.
 
@@ -117,7 +117,7 @@ Cuando la línea del agente en `obit doctor` (por ejemplo `claude`) es `PASS` y 
 
 «Approve» en la propuesta de un contenedor aparece atenuado en la ventana y la tarjeta indica que Docker o Podman no está en ejecución. Registrar un contenedor significa pedir al motor original su ID completo y su fecha de creación, algo imposible mientras el motor está detenido. Inicia Docker Desktop / Docker Engine, o Podman local / Podman Machine, y vuelve a aprobar; cuando se pueda hacer clic en «Approve» y `obit docker list` o `obit podman list` muestre el contenedor, ha funcionado. Si Podman no está instalado o no está disponible, `obit doctor` muestra `podman` como `INFO` y omite silenciosamente el descubrimiento de contenedores independientes.
 
-Cuando un contenedor caduca, Obituary solo lo detiene y conserva su capa de escritura, y resucitarlo lo vuelve a iniciar; un contenedor detenido se elimina únicamente después del periodo de retención, sin tocar volúmenes ni imágenes.
+Cuando un contenedor caduca, FileTomb solo lo detiene y conserva su capa de escritura, y resucitarlo lo vuelve a iniciar; un contenedor detenido se elimina únicamente después del periodo de retención, sin tocar volúmenes ni imágenes.
 
 ## No se ha confirmado el entierro de un volumen de Docker
 

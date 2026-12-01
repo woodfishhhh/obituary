@@ -16,7 +16,7 @@ Windows 上关掉终端重新打开就行。macOS 和 Linux 要把 `~/.local/bin
 
 ## `obit doctor` 说找不到 `obitd`
 
-`obit doctor` 里出现 `失败 obitd`，说明 `obit` 旁边没有后台程序 `obitd`。讣告到同一个文件夹里找它，所以只拷走 `obit` 一个文件是不够的。把 `obit` 和 `obitd` 放在一起，或者重新运行安装方式对应的安装；之后再运行 `obit doctor`，这一行变成 `通过` 就是好了。
+`obit doctor` 里出现 `失败 obitd`，说明 `obit` 旁边没有后台程序 `obitd`。文件墓碑到同一个文件夹里找它，所以只拷走 `obit` 一个文件是不够的。把 `obit` 和 `obitd` 放在一起，或者重新运行安装方式对应的安装；之后再运行 `obit doctor`，这一行变成 `通过` 就是好了。
 
 ## 下载的文件校验不通过
 
@@ -40,13 +40,13 @@ Linux 和 macOS 打印文件名加 `OK`，PowerShell 打印 `True`，就是对�
 
 ## Windows 弹出「已保护你的电脑」
 
-用浏览器手动下载的压缩包，Windows SmartScreen 可能拦一下，原因是讣告的程序还没有代码签名。用 Scoop、winget 或安装脚本装一般遇不到。先按上一条核对 SHA-256，对上了再点「更多信息」，然后点「仍要运行」。核对不了，或者系统报告的是恶意软件，而不只是「未知发布者」，就不要运行。
+用浏览器手动下载的压缩包，Windows SmartScreen 可能拦一下，原因是文件墓碑的程序还没有代码签名。用 Scoop、winget 或安装脚本装一般遇不到。先按上一条核对 SHA-256，对上了再点「更多信息」，然后点「仍要运行」。核对不了，或者系统报告的是恶意软件，而不只是「未知发布者」，就不要运行。
 
 ## Windows 的小窗口打不开
 
-从开始菜单或托盘点「讣告」没有反应，或者提示缺少运行时，是因为窗口靠 Microsoft Edge WebView2 运行时绘制。Windows 11 自带它，Windows 10 多数已经装好，没有的机器窗口就起不来。去 Microsoft 官网下载并安装 WebView2 运行时（选常青版），再点一次「讣告」，窗口打开就是好了。
+从开始菜单或托盘点「文件墓碑」没有反应，或者提示缺少运行时，是因为窗口靠 Microsoft Edge WebView2 运行时绘制。Windows 11 自带它，Windows 10 多数已经装好，没有的机器窗口就起不来。去 Microsoft 官网下载并安装 WebView2 运行时（选常青版），再点一次「文件墓碑」，窗口打开就是好了。
 
-窗口目前只有 x64 版，ARM64 的 Windows 压缩包里没有 `obit-gui.exe`，只能用命令行。托盘菜单里的「打开讣告」弹出通知、说找不到窗口程序，是因为 `obit-gui.exe` 不在 `obitd.exe` 旁边，ARM64 压缩包就是这样；x64 的把它们放进同一个文件夹即可。
+窗口目前只有 x64 版，ARM64 的 Windows 压缩包里没有 `obit-gui.exe`，只能用命令行。托盘菜单里的「打开文件墓碑」弹出通知、说找不到窗口程序，是因为 `obit-gui.exe` 不在 `obitd.exe` 旁边，ARM64 压缩包就是这样；x64 的把它们放进同一个文件夹即可。
 
 ## macOS：app 提示与当前系统版本不兼容
 
@@ -54,17 +54,17 @@ Linux 和 macOS 打印文件名加 `OK`，PowerShell 打印 `True`，就是对�
 
 ## macOS：「无法验证开发者」
 
-DMG 里的 app 没有 Developer ID 签名，也没有公证，所以第一次打开会被 Gatekeeper 拦下。核对 SHA-256 之后，先正常打开一次；系统说无法验证开发者，就到「系统设置 → 隐私与安全性」，在页面下方找到 Obituary，点「仍要打开」，再确认一次。步骤在[第一次打开未签名 app](./desktop#第一次打开未签名-app) 里有详细说明。不要为此全局关掉 Gatekeeper。系统如果说 app 已损坏或含有恶意软件，那是另一回事，不要放行。
+DMG 里的 app 没有 Developer ID 签名，也没有公证，所以第一次打开会被 Gatekeeper 拦下。核对 SHA-256 之后，先正常打开一次；系统说无法验证开发者，就到「系统设置 → 隐私与安全性」，在页面下方找到 FileTomb，点「仍要打开」，再确认一次。步骤在[第一次打开未签名 app](./desktop#第一次打开未签名-app) 里有详细说明。不要为此全局关掉 Gatekeeper。系统如果说 app 已损坏或含有恶意软件，那是另一回事，不要放行。
 
 ## 托盘没有随登录启动（macOS、Ubuntu）
 
-登录之后菜单栏或托盘里没有讣告的图标。随登录启动靠一个自启项：macOS 上是用户 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小窗口设置里的开关没开，或者 app 挪过位置、是在 DMG 里直接运行时开的，自启项里记的路径就失效了，登录时找不到程序。
+登录之后菜单栏或托盘里没有文件墓碑的图标。随登录启动靠一个自启项：macOS 上是用户 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小窗口设置里的开关没开，或者 app 挪过位置、是在 DMG 里直接运行时开的，自启项里记的路径就失效了，登录时找不到程序。
 
-打开小窗口，在设置里把「开机启动托盘」关掉再打开，让讣告重写这一项。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。
+打开小窗口，在设置里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。
 
 ## Ubuntu：小窗口打不开，或没有托盘图标
 
-从应用列表点「讣告」没有反应，一般是缺 GTK 3 或 WebKitGTK 4.1。用 `apt install ./….deb` 安装时它们会自动装上，被后来删掉或者装到一半出错才会缺。Ubuntu 24.04 里 GTK 3 的包叫 `libgtk-3-0t64`，名字里不带 `t64` 的 `libgtk-3-0` 在这个版本里不存在，照着旧教程敲会失败：
+从应用列表点「文件墓碑」没有反应，一般是缺 GTK 3 或 WebKitGTK 4.1。用 `apt install ./….deb` 安装时它们会自动装上，被后来删掉或者装到一半出错才会缺。Ubuntu 24.04 里 GTK 3 的包叫 `libgtk-3-0t64`，名字里不带 `t64` 的 `libgtk-3-0` 在这个版本里不存在，照着旧教程敲会失败：
 
 ```bash
 sudo apt update
@@ -85,7 +85,7 @@ sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 
 ## 到期了，但没有下葬成功
 
-小窗口「待你决定」页的「没埋成的」里有这一项，旁边写着原因，常见的是文件正被编辑器、同步盘或别的程序占着，文件还留在原处。下葬要把文件挪走，被占用或没有权限时挪不动。讣告不会硬来，原文件保持原样，过一阵再试，间隔越来越长，多次失败后停下，等你决定。
+小窗口「待你决定」页的「没埋成的」里有这一项，旁边写着原因，常见的是文件正被编辑器、同步盘或别的程序占着，文件还留在原处。下葬要把文件挪走，被占用或没有权限时挪不动。文件墓碑不会硬来，原文件保持原样，过一阵再试，间隔越来越长，多次失败后停下，等你决定。
 
 先关掉占用文件的程序，再点「重试」，或者运行 `obit sweep`。不想再管它，就点「不再跟踪」，文件留在原处，不再计时。这一项从「没埋成的」里消失，并且出现在 `obit graveyard` 里，就是下葬成功了。
 
@@ -95,7 +95,7 @@ sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 
 ## 配置文件写错了
 
-`obit config` 报「配置文件有错误」（英文界面是 `config file has errors`），后面跟着文件路径、行号和键名，是因为 `config.toml` 里有讣告不认识的键，或者取值不合法。讣告不会悄悄忽略它们，否则 `retention = 30` 会让 7 天的保留期照旧生效，你却以为已经改了。按提示里的行号改正拼写、引号或时长，再运行 `obit config`；不再报错，`obit doctor` 里的 `config` 一行是 `通过`，就是好了。各项的写法见[配置参考](./config)。
+`obit config` 报「配置文件有错误」（英文界面是 `config file has errors`），后面跟着文件路径、行号和键名，是因为 `config.toml` 里有文件墓碑不认识的键，或者取值不合法。文件墓碑不会悄悄忽略它们，否则 `retention = 30` 会让 7 天的保留期照旧生效，你却以为已经改了。按提示里的行号改正拼写、引号或时长，再运行 `obit config`；不再报错，`obit doctor` 里的 `config` 一行是 `通过`，就是好了。各项的写法见[配置参考](./config)。
 
 ## hook 没有生效
 
@@ -109,7 +109,7 @@ obit init --show           # 当前项目装了什么
 obit doctor --verbose      # 每个 agent 的接入情况
 ```
 
-没有装，就用 `obit init -g --agent <名字>` 装上，想先看计划就加 `--dry-run`。装完重启 agent；Codex 还要在里面运行 `/hooks`，信任讣告的 hook。想知道 hook 到底收到了什么，在启动 agent 的终端里先设 `OBIT_HOOK_AUDIT=1`，用一阵之后运行 `obit hook audit`。被拦下的删除命令不需要这个开关，本来就会记录。hook 自己的报错写在数据目录的 `hook.log` 里，`obit doctor` 的 `hook-log` 一行会数最近 24 小时的错误。
+没有装，就用 `obit init -g --agent <名字>` 装上，想先看计划就加 `--dry-run`。装完重启 agent；Codex 还要在里面运行 `/hooks`，信任文件墓碑的 hook。想知道 hook 到底收到了什么，在启动 agent 的终端里先设 `OBIT_HOOK_AUDIT=1`，用一阵之后运行 `obit hook audit`。被拦下的删除命令不需要这个开关，本来就会记录。hook 自己的报错写在数据目录的 `hook.log` 里，`obit doctor` 的 `hook-log` 一行会数最近 24 小时的错误。
 
 `obit doctor` 里这个 agent 的那一行（比如 `claude`）是 `通过`、写着「已安装」（英文界面是 `PASS` 和 `integration is current`），就是装好了；用删除护栏的话，`claude-guard-rm` 这样的行要写「已注册：是」（英文界面是 `registered: yes`）。在启动 agent 的同一个终端里运行 `obit doctor`，如果环境变量把 hook 关了，这一行会变成 `警告`，并写出是哪个变量。
 
@@ -117,11 +117,11 @@ obit doctor --verbose      # 每个 agent 的接入情况
 
 小窗口里容器提议的「批准」点不了，卡片上写着「Docker 没有运行」或「Podman 没有运行」（对应引擎不可用）。登记容器要向原引擎确认它完整的 ID 和创建时间，引擎没运行就确认不了。启动 Docker Desktop / Docker Engine，或启动本机 Podman / Podman Machine 后再批准；「批准」可以点了，`obit docker list` 或 `obit podman list` 里列出这个容器，就是好了。本机未装或未运行 Podman 时，`obit doctor` 会把 `podman` 记成 `信息`（`INFO`）并静默跳过独立容器发现。
 
-容器到期时讣告只是把它停掉，可写层留着，复活时重新启动；保留期过后才删除已停止的容器，不删除卷和镜像。
+容器到期时文件墓碑只是把它停掉，可写层留着，复活时重新启动；保留期过后才删除已停止的容器，不删除卷和镜像。
 
 ## 无法确认 Docker 卷已下葬
 
-讣告在删除前后核对 Docker 事件。如果无法确认卷已删除，请保留已校验的归档，查看 `obit doctor` 的诊断，不要当作下葬成功。 `docker-volume-recovery` 的每条 WARN 对应一个待核实条目。按提示在原 Docker 守护进程上检查卷；未提交的归档不能用 `obit resurrect` 或 `obit purge` 处理。 [Docker 容器和卷](./docker)
+文件墓碑在删除前后核对 Docker 事件。如果无法确认卷已删除，请保留已校验的归档，查看 `obit doctor` 的诊断，不要当作下葬成功。 `docker-volume-recovery` 的每条 WARN 对应一个待核实条目。按提示在原 Docker 守护进程上检查卷；未提交的归档不能用 `obit resurrect` 或 `obit purge` 处理。 [Docker 容器和卷](./docker)
 
 ## 更新失败，或国内下载很慢
 

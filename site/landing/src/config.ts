@@ -1,6 +1,6 @@
 // Build-time settings for the landing page.
 
-// One address for everyone: obituary.woodfish.site resolves to the mainland
+// One address for everyone: filetomb.woodfish.site resolves to the mainland
 // China mirror inside China and to GitHub Pages elsewhere. Both builds come
 // from the same source; `VITE_SITE=cn` selects the mirror (`pnpm build:cn`).
 // cn.obituary.woodfish.site always reaches the mirror server and carries what
@@ -8,13 +8,13 @@
 export const isMirror = import.meta.env.VITE_SITE === "cn";
 
 export const urls = {
-  site: "https://obituary.woodfish.site/",
+  site: "https://filetomb.woodfish.site/",
   machine: "https://cn.obituary.woodfish.site/",
   repo: "https://github.com/woodfishhhh/obituary",
 };
 
 // The version the download links and install lines name.
-export const version = "1.8.0";
+export const version = "2.0.0";
 
 // The mirror serves the release archives and the install script, so the
 // mirror build makes no request to GitHub. Each build serves its own

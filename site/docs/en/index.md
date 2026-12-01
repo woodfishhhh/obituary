@@ -1,6 +1,8 @@
 # Quick start
 
-Obituary gives files and folders a lifespan. When it runs out they are buried in a graveyard; you can resurrect them at any time during the retention period (7 days by default), and only after that are they really deleted. It is built for AI agents: the debug scripts, logs, screenshots and test output an agent produces carry a lifespan from the moment they are created. Nobody has to remember to clean up, and an agent's `rm -rf` no longer destroys anything for good.
+FileTomb gives files and folders a lifespan. When it runs out they are buried in a graveyard; you can resurrect them at any time during the retention period (7 days by default), and only after that are they really deleted. It is built for AI agents: the debug scripts, logs, screenshots and test output an agent produces carry a lifespan from the moment they are created. Nobody has to remember to clean up, and an agent's `rm -rf` no longer destroys anything for good.
+
+> **FileTomb (formerly Obituary)** — the CLI command stays `obit`, and configs, data directories and MCP tools are 100% compatible with 1.x.
 
 ## 1. Install
 
@@ -15,10 +17,10 @@ Windows 10 / 11, macOS and Linux (x64 and ARM64):
 | Context menu and burial dates in the file manager | Explorer | Finder: Quick Actions, Date tags | Nautilus: Scripts · Dolphin: menu, Date tags |
 | Recycle Bin mode | yes | graveyard only | yes |
 
-**Easiest: let your agent do it.** Send this sentence to the agent you use (Claude Code, Codex, Cursor…). It installs Obituary, connects it to itself and stops wherever a decision is yours:
+**Easiest: let your agent do it.** Send this sentence to the agent you use (Claude Code, Codex, Cursor…). It installs FileTomb, connects it to itself and stops wherever a decision is yours:
 
 ```text
-Read https://obituary.woodfish.site/agent-install.md and follow it to install Obituary and connect it to yourself.
+Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
 ```
 
 **By hand:** choose your operating system below, then run `obit doctor` to check the installation.
@@ -45,7 +47,7 @@ On first use in macOS, run `obit --version` and `obitd --help`. If Gatekeeper as
 
 In WSL, keep projects and agent configuration on the native Linux filesystem, for example under `~/projects`. DrvFS mounts such as `/mnt/c` may not support the safe renames needed for installation. Use only the Windows edition to mark, bury or restore files on those mounts.
 
-In Docker, if the container’s overlayfs cannot provide persistent file identities, `obit mark` refuses to register the file and leaves it in place. For lifespans and restoration, keep the files and the Obituary data directory on a volume or bind mount backed by a filesystem such as ext4 that provides persistent identities.
+In Docker, if the container’s overlayfs cannot provide persistent file identities, `obit mark` refuses to register the file and leaves it in place. For lifespans and restoration, keep the files and the FileTomb data directory on a volume or bind mount backed by a filesystem such as ext4 that provides persistent identities.
 
 ### Windows
 
@@ -58,7 +60,7 @@ scoop install obituary
 
 ```powershell [winget]
 # In review, available once approved
-winget install woodfishhhh.Obituary
+winget install woodfishhhh.FileTomb
 ```
 
 ```powershell [Install script]
@@ -72,7 +74,7 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 - All three download the same archive from the GitHub release and check its SHA-256 before unpacking; a mismatch stops the install.
 - Code signing: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See the [code signing policy](code-signing) and the [privacy policy](privacy).
-- Obituary is not code-signed yet. If you download the archive with a browser, Windows may show "Windows protected your PC"; choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this.
+- FileTomb is not code-signed yet. If you download the archive with a browser, Windows may show "Windows protected your PC"; choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this.
 - The small window `obit-gui.exe` needs the WebView2 runtime (built into Windows 11 and present on most Windows 10 machines) and is x64 only; the ARM64 build has the command line and the tray.
 Then check the installation:
 
@@ -127,8 +129,8 @@ Everything else: [Commands](./commands).
 | Turning an agent's `rm -rf` into a burial you can undo | [Delete guard](./delete-guard) |
 | What happens when an agent reaches for a buried file | [Grave notices](./grave-notices) |
 | Lifespans for folders such as Downloads and Desktop | [Folder policies](./folder-policies) |
-| Using Obituary without the command line | [Window, tray and context menu](./desktop) |
+| Using FileTomb without the command line | [Window, tray and context menu](./desktop) |
 | Docker and standalone Podman containers, plus Docker local volumes | [Docker & Podman containers and volumes](./docker) |
 | Every command | [Commands](./commands) |
-| Removing Obituary | [Uninstall](./uninstall) |
+| Removing FileTomb | [Uninstall](./uninstall) |
 | Anything else | [FAQ](./faq) |

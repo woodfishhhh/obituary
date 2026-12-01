@@ -1,4 +1,4 @@
-// The agents Obituary connects to, in the order the page shows them: the name, and the value of
+// The agents FileTomb connects to, in the order the page shows them: the name, and the value of
 // `obit init --agent`. Plain data and one function, with nothing that needs a bundler, so the build
 // (site/scripts/assemble.mjs) can read it and check that every link below lands on a real heading.
 export interface AgentData {
@@ -50,7 +50,7 @@ export function initPrefix(a: AgentData): string {
   return `obit init${a.global ? " -g" : ""} --agent `;
 }
 
-// The command that connects an agent: what its guide shows under "Connect Obituary". `id` is the guide's variant (trae-cn, ...) when it has one.
+// The command that connects an agent: what its guide shows under "Connect FileTomb". `id` is the guide's variant (trae-cn, ...) when it has one.
 export function initCommand(a: AgentData, id = a.id): string {
   return `${initPrefix(a)}${id} --mcp${a.flags ? " " + a.flags : ""}`;
 }

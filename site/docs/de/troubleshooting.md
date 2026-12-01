@@ -16,7 +16,7 @@ Behoben ist es, wenn `obit --version` eine Version ausgibt und die Zeile `path` 
 
 ## `obit doctor` findet `obitd` nicht
 
-Eine Zeile `FAIL obitd` in `obit doctor` bedeutet, dass das Hintergrundprogramm `obitd` nicht neben `obit` liegt. Obituary sucht es im selben Ordner, daher reicht es nicht, nur `obit` zu kopieren. Lege `obit` und `obitd` zusammen ab, oder führe die Installation für die Art, wie du installiert hast, erneut aus. Zeigt `obit doctor` in dieser Zeile `PASS`, ist es behoben.
+Eine Zeile `FAIL obitd` in `obit doctor` bedeutet, dass das Hintergrundprogramm `obitd` nicht neben `obit` liegt. FileTomb sucht es im selben Ordner, daher reicht es nicht, nur `obit` zu kopieren. Lege `obit` und `obitd` zusammen ab, oder führe die Installation für die Art, wie du installiert hast, erneut aus. Zeigt `obit doctor` in dieser Zeile `PASS`, ist es behoben.
 
 ## Eine heruntergeladene Datei besteht die Prüfsumme nicht
 
@@ -40,13 +40,13 @@ Stimmen die Hashes überein, geben Linux und macOS den Dateinamen gefolgt von `O
 
 ## Windows meldet „Der Computer wurde durch Windows geschützt“
 
-Windows SmartScreen kann ein Archiv stoppen, das du im Browser von Hand heruntergeladen hast, weil die Programme von Obituary noch nicht code-signiert sind. Mit Scoop, winget oder dem Installationsskript passiert das selten. Prüfe zuerst wie oben den SHA-256; stimmt er, wähle „Weitere Informationen“ und dann „Trotzdem ausführen“. Kannst du ihn nicht prüfen, oder meldet Windows Schadsoftware statt nur eines unbekannten Herausgebers, führe die Datei nicht aus.
+Windows SmartScreen kann ein Archiv stoppen, das du im Browser von Hand heruntergeladen hast, weil die Programme von FileTomb noch nicht code-signiert sind. Mit Scoop, winget oder dem Installationsskript passiert das selten. Prüfe zuerst wie oben den SHA-256; stimmt er, wähle „Weitere Informationen“ und dann „Trotzdem ausführen“. Kannst du ihn nicht prüfen, oder meldet Windows Schadsoftware statt nur eines unbekannten Herausgebers, führe die Datei nicht aus.
 
 ## Das Windows-Fenster öffnet sich nicht
 
-Ein Klick auf Obituary im Startmenü oder im Infobereich bewirkt nichts, oder es heißt, eine Laufzeitkomponente fehle. Das Fenster wird von der Microsoft-Edge-WebView2-Runtime gezeichnet. Windows 11 bringt sie mit und die meisten Windows-10-Rechner haben sie schon, aber wo sie fehlt, kann das Fenster nicht starten. Lade die WebView2-Runtime (die Evergreen-Version) von Microsoft herunter, installiere sie und klicke noch einmal auf Obituary; öffnet sich das Fenster, ist es behoben.
+Ein Klick auf FileTomb im Startmenü oder im Infobereich bewirkt nichts, oder es heißt, eine Laufzeitkomponente fehle. Das Fenster wird von der Microsoft-Edge-WebView2-Runtime gezeichnet. Windows 11 bringt sie mit und die meisten Windows-10-Rechner haben sie schon, aber wo sie fehlt, kann das Fenster nicht starten. Lade die WebView2-Runtime (die Evergreen-Version) von Microsoft herunter, installiere sie und klicke noch einmal auf FileTomb; öffnet sich das Fenster, ist es behoben.
 
-Das Fenster gibt es bisher nur für x64. Das ARM64-Archiv für Windows enthält kein `obit-gui.exe`, dort nutzt du also die Befehlszeile. Zeigt „Open Obituary“ im Menü des Infobereichs-Symbols eine Benachrichtigung, dass das Fensterprogramm nicht gefunden wird, liegt `obit-gui.exe` nicht neben `obitd.exe`, und genau so ist das ARM64-Archiv aufgebaut. Unter x64 legst du die beiden in denselben Ordner.
+Das Fenster gibt es bisher nur für x64. Das ARM64-Archiv für Windows enthält kein `obit-gui.exe`, dort nutzt du also die Befehlszeile. Zeigt „Open FileTomb“ im Menü des Infobereichs-Symbols eine Benachrichtigung, dass das Fensterprogramm nicht gefunden wird, liegt `obit-gui.exe` nicht neben `obitd.exe`, und genau so ist das ARM64-Archiv aufgebaut. Unter x64 legst du die beiden in denselben Ordner.
 
 ## macOS: Die App meldet, sie sei mit dieser Version nicht kompatibel
 
@@ -54,24 +54,24 @@ Das macOS-Fenster in 1.6.0 (`Obituary.app` im DMG) braucht macOS 26. Unter macOS
 
 ## macOS: „Entwickler kann nicht überprüft werden“
 
-Die App im DMG hat keine Developer-ID-Signatur und ist nicht notarisiert, deshalb hält Gatekeeper sie beim ersten Mal an. Öffne sie nach der Prüfung des SHA-256 einmal ganz normal. Sagt macOS, der Entwickler könne nicht überprüft werden, gehe zu Systemeinstellungen, dann Datenschutz & Sicherheit, suche unten auf der Seite Obituary, wähle „Trotzdem öffnen“ und bestätige noch einmal. Die Schritte stehen unter [Erste Öffnung einer unsignierten App](./desktop#erste-offnung-einer-unsignierten-app). Schalte Gatekeeper dafür nicht global aus. Meldet macOS, die App sei beschädigt oder enthalte Schadsoftware, ist das etwas anderes, und du solltest sie nicht zulassen.
+Die App im DMG hat keine Developer-ID-Signatur und ist nicht notarisiert, deshalb hält Gatekeeper sie beim ersten Mal an. Öffne sie nach der Prüfung des SHA-256 einmal ganz normal. Sagt macOS, der Entwickler könne nicht überprüft werden, gehe zu Systemeinstellungen, dann Datenschutz & Sicherheit, suche unten auf der Seite FileTomb, wähle „Trotzdem öffnen“ und bestätige noch einmal. Die Schritte stehen unter [Erste Öffnung einer unsignierten App](./desktop#erste-offnung-einer-unsignierten-app). Schalte Gatekeeper dafür nicht global aus. Meldet macOS, die App sei beschädigt oder enthalte Schadsoftware, ist das etwas anderes, und du solltest sie nicht zulassen.
 
 ## Das Symbol startet nicht bei der Anmeldung (macOS, Ubuntu)
 
-Nach der Anmeldung ist kein Obituary-Symbol in der Menüleiste oder im Infobereich. Der Start bei der Anmeldung beruht auf einem Autostart-Eintrag: unter macOS dem Benutzer-LaunchAgent `site.woodfish.obituary.tray.supervised`, unter Ubuntu `obituary-tray.service`. Ist der Schalter in den Settings des Fensters aus, wurde die App verschoben oder wurde der Schalter eingeschaltet, während die App direkt aus dem DMG lief, ist der im Eintrag gespeicherte Pfad veraltet, und bei der Anmeldung wird nichts gefunden.
+Nach der Anmeldung ist kein FileTomb-Symbol in der Menüleiste oder im Infobereich. Der Start bei der Anmeldung beruht auf einem Autostart-Eintrag: unter macOS dem Benutzer-LaunchAgent `site.woodfish.obituary.tray.supervised`, unter Ubuntu `obituary-tray.service`. Ist der Schalter in den Settings des Fensters aus, wurde die App verschoben oder wurde der Schalter eingeschaltet, während die App direkt aus dem DMG lief, ist der im Eintrag gespeicherte Pfad veraltet, und bei der Anmeldung wird nichts gefunden.
 
-Öffne das Fenster und schalte in den Settings „Start the tray at sign-in“ aus und wieder ein, damit Obituary den Eintrag neu schreibt. Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen.
+Öffne das Fenster und schalte in den Settings „Start the tray at sign-in“ aus und wieder ein, damit FileTomb den Eintrag neu schreibt. Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen.
 
 ## Ubuntu: Das Fenster öffnet sich nicht, oder es gibt kein Symbol im Infobereich
 
-Ein Klick auf Obituary in der Anwendungsliste bewirkt nichts, was meist heißt, dass GTK 3 oder WebKitGTK 4.1 fehlt. `apt install ./….deb` installiert sie mit; sie fehlen nur, wenn sie später entfernt wurden oder die Installation mittendrin abgebrochen ist. Unter Ubuntu 24.04 heißt das GTK-3-Paket `libgtk-3-0t64`; der Name ohne `t64`, `libgtk-3-0`, existiert in diesem Release nicht, ein aus einer älteren Anleitung kopierter Befehl schlägt also fehl:
+Ein Klick auf FileTomb in der Anwendungsliste bewirkt nichts, was meist heißt, dass GTK 3 oder WebKitGTK 4.1 fehlt. `apt install ./….deb` installiert sie mit; sie fehlen nur, wenn sie später entfernt wurden oder die Installation mittendrin abgebrochen ist. Unter Ubuntu 24.04 heißt das GTK-3-Paket `libgtk-3-0t64`; der Name ohne `t64`, `libgtk-3-0`, existiert in diesem Release nicht, ein aus einer älteren Anleitung kopierter Befehl schlägt also fehl:
 
 ```bash
 sudo apt update
 sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 ```
 
-Öffne Obituary erneut aus der Anwendungsliste; erscheint das Fenster, ist es behoben. Öffnet sich das Fenster, aber es gibt kein Symbol im Infobereich, liegt das daran, dass das Symbol einen Desktop braucht, der einen StatusNotifierItem-Host bereitstellt, und GNOME tut das standardmäßig nicht. Dasselbe Fenster kannst du ohne Erweiterung aus der Anwendungsliste öffnen; für das Symbol installierst du in GNOME eine Erweiterung, die es unterstützt, etwa AppIndicator.
+Öffne FileTomb erneut aus der Anwendungsliste; erscheint das Fenster, ist es behoben. Öffnet sich das Fenster, aber es gibt kein Symbol im Infobereich, liegt das daran, dass das Symbol einen Desktop braucht, der einen StatusNotifierItem-Host bereitstellt, und GNOME tut das standardmäßig nicht. Dasselbe Fenster kannst du ohne Erweiterung aus der Anwendungsliste öffnen; für das Symbol installierst du in GNOME eine Erweiterung, die es unterstützt, etwa AppIndicator.
 
 ## Abgelaufenes wird nicht begraben
 
@@ -85,7 +85,7 @@ Führe `obit daemon enable` aus, um die Aufgabe zu installieren (unter Windows w
 
 ## Etwas ist abgelaufen, wurde aber nicht begraben
 
-Der Eintrag steht auf der Seite „For you“ des Fensters unter „Burials that failed“, mit einem Grund daneben. Oft ist eine Datei in einem Editor, einem Synchronisierungsclient oder einem anderen Programm geöffnet und liegt noch da, wo sie war. Begraben heißt, die Datei zu verschieben, und das scheitert, wenn sie in Benutzung ist oder dir die Rechte fehlen. Obituary erzwingt nichts: Das Original bleibt unberührt, es versucht es nach einer Weile erneut und wartet jedes Mal länger, und nach mehreren Fehlschlägen hält es an und wartet auf dich.
+Der Eintrag steht auf der Seite „For you“ des Fensters unter „Burials that failed“, mit einem Grund daneben. Oft ist eine Datei in einem Editor, einem Synchronisierungsclient oder einem anderen Programm geöffnet und liegt noch da, wo sie war. Begraben heißt, die Datei zu verschieben, und das scheitert, wenn sie in Benutzung ist oder dir die Rechte fehlen. FileTomb erzwingt nichts: Das Original bleibt unberührt, es versucht es nach einer Weile erneut und wartet jedes Mal länger, und nach mehreren Fehlschlägen hält es an und wartet auf dich.
 
 Schließe, was die Datei festhält, und klicke auf „Retry“, oder führe `obit sweep` aus. Soll sich nichts mehr darum kümmern, klicke auf „Stop tracking“: Die Datei bleibt, wo sie ist, und der Countdown endet. Verschwindet der Eintrag aus „Burials that failed“ und taucht in `obit graveyard` auf, wurde er begraben.
 
@@ -95,7 +95,7 @@ Schließe, was die Datei festhält, und klicke auf „Retry“, oder führe `obi
 
 ## Die Konfigurationsdatei enthält einen Fehler
 
-`obit config` meldet `config file has errors`, gefolgt von einem Dateipfad, einer Zeilennummer und einem Schlüsselnamen. In `config.toml` steht ein Schlüssel, den Obituary nicht kennt, oder ein unzulässiger Wert. Obituary ignoriert das nicht stillschweigend, denn sonst bliebe bei `retention = 30` die Aufbewahrung von 7 Tagen in Kraft, während du glaubst, sie habe sich geändert. Korrigiere in der genannten Zeile Schreibweise, Anführungszeichen oder Dauer und führe `obit config` erneut aus; beanstandet es nichts mehr und ist die Zeile `config` in `obit doctor` `PASS`, ist es behoben. Wie jede Einstellung geschrieben wird, steht in der [Konfigurationsreferenz](./config).
+`obit config` meldet `config file has errors`, gefolgt von einem Dateipfad, einer Zeilennummer und einem Schlüsselnamen. In `config.toml` steht ein Schlüssel, den FileTomb nicht kennt, oder ein unzulässiger Wert. FileTomb ignoriert das nicht stillschweigend, denn sonst bliebe bei `retention = 30` die Aufbewahrung von 7 Tagen in Kraft, während du glaubst, sie habe sich geändert. Korrigiere in der genannten Zeile Schreibweise, Anführungszeichen oder Dauer und führe `obit config` erneut aus; beanstandet es nichts mehr und ist die Zeile `config` in `obit doctor` `PASS`, ist es behoben. Wie jede Einstellung geschrieben wird, steht in der [Konfigurationsreferenz](./config).
 
 ## Ein Hook hat keine Wirkung
 
@@ -109,7 +109,7 @@ obit init --show           # was im aktuellen Projekt installiert ist
 obit doctor --verbose      # wie jeder Agent angebunden ist
 ```
 
-Ist es nicht installiert, installiere es mit `obit init -g --agent <Name>`, und mit `--dry-run` siehst du vorher den Plan. Starte danach den Agenten neu; in Codex führst du außerdem `/hooks` aus und vertraust den Hooks von Obituary. Um zu sehen, was der Hook tatsächlich empfängt, setze `OBIT_HOOK_AUDIT=1` in dem Terminal, aus dem du den Agenten startest, nutze den Agenten eine Weile und führe dann `obit hook audit` aus. Abgelehnte Löschbefehle brauchen diesen Schalter nicht, sie werden immer protokolliert. Die Fehler des Hooks selbst landen in `hook.log` im Datenverzeichnis, und die Zeile `hook-log` von `obit doctor` zählt die Fehler der letzten 24 Stunden.
+Ist es nicht installiert, installiere es mit `obit init -g --agent <Name>`, und mit `--dry-run` siehst du vorher den Plan. Starte danach den Agenten neu; in Codex führst du außerdem `/hooks` aus und vertraust den Hooks von FileTomb. Um zu sehen, was der Hook tatsächlich empfängt, setze `OBIT_HOOK_AUDIT=1` in dem Terminal, aus dem du den Agenten startest, nutze den Agenten eine Weile und führe dann `obit hook audit` aus. Abgelehnte Löschbefehle brauchen diesen Schalter nicht, sie werden immer protokolliert. Die Fehler des Hooks selbst landen in `hook.log` im Datenverzeichnis, und die Zeile `hook-log` von `obit doctor` zählt die Fehler der letzten 24 Stunden.
 
 Ist die Zeile des Agenten in `obit doctor` (zum Beispiel `claude`) `PASS` und lautet `integration is current`, ist er installiert; nutzt du den Löschschutz, sollte eine Zeile wie `claude-guard-rm` `registered: yes` zeigen. Führe `obit doctor` in demselben Terminal aus, aus dem du den Agenten startest: Hat eine Umgebungsvariable die Hooks abgeschaltet, wird diese Zeile zu `WARN` und nennt die Variable.
 
@@ -117,7 +117,7 @@ Ist die Zeile des Agenten in `obit doctor` (zum Beispiel `claude`) `PASS` und la
 
 „Approve“ bei einem Container-Vorschlag ist im Fenster ausgegraut, und die Karte weist darauf hin, dass Docker oder Podman nicht läuft. Einen Container zu registrieren heißt, die ursprüngliche Engine nach seiner vollständigen ID und Erstellungszeit zu fragen, was bei gestoppter Engine nicht möglich ist. Starte Docker Desktop / Docker Engine oder lokales Podman / Podman Machine und genehmige erneut; lässt sich „Approve“ anklicken und zeigt `obit docker list` oder `obit podman list` den Container, hat es geklappt. Ist Podman nicht installiert oder nicht erreichbar, meldet `obit doctor` den Eintrag `podman` als `INFO` und überspringt die Erkennung eigenständiger Container still.
 
-Läuft ein Container ab, hält Obituary ihn nur an und behält seine beschreibbare Schicht, und beim Wiederbeleben wird er neu gestartet; ein angehaltener Container wird erst nach der Aufbewahrungsfrist gelöscht, Volumes und Images bleiben unberührt.
+Läuft ein Container ab, hält FileTomb ihn nur an und behält seine beschreibbare Schicht, und beim Wiederbeleben wird er neu gestartet; ein angehaltener Container wird erst nach der Aufbewahrungsfrist gelöscht, Volumes und Images bleiben unberührt.
 
 ## Die Bestattung eines Docker-Volumes ist unbestätigt
 

@@ -7,7 +7,7 @@
 - 發行版壓縮檔中的 `obit.exe`、`obitd.exe` 和 `obit-gui.exe`。
 - GitHub Actions 的發行流程（[`release.yml`](https://github.com/woodfishhhh/obituary/blob/main/.github/workflows/release.yml)）只會從本儲存庫中帶有標籤的提交自動建置這些程式。建置指令稿和 CI 設定也都放在儲存庫中。
 - 每項簽署要求都須由下表所列的核准人員手動核准。
-- 在檔案的「內容」→「詳細資料」中可以看到產品名稱「Obituary 讣告」和版本。
+- 在檔案的「內容」→「詳細資料」中可以看到產品名稱「FileTomb 文件墓碑」和版本。
 
 ## 團隊和角色
 

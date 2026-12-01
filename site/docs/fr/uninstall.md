@@ -1,6 +1,6 @@
 # Désinstallation
 
-Désinstaller se fait en deux temps : Obituary retire d’abord ce qu’il a mis en place, puis vous supprimez les programmes eux-mêmes. Le cimetière et le registre sont conservés par défaut, de sorte que les fichiers que vous avez enterrés restent récupérables ensuite.
+Désinstaller se fait en deux temps : FileTomb retire d’abord ce qu’il a mis en place, puis vous supprimez les programmes eux-mêmes. Le cimetière et le registre sont conservés par défaut, de sorte que les fichiers que vous avez enterrés restent récupérables ensuite.
 
 ```powershell
 obit uninstall --dry-run      # liste ce qui serait retiré, sans rien modifier
@@ -17,11 +17,11 @@ Si vous avez installé avec le script sous Windows, une seule commande suffit :
 
 `obit uninstall` agit au niveau de l’utilisateur et sur le projet Git courant : les hooks, MCP et Skill de chaque agent, la tâche planifiée (le Planificateur de tâches sous Windows, un agent utilisateur launchd sous macOS, un minuteur utilisateur systemd sous Linux), le processus résident et l’icône de notification, ainsi que les règles de dossier (les fichiers qui en dépendent restent où ils sont). Sous Windows, il retire aussi l’entrée de démarrage à l’ouverture de session, le menu contextuel de l’Explorateur et les étiquettes de date de l’Explorateur.
 
-Sous macOS et Linux, Obituary retire aussi les actions installées dans Finder, Nautilus et Dolphin. Les scripts personnels restent en place. Seules les étiquettes de date ajoutées par Obituary sont retirées.
+Sous macOS et Linux, FileTomb retire aussi les actions installées dans Finder, Nautilus et Dolphin. Les scripts personnels restent en place. Seules les étiquettes de date ajoutées par FileTomb sont retirées.
 
-Il ne touche qu’à ce qu’Obituary a lui-même écrit. Une entrée que vous avez modifiée, ou laissée par une autre installation, est conservée telle quelle, et le plan indique laquelle et pourquoi. Là où il n’y a pas de terminal (un script, la ligne de commande d’un agent), ajoutez `--yes` ; sans cela, la commande s’arrête et vous dit qu’il lui faut un terminal.
+Il ne touche qu’à ce qu’FileTomb a lui-même écrit. Une entrée que vous avez modifiée, ou laissée par une autre installation, est conservée telle quelle, et le plan indique laquelle et pourquoi. Là où il n’y a pas de terminal (un script, la ligne de commande d’un agent), ajoutez `--yes` ; sans cela, la commande s’arrête et vous dit qu’il lui faut un terminal.
 
-Trois choses ne sont pas faites pour vous. Les fichiers du programme se suppriment selon la manière dont vous avez installé (voir plus bas). Si vous avez installé des hooks au niveau d’un projet dans d’autres projets, lancez `obit uninstall` dans chacun d’eux avant de supprimer les programmes, sinon les hooks de ces projets échoueront parce que `obit` aura disparu. Enfin, sous macOS et Linux, l’entrée de démarrage de l’icône de notification ne figure pas dans la liste : avant de désinstaller, désactivez « Start the tray at sign-in » dans les Settings de la fenêtre, ce qui supprime l’entrée qu’Obituary a écrite. Sous Windows, `obit uninstall` s’occupe du démarrage de l’icône, mais les raccourcis du menu Démarrer et du Bureau créés par `obit init` ne sont pas dans sa liste ; `obit init --uninstall` les supprime, sauf si vous ajoutez `--no-shortcuts`.
+Trois choses ne sont pas faites pour vous. Les fichiers du programme se suppriment selon la manière dont vous avez installé (voir plus bas). Si vous avez installé des hooks au niveau d’un projet dans d’autres projets, lancez `obit uninstall` dans chacun d’eux avant de supprimer les programmes, sinon les hooks de ces projets échoueront parce que `obit` aura disparu. Enfin, sous macOS et Linux, l’entrée de démarrage de l’icône de notification ne figure pas dans la liste : avant de désinstaller, désactivez « Start the tray at sign-in » dans les Settings de la fenêtre, ce qui supprime l’entrée qu’FileTomb a écrite. Sous Windows, `obit uninstall` s’occupe du démarrage de l’icône, mais les raccourcis du menu Démarrer et du Bureau créés par `obit init` ne sont pas dans sa liste ; `obit init --uninstall` les supprime, sauf si vous ajoutez `--no-shortcuts`.
 
 ## Le cimetière, le registre et votre configuration
 
@@ -33,9 +33,9 @@ Quand vous voulez vraiment tout effacer, ajoutez `--purge-data` :
 obit uninstall --purge-data
 ```
 
-La commande liste d’abord chaque élément du cimetière et vous redemande une confirmation après celle du plan de désinstallation. Une fois cela confirmé, et avant de retirer quoi que ce soit, Obituary vérifie tout ce qu’il s’apprête à toucher : que le répertoire de données lui appartient, qu’il reconnaît chaque fichier qui s’y trouve, et qu’il peut vérifier le dossier du cimetière et chacune des tombes à purger. Si une vérification échoue, il s’arrête là et indique laquelle ; le cimetière, le registre et les services restent tels qu’ils étaient, de sorte qu’une purge n’est jamais faite à moitié. C’est seulement quand tout passe qu’il supprime ces fichiers définitivement, puis le registre, le journal d’audit et les autres fichiers qu’Obituary conserve. Dans un script, `--yes --purge-data` ensemble sautent les deux questions.
+La commande liste d’abord chaque élément du cimetière et vous redemande une confirmation après celle du plan de désinstallation. Une fois cela confirmé, et avant de retirer quoi que ce soit, FileTomb vérifie tout ce qu’il s’apprête à toucher : que le répertoire de données lui appartient, qu’il reconnaît chaque fichier qui s’y trouve, et qu’il peut vérifier le dossier du cimetière et chacune des tombes à purger. Si une vérification échoue, il s’arrête là et indique laquelle ; le cimetière, le registre et les services restent tels qu’ils étaient, de sorte qu’une purge n’est jamais faite à moitié. C’est seulement quand tout passe qu’il supprime ces fichiers définitivement, puis le registre, le journal d’audit et les autres fichiers qu’FileTomb conserve. Dans un script, `--yes --purge-data` ensemble sautent les deux questions.
 
-Elle ne supprime que les fichiers qu’elle reconnaît. D’autres fichiers, des liens ou un sous-dossier qu’Obituary ne connaît pas arrêtent la vérification, et la commande nomme celui qu’elle a trouvé. `config.toml` ne fait jamais partie de la purge et il n’est pas nécessaire de le déplacer, même lorsqu’il se trouve dans le même dossier que le registre (le cas par défaut sous macOS) : après la purge, ce dossier ne contient plus que `config.toml`. Quand la configuration est ailleurs, tout le répertoire de données est supprimé.
+Elle ne supprime que les fichiers qu’elle reconnaît. D’autres fichiers, des liens ou un sous-dossier qu’FileTomb ne connaît pas arrêtent la vérification, et la commande nomme celui qu’elle a trouvé. `config.toml` ne fait jamais partie de la purge et il n’est pas nécessaire de le déplacer, même lorsqu’il se trouve dans le même dossier que le registre (le cas par défaut sous macOS) : après la purge, ce dossier ne contient plus que `config.toml`. Quand la configuration est ailleurs, tout le répertoire de données est supprimé.
 
 ## Supprimer les programmes
 
@@ -45,7 +45,7 @@ La façon de supprimer les programmes dépend de la façon dont vous les avez in
 | --- | --- |
 | Le script d’installation Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, puis `scoop uninstall obituary` |
-| winget | `obit uninstall`, puis `winget uninstall woodfishhhh.Obituary` |
+| winget | `obit uninstall`, puis `winget uninstall woodfishhhh.FileTomb` |
 | La fenêtre macOS (DMG) | `obit uninstall` et désactiver « Start the tray at sign-in », puis glisser Obituary.app d’Applications vers la Corbeille |
 | Homebrew | `obit uninstall`, puis `brew uninstall --cask obituary` |
 | `install.sh` sous macOS ou Linux | `obit uninstall`, puis supprimer `obit` et `obitd` dans `~/.local/bin` |

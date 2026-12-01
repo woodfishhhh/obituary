@@ -212,7 +212,10 @@ export function Install({ c }: { c: Copy }) {
       <div className="mx-auto max-w-[1240px] px-6 md:px-10">
         <div className="mb-10 grid gap-6 lg:grid-cols-2 lg:items-end">
           <h2 id="install-head" className="text-[clamp(2rem,3.4vw,3.25rem)] leading-[1.08] font-semibold tracking-[-0.02em]">{i.head}</h2>
-          <p className="max-w-[48ch] text-lg text-ink-2">{i.lead}</p>
+          <div className="flex flex-col gap-1.5">
+            <p className="max-w-[48ch] text-lg text-ink-2">{i.lead}</p>
+            <p className="text-sm text-muted">{c.hero.compat}</p>
+          </div>
         </div>
         <div role="radiogroup" aria-label={i.platformLabel} className="mb-8 inline-flex rounded-full border border-line bg-paper p-1 shadow-sm">
           {(Object.keys(osNames) as Os[]).map((id) => (

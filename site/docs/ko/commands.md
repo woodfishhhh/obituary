@@ -89,7 +89,7 @@ obit log                 # the full record of everything done
 obit config              # show the configuration; --create writes a commented default
 obit config telemetry off # disable usage reporting and clear the local installation ID; update checks are separate
 obit hook audit          # with OBIT_HOOK_AUDIT=1: what each hook received and did
-obit uninstall           # remove everything Obituary set up (try --dry-run first)
+obit uninstall           # remove everything FileTomb set up (try --dry-run first)
 ```
 
 `list`, `graveyard`, `proposals`, `stats`, `mark`, `bury`, `resurrect` 등 조회 및 작업 결과를 반환하는 명령은 스크립트와 에이전트를 위해 `--json`을 지원합니다. `obit rm` 같은 삭제 래퍼는 원래 명령의 출력 형식을 유지하므로 `--json`을 지원하지 않습니다.
@@ -110,7 +110,7 @@ obit uninstall           # remove everything Obituary set up (try --dry-run firs
 
 ### `obit`
 
-Obituary (讣告), AI 에이전트를 위한 휴지통입니다. 파일에 수명을 지정하면 수명이 다했을 때 묘지에 매장되고, 묘지에서 부활시킬 수 있습니다
+FileTomb (文件墓碑), AI 에이전트를 위한 휴지통입니다. 파일에 수명을 지정하면 수명이 다했을 때 묘지에 매장되고, 묘지에서 부활시킬 수 있습니다
 
 사용법: `obit [command]`
 
@@ -767,7 +767,7 @@ stdin으로 들어온 zcode 훅 이벤트 하나를 처리합니다. 오류가 �
 
 ### `obit init`
 
-에이전트에 Obituary의 훅과 지침을 설치합니다(--uninstall로 제거)
+에이전트에 FileTomb의 훅과 지침을 설치합니다(--uninstall로 제거)
 
 사용법: `obit init [flags]`
 
@@ -780,13 +780,13 @@ stdin으로 들어온 zcode 훅 이벤트 하나를 처리합니다. 오류가 �
 | `--global` | `-g` | `false` | 이 프로젝트가 아니라 사용자 전체에 적용 |
 | `--guard-rm` | 없음 | `false` | 지원되는 삭제 명령을 거부하고 복원 가능한 obit 대체 명령을 안내합니다 |
 | `--help` | `-h` | `false` | init 도움말 |
-| `--mcp` | 없음 | `false` | Obituary MCP stdio 서버를 등록합니다 |
+| `--mcp` | 없음 | `false` | FileTomb MCP stdio 서버를 등록합니다 |
 | `--no-context-menu` | 없음 | `false` | 파일 관리자 컨텍스트 메뉴를 건너뜁니다 |
 | `--no-shortcuts` | 없음 | `false` | 시작 메뉴와 바탕 화면 바로 가기를 만들지 않습니다 |
-| `--no-skill` | 없음 | `false` | Obituary Agent Skill을 변경하지 않습니다 |
+| `--no-skill` | 없음 | `false` | FileTomb Agent Skill을 변경하지 않습니다 |
 | `--show` | 없음 | `false` | 설치된 항목을 표시합니다 |
-| `--skill` | 없음 | `false` | Obituary Agent Skill을 설치합니다(기본적으로 활성화) |
-| `--uninstall` | 없음 | `false` | Obituary가 추가한 항목을 제거합니다 |
+| `--skill` | 없음 | `false` | FileTomb Agent Skill을 설치합니다(기본적으로 활성화) |
+| `--uninstall` | 없음 | `false` | FileTomb가 추가한 항목을 제거합니다 |
 | `--verbose` | 없음 | `false` | --show와 함께 사용: 모든 에이전트의 기능 세부 정보를 나열합니다 |
 | `--yes` | 없음 | `false` | 묻지 않고 적용합니다 |
 
@@ -796,7 +796,7 @@ stdin으로 들어온 zcode 훅 이벤트 하나를 처리합니다. 오류가 �
 obit init -g  # Claude Code, 모든 프로젝트용(~/.claude)
 obit init  # Claude Code, 이 프로젝트만(.claude/)
 obit init -g --agent codex  # Codex(~/.codex/hooks.json + AGENTS.md)
-obit init -g --uninstall  # Obituary가 추가한 항목만 제거합니다
+obit init -g --uninstall  # FileTomb가 추가한 항목만 제거합니다
 obit init -g --show  # 설치된 항목
 obit init --show --format markdown > docs/agents.md
 ```
@@ -815,7 +815,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit log`
 
-Obituary가 수행한 모든 작업의 감사 로그를 표시합니다
+FileTomb가 수행한 모든 작업의 감사 로그를 표시합니다
 
 사용법: `obit log [flags]`
 
@@ -827,7 +827,7 @@ Obituary가 수행한 모든 작업의 감사 로그를 표시합니다
 
 ### `obit mcp`
 
-MCP stdio로 Obituary 도구를 제공합니다
+MCP stdio로 FileTomb 도구를 제공합니다
 
 사용법: `obit mcp [flags]`
 
@@ -854,6 +854,38 @@ MCP stdio로 Obituary 도구를 제공합니다
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+Compose나 Kubernetes에 속하지 않은 독립 nerdctl 컨테이너(containerd / Rancher Desktop)를 변하지 않는 전체 ID, 네임스페이스, 생성 시각으로 추적합니다. 만료되면 컨테이너를 중지하고 쓰기 가능한 레이어는 유지합니다. 부활시키면 컨테이너를 시작합니다. [graveyard] retention_days가 지나면 영구 삭제가 중지된 컨테이너를 제거하며 볼륨이나 이미지는 제거하지 않습니다. Kubernetes(k8s.io), Compose, 서비스, --rm 컨테이너는 거부됩니다.
+
+사용법: `obit nerdctl [command]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | nerdctl 도움말 |
+
+### `obit nerdctl add`
+
+독립 nerdctl 컨테이너 하나를 등록합니다. 만료되면 컨테이너를 중지합니다
+
+사용법: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add 도움말 |
+| `--json` | 없음 | `false` | JSON으로 출력합니다 |
+
+### `obit nerdctl list`
+
+등록된 독립 nerdctl 컨테이너를 나열합니다
+
+사용법: `obit nerdctl list [flags]`
+
+| 매개변수 | 단축 | 기본값 | 설명 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list 도움말 |
+| `--json` | 없음 | `false` | JSON으로 출력합니다 |
 
 ### `obit podman`
 
@@ -1004,7 +1036,7 @@ PowerShell 매개변수의 일부만 사용해 파일 시스템 항목을 매장
 
 ### `obit stats`
 
-Obituary가 한 일: 추적, 매장, 확보한 공간, 부활 횟수
+FileTomb가 한 일: 추적, 매장, 확보한 공간, 부활 횟수
 
 별칭: `stats`, `eulogy`
 사용법: `obit stats [flags]`
@@ -1040,7 +1072,7 @@ Obituary가 한 일: 추적, 매장, 확보한 공간, 부활 횟수
 
 ### `obit uninstall`
 
-Obituary 연동과 백그라운드 서비스를 제거합니다. 기본적으로 데이터는 남깁니다
+FileTomb 연동과 백그라운드 서비스를 제거합니다. 기본적으로 데이터는 남깁니다
 
 사용법: `obit uninstall [flags]`
 
@@ -1048,7 +1080,7 @@ Obituary 연동과 백그라운드 서비스를 제거합니다. 기본적으로
 | --- | --- | --- | --- |
 | `--dry-run` | 없음 | `false` | 제거 계획만 출력하고 파일이나 서비스는 변경하지 않습니다 |
 | `--help` | `-h` | `false` | uninstall 도움말 |
-| `--purge-data` | 없음 | `false` | 나열된 무덤을 영구 삭제하고 Obituary가 소유한 데이터를 제거합니다. 알 수 없는 파일은 남깁니다 |
+| `--purge-data` | 없음 | `false` | 나열된 무덤을 영구 삭제하고 FileTomb가 소유한 데이터를 제거합니다. 알 수 없는 파일은 남깁니다 |
 | `--yes` | 없음 | `false` | 계획을 확인합니다(데이터 삭제는 --purge-data도 함께 지정한 경우에만) |
 
 ### `obit untrust`
@@ -1069,7 +1101,7 @@ Obituary 연동과 백그라운드 서비스를 제거합니다. 기본적으로
 
 | 매개변수 | 단축 | 기본값 | 설명 |
 | --- | --- | --- | --- |
-| `--apply` | 없음 | `false` | 캐시된 최신 안정 버전을 다운로드하고 검증한 뒤 설치합니다(수동 설치는 Obituary 자체 프로그램만 교체합니다) |
+| `--apply` | 없음 | `false` | 캐시된 최신 안정 버전을 다운로드하고 검증한 뒤 설치합니다(수동 설치는 FileTomb 자체 프로그램만 교체합니다) |
 | `--check` | 없음 | `false` | 지금 바로 GitHub를 확인합니다(자동 확인이 꺼져 있어도 확인) |
 | `--help` | `-h` | `false` | update 도움말 |
 | `--relaunch-gui` | 없음 | `false` | 업데이트 후 작은 창을 다시 엽니다(Windows) |

@@ -5,25 +5,25 @@ import type { Strings } from "./types";
 // Deutsch. Die Begriffe folgen README.de.md (begraben, Friedhof, wiederbeleben, Lebensdauer, ablaufen, registrieren, Löschschutz).
 export const de: Strings = {
   meta: {
-    title: "Obituary — der Papierkorb für KI-Agenten",
-    description: "Obituary — der Papierkorb für KI-Agenten. Was deine KI hinterlässt, verschwindet beim Ablauf von selbst; was deine KI löscht, kommt sieben Tage lang zurück. Ein Windows-Werkzeug, dessen Löschschutz aus rm -rf ein wiederherstellbares Begräbnis macht.",
+    title: "FileTomb — Papierkorb & Lebensdauer-Schutz für KI-Coding-Agenten",
+    description: "FileTomb — Papierkorb & Lebensdauer-Schutz für KI-Coding-Agenten. Was deine KI hinterlässt, verschwindet beim Ablauf von selbst; was deine KI löscht, kommt sieben Tage lang zurück. Der Löschschutz macht aus rm -rf ein wiederherstellbares Begräbnis.",
     ogDescription: "Was deine KI hinterlässt, verschwindet beim Ablauf von selbst; was deine KI löscht, kommt sieben Tage lang zurück. Installieren und vergessen.",
-    noscript: "Obituary — der Papierkorb für KI-Agenten: Gib Dateien und Ordnern eine Lebensdauer, begrabe sie beim Ablauf auf dem Friedhof und belebe sie während der Aufbewahrung wieder.",
+    noscript: "FileTomb — Papierkorb & Lebensdauer-Schutz für KI-Coding-Agenten: Gib Dateien und Ordnern eine Lebensdauer, begrabe sie beim Ablauf auf dem Friedhof und belebe sie während der Aufbewahrung wieder.",
     noscriptDocs: "Dokumentation lesen",
   },
   a11y: {
     skip: "Zum Inhalt springen",
     mainNav: "Hauptnavigation",
     footerNav: "Fußbereich",
-    brand: "Obituary",
-    values: "Was Obituary tut",
-    wordmark: "Obituary 讣告",
+    brand: "FileTomb",
+    values: "Was FileTomb tut",
+    wordmark: "FileTomb 文件墓碑",
     language: "Sprache",
     hint: { text: "Diese Seite gibt es auch auf Deutsch.", go: "Auf Deutsch ansehen", close: "Hinweis schließen" },
   },
   nav: { blog: "Blog", why: "Warum", life: "Lebenszyklus", window: "Das Fenster", install: "Installieren", docs: "Doku" },
   hero: {
-    tagline: { before: "Obituary — der", words: ["Papierkorb", "Wächter", "Rückgängig-Button", "Aufräumer"], after: "für KI-Agenten", label: "Obituary — der Papierkorb für KI-Agenten" },
+    tagline: { before: "FileTomb — der", words: ["Papierkorb", "Wächter", "Rückgängig-Button", "Aufräumer"], after: "für KI-Agenten", label: "FileTomb — Papierkorb & Lebensdauer-Schutz für KI-Coding-Agenten" },
     before: "Gib den Dateien deiner KI eine ",
     sparkle: "Lebensdauer",
     after: "",
@@ -32,9 +32,10 @@ export const de: Strings = {
     systemLabel: "System wählen",
     secondary: "Dokumentation lesen",
     terms: { windows: "Windows 10 und 11, MIT-Lizenz", macos: "macOS auf Apple Silicon und Intel, MIT-Lizenz", linux: "Linux auf x64 und ARM64, MIT-Lizenz" } as Record<Os, string>,
+    compat: "FileTomb (ehemals Obituary) — die CLI bleibt obit, 100 % kompatibel mit 1.x",
   },
   demo: {
-    label: "Ein funktionierendes Beispiel für das kleine Fenster von Obituary: Bewege den Mauszeiger über eine Datei, um ihre Lebensdauer zu sehen, klicke, um sie auszuwählen und zu verlängern, und ziehe sie auf einen späteren Tag. Beispieldaten.",
+    label: "Ein funktionierendes Beispiel für das kleine Fenster von FileTomb: Bewege den Mauszeiger über eine Datei, um ihre Lebensdauer zu sehen, klicke, um sie auszuwählen und zu verlängern, und ziehe sie auf einen späteren Tag. Beispieldaten.",
     card: { path: "Ursprünglicher Pfad", left: "Verbleibend", life: "Lebensdauer", expires: "Läuft ab", purges: "Gelöscht", buried: "Begraben", size: "Größe", hint: "Klicken zum Auswählen, dann verlängern oder nicht mehr verfolgen" },
     tips: ["Darüberfahren oder tippen für die Lebensdauer", "Klicken zum Verlängern", "Auf einen späteren Tag ziehen"],
   },
@@ -46,7 +47,7 @@ export const de: Strings = {
       { title: "Wenn du mehr willst", line: "Füge Dateien per Rechtsklick hinzu, lege eine Richtlinie für deinen Downloads-Ordner fest oder schalte die automatische Registrierung in den Einstellungen ein." },
     ],
     agents: ["Claude Code", "Codex", "Andere Agenten"],
-    obit: "Obituary",
+    obit: "FileTomb",
     obitNote: "verweigert das Löschen, schlägt das Gleichwertige vor",
     grave: "Friedhof",
     graveNote: "standardmäßig 7 Tage",
@@ -59,7 +60,7 @@ export const de: Strings = {
     endDone: "Aufbewahrung vorbei, gelöscht",
   },
   story: {
-    head: "Die Agenten haben uns dazu gedrängt, Obituary zu bauen",
+    head: "Die Agenten haben uns dazu gedrängt, FileTomb zu bauen",
     cards: {
       mess: {
         title: "Agenten erzeugen schneller Unordnung, als Menschen sie beseitigen",
@@ -70,7 +71,7 @@ export const de: Strings = {
       },
       notice: {
         title: "Unsicher, ob es noch gebraucht wird? Begrabe es",
-        line: "Braucht der Agent es innerhalb von sieben Tagen wieder, nennt Obituary ihm sofort die Nummer und den Befehl zum Wiederbeleben.",
+        line: "Braucht der Agent es innerhalb von sieben Tagen wieder, nennt FileTomb ihm sofort die Nummer und den Befehl zum Wiederbeleben.",
         call: "der Agent liest",
       },
       guard: {
@@ -116,12 +117,12 @@ export const de: Strings = {
       graveyard: "Begraben und noch wiederherstellbar; Wiederbeleben bringt es ohne Überschreiben zurück, und nur das dauerhafte Löschen löscht wirklich.",
       decisions: "Fehlgeschlagene Begräbnisse zeigen den Grund und lassen sich mit einem Klick wiederholen; bei automatischer Registrierung warten auch Vorschläge hier auf dich.",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `Das kleine Fenster von Obituary in der Ansicht ${look}, Seite ${page}, mit Beispieldaten`,
+    alt: (look: string, page: string) => `Das kleine Fenster von FileTomb in der Ansicht ${look}, Seite ${page}, mit Beispieldaten`,
   },
   table: {
-    head: "Was der Agent tut und was Obituary danach tut",
+    head: "Was der Agent tut und was FileTomb danach tut",
     agentCol: "Der Agent",
-    obitCol: "Obituary",
+    obitCol: "FileTomb",
     rows: [
       { agent: "rm -rf build", obit: "Bei aktivem Löschschutz verweigert, stattdessen wird obit rm -rf build vorgeschlagen; es kommt auf den Friedhof und kann zurückkehren." },
       { agent: "obit mark debug.log 2d", obit: "Wird in zwei Tagen begraben und ist danach sieben Tage lang unverändert wiederherstellbar." },
@@ -130,7 +131,7 @@ export const de: Strings = {
     ],
     promisesHead: "Drei Versprechen",
     promises: [
-      { title: "Von Git verfolgte Dateien bleiben unberührt", line: "Obituary registriert nie von selbst eine Datei, die Git verfolgt; ein Ordner mit einer einzigen verfolgten Datei wird ganz übersprungen." },
+      { title: "Von Git verfolgte Dateien bleiben unberührt", line: "FileTomb registriert nie von selbst eine Datei, die Git verfolgt; ein Ordner mit einer einzigen verfolgten Datei wird ganz übersprungen." },
       { title: "Sieben Tage lang wiederherstellbar", line: "Begrabenes wird standardmäßig 7 Tage aufbewahrt, und obit resurrect bringt es unverändert zurück (außer du wählst den Papierkorb-Modus)." },
       { title: "Du und der Agent entscheidet, was hineinkommt", line: "Nichts kommt von selbst hinein: nur, was der Agent registriert und was du hinzufügst; die automatische Registrierung schaltest du selbst ein." },
     ],
@@ -141,15 +142,15 @@ export const de: Strings = {
     global: "Führen Sie diesen Befehl für Ihr Benutzerkonto aus",
   },
   community: {
-    head: "Mach Obituary mit uns besser",
+    head: "Mach FileTomb mit uns besser",
     lead: "Issues und Pull Requests sind willkommen. Am besten ist ein Issue, das seine Lösung mitbringt: Finde ein Problem, behebe es, und dein Avatar erscheint hier.",
     next: "Vielleicht du",
     howTo: "So kannst du mitmachen",
     stars: "Sterne im Zeitverlauf",
-    starHistoryAlt: "Sterne des Obituary-Repositorys im Zeitverlauf",
+    starHistoryAlt: "Sterne des FileTomb-Repositorys im Zeitverlauf",
     qqHead: "QQ-Gruppe",
     qqLine: "Hier unterhalten sich chinesischsprachige Nutzer: QR-Code scannen oder die Gruppennummer in QQ suchen.",
-    qqAlt: "QR-Code der Obituary-QQ-Gruppe, Nummer 1135603207",
+    qqAlt: "QR-Code der FileTomb-QQ-Gruppe, Nummer 1135603207",
   },
   install: {
     head: "Installieren",
@@ -158,7 +159,7 @@ export const de: Strings = {
     payoff: "Starte danach den Agenten neu. Die Logs und Screenshots, die er schreibt, bekommen eine Lebensdauer, werden beim Ablauf begraben und bleiben sieben Tage lang wiederherstellbar; bei aktivem Löschschutz wird sein rm -rf zu einem wiederherstellbaren obit rm -rf.",
     updateHead: "Aktualisieren und deinstallieren",
     update: {
-      windows: "Aktualisieren: scoop update obituary, winget upgrade woodfishhhh.Obituary oder das Installationsskript erneut ausführen. obit update zeigt deine Version und den passenden Befehl.",
+      windows: "Aktualisieren: scoop update obituary, winget upgrade woodfishhhh.FileTomb oder das Installationsskript erneut ausführen. obit update zeigt deine Version und den passenden Befehl.",
       macos: "Aktualisieren: brew upgrade --cask obituary oder das Installationsskript erneut ausführen. obit update zeigt deine Version und die neueste.",
       linux: "Aktualisieren: das Installationsskript erneut ausführen. obit update zeigt deine Version und die neueste.",
     } as Record<Os, string>,

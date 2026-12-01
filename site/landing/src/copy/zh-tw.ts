@@ -5,25 +5,25 @@ import type { Strings } from "./types";
 // 繁體中文，用台灣的用字；術語和 README.zh-TW.md 一致（壽命、下葬、墓地、復活、刪除護欄、小視窗）。
 export const zhTW: Strings = {
   meta: {
-    title: "讣告 · AI 的回收站 | Obituary",
-    description: "讣告 · AI 的回收站：AI 寫下的垃圾到期自動離開，AI 刪掉的東西七天內都能找回。為 AI agent 設計的 Windows 工具，刪除護欄把 rm -rf 變成可以復活的下葬。",
+    title: "文件墓碑 · AI Agent 的檔案回收站與壽命護欄 | FileTomb",
+    description: "文件墓碑（FileTomb）— AI Agent 的檔案回收站與壽命護欄：AI 寫下的垃圾到期自動離開，AI 刪掉的東西七天內都能找回。支援 Windows、macOS 與 Linux，刪除護欄把 rm -rf 變成可以復活的下葬。",
     ogDescription: "AI 寫下的垃圾到期自動離開，AI 刪掉的東西七天內都能找回。裝好就不用管。",
-    noscript: "讣告 · AI 的回收站：為檔案和資料夾設定壽命，到期下葬進墓地，保留期內隨時復活。",
+    noscript: "文件墓碑（FileTomb）— AI Agent 的檔案回收站與壽命護欄：為檔案和資料夾設定壽命，到期下葬進墓地，保留期內隨時復活。",
     noscriptDocs: "閱讀文件",
   },
   a11y: {
     skip: "跳到主要內容",
     mainNav: "主導覽",
     footerNav: "頁尾",
-    brand: "讣告",
-    values: "讣告能做什麼",
-    wordmark: "讣告 Obituary",
+    brand: "文件墓碑",
+    values: "文件墓碑能做什麼",
+    wordmark: "文件墓碑 FileTomb",
     language: "語言",
     hint: { text: "這個頁面有繁體中文版。", go: "切換到繁體中文", close: "關閉提示" },
   },
   nav: { blog: "部落格", why: "為什麼", life: "一生", window: "小視窗", install: "安裝", docs: "文件" },
   hero: {
-    tagline: { before: "讣告 · AI 的", words: ["回收站", "攔截器", "後悔藥", "清潔工"], after: "", label: "讣告 · AI 的回收站" },
+    tagline: { before: "文件墓碑 · AI 的", words: ["回收站", "攔截器", "後悔藥", "清潔工"], after: "", label: "文件墓碑 · AI Agent 的檔案回收站與壽命護欄" },
     before: "給 AI 寫下的檔案一個",
     sparkle: "壽命",
     after: "",
@@ -32,9 +32,10 @@ export const zhTW: Strings = {
     systemLabel: "選擇系統",
     secondary: "閱讀文件",
     terms: { windows: "Windows 10 和 11，MIT 授權", macos: "macOS（Apple 晶片和 Intel），MIT 授權", linux: "Linux（x64 和 ARM64），MIT 授權" } as Record<Os, string>,
+    compat: "FileTomb（文件墓碑，原 Obituary）— CLI 命令仍為 obit，完全相容 1.x",
   },
   demo: {
-    label: "讣告小視窗的介面範例，可以操作：游標停在檔案上看壽命，點一下選取再延長，拖到之後的日期。範例資料。",
+    label: "文件墓碑小視窗的介面範例，可以操作：游標停在檔案上看壽命，點一下選取再延長，拖到之後的日期。範例資料。",
     card: { path: "原路徑", left: "還剩", life: "壽命", expires: "到期", purges: "永久刪除", buried: "下葬", size: "大小", hint: "點一下選取，再延長或不再追蹤" },
     tips: ["游標停上去或點按，看它的壽命", "點一下，續命", "拖到之後的日期"],
   },
@@ -43,10 +44,10 @@ export const zhTW: Strings = {
     lead: "開啟刪除護欄後，rm -rf、git clean、Remove-Item 會換成等價的 obit 命令，find -delete、xargs rm 也攔得住。",
     values: [
       { title: "預設就有", line: "agent 寫除錯腳本、日誌、截圖時自己給它壽命，到期進墓地，七天內能復活。" },
-      { title: "想多管一點", line: "右鍵把檔案放進讣告，為下載資料夾設定政策；想讓讣告自己登記，在設定裡開啟自動登記。" },
+      { title: "想多管一點", line: "右鍵把檔案放進文件墓碑，為下載資料夾設定政策；想讓文件墓碑自己登記，在設定裡開啟自動登記。" },
     ],
     agents: ["Claude Code", "Codex", "其他 agent"],
-    obit: "讣告",
+    obit: "文件墓碑",
     obitNote: "攔下刪除，給出等價命令",
     grave: "墓地",
     graveNote: "預設保留 7 天",
@@ -59,18 +60,18 @@ export const zhTW: Strings = {
     endDone: "保留期到，永久刪除",
   },
   story: {
-    head: "讣告是被 agent 逼出來的",
+    head: "文件墓碑是被 agent 逼出來的",
     cards: {
       mess: {
         title: "agent 製造垃圾，比人清理得快",
-        line: "agent 知道哪些是自己寫的，寫下時就給它壽命；你的檔案，右鍵放進讣告。進來的到期自動下葬。",
+        line: "agent 知道哪些是自己寫的，寫下時就給它壽命；你的檔案，右鍵放進文件墓碑。進來的到期自動下葬。",
         tracked: "正式程式碼，留著",
         rule: "agent 給了壽命",
         proposal: "你右鍵放進來",
       },
       notice: {
         title: "不確定有沒有用？先下葬",
-        line: "七天內 agent 要是又用到它，讣告當場告訴它編號和復活命令。",
+        line: "七天內 agent 要是又用到它，文件墓碑當場告訴它編號和復活命令。",
         call: "agent 讀取",
       },
       guard: {
@@ -116,12 +117,12 @@ export const zhTW: Strings = {
       graveyard: "已經下葬、還能復活的東西；復活放回原處，絕不覆蓋，永久刪除才是真刪。",
       decisions: "沒埋成的會寫明原因，一鍵重試；開啟自動登記後，提議也在這裡等你拍板。",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `讣告小視窗的「${look}」外觀，${page}頁，範例資料`,
+    alt: (look: string, page: string) => `文件墓碑小視窗的「${look}」外觀，${page}頁，範例資料`,
   },
   table: {
-    head: "agent 做什麼，讣告接著做什麼",
+    head: "agent 做什麼，文件墓碑接著做什麼",
     agentCol: "agent 做的事",
-    obitCol: "讣告做的事",
+    obitCol: "文件墓碑做的事",
     rows: [
       { agent: "rm -rf build", obit: "開啟刪除護欄時攔下，給出 obit rm -rf build；東西進墓地，能復活。" },
       { agent: "obit mark debug.log 2d", obit: "兩天後下葬，七天內都能原樣復活。" },
@@ -130,9 +131,9 @@ export const zhTW: Strings = {
     ],
     promisesHead: "三個承諾",
     promises: [
-      { title: "不碰 Git 追蹤的檔案", line: "讣告自己從不登記 Git 追蹤的檔案；資料夾裡有一個被追蹤的檔案，整個資料夾都不碰。" },
+      { title: "不碰 Git 追蹤的檔案", line: "文件墓碑自己從不登記 Git 追蹤的檔案；資料夾裡有一個被追蹤的檔案，整個資料夾都不碰。" },
       { title: "七天內都能復活", line: "下葬的東西預設保留 7 天，期間 obit resurrect 原樣放回（設定成資源回收筒模式時除外）。" },
-      { title: "什麼進來，你和 agent 決定", line: "預設什麼都不會自己進讣告：只有 agent 登記的和你右鍵放進來的；自動登記要你自己開啟。" },
+      { title: "什麼進來，你和 agent 決定", line: "預設什麼都不會自己進文件墓碑：只有 agent 登記的和你右鍵放進來的；自動登記要你自己開啟。" },
     ],
   },
   agents: {
@@ -141,15 +142,15 @@ export const zhTW: Strings = {
     global: "為目前的使用者執行",
   },
   community: {
-    head: "一起把讣告做好",
+    head: "一起把文件墓碑做好",
     lead: "歡迎提 issue 和 PR。最歡迎的是帶著修正來的 issue：發現問題，順手修好，你的大頭貼就會出現在這裡。",
     next: "下一個是你",
     howTo: "如何參與",
     stars: "Star 走勢",
-    starHistoryAlt: "讣告儲存庫的 Star 數隨時間變化的曲線",
+    starHistoryAlt: "文件墓碑儲存庫的 Star 數隨時間變化的曲線",
     qqHead: "QQ 使用者群",
     qqLine: "用著有問題、有想法，掃描 QR Code 進群聊。",
-    qqAlt: "讣告使用者群的 QQ QR Code，群號 1135603207",
+    qqAlt: "文件墓碑使用者群的 QQ QR Code，群號 1135603207",
   },
   install: {
     head: "安裝",
@@ -158,7 +159,7 @@ export const zhTW: Strings = {
     payoff: "裝好後重新啟動 agent。它寫下的日誌、截圖會自己帶上壽命，到期自動下葬、七天內能復活；開啟刪除護欄的話，它的 rm -rf 會換成能復活的 obit rm -rf。",
     updateHead: "更新和解除安裝",
     update: {
-      windows: "更新：Scoop 用 scoop update obituary，winget 用 winget upgrade woodfishhhh.Obituary，或再執行一次安裝腳本。obit update 會告訴你目前的版本和該用的升級命令。",
+      windows: "更新：Scoop 用 scoop update obituary，winget 用 winget upgrade woodfishhhh.FileTomb，或再執行一次安裝腳本。obit update 會告訴你目前的版本和該用的升級命令。",
       macos: "更新：Homebrew 用 brew upgrade --cask obituary，或再執行一次安裝腳本。obit update 會告訴你目前的版本和最新版本。",
       linux: "更新：再執行一次安裝腳本。obit update 會告訴你目前的版本和最新版本。",
     } as Record<Os, string>,
@@ -202,7 +203,7 @@ export const zhTW: Strings = {
     copyFailed: "複製失敗",
   },
   footer: {
-    line: "替檔案寫好讣告。",
+    line: "為每個檔案設好壽命。",
     links: ["快速開始", "命令參考", "常見問題", "GitHub", "發行紀錄", "程式碼簽署政策", "隱私權政策"],
     legal: "MIT 授權。截圖裡的檔案都是範例資料。",
   },

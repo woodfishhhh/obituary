@@ -65,7 +65,7 @@ Docker가 Linux 컨테이너 모드여야 합니다. 추가 옵션 없이 `local
 
 - 이름은 표시용입니다. 중지, 시작, 제거하기 전에 매번 전체 ID와 생성 시각을 다시 확인하고 기록과 다르면 아무 작업도 하지 않습니다.
 - 컨테이너의 Docker 컨텍스트와 데몬을 기록하고 해당 데몬에서만 작업합니다. 따라서 `docker context`를 바꿔도 다른 데몬에 명령이 전달되지 않습니다.
-- Obituary 밖에서 컨테이너를 제거하면 외부에서 제거한 사실을 기록하고 추적 목록에서 지웁니다.
+- FileTomb 밖에서 컨테이너를 제거하면 외부에서 제거한 사실을 기록하고 추적 목록에서 지웁니다.
 - `--rm`(AutoRemove)으로 시작한 컨테이너는 중지하면 Docker가 바로 삭제하므로 등록을 거부합니다.
 
 ## 세션에서 만든 컨테이너 자동 등록
@@ -89,3 +89,16 @@ obit resurrect <id>            # start a stopped container during retention
 - **독립 비-Pod 컨테이너만 지원**: Pod 소속 컨테이너, infra 컨테이너, `kube play` 서비스 컨테이너, `--rm`(AutoRemove) 컨테이너는 등록 시 거부되며 자동 제안에도 포함되지 않습니다. Pod, 이미지, 볼륨, 빌드 캐시, Podman Machine VM은 그대로 둡니다.
 - **만료 시 중지, 전체 ID와 고정 엔진 검증**: 만료되면 `podman stop`으로 컨테이너를 멈추고 쓰기 가능한 레이어를 유지한 채 묘지(`obit graveyard --json`에서 `kind == "podman-container"`)로 옮깁니다. 보관 기간(`[graveyard] retention_days`, 기본 7일) 동안 `obit resurrect <id>`로 다시 시작하고 추적을 마칠 수 있으며, 보관 기간 중 직접 다시 시작한 컨테이너는 유지하고 추적을 끝냅니다. 보관 기간이 지난 뒤에만 `-v`·`-f` 없이 `podman rm`으로 제거합니다. 휴지통 모드는 컨테이너에 적용되지 않습니다. 매 작업 전에 64자리 전체 ID, 생성 시각, 고정된 Podman 엔진·스토리지 대상(로컬 rootless/rootful 스토리지 또는 Windows/macOS Podman Machine 기본 연결)을 다시 확인합니다.
 - **세션 자동 발견 및 진단**: 자동 등록이 켜져 있으면 세션 종료 시 Compose 작업 디렉터리(`com.docker.compose.project.working_dir` 또는 `io.podman.compose.working_dir`)나 프로젝트 내 바인드 마운트를 기준으로 새로 만든 독립 Podman 컨테이너를 찾습니다(기본 수명 3일, Docker와 동일한 제안·승인 규칙). Podman이 설치되지 않았거나 사용할 수 없으면 조용히 건너뛰고 `obit doctor`가 `podman`을 `INFO`로 표시합니다(기록이 있으면 `podman-targets`도 점검). Podman이 실행 중이 아닐 때는 관련 제안을 승인할 수 없습니다.
+
+## 독립 실행형 nerdctl 컨테이너
+
+containerd 또는 Rancher Desktop 환경에서는 Compose나 Kubernetes에 속하지 않은 독립 `nerdctl` 컨테이너도 같은 수명 주기(`kind: "nerdctl-container"`)로 추적할 수 있습니다.
+
+```bash
+obit nerdctl add web-1 3d      # 이름 또는 ID로 독립 nerdctl 컨테이너 등록
+obit nerdctl list              # 추적 중인 독립 nerdctl 컨테이너 목록(--json 지원)
+obit resurrect <id>            # 보관 기간 중 중지된 컨테이너 다시 시작
+```
+
+- **독립 컨테이너만 지원**: Kubernetes(`k8s.io` 네임스페이스), Compose, 서비스 컨테이너 및 `--rm`(AutoRemove) 컨테이너는 등록이 거부되며, 볼륨과 이미지는 건드리지 않습니다.
+- **만료 = 중지, 전체 ID와 네임스페이스 검증**: 만료 시 쓰기 가능 레이어를 유지한 채 컨테이너를 중지하고 `[graveyard] retention_days`(기본 7일) 동안 묘지에 보관합니다. 보관 기간 중 `obit resurrect <id>`로 다시 시작할 수 있으며, 기간이 지나면 볼륨이나 이미지를 건드리지 않고 중지된 컨테이너만 제거합니다. 모든 작업 전 64자 전체 ID, 네임스페이스, 생성 시각을 다시 확인합니다.

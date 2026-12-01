@@ -1,16 +1,16 @@
-# What goes into Obituary
+# What goes into FileTomb
 
-## The agent and you decide; Obituary buries on time
+## The agent and you decide; FileTomb buries on time
 
-The agent and you decide what goes into Obituary (the default, `[proposals] mode = "off"`):
+The agent and you decide what goes into FileTomb (the default, `[proposals] mode = "off"`):
 
 - **The agent registers its own output.** It gives the debug scripts, logs and screenshots it writes a lifespan with `obit mark <path> 2d`, takes scratch space from `obit mktemp 1d`, and buries what it is unsure about with `obit bury`. The instructions `obit init` writes for the agent say so.
-- **You add from the context menu.** In Explorer, Finder, Nautilus or Dolphin, right-click files or folders (several at once is fine) → "Add to Obituary" → 1, 7 or 30 days, or "Bury now (recoverable)". See [Window, tray and context menu](./desktop).
+- **You add from the context menu.** In Explorer, Finder, Nautilus or Dolphin, right-click files or folders (several at once is fine) → "Add to FileTomb" → 1, 7 or 30 days, or "Bury now (recoverable)". See [Window, tray and context menu](./desktop).
 - **Folder policies** give a folder such as Downloads a lifespan; see [Folder policies](./folder-policies).
 
 Whatever is in is buried when due and can be resurrected as it was from the graveyard for 7 days. Nothing else goes in by itself.
 
-- **End-of-session tidy-up.** When a Claude Code or Codex agent is about to stop, Obituary lists the files it created this session that nothing has sorted and asks it to give debug scripts, logs and screenshots a lifespan or bury them, keeping the deliverables. At most once per session, and silent when there is nothing; other agents hear it at the next session start. `[hooks] session_cleanup = false` turns it off.
+- **End-of-session tidy-up.** When a Claude Code or Codex agent is about to stop, FileTomb lists the files it created this session that nothing has sorted and asks it to give debug scripts, logs and screenshots a lifespan or bury them, keeping the deliverables. At most once per session, and silent when there is nothing; other agents hear it at the next session start. `[hooks] session_cleanup = false` turns it off.
 - **Upgrading from an older version** switches this setting off once (whatever you set afterwards stands), and the dependencies, build output and caches registered automatically before are spared: they stay where they are, without a lifespan.
 
 ## Turn automatic registration on when you want it
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Git is asked again before burial.** Anything registered by rule or proposal is not buried if it has been committed by the time it expires.
 - **Proposals expire on their own.** Entries that were committed or deleted are dropped, and proposals with nothing left are withdrawn (recorded in the audit log, not counted as a rejection).
 
-Volumes are never registered automatically. Obituary only handles Docker volumes you explicitly mark or bury; Podman is limited to standalone non-Pod containers, leaving Pods, images, volumes and networks untouched.
+Volumes are never registered automatically. FileTomb only handles Docker volumes you explicitly mark or bury; Podman is limited to standalone non-Pod containers, leaving Pods, images, volumes and networks untouched.
 
 ## Rules
 

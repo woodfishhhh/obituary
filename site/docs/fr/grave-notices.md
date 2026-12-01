@@ -1,6 +1,6 @@
 # Avis du cimetière
 
-Enterrer un fichier plutôt que le supprimer n’est utile que si on peut le retrouver. Lorsqu’un outil de l’agent accède à un chemin enterré encore récupérable, ou à un élément d’un dossier enterré, Obituary lui indique :
+Enterrer un fichier plutôt que le supprimer n’est utile que si on peut le retrouver. Lorsqu’un outil de l’agent accède à un chemin enterré encore récupérable, ou à un élément d’un dossier enterré, FileTomb lui indique :
 
 - le numéro de la tombe ;
 - la date de l’enterrement ;
@@ -12,9 +12,9 @@ Enterrer un fichier plutôt que le supprimer n’est utile que si on peut le ret
 - L’appel de l’outil n’est ni bloqué ni modifié.
 - Chaque tombe est mentionnée une fois par session.
 - Claude Code et Codex reçoivent l’avis avant l’exécution de l’outil. Pour les autres agents, le moment de la notification est indiqué par `obit init --show`.
-- Le reste du temps, l’agent n’est pas interrompu. Au démarrage, il lui suffit de savoir qu’Obituary est disponible, sans avoir à lire de liste.
+- Le reste du temps, l’agent n’est pas interrompu. Au démarrage, il lui suffit de savoir qu’FileTomb est disponible, sans avoir à lire de liste.
 
-Si Obituary est déjà installé, relancez `obit init` pour bénéficier des avis du cimetière.
+Si FileTomb est déjà installé, relancez `obit init` pour bénéficier des avis du cimetière.
 
 ## Résumé de la session (facultatif)
 

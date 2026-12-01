@@ -89,7 +89,7 @@ obit log                 # the full record of everything done
 obit config              # show the configuration; --create writes a commented default
 obit config telemetry off # disable usage reporting and clear the local installation ID; update checks are separate
 obit hook audit          # with OBIT_HOOK_AUDIT=1: what each hook received and did
-obit uninstall           # remove everything Obituary set up (try --dry-run first)
+obit uninstall           # remove everything FileTomb set up (try --dry-run first)
 ```
 
 Команды, возвращающие состояние или результат операции (`list`, `graveyard`, `proposals`, `stats`, `mark`, `bury`, `resurrect` и другие), поддерживают `--json` для скриптов и агентов. Обёртки для удаления, например `obit rm`, сохраняют формат вывода исходной команды и не поддерживают `--json`.
@@ -119,7 +119,7 @@ obit uninstall           # remove everything Obituary set up (try --dry-run firs
 
 ### `obit`
 
-Obituary (讣告) — корзина для ИИ-агентов: задаёт файлам срок жизни; когда он истекает, файлы хоронят на кладбище, откуда их можно воскресить
+FileTomb (文件墓碑) — корзина для ИИ-агентов: задаёт файлам срок жизни; когда он истекает, файлы хоронят на кладбище, откуда их можно воскресить
 
 Использование: `obit [command]`
 
@@ -776,7 +776,7 @@ obit extend debug.log 30m
 
 ### `obit init`
 
-Установить (или удалить с помощью --uninstall) хуки и инструкции Obituary для агента
+Установить (или удалить с помощью --uninstall) хуки и инструкции FileTomb для агента
 
 Использование: `obit init [flags]`
 
@@ -789,13 +789,13 @@ obit extend debug.log 30m
 | `--global` | `-g` | `false` | Для всего пользователя, а не только для этого проекта |
 | `--guard-rm` | нет | `false` | Отклонять поддерживаемые команды удаления и предлагать вместо них восстанавливаемые команды obit |
 | `--help` | `-h` | `false` | Справка по init |
-| `--mcp` | нет | `false` | Зарегистрировать MCP-сервер Obituary для stdio |
+| `--mcp` | нет | `false` | Зарегистрировать MCP-сервер FileTomb для stdio |
 | `--no-context-menu` | нет | `false` | Пропустить контекстные меню файлового менеджера |
 | `--no-shortcuts` | нет | `false` | Не создавать ярлыки в меню «Пуск» и на рабочем столе |
-| `--no-skill` | нет | `false` | Оставить Agent Skill для Obituary без изменений |
+| `--no-skill` | нет | `false` | Оставить Agent Skill для FileTomb без изменений |
 | `--show` | нет | `false` | Показать, что установлено |
-| `--skill` | нет | `false` | Установить Agent Skill для Obituary (включено по умолчанию) |
-| `--uninstall` | нет | `false` | Удалить то, что добавил Obituary |
+| `--skill` | нет | `false` | Установить Agent Skill для FileTomb (включено по умолчанию) |
+| `--uninstall` | нет | `false` | Удалить то, что добавил FileTomb |
 | `--verbose` | нет | `false` | Вместе с --show: перечислить возможности каждого агента подробно |
 | `--yes` | нет | `false` | Применить без вопросов |
 
@@ -805,7 +805,7 @@ obit extend debug.log 30m
 obit init -g  # Claude Code, для всех проектов (~/.claude)
 obit init  # Claude Code, только для этого проекта (.claude/)
 obit init -g --agent codex  # Codex (~/.codex/hooks.json + AGENTS.md)
-obit init -g --uninstall  # Удалить только то, что добавил Obituary
+obit init -g --uninstall  # Удалить только то, что добавил FileTomb
 obit init -g --show  # Что установлено
 obit init --show --format markdown > docs/agents.md
 ```
@@ -824,7 +824,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit log`
 
-Показать журнал аудита всего, что сделал Obituary
+Показать журнал аудита всего, что сделал FileTomb
 
 Использование: `obit log [flags]`
 
@@ -836,7 +836,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit mcp`
 
-Предоставлять инструменты Obituary по MCP через stdio
+Предоставлять инструменты FileTomb по MCP через stdio
 
 Использование: `obit mcp [flags]`
 
@@ -863,6 +863,38 @@ obit init --show --format markdown > docs/agents.md
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+Отслеживать автономные контейнеры nerdctl (containerd / Rancher Desktop, вне Compose и Kubernetes) по неизменяемому полному ID, пространству имён и времени создания. По истечении срока контейнер останавливается, а его слой для записи сохраняется. Воскрешение запускает контейнер. Когда пройдёт [graveyard] retention_days, окончательное удаление убирает остановленные контейнеры, не трогая тома и образы. Контейнеры Kubernetes (k8s.io), Compose, сервисные и с --rm отклоняются.
+
+Использование: `obit nerdctl [command]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по nerdctl |
+
+### `obit nerdctl add`
+
+Зарегистрировать один автономный контейнер nerdctl; по истечении срока он останавливается
+
+Использование: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по add |
+| `--json` | нет | `false` | Вывести JSON |
+
+### `obit nerdctl list`
+
+Показать список зарегистрированных автономных контейнеров nerdctl
+
+Использование: `obit nerdctl list [flags]`
+
+| Параметр | Кратко | По умолчанию | Описание |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Справка по list |
+| `--json` | нет | `false` | Вывести JSON |
 
 ### `obit podman`
 
@@ -1013,7 +1045,7 @@ obit mktemp 2h --name screenshots
 
 ### `obit stats`
 
-Что сделал Obituary: отслеживание, захоронения, освобождённое место, воскрешения
+Что сделал FileTomb: отслеживание, захоронения, освобождённое место, воскрешения
 
 Псевдонимы: `stats`, `eulogy`
 Использование: `obit stats [flags]`
@@ -1049,7 +1081,7 @@ obit mktemp 2h --name screenshots
 
 ### `obit uninstall`
 
-Удалить интеграции и фоновые службы Obituary; данные по умолчанию остаются
+Удалить интеграции и фоновые службы FileTomb; данные по умолчанию остаются
 
 Использование: `obit uninstall [flags]`
 
@@ -1057,7 +1089,7 @@ obit mktemp 2h --name screenshots
 | --- | --- | --- | --- |
 | `--dry-run` | нет | `false` | Только вывести план удаления; не менять файлы и службы |
 | `--help` | `-h` | `false` | Справка по uninstall |
-| `--purge-data` | нет | `false` | Удалить навсегда перечисленные могилы и убрать данные, принадлежащие Obituary; неизвестные файлы оставить |
+| `--purge-data` | нет | `false` | Удалить навсегда перечисленные могилы и убрать данные, принадлежащие FileTomb; неизвестные файлы оставить |
 | `--yes` | нет | `false` | Подтвердить план (а удаление данных — только если указан и --purge-data) |
 
 ### `obit untrust`
@@ -1078,7 +1110,7 @@ obit mktemp 2h --name screenshots
 
 | Параметр | Кратко | По умолчанию | Описание |
 | --- | --- | --- | --- |
-| `--apply` | нет | `false` | Скачать, проверить и установить кэшированную более новую стабильную версию (при ручной установке заменяются только собственные программы Obituary) |
+| `--apply` | нет | `false` | Скачать, проверить и установить кэшированную более новую стабильную версию (при ручной установке заменяются только собственные программы FileTomb) |
 | `--check` | нет | `false` | Проверить GitHub сейчас, в том числе при отключённой автоматической проверке |
 | `--help` | `-h` | `false` | Справка по update |
 | `--relaunch-gui` | нет | `false` | Снова открыть небольшое окно после обновления (Windows) |

@@ -1,6 +1,8 @@
 # Início rápido
 
-O Obituary dá uma vida útil a arquivos e pastas. Quando ela termina, eles são enterrados em um cemitério; você pode ressuscitá-los a qualquer momento durante o período de retenção (7 dias por padrão), e eles só são realmente excluídos depois disso. Ele foi criado para agentes de IA: scripts de depuração, logs, capturas de tela e saídas de testes produzidos por um agente têm uma vida útil desde o momento em que são criados. Ninguém precisa se lembrar de limpar, e o `rm -rf` do agente não destrói mais nada para sempre.
+O FileTomb dá uma vida útil a arquivos e pastas. Quando ela termina, eles são enterrados em um cemitério; você pode ressuscitá-los a qualquer momento durante o período de retenção (7 dias por padrão), e eles só são realmente excluídos depois disso. Ele foi criado para agentes de IA: scripts de depuração, logs, capturas de tela e saídas de testes produzidos por um agente têm uma vida útil desde o momento em que são criados. Ninguém precisa se lembrar de limpar, e o `rm -rf` do agente não destrói mais nada para sempre.
+
+> **FileTomb (antigo Obituary)** — a CLI continua sendo `obit`, e configurações, diretórios de dados e ferramentas MCP permanecem 100% compatíveis com 1.x.
 
 ## 1. Instalar
 
@@ -15,10 +17,10 @@ Windows 10 / 11, macOS e Linux (x64 e ARM64):
 | Menu de contexto e datas de enterro no gerenciador de arquivos | Explorador de Arquivos | Finder: Ações Rápidas, Etiquetas de data | Nautilus: Scripts · Dolphin: menu, Etiquetas de data |
 | Modo Lixeira | sim | apenas o cemitério | sim |
 
-**O jeito mais fácil: deixe o agente fazer isso.** Envie esta frase para o agente que você usa (Claude Code, Codex, Cursor e outros). Ele instala o Obituary, conecta-o a si mesmo e para quando a decisão for sua.
+**O jeito mais fácil: deixe o agente fazer isso.** Envie esta frase para o agente que você usa (Claude Code, Codex, Cursor e outros). Ele instala o FileTomb, conecta-o a si mesmo e para quando a decisão for sua.
 
 ```text
-Read https://obituary.woodfish.site/agent-install.md and follow it to install Obituary and connect it to yourself.
+Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
 ```
 
 **Manualmente:** escolha seu sistema operacional abaixo e execute `obit doctor` para verificar a instalação.
@@ -45,7 +47,7 @@ Na primeira utilização no macOS, execute `obit --version` e `obitd --help`. Se
 
 No WSL, mantenha os projetos e a configuração do agente no sistema de arquivos nativo do Linux, por exemplo em `~/projects`. Montagens DrvFS como `/mnt/c` podem não oferecer a renomeação segura exigida pela instalação. Use apenas a edição para Windows para definir a vida útil, enterrar ou restaurar arquivos nessas unidades.
 
-No Docker, se o overlayfs do contêiner não fornecer identificadores persistentes de arquivo, `obit mark` recusa o registro e deixa o arquivo no lugar. Para restaurar os arquivos após a expiração, coloque-os e o diretório de dados do Obituary em um volume ou uma montagem do tipo bind com um sistema de arquivos que forneça esses identificadores, como ext4.
+No Docker, se o overlayfs do contêiner não fornecer identificadores persistentes de arquivo, `obit mark` recusa o registro e deixa o arquivo no lugar. Para restaurar os arquivos após a expiração, coloque-os e o diretório de dados do FileTomb em um volume ou uma montagem do tipo bind com um sistema de arquivos que forneça esses identificadores, como ext4.
 
 ### Windows
 
@@ -58,7 +60,7 @@ scoop install obituary
 
 ```powershell [winget]
 # In review, available once approved
-winget install woodfishhhh.Obituary
+winget install woodfishhhh.FileTomb
 ```
 
 ```powershell [Install script]
@@ -72,7 +74,7 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 - As três opções baixam o mesmo arquivo do release do GitHub e verificam o SHA-256 antes de descompactá-lo; uma divergência interrompe a instalação.
 - Assinatura de código: a [SignPath.io](https://about.signpath.io/) fornece assinatura de código gratuita, e o certificado é da [SignPath Foundation](https://signpath.org/). Consulte a [política de assinatura de código](code-signing) e a [política de privacidade](privacy).
-- O Obituary ainda não tem assinatura de código. Se você baixar o arquivo pelo navegador, o Windows pode mostrar “O Windows protegeu o computador”; escolha “Mais informações → Executar assim mesmo”. O Scoop, o winget e o script de instalação normalmente não exibem esse aviso.
+- O FileTomb ainda não tem assinatura de código. Se você baixar o arquivo pelo navegador, o Windows pode mostrar “O Windows protegeu o computador”; escolha “Mais informações → Executar assim mesmo”. O Scoop, o winget e o script de instalação normalmente não exibem esse aviso.
 - A janela pequena `obit-gui.exe` precisa do runtime WebView2 (integrado ao Windows 11 e presente na maioria dos computadores com Windows 10) e funciona apenas em x64; a versão ARM64 inclui a linha de comando e a bandeja.
 Depois, verifique a instalação:
 
@@ -127,8 +129,8 @@ Para o restante, consulte [Comandos](./commands).
 | Transformar o `rm -rf` de um agente em um enterro que pode ser desfeito | [Guardião de exclusão](./delete-guard) |
 | O que acontece quando um agente acessa um arquivo enterrado | [Avisos do cemitério](./grave-notices) |
 | Vidas úteis para pastas como Downloads e Área de Trabalho | [Políticas de pastas](./folder-policies) |
-| Usar o Obituary sem a linha de comando | [Janela, bandeja e menu de contexto](./desktop) |
+| Usar o FileTomb sem a linha de comando | [Janela, bandeja e menu de contexto](./desktop) |
 | Contêineres Docker e Podman independentes e volumes locais do Docker | [Contêineres Docker e Podman e volumes](./docker) |
 | Todos os comandos | [Comandos](./commands) |
-| Remover o Obituary | [Desinstalar](./uninstall) |
+| Remover o FileTomb | [Desinstalar](./uninstall) |
 | Qualquer outra coisa | [FAQ](./faq) |

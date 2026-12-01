@@ -89,7 +89,7 @@ obit log                 # the full record of everything done
 obit config              # show the configuration; --create writes a commented default
 obit config telemetry off # disable usage reporting and clear the local installation ID; update checks are separate
 obit hook audit          # with OBIT_HOOK_AUDIT=1: what each hook received and did
-obit uninstall           # remove everything Obituary set up (try --dry-run first)
+obit uninstall           # remove everything FileTomb set up (try --dry-run first)
 ```
 
 Les commandes de consultation ou de compte rendu (`list`, `graveyard`, `proposals`, `stats`, `mark`, `bury`, `resurrect`, entre autres) acceptent `--json` pour les scripts et les agents. Les commandes qui encapsulent une suppression, comme `obit rm`, conservent le format de sortie d’origine et n’acceptent pas `--json`.
@@ -119,7 +119,7 @@ Les commandes de consultation ou de compte rendu (`list`, `graveyard`, `proposal
 
 ### `obit`
 
-Obituary (讣告), la corbeille des agents IA : donne une durée de vie aux fichiers ; une fois celle-ci écoulée, ils sont enterrés dans un cimetière d’où l’on peut les ressusciter
+FileTomb (文件墓碑), la corbeille des agents IA : donne une durée de vie aux fichiers ; une fois celle-ci écoulée, ils sont enterrés dans un cimetière d’où l’on peut les ressusciter
 
 Usage: `obit [command]`
 
@@ -776,7 +776,7 @@ Usage: `obit hook finish [flags]`
 
 ### `obit init`
 
-Installer (ou désinstaller avec --uninstall) les hooks et les instructions d’Obituary pour un agent
+Installer (ou désinstaller avec --uninstall) les hooks et les instructions de FileTomb pour un agent
 
 Usage: `obit init [flags]`
 
@@ -789,13 +789,13 @@ Usage: `obit init [flags]`
 | `--global` | `-g` | `false` | Pour tout l’utilisateur plutôt que pour ce seul projet |
 | `--guard-rm` | aucun | `false` | Refuser les commandes de suppression prises en charge et proposer des équivalents obit restaurables |
 | `--help` | `-h` | `false` | Aide pour init |
-| `--mcp` | aucun | `false` | Enregistrer le serveur MCP stdio d’Obituary |
+| `--mcp` | aucun | `false` | Enregistrer le serveur MCP stdio de FileTomb |
 | `--no-context-menu` | aucun | `false` | Ignorer les menus contextuels du gestionnaire de fichiers |
 | `--no-shortcuts` | aucun | `false` | Ne pas créer les raccourcis du menu Démarrer et du Bureau |
-| `--no-skill` | aucun | `false` | Laisser l’Agent Skill d’Obituary inchangé |
+| `--no-skill` | aucun | `false` | Laisser l’Agent Skill de FileTomb inchangé |
 | `--show` | aucun | `false` | Afficher ce qui est installé |
-| `--skill` | aucun | `false` | Installer l’Agent Skill d’Obituary (activé par défaut) |
-| `--uninstall` | aucun | `false` | Retirer ce qu’Obituary a ajouté |
+| `--skill` | aucun | `false` | Installer l’Agent Skill de FileTomb (activé par défaut) |
+| `--uninstall` | aucun | `false` | Retirer ce qu’FileTomb a ajouté |
 | `--verbose` | aucun | `false` | Avec --show : lister les détails des capacités de chaque agent |
 | `--yes` | aucun | `false` | Appliquer sans demander |
 
@@ -805,7 +805,7 @@ Exemples :
 obit init -g  # Claude Code, pour tous les projets (~/.claude)
 obit init  # Claude Code, ce projet uniquement (.claude/)
 obit init -g --agent codex  # Codex (~/.codex/hooks.json + AGENTS.md)
-obit init -g --uninstall  # Retirer uniquement ce qu’Obituary a ajouté
+obit init -g --uninstall  # Retirer uniquement ce qu’FileTomb a ajouté
 obit init -g --show  # Ce qui est installé
 obit init --show --format markdown > docs/agents.md
 ```
@@ -824,7 +824,7 @@ Usage: `obit list [flags]`
 
 ### `obit log`
 
-Afficher le journal d’audit de tout ce qu’Obituary a fait
+Afficher le journal d’audit de tout ce qu’FileTomb a fait
 
 Usage: `obit log [flags]`
 
@@ -836,7 +836,7 @@ Usage: `obit log [flags]`
 
 ### `obit mcp`
 
-Exposer les outils d’Obituary via MCP stdio
+Exposer les outils de FileTomb via MCP stdio
 
 Usage: `obit mcp [flags]`
 
@@ -863,6 +863,38 @@ Exemples :
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+Suivre les conteneurs nerdctl autonomes (containerd / Rancher Desktop, hors Compose et Kubernetes) par leur ID complet immuable, leur espace de noms et leur date de création. À l’expiration, le conteneur est arrêté et sa couche accessible en écriture est conservée. La résurrection le démarre. Une fois écoulés les jours de [graveyard] retention_days, la suppression définitive retire les conteneurs arrêtés sans toucher aux volumes ni aux images. Les conteneurs Kubernetes (k8s.io), Compose, de service et lancés avec --rm sont refusés.
+
+Usage: `obit nerdctl [command]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour nerdctl |
+
+### `obit nerdctl add`
+
+Enregistrer un conteneur nerdctl autonome ; l’expiration l’arrête
+
+Usage: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour add |
+| `--json` | aucun | `false` | Afficher le JSON |
+
+### `obit nerdctl list`
+
+Lister les conteneurs nerdctl autonomes enregistrés
+
+Usage: `obit nerdctl list [flags]`
+
+| Paramètre | Court | Valeur par défaut | Description |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | Aide pour list |
+| `--json` | aucun | `false` | Afficher le JSON |
 
 ### `obit podman`
 
@@ -1013,7 +1045,7 @@ Usage: `obit rules check <path>... [flags]`
 
 ### `obit stats`
 
-Ce qu’Obituary a fait : éléments suivis, enterrés, espace récupéré, résurrections
+Ce qu’FileTomb a fait : éléments suivis, enterrés, espace récupéré, résurrections
 
 Alias: `stats`, `eulogy`
 Usage: `obit stats [flags]`
@@ -1049,7 +1081,7 @@ Usage: `obit trust [rules file] [flags]`
 
 ### `obit uninstall`
 
-Retirer les intégrations et les services en arrière-plan d’Obituary ; les données sont conservées par défaut
+Retirer les intégrations et les services en arrière-plan de FileTomb ; les données sont conservées par défaut
 
 Usage: `obit uninstall [flags]`
 
@@ -1057,7 +1089,7 @@ Usage: `obit uninstall [flags]`
 | --- | --- | --- | --- |
 | `--dry-run` | aucun | `false` | Afficher seulement le plan de désinstallation ; ne modifier ni fichiers ni services |
 | `--help` | `-h` | `false` | Aide pour uninstall |
-| `--purge-data` | aucun | `false` | Supprimer définitivement les tombes listées et retirer les données appartenant à Obituary ; conserver les fichiers inconnus |
+| `--purge-data` | aucun | `false` | Supprimer définitivement les tombes listées et retirer les données appartenant à FileTomb ; conserver les fichiers inconnus |
 | `--yes` | aucun | `false` | Confirmer le plan (et la suppression définitive des données seulement si --purge-data est aussi indiqué) |
 
 ### `obit untrust`
@@ -1078,7 +1110,7 @@ Usage: `obit update [flags]`
 
 | Paramètre | Court | Valeur par défaut | Description |
 | --- | --- | --- | --- |
-| `--apply` | aucun | `false` | Télécharger, vérifier et installer la version stable plus récente mise en cache (une installation manuelle ne remplace que les programmes d’Obituary) |
+| `--apply` | aucun | `false` | Télécharger, vérifier et installer la version stable plus récente mise en cache (une installation manuelle ne remplace que les programmes de FileTomb) |
 | `--check` | aucun | `false` | Vérifier GitHub maintenant, même si les vérifications automatiques sont désactivées |
 | `--help` | `-h` | `false` | Aide pour update |
 | `--relaunch-gui` | aucun | `false` | Rouvrir la petite fenêtre après la mise à jour (Windows) |

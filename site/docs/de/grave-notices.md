@@ -1,6 +1,6 @@
 # Hinweise auf begrabene Dateien
 
-Wer Dateien zuerst begräbt, muss sie später wiederfinden können. Greift ein Agent mit einem Werkzeug auf einen begrabenen, noch wiederherstellbaren Pfad oder auf einen Eintrag in einem begrabenen Ordner zu, nennt Obituary ihm:
+Wer Dateien zuerst begräbt, muss sie später wiederfinden können. Greift ein Agent mit einem Werkzeug auf einen begrabenen, noch wiederherstellbaren Pfad oder auf einen Eintrag in einem begrabenen Ordner zu, nennt FileTomb ihm:
 
 - die Grabnummer;
 - den Zeitpunkt des Begrabens;
@@ -12,7 +12,7 @@ Wer Dateien zuerst begräbt, muss sie später wiederfinden können. Greift ein A
 - Der Werkzeugaufruf wird nie blockiert oder geändert.
 - Jedes Grab wird einmal pro Sitzung erwähnt.
 - Claude Code und Codex erhalten den Hinweis vor der Ausführung des Werkzeugs. Für andere Agenten zeigt `obit init --show` den Zeitpunkt an.
-- Ansonsten stört Obituary nicht: Der Agent muss beim Start nur wissen, dass Obituary verfügbar ist, und keine Liste lesen.
+- Ansonsten stört FileTomb nicht: Der Agent muss beim Start nur wissen, dass FileTomb verfügbar ist, und keine Liste lesen.
 
 Bei einer bestehenden Installation genügt es, `obit init` erneut auszuführen, um die Hinweise zu aktivieren.
 

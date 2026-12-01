@@ -3,26 +3,26 @@ import type { LookId, Method, Os, PageId } from "./base";
 
 export const zh = {
   meta: {
-    title: "讣告 · AI 的回收站 | Obituary",
-    description: "讣告 · AI 的回收站：AI 写下的垃圾到期自己走，AI 删掉的东西七天内都能找回。为 AI agent 设计的 Windows 工具，删除护栏把 rm -rf 变成可以复活的下葬。",
+    title: "文件墓碑 · AI Agent 的文件回收站与寿命护栏 | FileTomb",
+    description: "文件墓碑（FileTomb）— AI Agent 的文件回收站与寿命护栏：AI 写下的垃圾到期自己走，AI 删掉的东西七天内都能找回。支持 Windows、macOS 与 Linux，删除护栏把 rm -rf 变成可以复活的下葬。",
     ogDescription: "AI 写下的垃圾到期自己走，AI 删掉的东西七天内都能找回。装好就不用管。",
-    noscript: "讣告 · AI 的回收站：给文件和文件夹设寿命，到期下葬进墓地，保留期内随时复活。",
+    noscript: "文件墓碑（FileTomb）— AI Agent 的文件回收站与寿命护栏：给文件和文件夹设寿命，到期下葬进墓地，保留期内随时复活。",
     noscriptDocs: "阅读文档",
   },
   a11y: {
     skip: "跳到正文",
     mainNav: "主导航",
     footerNav: "页脚",
-    brand: "讣告",
-    values: "讣告能做什么",
-    wordmark: "讣告 Obituary",
+    brand: "文件墓碑",
+    values: "文件墓碑能做什么",
+    wordmark: "文件墓碑 FileTomb",
     language: "语言",
     hint: { text: "这个页面有简体中文版。", go: "切换到简体中文", close: "关闭提示" },
   },
   nav: { blog: "博客", why: "为什么", life: "一生", window: "小窗口", install: "安装", docs: "文档" },
   hero: {
-    // The eyebrow cycles through what Obituary is to an agent; label is what screen readers get.
-    tagline: { before: "讣告 · AI 的", words: ["回收站", "拦截器", "后悔药", "清洁工"], after: "", label: "讣告 · AI 的回收站" },
+    // The eyebrow cycles through what FileTomb is to an agent; label is what screen readers get.
+    tagline: { before: "文件墓碑 · AI 的", words: ["回收站", "拦截器", "后悔药", "清洁工"], after: "", label: "文件墓碑 · AI Agent 的文件回收站与寿命护栏" },
     before: "给 AI 写下的文件一个",
     sparkle: "寿命",
     after: "",
@@ -31,10 +31,11 @@ export const zh = {
     systemLabel: "选择系统",
     secondary: "读文档",
     terms: { windows: "Windows 10 和 11，MIT 许可", macos: "macOS（Apple 芯片和 Intel），MIT 许可", linux: "Linux（x64 和 ARM64），MIT 许可" } as Record<Os, string>,
+    compat: "FileTomb（文件墓碑，原 Obituary）— CLI 命令仍为 obit，完全兼容 1.x",
   },
   // The interactive window: its accessible name, the hover card on a file, and the three things to try.
   demo: {
-    label: "讣告小窗口的界面示例，可以操作：悬停看寿命，点一下选中再续命，拖到后面的日子。示例数据。",
+    label: "文件墓碑小窗口的界面示例，可以操作：悬停看寿命，点一下选中再续命，拖到后面的日子。示例数据。",
     card: { path: "原路径", left: "还剩", life: "寿命", expires: "到期", purges: "火化", buried: "下葬", size: "大小", hint: "点一下选中，再延长或不再跟踪" },
     tips: ["悬停或点按，看它的寿命", "点一下，续命", "拖到后面的日子"],
   },
@@ -43,10 +44,10 @@ export const zh = {
     lead: "打开删除护栏后，rm -rf、git clean、Remove-Item 换成等价的 obit 命令，find -delete、xargs rm 也拦得住。",
     values: [
       { title: "默认就有", line: "agent 写调试脚本、日志、截图时自己给它寿命，到期进墓地，七天内能复活。" },
-      { title: "想多管一点", line: "右键把文件放进讣告，给下载文件夹设策略；想让讣告自己登记，在设置里打开自动登记。" },
+      { title: "想多管一点", line: "右键把文件放进文件墓碑，给下载文件夹设策略；想让文件墓碑自己登记，在设置里打开自动登记。" },
     ],
     agents: ["Claude Code", "Codex", "其他 agent"],
-    obit: "讣告",
+    obit: "文件墓碑",
     obitNote: "拦下删除，给出等价命令",
     grave: "墓地",
     graveNote: "默认保留 7 天",
@@ -59,18 +60,18 @@ export const zh = {
     endDone: "保留期到，火化",
   },
   story: {
-    head: "讣告是被 agent 逼出来的",
+    head: "文件墓碑是被 agent 逼出来的",
     cards: {
       mess: {
         title: "agent 产垃圾，比人清理快",
-        line: "agent 知道哪些是自己写的，写下时就给它寿命；你的东西，右键放进讣告。进来的到期自动埋。",
+        line: "agent 知道哪些是自己写的，写下时就给它寿命；你的东西，右键放进文件墓碑。进来的到期自动埋。",
         tracked: "正式代码，留着",
         rule: "agent 给了寿命",
         proposal: "你右键放进来",
       },
       notice: {
         title: "拿不准有没有用？先下葬",
-        line: "七天里 agent 要是又用到它，讣告当场告诉它编号和复活命令。",
+        line: "七天里 agent 要是又用到它，文件墓碑当场告诉它编号和复活命令。",
         call: "agent 读取",
       },
       guard: {
@@ -116,12 +117,12 @@ export const zh = {
       graveyard: "已经下葬、还能复活的东西；复活放回原处，绝不覆盖，火化才是真删。",
       decisions: "没埋成的写明原因，一键重试；打开自动登记后，提议也在这里等你拍板。",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `讣告小窗口的「${look}」外观，${page}页，示例数据`,
+    alt: (look: string, page: string) => `文件墓碑小窗口的「${look}」外观，${page}页，示例数据`,
   },
   table: {
-    head: "agent 做什么，讣告接着做什么",
+    head: "agent 做什么，文件墓碑接着做什么",
     agentCol: "agent 做的事",
-    obitCol: "讣告做的事",
+    obitCol: "文件墓碑做的事",
     rows: [
       { agent: "rm -rf build", obit: "打开删除护栏时拦下，给出 obit rm -rf build；东西进墓地，能复活。" },
       { agent: "obit mark debug.log 2d", obit: "两天后下葬，七天内都能原样复活。" },
@@ -130,9 +131,9 @@ export const zh = {
     ],
     promisesHead: "三个承诺",
     promises: [
-      { title: "不碰 Git 跟踪的文件", line: "讣告自己从不登记 Git 跟踪的文件；目录里有一个被跟踪的文件，整个目录都不碰。" },
+      { title: "不碰 Git 跟踪的文件", line: "文件墓碑自己从不登记 Git 跟踪的文件；目录里有一个被跟踪的文件，整个目录都不碰。" },
       { title: "七天内都能复活", line: "下葬的东西默认保留 7 天，期间 obit resurrect 原样放回（配置成回收站模式时除外）。" },
-      { title: "什么进来，你和 agent 定", line: "默认什么都不会自己进讣告：只有 agent 登记的和你右键放进来的；自动登记要你自己打开。" },
+      { title: "什么进来，你和 agent 定", line: "默认什么都不会自己进文件墓碑：只有 agent 登记的和你右键放进来的；自动登记要你自己打开。" },
     ],
   },
   agents: {
@@ -141,15 +142,15 @@ export const zh = {
     global: "为当前用户运行",
   },
   community: {
-    head: "一起把讣告做好",
+    head: "一起把文件墓碑做好",
     lead: "欢迎提 issue 和 PR。最欢迎的是带着修复来的 issue：发现问题，顺手修好，你的头像就会出现在这里。",
     next: "下一个是你",
     howTo: "怎么参与",
     stars: "Star 走势",
-    starHistoryAlt: "讣告仓库的 Star 数随时间变化的曲线",
+    starHistoryAlt: "文件墓碑仓库的 Star 数随时间变化的曲线",
     qqHead: "QQ 用户群",
     qqLine: "用着有问题、有想法，扫码进群聊。",
-    qqAlt: "讣告用户群的 QQ 二维码，群号 1135603207",
+    qqAlt: "文件墓碑用户群的 QQ 二维码，群号 1135603207",
   },
   install: {
     head: "安装",
@@ -158,7 +159,7 @@ export const zh = {
     payoff: "装好后重启 agent。它写下的日志、截图会自己带上寿命，到期自动下葬、七天内能复活；打开删除护栏的话，它的 rm -rf 会换成能复活的 obit rm -rf。",
     updateHead: "更新和卸载",
     update: {
-      windows: "更新：Scoop 用 scoop update obituary，winget 用 winget upgrade woodfishhhh.Obituary，再运行一次安装脚本。obit update 会告诉你当前版本和该用的升级命令。",
+      windows: "更新：Scoop 用 scoop update obituary，winget 用 winget upgrade woodfishhhh.FileTomb，再运行一次安装脚本。obit update 会告诉你当前版本和该用的升级命令。",
       macos: "更新：Homebrew 用 brew upgrade --cask obituary，再运行一次安装脚本。obit update 会告诉你当前版本和最新版本。",
       linux: "更新：再运行一次安装脚本。obit update 会告诉你当前版本和最新版本。",
     } as Record<Os, string>,
@@ -169,7 +170,7 @@ export const zh = {
     routeLabel: "安装方式",
     agentHead: "让 AI 装",
     agentLine: "把这句话发给你正在用的 agent（Claude Code、Codex、Cursor……都行），要你拍板的地方它会停下来问你。",
-    agentSentence: "读 https://obituary.woodfish.site/agent-install.md ，照里面的步骤帮我安装讣告并接入你自己。",
+    agentSentence: "读 https://filetomb.woodfish.site/agent-install.md ，照里面的步骤帮我安装文件墓碑（FileTomb）并接入你自己。",
     agentLabel: "发给 agent 的一句话",
     handHead: "自己装",
     handLine: {
@@ -202,7 +203,7 @@ export const zh = {
     copyFailed: "复制失败",
   },
   footer: {
-    line: "给文件写好讣告。",
+    line: "给每个文件设好寿命。",
     links: ["快速开始", "命令参考", "常见问题", "GitHub", "发布记录", "代码签名政策", "隐私政策"],
     legal: "MIT 许可。截图里的文件都是示例数据。",
   },

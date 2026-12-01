@@ -23,14 +23,14 @@ export const PgCtx = createContext<Ctx>(null as unknown as Ctx);
 export const usePg = () => useContext(PgCtx);
 
 export const words = {
-  zh: { head: zh.agents.head, pick: "点你用的那个", copy: "复制", copied: "已复制", docs: "看文档", flipBack: "翻回去", drag: "拖一拖", filter: "输入名字筛选…", none: "没有这一家", run: "运行这一条" },
-  en: { head: en.agents.head, pick: "Pick the one you use.", copy: "Copy", copied: "Copied", docs: "Docs", flipBack: "Flip back", drag: "Drag me", filter: "type to filter…", none: "No match", run: "Run this" },
+  zh: { head: zh.agents.head, pick: "选择 agent 查看接入命令", copy: "复制", copied: "已复制", docs: "看文档", flipBack: "翻回去", drag: "拖一拖", filter: "输入名字筛选…", none: "没有这一家", run: "运行这一条" },
+  en: { head: en.agents.head, pick: "Select an agent for its setup command", copy: "Copy", copied: "Copied", docs: "Docs", flipBack: "Flip back", drag: "Drag me", filter: "type to filter…", none: "No match", run: "Run this" },
 } as const;
 
 // The command the agent's guide shows (scope and flags included).
 export const commandOf = (id: string) => initCommand(agents.find((a) => a.id === id)!);
 // In the playground the docs are the live site's.
-export const docUrl = (id: string, lang: Lang) => `https://obituary.woodfish.site/${agentDocLink(id, lang)}.html`;
+export const docUrl = (id: string, lang: Lang) => `https://filetomb.woodfish.site/${agentDocLink(id, lang)}.html`;
 export const agentById = (id: string | null) => agents.find((a) => a.id === id);
 
 export async function copyText(text: string): Promise<boolean> {

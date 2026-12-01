@@ -7,7 +7,7 @@
 - Les exécutables `obit.exe`, `obitd.exe` et `obit-gui.exe` fournis dans les archives de distribution.
 - Le workflow de publication de GitHub Actions ([`release.yml`](https://github.com/woodfishhhh/obituary/blob/main/.github/workflows/release.yml)) compile automatiquement ces programmes, uniquement à partir des commits étiquetés de ce dépôt. Les scripts de compilation et la configuration de la CI se trouvent dans le même dépôt.
 - Chaque demande de signature est approuvée manuellement par une personne habilitée, indiquée ci-dessous.
-- Les propriétés du fichier, sous Détails, indiquent le nom du produit « Obituary 讣告 » et sa version.
+- Les propriétés du fichier, sous Détails, indiquent le nom du produit « FileTomb 文件墓碑 » et sa version.
 
 ## Rôles de l'équipe
 

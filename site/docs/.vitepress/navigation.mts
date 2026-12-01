@@ -33,7 +33,7 @@ export function docLocales(site: string, repo: string): LocaleConfig<DefaultThem
       const link = `/${path}${page === 'index' ? '' : page}`;
       return page === 'agents' ? { text, link, collapsed: true, items: guides.map(a => ({ text: a.name, link: `${link}/${a.id}` })) } : { text, link };
     }) }));
-    const brand = id === 'zh' ? '讣告' : id === 'zh-TW' ? '訃告' : 'Obituary';
+    const brand = id === 'zh' || id === 'zh-TW' ? '文件墓碑' : 'FileTomb';
     const dev = id === 'zh' ? '/dev/' : '/en/dev/';
     const section = id === 'zh' || id === 'en' ? { [dev]: [{ text: devLabels[id], items: devPages.map(page => ({
       text: readFileSync(new URL(`..${dev}${page}.md`, import.meta.url), 'utf8').match(/^# (.+)$/m)![1].trim(),
@@ -51,7 +51,7 @@ export function docLocales(site: string, repo: string): LocaleConfig<DefaultThem
         ...(id === 'zh' ? {
           darkModeSwitchLabel:'外观', lightModeSwitchTitle:'切换到浅色', darkModeSwitchTitle:'切换到深色',
           notFound:{title:'这一页不在这里',quote:'它可能被改名或挪走了。',linkLabel:'回到文档首页',linkText:'回到文档首页'},
-          footer:{message:'以 MIT 许可证开源。',copyright:'讣告 Obituary'},
+          footer:{message:'以 MIT 许可证开源。',copyright:'文件墓碑 FileTomb'},
         } : {}),
       },
     }];
