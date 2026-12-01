@@ -29,5 +29,5 @@ func PauseDiagnostic(project string, state FileState, err error) string {
 	} else if state.Status == Changed || state.Status == Missing {
 		kind = state.Status
 	}
-	return fmt.Sprintf("Obituary: project %q; file %q; line %d; %s; automatic registration paused.", project, file, line, kind)
+	return fmt.Sprintf("FileTomb: project %q; file %q; line %d; %s; automatic registration paused.", project, file, line, kind)
 }

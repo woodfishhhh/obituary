@@ -37,7 +37,7 @@ func codexHookConfig() HookConfig {
 func codexPreserveNote(raw json.RawMessage) string {
 	var h codexHandler
 	if json.Unmarshal(raw, &h) == nil && (isObitHook(h.Command, "codex") || isObitHook(h.CommandWindows, "codex")) {
-		return "保留：含非讣告命令"
+		return "保留：含非文件墓碑命令"
 	}
 	return ""
 }
@@ -118,7 +118,7 @@ func planBlock(s Scope, path, text string, uninstall bool) (Change, error) {
 	if start >= 0 {
 		next := replaceMarkdownBlock(content, block, start, end, uninstall)
 		if uninstall && next == "" {
-			ch.Action, ch.Detail, ch.delete = "remove", "only held Obituary's block", true
+			ch.Action, ch.Detail, ch.delete = "remove", "only held FileTomb's block", true
 			return ch, nil
 		}
 		return setIntegrationData(ch, []byte(next)), nil

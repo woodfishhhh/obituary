@@ -14,7 +14,7 @@ func NewCmd() *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "log",
-		Short: "Show the audit log of everything Obituary did",
+		Short: "Show the audit log of everything FileTomb did",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, err := cmdutil.Open()

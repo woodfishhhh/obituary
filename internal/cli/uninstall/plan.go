@@ -11,6 +11,7 @@ import (
 
 	"github.com/woodfishhhh/obituary/internal/app"
 	initcmd "github.com/woodfishhhh/obituary/internal/cli/init"
+	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/contextmenu"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
@@ -35,6 +36,7 @@ type plan struct {
 	integrations []integration
 	startup      *app.AutostartPlan
 	menus        []contextmenu.Change
+	winMenu      *contextmenu.WindowsMenuPlan
 	labels       []string
 }
 
@@ -80,7 +82,12 @@ func (p *plan) prepareDesktop(d dependencies, exe string) error {
 	if err != nil {
 		return err
 	}
-	if p.menus, err = contextmenu.Plan(d.menuRegistry, exe, true); err != nil {
+	if runtime.GOOS == "windows" {
+		if p.winMenu, err = contextmenu.PlanWindowsMenu(d.menuRegistry, exe, true, config.UILanguage()); err != nil {
+			return err
+		}
+		p.menus = p.winMenu.RegistryChanges
+	} else if p.menus, err = contextmenu.Plan(d.menuRegistry, exe, true); err != nil {
 		return err
 	}
 	if p.labels, err = explorer.CleanupTargets(svc.Store.Home); err != nil {
@@ -149,6 +156,12 @@ func (p *plan) print(out io.Writer, purge bool) {
 	if p.startup != nil && p.startup.Pending() {
 		fmt.Fprintf(out, cmdutil.Text("cli.uninstall.remove_hkcu_run"), p.startup.Name)
 	}
+	if p.winMenu != nil && p.winMenu.SparseAction == "remove" {
+		fmt.Fprintln(out, cmdutil.Text("cli.uninstall.remove_sparse_package"), contextmenu.SparsePackageName, p.winMenu.SparseDir)
+	}
+	if p.winMenu != nil && p.winMenu.RemoveShellLang {
+		fmt.Fprintln(out, cmdutil.Text("cli.uninstall.remove_shell_language"), contextmenu.ShellRegKey)
+	}
 	for _, menu := range p.menus {
 		fmt.Fprintln(out, cmdutil.Text("cli.uninstall.remove_context_menu"), menu.Path)
 	}
@@ -178,7 +191,10 @@ func (p *plan) apply(d dependencies, out io.Writer, purge bool) error {
 	for _, entry := range p.integrations {
 		failures = append(failures, initcmd.ApplyUninstall(entry.changes))
 	}
-	if len(p.menus) > 0 {
+	if p.winMenu.Pending() {
+		_, err := p.winMenu.Apply()
+		failures = append(failures, err)
+	} else if len(p.menus) > 0 {
 		failures = append(failures, contextmenu.Apply(d.menuRegistry, p.menus))
 	}
 	if serviceErr != nil {

@@ -225,7 +225,7 @@ func assertGuardPATHSuggestion(t *testing.T, bare bool) {
 			if bare {
 				executable = "obit"
 			}
-			want := "Obituary's delete guard is on: `" + executable + " " + tc.want + "` provides restorable deletion; `obit resurrect` restores graveyard entries."
+			want := "FileTomb's delete guard is on: `" + executable + " " + tc.want + "` provides restorable deletion; `obit resurrect` restores graveyard entries."
 			got, err := guardDelete(t.TempDir(), Event{Shell: tc.shell, Cwd: t.TempDir(), Command: tc.command})
 			if err != nil || got != want {
 				t.Fatalf("PATH executable denial: got %q, %v; want %q", got, err, want)
@@ -260,7 +260,7 @@ func TestPreToolUseDeny(t *testing.T) {
 					t.Fatalf("deny JSON: %q %v", out.String(), err)
 				}
 				h := got["hookSpecificOutput"]
-				want := "Obituary's delete guard is on: `" + expectedGuardExecutable(t, guardrm.Bash) + " " + source + "` provides restorable deletion; `obit resurrect` restores graveyard entries."
+				want := "FileTomb's delete guard is on: `" + expectedGuardExecutable(t, guardrm.Bash) + " " + source + "` provides restorable deletion; `obit resurrect` restores graveyard entries."
 				if len(got) != 1 || len(h) != 3 || h["hookEventName"] != "PreToolUse" || h["permissionDecision"] != "deny" || h["permissionDecisionReason"] != want {
 					t.Fatalf("deny contract: %s", out.String())
 				}
@@ -882,7 +882,7 @@ func TestPreToolUseLongCommandStillDenies(t *testing.T) {
 				}
 				h := response.HookSpecificOutput
 				replacement := "obit " + strings.ReplaceAll(name, " ", "-")
-				want := "Obituary's delete guard is on: the same command with `" + name + "` replaced by `" + replacement + "` via the installed executable (all other arguments unchanged) provides restorable deletion."
+				want := "FileTomb's delete guard is on: the same command with `" + name + "` replaced by `" + replacement + "` via the installed executable (all other arguments unchanged) provides restorable deletion."
 				if h.PermissionDecision != "deny" || h.PermissionDecisionReason != want || len(h.PermissionDecisionReason) > maxContext {
 					t.Fatalf("long command deny contract: %s", out.String())
 				}
@@ -897,7 +897,7 @@ func TestPreToolUseLongCommandStillDenies(t *testing.T) {
 	command := "# " + strings.Repeat("说明", 400) + "\nri -Recurse build"
 	home := t.TempDir()
 	reason, err := guardDelete(home, Event{Command: command, Cwd: t.TempDir(), Shell: guardrm.PowerShell})
-	want := "Obituary's delete guard is on: the same command with `Remove-Item` replaced by `obit remove-item` via the installed executable (all other arguments unchanged) provides restorable deletion."
+	want := "FileTomb's delete guard is on: the same command with `Remove-Item` replaced by `obit remove-item` via the installed executable (all other arguments unchanged) provides restorable deletion."
 	if err != nil || reason != want || len(reason) > maxContext {
 		t.Fatalf("long PowerShell denial: %q %v", reason, err)
 	}
@@ -1295,7 +1295,7 @@ func TestWSLUnregisterGuidance(t *testing.T) {
 				return ""
 			})
 			for _, phrase := range []string{
-				"Obituary's delete guard is on:",
+				"FileTomb's delete guard is on:",
 				"wsl --unregister",
 				"ext4.vhdx",
 				tc.wantExport,
@@ -1401,7 +1401,7 @@ func TestContainerVolumeGuidance(t *testing.T) {
 				t.Error("container guidance must not resolve the obit executable")
 				return "obit"
 			})
-			for _, phrase := range append([]string{"Obituary's delete guard is on:", "No "}, tc.want...) {
+			for _, phrase := range append([]string{"FileTomb's delete guard is on:", "No "}, tc.want...) {
 				if !strings.Contains(got, phrase) {
 					t.Errorf("guidance lacks %q: %q", phrase, got)
 				}

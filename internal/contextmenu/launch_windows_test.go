@@ -57,8 +57,8 @@ func TestContextMenuNotificationLanguages(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("OBIT_CONFIG_DIR", root)
 	for _, tc := range []struct{ language, success, failure, message string }{
-		{"zh-CN", "讣告：操作完成", "讣告：操作未完成", "操作已完成。"},
-		{"en", "Obituary: operation completed", "Obituary: operation not completed", "Operation completed."},
+		{"zh-CN", "文件墓碑：操作完成", "文件墓碑：操作未完成", "操作已完成。"},
+		{"en", "FileTomb: operation completed", "FileTomb: operation not completed", "Operation completed."},
 	} {
 		if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte("[ui]\nlanguage='"+tc.language+"'"), 0o600); err != nil {
 			t.Fatal(err)

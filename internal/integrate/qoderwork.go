@@ -18,7 +18,7 @@ func PlanQoderWork(s Scope, _ Commands, uninstall bool) ([]Change, error) {
 	}
 	detail := describe("QoderWork persistent rule location is unverified. Paste these instructions into a local task prompt; this is manual context, not automatic registration:\n%s", Awareness)
 	if uninstall {
-		detail = describe("No QoderWork hooks or persistent rules were installed. Remove only the Obituary text previously pasted into a task or a rule you created manually")
+		detail = describe("No QoderWork hooks or persistent rules were installed. Remove only the FileTomb text previously pasted into a task or a rule you created manually")
 	}
 	return []Change{Change{Path: "QoderWork task instructions (manual)", Action: "preserve", Manual: true}.described(detail)}, nil
 }

@@ -107,7 +107,7 @@ func TestDesktopShortcutDiagnosis(t *testing.T) {
 	exe := filepath.Join(home, "obit.exe")
 	for _, installed := range []bool{false, true} {
 		check := english.diagnoseDesktop(exe, func(path string) (string, error) {
-			if path != filepath.Join(home, "Desktop", "讣告 Obituary.lnk") {
+			if path != filepath.Join(home, "Desktop", "文件墓碑 FileTomb.lnk") {
 				t.Fatal("escaped test desktop", path)
 			}
 			if !installed {

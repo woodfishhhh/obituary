@@ -40,7 +40,7 @@ func NewCmd() *cobra.Command {
 func newCmd(d dependencies) *cobra.Command {
 	var dryRun, yes, purgeData bool
 	cmd := &cobra.Command{
-		Use: "uninstall", Short: "Remove Obituary integrations and background services; keep data by default",
+		Use: "uninstall", Short: "Remove FileTomb integrations and background services; keep data by default",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			p, err := prepare(d)

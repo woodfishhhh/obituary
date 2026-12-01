@@ -20,7 +20,7 @@ import (
 
 // Delete modes.
 const (
-	ModeGraveyard = "graveyard" // move into Obituary's graveyard; resurrect until purged
+	ModeGraveyard = "graveyard" // move into FileTomb's graveyard; resurrect until purged
 	ModeRecycle   = "recycle"   // hand to the system Recycle Bin / Trash
 )
 
@@ -130,7 +130,8 @@ func Default() Config {
 }
 
 // Template is what `obit config --create` writes.
-const Template = `# Obituary configuration. Every key is optional; these are the defaults.
+const Template = `# FileTomb (文件墓碑) configuration. Every key is optional; these are the defaults.
+# Docs: https://filetomb.woodfish.site
 
 # Codex native Windows shell: "bash" or "powershell".
 # Unset: ambiguous Windows shell commands pass through the delete guard.
@@ -138,7 +139,7 @@ const Template = `# Obituary configuration. Every key is optional; these are the
 
 [graveyard]
 # What happens when a lifespan runs out:
-#   "graveyard"  move it into Obituary's graveyard (resurrect with obit resurrect)
+#   "graveyard"  move it into FileTomb's graveyard (resurrect with obit resurrect)
 #   "recycle"    hand it to the system Recycle Bin
 mode = "graveyard"
 # Days a burial stays restorable before it is purged for good.

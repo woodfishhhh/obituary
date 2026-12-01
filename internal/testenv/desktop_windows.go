@@ -14,12 +14,16 @@ import (
 type desktopLocations struct {
 	classes, run string
 	shortcuts    []string
+	shellKey     string
+	checkAppx    bool
 }
 
 func realDesktopSnapshot() (desktopFootprint, error) {
 	locations := desktopLocations{
-		classes: `Software\Classes`,
-		run:     `Software\Microsoft\Windows\CurrentVersion\Run`,
+		classes:   `Software\Classes`,
+		run:       `Software\Microsoft\Windows\CurrentVersion\Run`,
+		shellKey:  `Software\FileTomb\Shell`,
+		checkAppx: true,
 	}
 	// DONT_VERIFY resolves redirected user folders without creating them;
 	// test userdirs overrides must not hide changes to the real shell folders.
@@ -28,7 +32,9 @@ func realDesktopSnapshot() (desktopFootprint, error) {
 		if err != nil {
 			return nil, err
 		}
-		locations.shortcuts = append(locations.shortcuts, filepath.Join(dir, "讣告 Obituary.lnk"))
+		for _, name := range []string{"文件墓碑 FileTomb.lnk", "FileTomb.lnk", "讣告 Obituary.lnk", "Obituary.lnk"} {
+			locations.shortcuts = append(locations.shortcuts, filepath.Join(dir, name))
+		}
 	}
 	return snapshotDesktop(locations)
 }
@@ -40,14 +46,33 @@ func snapshotDesktop(locations desktopLocations) (desktopFootprint, error) {
 			return nil, err
 		}
 	}
-	for _, path := range []string{`Obituary.ContextMenu`, `AppUserModelId\Obituary.ContextMenu`} {
+	for _, path := range []string{
+		`FileTomb.ContextMenu`, `AppUserModelId\FileTomb.ContextMenu`,
+		`Obituary.ContextMenu`, `AppUserModelId\Obituary.ContextMenu`,
+	} {
 		if err := snapshotRegistryTree(state, locations.classes+`\`+path); err != nil {
 			return nil, err
 		}
 	}
-	for _, suffix := range []string{"1001", "1007", "1030", "1000"} {
-		path := locations.classes + `\CLSID\{BF07A7ED-0FE1-468B-A4D7-0E2A145C` + suffix + `}`
-		if err := snapshotRegistryTree(state, path); err != nil {
+	for _, clsid := range []string{
+		`{BF07A7ED-0FE1-468B-A4D7-0E2A145C1001}`,
+		`{BF07A7ED-0FE1-468B-A4D7-0E2A145C1007}`,
+		`{BF07A7ED-0FE1-468B-A4D7-0E2A145C1030}`,
+		`{BF07A7ED-0FE1-468B-A4D7-0E2A145C1000}`,
+		`{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}`,
+		`{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}`,
+	} {
+		if err := snapshotRegistryTree(state, locations.classes+`\CLSID\`+clsid); err != nil {
+			return nil, err
+		}
+	}
+	if locations.shellKey != "" {
+		if err := snapshotRegistryTree(state, locations.shellKey); err != nil {
+			return nil, err
+		}
+	}
+	if locations.checkAppx {
+		if err := snapshotAppxPackages(state, `Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages`, "filetomb.shellextension_"); err != nil {
 			return nil, err
 		}
 	}
@@ -67,6 +92,27 @@ func snapshotDesktop(locations desktopLocations) (desktopFootprint, error) {
 	return state, nil
 }
 
+func snapshotAppxPackages(state desktopFootprint, parent, prefix string) error {
+	key, err := registry.OpenKey(registry.CURRENT_USER, parent, registry.ENUMERATE_SUB_KEYS)
+	if errors.Is(err, registry.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("snapshot HKCU\\%s: %w", parent, err)
+	}
+	defer key.Close()
+	names, err := key.ReadSubKeyNames(-1)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if strings.HasPrefix(strings.ToLower(name), prefix) {
+			state[`Appx\`+name] = "registered"
+		}
+	}
+	return nil
+}
+
 func snapshotVerbs(state desktopFootprint, parent string) error {
 	key, err := registry.OpenKey(registry.CURRENT_USER, parent, registry.ENUMERATE_SUB_KEYS)
 	if errors.Is(err, registry.ErrNotExist) {
@@ -81,7 +127,8 @@ func snapshotVerbs(state desktopFootprint, parent string) error {
 		return err
 	}
 	for _, name := range names {
-		if strings.HasPrefix(strings.ToLower(name), "obituary.") {
+		lower := strings.ToLower(name)
+		if strings.HasPrefix(lower, "obituary.") || strings.HasPrefix(lower, "filetomb.") {
 			if err := snapshotRegistryTree(state, parent+`\`+name); err != nil {
 				return err
 			}

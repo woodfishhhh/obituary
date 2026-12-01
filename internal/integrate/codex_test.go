@@ -76,7 +76,7 @@ func testCodexHookOwnership(t *testing.T, h codexHandler, uninstall, owned, mixe
 	if uninstall && !owned && got != original {
 		t.Error("uninstall rewrote a foreign handler")
 	}
-	if mixed && !strings.Contains(changes[0].Detail, "保留：含非讣告命令") {
+	if mixed && !strings.Contains(changes[0].Detail, "保留：含非文件墓碑命令") {
 		t.Errorf("mixed handler lacks preservation note: %+v", changes[0])
 	}
 }

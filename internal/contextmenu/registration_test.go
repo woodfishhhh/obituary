@@ -59,16 +59,16 @@ func TestContextMenuInstallUpdateUninstall(t *testing.T) {
 		}
 	}
 	for _, assoc := range []string{"*", "Directory"} {
-		tree, _ := reg.ReadTree(assoc + `\shell\Obituary.Mark`)
-		if tree[""]["ExtendedSubCommandsKey"] != AppID || tree[""]["MUIVerb"] != config.UILanguage().Text(i18n.Mark) {
+		tree, _ := reg.ReadTree(assoc + `\shell\FileTomb.Mark`)
+		if tree[""]["ExtendedSubCommandsKey"] != AppID || tree[""]["MUIVerb"] != config.UILanguage().Text(i18n.Mark) || !strings.HasSuffix(tree[""]["Icon"], `obitd.exe,-3`) {
 			t.Fatal(tree)
 		}
-		bury, err := reg.ReadTree(assoc + `\shell\Obituary.Bury`)
-		if err != nil || bury[""]["MultiSelectModel"] != "Player" || bury["DropTarget"]["CLSID"] != dropClasses["bury"] || bury[""]["MUIVerb"] != config.UILanguage().Text(i18n.BuryNow) {
+		bury, err := reg.ReadTree(assoc + `\shell\FileTomb.Bury`)
+		if err != nil || bury[""]["MultiSelectModel"] != "Player" || bury["DropTarget"]["CLSID"] != dropClasses["bury"] || bury[""]["MUIVerb"] != config.UILanguage().Text(i18n.BuryNow) || !strings.HasSuffix(bury[""]["Icon"], `obitd.exe,-3`) {
 			t.Fatal(bury, err)
 		}
 	}
-	background, err := reg.ReadTree(`Directory\Background\shell\Obituary.Policy`)
+	background, err := reg.ReadTree(`Directory\Background\shell\FileTomb.Policy`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,8 +114,8 @@ func TestContextMenuLanguageLabels(t *testing.T) {
 		mark, restore, policy, name string
 		durations                   []string
 	}{
-		{i18n.Chinese, "放进讣告", "复活最近下葬的", "设置文件夹策略", "讣告 Obituary", []string{"1 天", "7 天", "30 天"}},
-		{i18n.English, "Add to Obituary", "Resurrect the most recent burial", "Set folder policy", "Obituary", []string{"1 day", "7 days", "30 days"}},
+		{i18n.Chinese, "放进文件墓碑", "复活最近下葬的", "设置文件夹策略", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
+		{i18n.English, "Add to FileTomb", "Resurrect the most recent burial", "Set folder policy", "FileTomb", []string{"1 day", "7 days", "30 days"}},
 	} {
 		before := reg.calls
 		plan, err := PlanLanguage(reg, exe, false, tc.language)
@@ -126,11 +126,11 @@ func TestContextMenuLanguageLabels(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, association := range []string{"*", "Directory"} {
-			if reg.trees[association+`\shell\Obituary.Mark`][""]["MUIVerb"] != tc.mark || reg.trees[association+`\shell\Obituary.Resurrect`][""]["MUIVerb"] != tc.restore {
+			if reg.trees[association+`\shell\FileTomb.Mark`][""]["MUIVerb"] != tc.mark || reg.trees[association+`\shell\FileTomb.Resurrect`][""]["MUIVerb"] != tc.restore {
 				t.Fatalf("%s labels differ", association)
 			}
 		}
-		if reg.trees[`Directory\Background\shell\Obituary.Policy`][""]["MUIVerb"] != tc.policy || reg.trees[`AppUserModelId\`+AppID][""]["DisplayName"] != tc.name {
+		if reg.trees[`Directory\Background\shell\FileTomb.Policy`][""]["MUIVerb"] != tc.policy || reg.trees[`AppUserModelId\`+AppID][""]["DisplayName"] != tc.name {
 			t.Fatal("policy or app name differs")
 		}
 		for i, key := range []string{`shell\01`, `shell\02`, `shell\03`} {
@@ -154,7 +154,7 @@ func TestContextMenuPreservesForeignAndChangedKeys(t *testing.T) {
 	for _, mode := range []string{"foreign", "changed-value", "added-value", "added-subkey", "removed-owner"} {
 		t.Run(mode, func(t *testing.T) {
 			reg := WindowsRegistry{Root: testenv.ClassesKey(t)}
-			exe, path := `C:\obit\obit.exe`, `*\shell\Obituary.Mark`
+			exe, path := `C:\obit\obit.exe`, `*\shell\FileTomb.Mark`
 			if mode == "foreign" {
 				if err := reg.WriteTree(path, Tree{"": {"": "mine"}}); err != nil {
 					t.Fatal(err)

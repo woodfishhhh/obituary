@@ -195,7 +195,7 @@ func planMiniMaxProjectMCP(s Scope, executable string, uninstall bool) ([]Change
 				return nil, err
 			}
 			if changes[i].Action != "preserve" {
-				changes[i].Detail = "Project MCP requires MiniMax's digest-bound project approval; Obituary does not grant trust"
+				changes[i].Detail = "Project MCP requires MiniMax's digest-bound project approval; FileTomb does not grant trust"
 			}
 		}
 	}

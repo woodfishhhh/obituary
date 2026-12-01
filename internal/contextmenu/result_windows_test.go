@@ -88,8 +88,8 @@ func TestSelectionSummariesLocalized(t *testing.T) {
 		language     i18n.Language
 		action, want string
 	}{
-		{i18n.Chinese, "1d", "已放进讣告 2 项，1 天后下葬，1 项失败。"},
-		{i18n.English, "7d", "Added 2 items to Obituary; burial in 7 days; 1 failed."},
+		{i18n.Chinese, "1d", "已放进文件墓碑 2 项，1 天后下葬，1 项失败。"},
+		{i18n.English, "7d", "Added 2 items to FileTomb; burial in 7 days; 1 failed."},
 		{i18n.Chinese, "bury", "已下葬 2 项，1 项失败。"},
 		{i18n.English, "bury", "Buried 2 items; 1 failed."},
 	} {

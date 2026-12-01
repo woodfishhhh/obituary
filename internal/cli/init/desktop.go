@@ -21,6 +21,7 @@ var ShortcutCodec shortcut.Codec = shortcut.Native{}
 type desktopPlan struct {
 	registry  contextmenu.Registry
 	menu      []contextmenu.Change
+	winMenu   *contextmenu.WindowsMenuPlan
 	shortcuts []integrate.Change
 }
 
@@ -31,7 +32,11 @@ func planDesktop(out io.Writer, self cmdutil.Executable, uninstall, noMenu, noSh
 		return p, err
 	}
 	if !noMenu {
-		p.menu, err = planDesktopMenu(out, p.registry, exe, uninstall)
+		if runtime.GOOS == "windows" {
+			p.winMenu, err = planWindowsDesktopMenu(out, p.registry, exe, uninstall)
+		} else {
+			p.menu, err = planDesktopMenu(out, p.registry, exe, uninstall)
+		}
 		if err != nil {
 			return p, err
 		}
@@ -42,9 +47,9 @@ func planDesktop(out io.Writer, self cmdutil.Executable, uninstall, noMenu, noSh
 	return p, err
 }
 
-func planDesktopMenu(out io.Writer, reg contextmenu.Registry, exe string, uninstall bool) ([]contextmenu.Change, error) {
+func planWindowsDesktopMenu(out io.Writer, reg contextmenu.Registry, exe string, uninstall bool) (*contextmenu.WindowsMenuPlan, error) {
 	fmt.Fprintln(out, cmdutil.Text("cli.init.context_menu"))
-	if !uninstall && runtime.GOOS == "windows" {
+	if !uninstall {
 		if err := checkMenuDaemon(exe); errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintln(out, cmdutil.Text("cli.init.unavailable_obitd_exe_is_missing"))
 			return nil, nil
@@ -52,6 +57,16 @@ func planDesktopMenu(out io.Writer, reg contextmenu.Registry, exe string, uninst
 			return nil, err
 		}
 	}
+	plan, err := contextmenu.PlanWindowsMenu(reg, exe, uninstall, config.UILanguage())
+	if err != nil {
+		return nil, err
+	}
+	printWindowsMenuPlan(out, plan)
+	return plan, nil
+}
+
+func planDesktopMenu(out io.Writer, reg contextmenu.Registry, exe string, uninstall bool) ([]contextmenu.Change, error) {
+	fmt.Fprintln(out, cmdutil.Text("cli.init.context_menu"))
 	changes, err := contextmenu.Plan(reg, exe, uninstall)
 	if err != nil {
 		return nil, err
@@ -84,17 +99,38 @@ func planShortcuts(out io.Writer, exe string, uninstall bool) ([]integrate.Chang
 	return changes, nil
 }
 
-func (p desktopPlan) pending() bool { return len(p.menu) > 0 || integrate.Pending(p.shortcuts) }
+func (p desktopPlan) pending() bool {
+	return len(p.menu) > 0 || p.winMenu.Pending() || integrate.Pending(p.shortcuts)
+}
+
 func (p desktopPlan) apply(out io.Writer) error {
-	if len(p.menu) > 0 {
+	if p.winMenu.Pending() {
+		if _, err := p.winMenu.Apply(); err != nil {
+			return err
+		}
+		printWindowsMenuOutcome(out, p.winMenu)
+	} else if len(p.menu) > 0 {
 		if err := contextmenu.Apply(p.registry, p.menu); err != nil {
 			return err
 		}
-		if runtime.GOOS == "windows" {
-			fmt.Fprintln(out, cmdutil.Text("cli.init.classic_context_menu_updated_windows_show_more"))
-		}
 	}
 	return integrate.Apply(p.shortcuts)
+}
+
+func printWindowsMenuOutcome(out io.Writer, plan *contextmenu.WindowsMenuPlan) {
+	if plan.Uninstall {
+		return
+	}
+	switch {
+	case plan.TargetMode == contextmenu.MenuModeWin11TopLevel:
+		fmt.Fprintln(out, cmdutil.Text("cli.init.win11_context_menu_updated"))
+	case plan.FallbackReason == contextmenu.FallbackDeveloperModeOff:
+		fmt.Fprintln(out, cmdutil.Text("cli.init.win11_classic_dev_mode_hint"))
+	case plan.FallbackReason == contextmenu.FallbackMissingDLL:
+		fmt.Fprintln(out, cmdutil.Text("cli.init.win11_missing_dll_hint"))
+	default:
+		fmt.Fprintln(out, cmdutil.Text("cli.init.classic_context_menu_updated_windows_show_more"))
+	}
 }
 
 func showDesktop(out io.Writer, self cmdutil.Executable, verbose bool) error {
@@ -102,11 +138,20 @@ func showDesktop(out io.Writer, self cmdutil.Executable, verbose bool) error {
 	if err != nil {
 		return err
 	}
-	menu, err := contextmenu.InspectDisplay(ContextMenuRegistry(), exe, cmdutil.Language(), cmdutil.Localizer())
-	if err != nil {
-		return err
+	var detail string
+	if runtime.GOOS == "windows" {
+		st, err := contextmenu.InspectWindowsMenuDisplay(ContextMenuRegistry(), exe, cmdutil.Language(), cmdutil.Localizer())
+		if err != nil {
+			return err
+		}
+		detail = st.Detail
+	} else {
+		menu, err := contextmenu.InspectDisplay(ContextMenuRegistry(), exe, cmdutil.Language(), cmdutil.Localizer())
+		if err != nil {
+			return err
+		}
+		detail = menu.Detail
 	}
-	detail := menu.Detail
 	if !verbose { // the per-entry registration rows follow the first line
 		detail, _, _ = strings.Cut(detail, "\n")
 	}

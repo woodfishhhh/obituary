@@ -40,22 +40,22 @@ func TestDoctorContextMenuCurrentAndStaleCommands(t *testing.T) {
 	if c := english.diagnoseContextMenu(executable); c.Status != "PASS" || !strings.Contains(c.Detail, exe) {
 		t.Fatal(c)
 	}
-	for _, path := range []string{`*\shell\Obituary.Mark`, `*\shell\Obituary.Bury`, `Directory\shell\Obituary.Mark`, `Directory\shell\Obituary.Bury`, `Obituary.ContextMenu [shell\01]`, `Obituary.ContextMenu [shell\02]`, `Obituary.ContextMenu [shell\03]`} {
+	for _, path := range []string{`*\shell\FileTomb.Mark`, `*\shell\FileTomb.Bury`, `Directory\shell\FileTomb.Mark`, `Directory\shell\FileTomb.Bury`, `FileTomb.ContextMenu [shell\01]`, `FileTomb.ContextMenu [shell\02]`, `FileTomb.ContextMenu [shell\03]`} {
 		if c := english.diagnoseContextMenu(executable); !strings.Contains(c.Detail, "PASS "+path) {
 			t.Fatal("missing individual menu status", path, c.Detail)
 		}
 	}
-	if err := reg.WriteTree(`Obituary.ContextMenu\shell\02\DropTarget`, contextmenu.Tree{"": {"CLSID": "wrong handler"}}); err != nil {
+	if err := reg.WriteTree(`FileTomb.ContextMenu\shell\02\DropTarget`, contextmenu.Tree{"": {"CLSID": "wrong handler"}}); err != nil {
 		t.Fatal(err)
 	}
-	if c := english.diagnoseContextMenu(executable); c.Status != "WARN" || !strings.Contains(c.Detail, `WARN Obituary.ContextMenu [shell\02]`) || !strings.Contains(c.Detail, `PASS Obituary.ContextMenu [shell\01]`) {
+	if c := english.diagnoseContextMenu(executable); c.Status != "WARN" || !strings.Contains(c.Detail, `WARN FileTomb.ContextMenu [shell\02]`) || !strings.Contains(c.Detail, `PASS FileTomb.ContextMenu [shell\01]`) {
 		t.Fatal("doctor did not distinguish broken submenu", c)
 	}
 	exe = `D:\New Path\obit.exe`
 	if c := english.diagnoseContextMenu(executable); c.Status != "WARN" || !strings.Contains(c.Detail, "current executable") {
 		t.Fatal(c)
 	}
-	if err := reg.WriteTree(`Directory\Background\shell\Obituary.Policy`, contextmenu.Tree{"": {"MUIVerb": "mine"}}); err != nil {
+	if err := reg.WriteTree(`Directory\Background\shell\FileTomb.Policy`, contextmenu.Tree{"": {"MUIVerb": "mine"}}); err != nil {
 		t.Fatal(err)
 	}
 	if c := english.diagnoseContextMenu(executable); c.Status != "WARN" || !strings.Contains(c.Detail, "modified") {
@@ -133,13 +133,60 @@ func TestDoctorContextMenuLabelLanguage(t *testing.T) {
 							note = "Menu labels are in English; the interface is in Chinese."
 						}
 					}
-					row := lang.Label("PASS") + ` *\shell\Obituary.Mark [] ` + tc.labels.Text(i18n.Mark)
+					row := lang.Label("PASS") + ` *\shell\FileTomb.Mark [] ` + tc.labels.Text(i18n.Mark)
 					if c.Installation != "label-language-mismatch" || !strings.Contains(c.Detail, note) || !strings.Contains(c.Detail, row) || !strings.Contains(c.Detail, "obit init --context-menu --yes") || strings.Contains(c.Detail, lang.Label("WARN")) {
 						t.Errorf("unexpected language diagnosis: %+v", c)
 					}
 				} else if c.Installation != "" {
 					t.Errorf("unexpected installation: %s", c.Installation)
 				}
+			}
+		})
+	}
+}
+
+func TestDoctorWindowsContextMenuStates(t *testing.T) {
+	cases := []struct {
+		name   string
+		st     contextmenu.WindowsMenuStatus
+		status string
+	}{
+		{
+			name:   "win11_top_level_active",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeWin11TopLevel, Installed: true, Current: true, IsWindows11: true, DeveloperMode: true, ShellExtPresent: true, SparseRegistered: true, Detail: "Win11 top-level menu active"},
+			status: "PASS",
+		},
+		{
+			name:   "win11_top_level_needs_repair_legacy_residual",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeWin11TopLevel, Installed: true, Current: false, IsWindows11: true, LegacyMenuDetected: true, Detail: "Win11 top-level menu needs repair"},
+			status: "WARN",
+		},
+		{
+			name:   "win11_classic_dev_mode_off_is_info",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeClassic, Installed: true, Current: true, IsWindows11: true, DeveloperMode: false, ShellExtPresent: true, FallbackReason: contextmenu.FallbackDeveloperModeOff, Detail: "classic context menu active"},
+			status: "INFO",
+		},
+		{
+			name:   "win11_missing_dll_is_warn",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeClassic, Installed: true, Current: false, IsWindows11: true, DeveloperMode: true, ShellExtPresent: false, FallbackReason: contextmenu.FallbackMissingDLL, Detail: "filetomb-shell.dll is missing"},
+			status: "WARN",
+		},
+		{
+			name:   "legacy_1x_only_is_warn",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeClassic, Installed: true, Current: false, LegacyMenuDetected: true, Detail: "legacy 1.x Obituary.* keys"},
+			status: "WARN",
+		},
+		{
+			name:   "not_installed_is_info",
+			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeNone, Installed: false, Detail: "not installed"},
+			status: "INFO",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := windowsMenuDoctorCheck(tc.st)
+			if got.Name != "context-menu" || got.Status != tc.status || got.Detail != tc.st.Detail {
+				t.Fatalf("got %+v, want status=%s", got, tc.status)
 			}
 		})
 	}

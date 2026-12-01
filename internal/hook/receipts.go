@@ -45,7 +45,7 @@ func describeReceipts(handled []ledger.AutoHandled, root string, now time.Time) 
 		}
 		parts = append(parts, fmt.Sprintf("#%d %s (%s, expires %s)", h.Item.ID, rel(root, h.Item.Path), classText[h.Class], textutil.DueIn(h.Item.ExpiresAt.Sub(now))))
 	}
-	return fmt.Sprintf("Obituary (讣告) registered %s automatically, without a proposal: %s. "+
+	return fmt.Sprintf("FileTomb (文件墓碑) registered %s automatically, without a proposal: %s. "+
 		"Each is buried when its lifespan ends and stays restorable. `obit spare <id>` keeps one without a lifespan, "+
 		"`obit extend <id> <lifespan>` keeps it longer, and `obit resurrect <id>` brings back one already buried.",
 		textutil.Count(len(handled), "item"), strings.Join(parts, ", "))

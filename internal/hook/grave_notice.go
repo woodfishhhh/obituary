@@ -59,7 +59,7 @@ func appendGraveNotices(d *delivery, ev Event, notices []graveNotice) {
 	for _, n := range notices {
 		text := describeGraveNotice(ev.Cwd, n)
 		if len(text) > maxContext {
-			text = fmt.Sprintf("Obituary: referenced path belongs to grave #%d (buried %s, restorable until %s). `obit graveyard --here` shows its path; `obit resurrect %d` restores it.", n.ID, n.Burial.BuriedAt.Format(time.RFC3339), n.Burial.PurgeAt.Format(time.RFC3339), n.ID)
+			text = fmt.Sprintf("FileTomb: referenced path belongs to grave #%d (buried %s, restorable until %s). `obit graveyard --here` shows its path; `obit resurrect %d` restores it.", n.ID, n.Burial.BuriedAt.Format(time.RFC3339), n.Burial.PurgeAt.Format(time.RFC3339), n.ID)
 		}
 		if lines, fits := appendContext(d.lines, text); fits {
 			d.lines, d.graves = lines, append(d.graves, n.ID)
@@ -117,7 +117,7 @@ func describeGraveNotice(cwd string, n graveNotice) string {
 	if filepath.Clean(n.Path) != filepath.Clean(b.Path) {
 		subject += fmt.Sprintf("; resurrection restores the entire directory #%d %q", b.ID, rel(cwd, b.Path))
 	}
-	return fmt.Sprintf("Obituary: %s (buried %s, restorable until %s). `obit resurrect %d` restores it.", subject, b.BuriedAt.Format(time.RFC3339), b.PurgeAt.Format(time.RFC3339), b.ID)
+	return fmt.Sprintf("FileTomb: %s (buried %s, restorable until %s). `obit resurrect %d` restores it.", subject, b.BuriedAt.Format(time.RFC3339), b.PurgeAt.Format(time.RFC3339), b.ID)
 }
 
 // Codex rust-v0.167.0 hooks/src/events/pre_tool_use.rs and

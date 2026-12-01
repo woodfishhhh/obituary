@@ -132,13 +132,110 @@ func TestShortcutPreservesForeignAndEditedFiles(t *testing.T) {
 func TestShortcutExistingStartMenuDoesNotDuplicate(t *testing.T) {
 	exe := fixture(t)
 	paths, _ := Paths(StartMenu)
-	writeLink(t, paths[3], Target(exe))
+	scoopPath := paths[len(paths)-1]
+	writeLink(t, scoopPath, Target(exe))
 	changes, err := Plan(textCodec{}, exe, StartMenu, true)
 	if err != nil || integrate.Pending(changes) {
 		t.Fatal(changes, err)
 	}
 	if _, err := os.Stat(paths[0]); !os.IsNotExist(err) {
 		t.Fatal("duplicate created", err)
+	}
+}
+
+type describedCodec struct {
+	textCodec
+	desc string
+}
+
+func (c describedCodec) Description([]byte) (string, error) { return c.desc, nil }
+
+func TestShortcutMigratesLegacy1xLinks(t *testing.T) {
+	testenv.WindowsOnly(t, "Start Menu and desktop lnk cleanup are Windows-only")
+	for _, place := range []Location{StartMenu, Desktop} {
+		t.Run(string(place)+"/owned_receipt", func(t *testing.T) {
+			exe := fixture(t)
+			paths, _ := Paths(place)
+			dir := filepath.Dir(paths[0])
+			legacy := filepath.Join(dir, "讣告 Obituary.lnk")
+			installLegacy, err := planReceipt(exe, legacy, []byte(Target(exe)), false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := integrate.Apply(installLegacy); err != nil {
+				t.Fatal(err)
+			}
+			changes, err := Plan(textCodec{}, exe, place, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := integrate.Apply(changes); err != nil {
+				t.Fatal(err)
+			}
+			assertShortcutDirectory(t, paths[0], true)
+			if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+				t.Fatalf("legacy 1.x shortcut still present: %v", err)
+			}
+		})
+		t.Run(string(place)+"/installer_no_receipt", func(t *testing.T) {
+			exe := fixture(t)
+			paths, _ := Paths(place)
+			dir := filepath.Dir(paths[0])
+			legacy := filepath.Join(dir, "讣告 Obituary.lnk")
+			writeLink(t, legacy, Target(exe))
+			codec := describedCodec{desc: "Obituary installer shortcut"}
+			changes, err := Plan(codec, exe, place, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := integrate.Apply(changes); err != nil {
+				t.Fatal(err)
+			}
+			assertShortcutDirectory(t, paths[0], true)
+			if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+				t.Fatalf("legacy installer shortcut still present: %v", err)
+			}
+		})
+		t.Run(string(place)+"/foreign_and_custom_preserved", func(t *testing.T) {
+			exe := fixture(t)
+			paths, _ := Paths(place)
+			dir := filepath.Dir(paths[0])
+			otherTarget := filepath.Join(dir, "Obituary.lnk")
+			writeLink(t, otherTarget, `C:\other\obit-gui.exe`)
+			customDesc := filepath.Join(dir, "讣告 Obituary.lnk")
+			writeLink(t, customDesc, Target(exe))
+			codec := describedCodec{desc: "My custom user shortcut"}
+			changes, err := Plan(codec, exe, place, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := integrate.Apply(changes); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(otherTarget); err != nil {
+				t.Fatalf("foreign target shortcut deleted: %v", err)
+			}
+			if _, err := os.Stat(customDesc); err != nil {
+				t.Fatalf("custom-description shortcut deleted: %v", err)
+			}
+		})
+		t.Run(string(place)+"/uninstall_removes_legacy", func(t *testing.T) {
+			exe := fixture(t)
+			paths, _ := Paths(place)
+			dir := filepath.Dir(paths[0])
+			legacy := filepath.Join(dir, "Obituary.lnk")
+			writeLink(t, legacy, Target(exe))
+			changes, err := Plan(describedCodec{desc: "Obituary init shortcut"}, exe, place, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := integrate.Apply(changes); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+				t.Fatalf("legacy shortcut survived uninstall: %v", err)
+			}
+		})
 	}
 }
 

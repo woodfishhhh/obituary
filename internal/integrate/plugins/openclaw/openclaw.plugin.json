@@ -1,8 +1,8 @@
 {
   "id": "obituary",
-  "name": "Obituary",
+  "name": "FileTomb",
   "version": "1.0.0",
-  "description": "Obituary, the trash bin for AI agents: local hook protocol bridge",
+  "description": "FileTomb, the trash bin & lifespan guard for AI coding agents: local hook protocol bridge",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,

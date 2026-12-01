@@ -15,7 +15,7 @@ func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "stats",
 		Aliases: []string{"eulogy"},
-		Short:   "What Obituary has done: tracked, buried, space reclaimed, resurrections",
+		Short:   "What FileTomb has done: tracked, buried, space reclaimed, resurrections",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			svc, err := cmdutil.Open()

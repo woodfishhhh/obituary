@@ -24,7 +24,7 @@ func TestNautilusPassesSelectionAsLiteralArguments(t *testing.T) {
 	if err := Apply(UserRegistry(), changes); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(home, "nautilus/scripts/Obituary/Add to Obituary · 7 days")
+	path := filepath.Join(home, "nautilus/scripts/FileTomb/Add to FileTomb · 7 days")
 	out, err := exec.Command(path, "first file", "-second\nfile").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestMenuKeepsExplicitDataDirectory(t *testing.T) {
 	if err := Apply(reg, changes); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(filepath.Join(home, "nautilus/scripts/Obituary/Add to Obituary · 7 days"), "sample")
+	cmd := exec.Command(filepath.Join(home, "nautilus/scripts/FileTomb/Add to FileTomb · 7 days"), "sample")
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	out, err := cmd.Output()
 	if err != nil || string(out) != selected {

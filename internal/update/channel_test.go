@@ -17,8 +17,11 @@ func TestChannel(t *testing.T) {
 	}{
 		{`C:\Users\test\scoop\apps\obituary\current\obit.exe`, false, "scoop"},
 		{`D:\SCOOP\APPS\OBITUARY\1.0.0\obitd.exe`, true, "scoop"},
+		{packages + `\woodfishhhh.FileTomb_abc\obit-gui.exe`, false, "winget"},
 		{packages + `\woodfishhhh.Obituary_abc\obit-gui.exe`, false, "winget"},
+		{packages + `\other.FileTomb_abc\obit.exe`, false, "other"},
 		{packages + `\other.Obituary_abc\obit.exe`, false, "other"},
+		{`D:\Microsoft\WinGet\Packages\woodfishhhh.FileTomb_abc\obit.exe`, false, "other"},
 		{`D:\Microsoft\WinGet\Packages\woodfishhhh.Obituary_abc\obit.exe`, false, "other"},
 		{`C:\scoop\apps\obituary-extra\obit.exe`, false, "other"},
 		{`C:\scoop\apps\obituary\..\other\obit.exe`, false, "other"},
@@ -78,7 +81,13 @@ func TestCommand(t *testing.T) {
 	if got := Command("scoop", "1.0.1", ""); got != "scoop update obituary" {
 		t.Fatal(got)
 	}
-	if got := Command("winget", "1.0.1", ""); got != "winget upgrade woodfishhhh.Obituary" {
+	if got := Command("winget", "2.0.0", ""); got != "winget upgrade woodfishhhh.FileTomb" {
+		t.Fatal(got)
+	}
+	if got := Command("winget", "2.0.0", `C:\Users\test\AppData\Local\Microsoft\WinGet\Packages\woodfishhhh.FileTomb_abc\obit.exe`); got != "winget upgrade woodfishhhh.FileTomb" {
+		t.Fatal(got)
+	}
+	if got := Command("winget", "2.0.0", `C:\Users\test\AppData\Local\Microsoft\WinGet\Packages\woodfishhhh.Obituary_abc\obit.exe`); got != "winget upgrade woodfishhhh.Obituary" {
 		t.Fatal(got)
 	}
 	if got := Command("other", "1.0.1", ""); got != "" {

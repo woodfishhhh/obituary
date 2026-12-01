@@ -32,10 +32,21 @@ func planFile(s Scope, path string, content []byte, previous map[string]bool, un
 	case !exists:
 		ch.Action, ch.data = "create", content
 	case !ours:
-		return ch, fmt.Errorf("%s exists and was not written by Obituary; move it away, then run obit init again", path)
+		return ch, fmt.Errorf("%s exists and was not written by FileTomb; move it away, then run obit init again", path)
 	case string(data) != string(content):
-		ch.Action, ch.data, ch.Detail = "update", content, "refresh Obituary's instructions"
+		ch.Action, ch.data, ch.Detail = "update", content, "refresh FileTomb's instructions"
 	}
+	return ch, nil
+}
+
+// PlanVerifiedRemoval plans removing an existing owned file using standard
+// preflight identity checks, without writing a backup.
+func PlanVerifiedRemoval(s Scope, path, detail string) (Change, error) {
+	ch, err := readIntegrationChange(s, path)
+	if err != nil || !ch.existed {
+		return ch, err
+	}
+	ch.Action, ch.Detail, ch.delete, ch.generated = "remove", detail, true, true
 	return ch, nil
 }
 
@@ -75,7 +86,7 @@ func planReference(s Scope, path, ref string, uninstall bool) (Change, error) {
 
 func planExistingReference(ch Change, content, block, eol string, start, end int, uninstall bool) Change {
 	if content[start:end] != strings.TrimSuffix(block, eol) {
-		ch.Action, ch.Detail = "preserve", "user-edited Obituary reference preserved"
+		ch.Action, ch.Detail = "preserve", "user-edited FileTomb reference preserved"
 		return ch
 	}
 	if !uninstall {

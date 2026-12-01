@@ -20,22 +20,34 @@ const programLimit = 128 << 20
 // archive into dest. Entries with any other name, including every path with a
 // directory part, are ignored, so an archive cannot place a file elsewhere.
 func extractPrograms(data []byte, archive string, names []string, dest string) error {
+	_, err := extractReleasePrograms(data, archive, names, nil, dest)
+	return err
+}
+
+func extractReleasePrograms(data []byte, archive string, required, optional []string, dest string) ([]string, error) {
+	allowed := append(slices.Clone(required), optional...)
 	written := map[string]bool{}
 	var err error
 	if strings.HasSuffix(archive, ".zip") {
-		err = eachZip(data, func(name string, r io.Reader) error { return keepProgram(names, written, dest, name, r) })
+		err = eachZip(data, func(name string, r io.Reader) error { return keepProgram(allowed, written, dest, name, r) })
 	} else {
-		err = eachTar(data, func(name string, r io.Reader) error { return keepProgram(names, written, dest, name, r) })
+		err = eachTar(data, func(name string, r io.Reader) error { return keepProgram(allowed, written, dest, name, r) })
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, name := range names {
+	for _, name := range required {
 		if !written[name] {
-			return fmt.Errorf("release archive is missing %s; refusing to install", name)
+			return nil, fmt.Errorf("release archive is missing %s; refusing to install", name)
 		}
 	}
-	return nil
+	extracted := make([]string, 0, len(written))
+	for _, name := range allowed {
+		if written[name] {
+			extracted = append(extracted, name)
+		}
+	}
+	return extracted, nil
 }
 
 func keepProgram(names []string, written map[string]bool, dest, name string, r io.Reader) error {

@@ -67,7 +67,7 @@ func TestInitSubprocessRegistryIsolation(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("init child: %s %v", out, err)
 	}
-	const verb = `*\shell\Obituary.Resurrect`
+	const verb = `*\shell\FileTomb.Resurrect`
 	leaked, err := (contextmenu.WindowsRegistry{Root: fallback}).ReadTree(verb)
 	if err != nil || leaked != nil {
 		t.Fatalf("init child wrote the simulated real Classes root: %v %v", leaked, err)
@@ -136,7 +136,7 @@ func TestInitSubprocessShortcutsStayInTestHome(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := os.Stat(filepath.Join(folder, "讣告 Obituary.lnk")); err != nil {
+		if _, err := os.Stat(filepath.Join(folder, "文件墓碑 FileTomb.lnk")); err != nil {
 			t.Fatalf("isolated shortcut missing: %v", err)
 		}
 	}

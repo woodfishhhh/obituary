@@ -219,7 +219,7 @@ func planHooks(s Scope, path string, spec hookSpec, uninstall bool) (ch Change, 
 		return ch, err
 	}
 	if uninstall && root.empty() {
-		ch.Action, ch.Detail, ch.delete = "remove", "only held Obituary's hooks", true
+		ch.Action, ch.Detail, ch.delete = "remove", "only held FileTomb's hooks", true
 		return ch, nil
 	}
 	out, err := root.pretty()
@@ -235,7 +235,7 @@ func planHooks(s Scope, path string, spec hookSpec, uninstall bool) (ch Change, 
 	ch.data = out
 	switch {
 	case uninstall:
-		ch.Action, ch.Detail = "update", "remove Obituary's hooks"
+		ch.Action, ch.Detail = "update", "remove FileTomb's hooks"
 	case exists:
 		ch.Action = "update"
 		ch = ch.described(describe("hooks: %s", notes))

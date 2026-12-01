@@ -165,7 +165,7 @@ func installScheduleFor(daemon, home string) error {
 
 func migrateExistingSchedule(current, daemon, home, config string) error {
 	if field := fallbackDifference(current, daemon, home, config); field != "" {
-		return fmt.Errorf("preserving scheduled task %q: %s does not match this installation; see https://obituary.woodfish.site/docs/troubleshooting", TaskName, field)
+		return fmt.Errorf("preserving scheduled task %q: %s does not match this installation; see https://filetomb.woodfish.site/docs/troubleshooting", TaskName, field)
 	}
 	if err := os.MkdirAll(home, 0700); err != nil {
 		return err

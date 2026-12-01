@@ -112,7 +112,9 @@ func manualBlocker(exe, current, goos, goarch string) (reason, detail string) {
 	return "", ""
 }
 
-// programs are the files of the release archive that this update replaces.
+const shellExtName = "filetomb-shell.dll"
+
+// programs are the required files of the release archive that this update replaces.
 func programs(goos, goarch string) []string {
 	ext := ""
 	if goos == "windows" {
@@ -123,6 +125,15 @@ func programs(goos, goarch string) []string {
 		names = append(names, "obit-gui.exe")
 	}
 	return names
+}
+
+// optionalPrograms are top-level files replaced when shipped in the release
+// archive and ignored when absent from older 1.x installs or archives.
+func optionalPrograms(goos, _ string) []string {
+	if goos == "windows" {
+		return []string{shellExtName}
+	}
+	return nil
 }
 
 // archiveName is the release archive for a system, as the release names it.
@@ -150,6 +161,14 @@ func unusablePrograms(exe, goos, goarch string) []string {
 	for _, name := range names {
 		info, err := os.Lstat(filepath.Join(filepath.Dir(exe), name))
 		if err != nil || !info.Mode().IsRegular() {
+			bad = append(bad, name)
+		}
+	}
+	for _, name := range optionalPrograms(goos, goarch) {
+		info, err := os.Lstat(filepath.Join(filepath.Dir(exe), name))
+		if err == nil && !info.Mode().IsRegular() {
+			bad = append(bad, name)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
 			bad = append(bad, name)
 		}
 	}

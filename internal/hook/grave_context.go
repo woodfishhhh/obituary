@@ -47,9 +47,9 @@ func graveSessionContext(burials []ledger.Burial, root, session string) string {
 		}
 		parts = append(parts, fmt.Sprintf("#%d %q (buried %s; until %s)", b.ID, rel(root, b.Path), b.BuriedAt.Format(time.RFC3339), b.PurgeAt.Format(time.RFC3339)))
 	}
-	text := fmt.Sprintf("Obituary: %d restorable items from earlier sessions are in this project's graveyard: %s. `obit graveyard --here` lists them; `obit resurrect <id>` restores one.", len(selected), strings.Join(parts, ", "))
+	text := fmt.Sprintf("FileTomb: %d restorable items from earlier sessions are in this project's graveyard: %s. `obit graveyard --here` lists them; `obit resurrect <id>` restores one.", len(selected), strings.Join(parts, ", "))
 	if len(text) > maxContext/2 {
-		text = fmt.Sprintf("Obituary: %d restorable items from earlier sessions are in this project's graveyard. `obit graveyard --here` lists them; `obit resurrect <id>` restores one.", len(selected))
+		text = fmt.Sprintf("FileTomb: %d restorable items from earlier sessions are in this project's graveyard. `obit graveyard --here` lists them; `obit resurrect <id>` restores one.", len(selected))
 	}
 	return text
 }

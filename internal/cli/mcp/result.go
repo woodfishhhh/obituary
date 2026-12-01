@@ -79,7 +79,7 @@ func mcpQuotaOverflowMessage(results []lifecycle.GraveResult) string {
 			continue
 		}
 		o := r.QuotaOverflow
-		parts = append(parts, fmt.Sprintf("%s (%s) exceeds graveyard capacity limit %s; left safely in place and routed to pending decisions (#%d) without evicting existing graves; ask the user to decide in Obituary or raise graveyard.max_size, and do not bypass Obituary with raw rm",
+		parts = append(parts, fmt.Sprintf("%s (%s) exceeds graveyard capacity limit %s; left safely in place and routed to pending decisions (#%d) without evicting existing graves; ask the user to decide in FileTomb or raise graveyard.max_size, and do not bypass FileTomb with raw rm",
 			o.Path, textutil.Bytes(o.ItemBytes), textutil.Bytes(o.MaxBytes), o.ProposalID))
 	}
 	return strings.Join(parts, "; ")
