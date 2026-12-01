@@ -10,7 +10,7 @@ export const knobs: Knob[] = [
   range("spread", "轨道张开", 0.7, 1.1, 0.01, 1),
   toggle("lines", "画出轨道线", true),
   toggle("alternate", "相邻轨道反向", true),
-  toggle("center", "中心放讣告", true),
+  toggle("center", "中心放文件墓碑", true),
   logoColor,
 ];
 

@@ -1,6 +1,6 @@
 <!-- @content -->
 
-::: details Need to install Obituary first?
+::: details Need to install FileTomb first?
 
 Download and review the script before you run it.
 

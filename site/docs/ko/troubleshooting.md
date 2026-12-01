@@ -16,7 +16,7 @@ Windows에서는 터미널을 닫고 새로 여세요. macOS와 Linux에서는 `
 
 ## `obit doctor`가 `obitd`를 찾지 못함
 
-`obit doctor`에 `FAIL obitd`가 나오면 `obit` 옆에 백그라운드 프로그램 `obitd`가 없다는 뜻입니다. Obituary는 같은 폴더에서 이를 찾으므로 `obit` 하나만 복사해서는 부족합니다. `obit`과 `obitd`를 함께 두거나, 설치한 방법에 맞게 설치를 다시 하세요. `obit doctor`를 다시 실행했을 때 그 줄이 `PASS`가 되면 해결된 것입니다.
+`obit doctor`에 `FAIL obitd`가 나오면 `obit` 옆에 백그라운드 프로그램 `obitd`가 없다는 뜻입니다. FileTomb는 같은 폴더에서 이를 찾으므로 `obit` 하나만 복사해서는 부족합니다. `obit`과 `obitd`를 함께 두거나, 설치한 방법에 맞게 설치를 다시 하세요. `obit doctor`를 다시 실행했을 때 그 줄이 `PASS`가 되면 해결된 것입니다.
 
 ## 내려받은 파일이 체크섬을 통과하지 못함
 
@@ -40,13 +40,13 @@ $file = "obituary_VERSION_windows_amd64.zip"
 
 ## Windows가 ‘Windows의 PC 보호’ 화면을 띄움
 
-브라우저로 직접 내려받은 압축 파일은 Windows SmartScreen이 막을 수 있습니다. Obituary의 프로그램에 아직 코드 서명이 없기 때문입니다. Scoop, winget, 설치 스크립트로 설치하면 대체로 마주치지 않습니다. 먼저 위의 방법으로 SHA-256을 확인하고, 일치하면 ‘추가 정보’를 누른 뒤 ‘실행’을 누르세요. 확인할 수 없거나, 시스템이 단순한 ‘알 수 없는 게시자’가 아니라 악성 코드로 보고한다면 실행하지 마세요.
+브라우저로 직접 내려받은 압축 파일은 Windows SmartScreen이 막을 수 있습니다. FileTomb의 프로그램에 아직 코드 서명이 없기 때문입니다. Scoop, winget, 설치 스크립트로 설치하면 대체로 마주치지 않습니다. 먼저 위의 방법으로 SHA-256을 확인하고, 일치하면 ‘추가 정보’를 누른 뒤 ‘실행’을 누르세요. 확인할 수 없거나, 시스템이 단순한 ‘알 수 없는 게시자’가 아니라 악성 코드로 보고한다면 실행하지 마세요.
 
 ## Windows 작은 창이 열리지 않음
 
-시작 메뉴나 트레이에서 Obituary를 눌러도 반응이 없거나, 런타임이 없다는 메시지가 나옵니다. 창은 Microsoft Edge WebView2 런타임으로 그려집니다. Windows 11에는 기본으로 들어 있고 Windows 10에도 대부분 설치되어 있지만, 없는 컴퓨터에서는 창이 시작되지 않습니다. Microsoft 사이트에서 WebView2 런타임(Evergreen 버전)을 내려받아 설치한 뒤 Obituary를 다시 누르세요. 창이 열리면 해결된 것입니다.
+시작 메뉴나 트레이에서 FileTomb를 눌러도 반응이 없거나, 런타임이 없다는 메시지가 나옵니다. 창은 Microsoft Edge WebView2 런타임으로 그려집니다. Windows 11에는 기본으로 들어 있고 Windows 10에도 대부분 설치되어 있지만, 없는 컴퓨터에서는 창이 시작되지 않습니다. Microsoft 사이트에서 WebView2 런타임(Evergreen 버전)을 내려받아 설치한 뒤 FileTomb를 다시 누르세요. 창이 열리면 해결된 것입니다.
 
-창은 아직 x64 전용입니다. ARM64용 Windows 압축 파일에는 `obit-gui.exe`가 없으므로 그곳에서는 명령줄을 쓰세요. 트레이 메뉴의 ‘Open Obituary’가 창 프로그램을 찾을 수 없다는 알림을 띄운다면, `obit-gui.exe`가 `obitd.exe` 옆에 없기 때문이며, ARM64 압축 파일이 바로 그런 구성입니다. x64에서는 둘을 같은 폴더에 두세요.
+창은 아직 x64 전용입니다. ARM64용 Windows 압축 파일에는 `obit-gui.exe`가 없으므로 그곳에서는 명령줄을 쓰세요. 트레이 메뉴의 ‘Open FileTomb’가 창 프로그램을 찾을 수 없다는 알림을 띄운다면, `obit-gui.exe`가 `obitd.exe` 옆에 없기 때문이며, ARM64 압축 파일이 바로 그런 구성입니다. x64에서는 둘을 같은 폴더에 두세요.
 
 ## macOS: app이 현재 시스템 버전과 호환되지 않는다고 함
 
@@ -54,17 +54,17 @@ $file = "obituary_VERSION_windows_amd64.zip"
 
 ## macOS: ‘개발자를 확인할 수 없음’
 
-DMG 안의 app에는 Developer ID 서명이 없고 공증도 되어 있지 않아서, 처음 열 때 Gatekeeper가 막습니다. SHA-256을 확인한 뒤 먼저 평소처럼 한 번 여세요. 개발자를 확인할 수 없다는 메시지가 나오면 ‘시스템 설정 → 개인정보 보호 및 보안’에서 페이지 아래쪽의 Obituary를 찾아 ‘그래도 열기’를 누르고 한 번 더 확인합니다. 단계는 [서명되지 않은 app을 처음 열기](./desktop#서명되지-않은-app을-처음-열기)에 있습니다. 이를 위해 Gatekeeper를 전체적으로 끄지 마세요. app이 손상되었다거나 악성 코드를 포함한다고 나오는 것은 다른 문제이므로 허용하지 마세요.
+DMG 안의 app에는 Developer ID 서명이 없고 공증도 되어 있지 않아서, 처음 열 때 Gatekeeper가 막습니다. SHA-256을 확인한 뒤 먼저 평소처럼 한 번 여세요. 개발자를 확인할 수 없다는 메시지가 나오면 ‘시스템 설정 → 개인정보 보호 및 보안’에서 페이지 아래쪽의 FileTomb를 찾아 ‘그래도 열기’를 누르고 한 번 더 확인합니다. 단계는 [서명되지 않은 app을 처음 열기](./desktop#서명되지-않은-app을-처음-열기)에 있습니다. 이를 위해 Gatekeeper를 전체적으로 끄지 마세요. app이 손상되었다거나 악성 코드를 포함한다고 나오는 것은 다른 문제이므로 허용하지 마세요.
 
 ## 트레이가 로그인할 때 시작되지 않음(macOS, Ubuntu)
 
-로그인한 뒤에도 메뉴 막대나 트레이에 Obituary 아이콘이 없습니다. 로그인 시 시작은 시작 항목에 의존합니다. macOS에서는 사용자 LaunchAgent `site.woodfish.obituary.tray.supervised`, Ubuntu에서는 `obituary-tray.service`입니다. 작은 창 Settings의 스위치가 꺼져 있거나, app을 옮겼거나, DMG 안에서 직접 실행하는 동안 스위치를 켰다면, 항목에 기록된 경로가 낡아서 로그인할 때 아무것도 찾지 못합니다.
+로그인한 뒤에도 메뉴 막대나 트레이에 FileTomb 아이콘이 없습니다. 로그인 시 시작은 시작 항목에 의존합니다. macOS에서는 사용자 LaunchAgent `site.woodfish.obituary.tray.supervised`, Ubuntu에서는 `obituary-tray.service`입니다. 작은 창 Settings의 스위치가 꺼져 있거나, app을 옮겼거나, DMG 안에서 직접 실행하는 동안 스위치를 켰다면, 항목에 기록된 경로가 낡아서 로그인할 때 아무것도 찾지 못합니다.
 
-작은 창을 열고 Settings에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 Obituary가 항목을 다시 쓰게 하세요. macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요.
+작은 창을 열고 Settings에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요. macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요.
 
 ## Ubuntu: 작은 창이 열리지 않거나 트레이 아이콘이 없음
 
-앱 목록에서 Obituary를 눌러도 반응이 없다면 대개 GTK 3나 WebKitGTK 4.1이 없는 것입니다. `apt install ./….deb`는 이를 함께 설치하므로, 나중에 지웠거나 설치가 도중에 실패했을 때만 없습니다. Ubuntu 24.04에서 GTK 3 패키지 이름은 `libgtk-3-0t64`이고, `t64`가 없는 `libgtk-3-0`은 이 릴리스에 존재하지 않으므로, 오래된 안내를 그대로 입력하면 실패합니다.
+앱 목록에서 FileTomb를 눌러도 반응이 없다면 대개 GTK 3나 WebKitGTK 4.1이 없는 것입니다. `apt install ./….deb`는 이를 함께 설치하므로, 나중에 지웠거나 설치가 도중에 실패했을 때만 없습니다. Ubuntu 24.04에서 GTK 3 패키지 이름은 `libgtk-3-0t64`이고, `t64`가 없는 `libgtk-3-0`은 이 릴리스에 존재하지 않으므로, 오래된 안내를 그대로 입력하면 실패합니다.
 
 ```bash
 sudo apt update
@@ -85,7 +85,7 @@ sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 
 ## 만료됐지만 매장에 실패함
 
-작은 창의 ‘For you’ 페이지 ‘Burials that failed’에 그 항목이 이유와 함께 나옵니다. 편집기, 동기화 클라이언트, 다른 프로그램이 파일을 열고 있는 경우가 많고, 파일은 제자리에 남아 있습니다. 매장은 파일을 옮기는 일이어서 사용 중이거나 권한이 없으면 실패합니다. Obituary는 억지로 하지 않습니다. 원본은 그대로 두고 잠시 뒤에 간격을 점점 늘려 가며 다시 시도하고, 실패가 반복되면 멈추고 사용자의 결정을 기다립니다.
+작은 창의 ‘For you’ 페이지 ‘Burials that failed’에 그 항목이 이유와 함께 나옵니다. 편집기, 동기화 클라이언트, 다른 프로그램이 파일을 열고 있는 경우가 많고, 파일은 제자리에 남아 있습니다. 매장은 파일을 옮기는 일이어서 사용 중이거나 권한이 없으면 실패합니다. FileTomb는 억지로 하지 않습니다. 원본은 그대로 두고 잠시 뒤에 간격을 점점 늘려 가며 다시 시도하고, 실패가 반복되면 멈추고 사용자의 결정을 기다립니다.
 
 파일을 잡고 있는 프로그램을 닫고 ‘Retry’를 누르거나 `obit sweep`을 실행하세요. 더 이상 다루지 않으려면 ‘Stop tracking’을 누릅니다. 파일은 제자리에 남고 카운트다운은 끝납니다. 항목이 ‘Burials that failed’에서 사라지고 `obit graveyard`에 나타나면 매장된 것입니다.
 
@@ -95,7 +95,7 @@ sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 
 ## 설정 파일에 실수가 있음
 
-`obit config`가 `config file has errors`라고 하며 파일 경로, 줄 번호, 키 이름을 알려 줍니다. `config.toml`에 Obituary가 모르는 키가 있거나 허용되지 않는 값이 있다는 뜻입니다. Obituary는 이를 조용히 무시하지 않습니다. 무시하면 `retention = 30`이라고 써도 7일 보존 기간이 그대로인데 사용자는 바뀐 줄 알게 되기 때문입니다. 알려 준 줄의 철자, 따옴표, 시간 형식을 고치고 `obit config`를 다시 실행하세요. 오류가 더 나오지 않고 `obit doctor`의 `config` 줄이 `PASS`이면 해결된 것입니다. 각 항목을 쓰는 방법은 [설정 참고](./config)에 있습니다.
+`obit config`가 `config file has errors`라고 하며 파일 경로, 줄 번호, 키 이름을 알려 줍니다. `config.toml`에 FileTomb가 모르는 키가 있거나 허용되지 않는 값이 있다는 뜻입니다. FileTomb는 이를 조용히 무시하지 않습니다. 무시하면 `retention = 30`이라고 써도 7일 보존 기간이 그대로인데 사용자는 바뀐 줄 알게 되기 때문입니다. 알려 준 줄의 철자, 따옴표, 시간 형식을 고치고 `obit config`를 다시 실행하세요. 오류가 더 나오지 않고 `obit doctor`의 `config` 줄이 `PASS`이면 해결된 것입니다. 각 항목을 쓰는 방법은 [설정 참고](./config)에 있습니다.
 
 ## 훅이 동작하지 않음
 
@@ -109,7 +109,7 @@ obit init --show           # 현재 프로젝트에 설치된 것
 obit doctor --verbose      # 각 에이전트의 연결 상태
 ```
 
-설치되어 있지 않다면 `obit init -g --agent <이름>`으로 설치하고, 계획을 먼저 보려면 `--dry-run`을 붙입니다. 그런 다음 에이전트를 재시작하세요. Codex에서는 안에서 `/hooks`를 실행해 Obituary의 훅을 신뢰해야 합니다. 훅이 실제로 무엇을 받는지 보려면 에이전트를 시작하는 터미널에서 `OBIT_HOOK_AUDIT=1`을 설정하고, 한동안 쓴 다음 `obit hook audit`을 실행합니다. 거부된 삭제 명령은 이 스위치 없이도 항상 기록됩니다. 훅 자체의 오류는 데이터 디렉터리의 `hook.log`에 쓰이며, `obit doctor`의 `hook-log` 줄이 최근 24시간의 오류 수를 셉니다.
+설치되어 있지 않다면 `obit init -g --agent <이름>`으로 설치하고, 계획을 먼저 보려면 `--dry-run`을 붙입니다. 그런 다음 에이전트를 재시작하세요. Codex에서는 안에서 `/hooks`를 실행해 FileTomb의 훅을 신뢰해야 합니다. 훅이 실제로 무엇을 받는지 보려면 에이전트를 시작하는 터미널에서 `OBIT_HOOK_AUDIT=1`을 설정하고, 한동안 쓴 다음 `obit hook audit`을 실행합니다. 거부된 삭제 명령은 이 스위치 없이도 항상 기록됩니다. 훅 자체의 오류는 데이터 디렉터리의 `hook.log`에 쓰이며, `obit doctor`의 `hook-log` 줄이 최근 24시간의 오류 수를 셉니다.
 
 `obit doctor`에서 그 에이전트의 줄(예: `claude`)이 `PASS`이고 `integration is current`라고 되어 있으면 설치된 것입니다. 삭제 가드를 쓴다면 `claude-guard-rm` 같은 줄에 `registered: yes`가 나와야 합니다. 에이전트를 시작하는 것과 같은 터미널에서 `obit doctor`를 실행하세요. 환경 변수가 훅을 꺼 두었다면 그 줄이 `WARN`이 되고 변수 이름이 표시됩니다.
 
@@ -117,7 +117,7 @@ obit doctor --verbose      # 각 에이전트의 연결 상태
 
 작은 창에서 컨테이너 제안의 ‘Approve’가 회색이고, 카드에 Docker 또는 Podman이 실행 중이 아니라고 표시됩니다. 컨테이너를 등록하려면 원래 엔진에 전체 ID와 생성 시각을 물어봐야 하는데, 엔진이 꺼져 있으면 확인할 수 없습니다. Docker Desktop / Docker Engine이나 로컬 Podman / Podman Machine을 시작한 뒤 다시 승인하세요. ‘Approve’를 누를 수 있고 `obit docker list`나 `obit podman list`에 그 컨테이너가 보이면 된 것입니다. Podman이 설치되지 않았거나 사용할 수 없을 때 `obit doctor`는 `podman`을 `INFO`로 보고하고 독립 컨테이너 발견을 조용히 건너뜁니다.
 
-컨테이너가 만료되면 Obituary는 그것을 멈추고 쓰기 가능한 레이어를 남겨 둘 뿐이며, 부활하면 다시 시작합니다. 멈춘 컨테이너는 보존 기간이 지난 뒤에야 삭제되며, 볼륨과 이미지는 삭제하지 않습니다.
+컨테이너가 만료되면 FileTomb는 그것을 멈추고 쓰기 가능한 레이어를 남겨 둘 뿐이며, 부활하면 다시 시작합니다. 멈춘 컨테이너는 보존 기간이 지난 뒤에야 삭제되며, 볼륨과 이미지는 삭제하지 않습니다.
 
 ## Docker 볼륨의 매장을 확인할 수 없음
 

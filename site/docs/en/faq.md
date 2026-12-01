@@ -2,7 +2,7 @@
 
 ## Why not just delete?
 
-Something you are not sure about cannot come back once deleted. Obituary buries it in the graveyard instead, kept 7 days by default, and `obit resurrect` puts it back at any time until then; only after retention is it really deleted. If an agent reaches for it within those seven days, Obituary tells it the grave number and the resurrect command on the spot (see [Grave notices](./grave-notices)).
+Something you are not sure about cannot come back once deleted. FileTomb buries it in the graveyard instead, kept 7 days by default, and `obit resurrect` puts it back at any time until then; only after retention is it really deleted. If an agent reaches for it within those seven days, FileTomb tells it the grave number and the resurrect command on the spot (see [Grave notices](./grave-notices)).
 
 ## macOS and Linux?
 
@@ -10,7 +10,7 @@ Yes. Both provide x64 / ARM64 command-line and background programs with a gravey
 
 ## Windows says "Windows protected your PC"?
 
-Obituary is not code-signed yet. If you download the archive with a browser, choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this, and all three check the archive's SHA-256 first.
+FileTomb is not code-signed yet. If you download the archive with a browser, choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this, and all three check the archive's SHA-256 first.
 
 ## Is there a small window on ARM64?
 
@@ -22,7 +22,7 @@ No. Automatic registration is off by default: what goes in is what an agent regi
 
 ## What if Git fails, or my `.gitignore` is very broad?
 
-Nothing is put at risk. Before registering anything, Obituary asks Git whether it is tracked; if Git cannot answer (not installed, timed out, a damaged repository), nothing is registered. Folders outside a Git repository are never registered automatically; only you or an agent can give them a lifespan with `obit mark`. A broad `.gitignore` only makes more things untracked: automatic registration still covers just the built-in rules and the `.obitrules` you trusted.
+Nothing is put at risk. Before registering anything, FileTomb asks Git whether it is tracked; if Git cannot answer (not installed, timed out, a damaged repository), nothing is registered. Folders outside a Git repository are never registered automatically; only you or an agent can give them a lifespan with `obit mark`. A broad `.gitignore` only makes more things untracked: automatic registration still covers just the built-in rules and the `.obitrules` you trusted.
 
 ## Could an agent pass my files off as its own and skip the proposal?
 

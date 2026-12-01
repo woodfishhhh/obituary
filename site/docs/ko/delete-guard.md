@@ -1,6 +1,6 @@
 # 삭제 가드
 
-에이전트가 홈 디렉터리나 전체 드라이브를 지우는 일은 더 이상 가정이 아닙니다. 삭제 가드를 켠 상태에서 에이전트가 `rm -rf build`, `rmdir`, `git clean -fdx`, `Remove-Item -Recurse` 같은 명령을 실행하면 Obituary가 실행을 중지하고 `obit rm -rf build` 같은 동등한 명령을 알려 줍니다. 에이전트가 그 명령을 사용하면 항목은 사라지지 않고 묘지로 이동하며 `obit resurrect <id>`로 되돌릴 수 있습니다.
+에이전트가 홈 디렉터리나 전체 드라이브를 지우는 일은 더 이상 가정이 아닙니다. 삭제 가드를 켠 상태에서 에이전트가 `rm -rf build`, `rmdir`, `git clean -fdx`, `Remove-Item -Recurse` 같은 명령을 실행하면 FileTomb가 실행을 중지하고 `obit rm -rf build` 같은 동등한 명령을 알려 줍니다. 에이전트가 그 명령을 사용하면 항목은 사라지지 않고 묘지로 이동하며 `obit resurrect <id>`로 되돌릴 수 있습니다.
 
 ```powershell
 obit init -g --guard-rm                 # Claude Code; add --agent codex for Codex. Off by default
@@ -8,19 +8,19 @@ obit init -g --guard-rm                 # Claude Code; add --agent codex for Cod
 
 삭제 가드는 `docker volume rm`, `docker volume remove`, `docker volume prune`, `docker compose down -v`(또는 `--volumes`), 단독 실행 파일 `docker-compose down -v`, 익명 볼륨까지 함께 지우는 `docker rm -v` / `docker container rm -v`, `docker system prune --volumes`를 인식합니다. `-fv`, `-vf` 같은 짧은 옵션 묶음도 인식하며, `-f v.yml`처럼 옵션 값에 들어 있는 `v`는 세지 않습니다. 단순한 `docker volume rm` 명령에 볼륨 이름이 명시된 경우에만 `obit bury --docker-volume`를 제안합니다. `docker rm -v`, `docker compose down -v`, `docker-compose down -v`를 거부할 때는 `-v`를 빼면 볼륨이 남는다는 점과, 데이터를 남기려면 먼저 직접 백업하라는 점을 안내합니다.
 
-삭제 가드는 WSL 배포판 전체와 가상 디스크(`ext4.vhdx`)를 영구 삭제하는 `wsl --unregister`(`wsl.exe`, 전체 경로, `=` 형식, `cmd /c` 및 `powershell -Command` 경유 호출 포함)도 차단합니다. Obituary는 WSL 배포판을 매장하거나 부활시키지 않으므로, 거부 안내에서는 수동 확인 전 백업 단계로 `wsl --export <distro> <backup.tar>`를 제시합니다. `wsl --list`, `wsl --status`, `wsl --export`, `wsl --terminate`, `wsl --shutdown` 같은 읽기 전용 또는 비파괴 명령은 그대로 통과합니다.
+삭제 가드는 WSL 배포판 전체와 가상 디스크(`ext4.vhdx`)를 영구 삭제하는 `wsl --unregister`(`wsl.exe`, 전체 경로, `=` 형식, `cmd /c` 및 `powershell -Command` 경유 호출 포함)도 차단합니다. FileTomb는 WSL 배포판을 매장하거나 부활시키지 않으므로, 거부 안내에서는 수동 확인 전 백업 단계로 `wsl --export <distro> <backup.tar>`를 제시합니다. `wsl --list`, `wsl --status`, `wsl --export`, `wsl --terminate`, `wsl --shutdown` 같은 읽기 전용 또는 비파괴 명령은 그대로 통과합니다.
 
-삭제 가드는 Podman의 데이터 삭제 명령도 차단합니다. 대상은 `podman volume rm`(또는 `remove`), `podman volume prune`, `podman compose down -v`, 단독 실행 파일 `podman-compose down -v`, `podman system prune --volumes`, `podman rm -v` / `podman container rm -v`, 그리고 이 컴퓨터의 모든 컨테이너, 이미지, Pod, 볼륨을 지우는 `podman system reset`입니다(`podman.exe`, 전체 경로, `--connection`·`--url`·`--root` 같은 전역 옵션, `-fv` 같은 짧은 옵션 묶음, `cmd /c` 및 `powershell -Command` 경유 호출 포함). Obituary는 Podman 볼륨을 매장하거나 부활시키지 않으며 이 명령들을 `obit bury --docker-volume`로 바꾸지도 않습니다. 거부 안내에서는 수동 확인 전 백업 단계로 `podman volume export <name> -o <backup.tar>`를 제시합니다. `podman volume ls`, `-v` 없는 `podman compose down`, `podman rm <container>`, `podman --version`, 그리고 `--help`·`--dry-run`·`--volumes=false`가 붙은 명령은 그대로 통과합니다.
+삭제 가드는 Podman의 데이터 삭제 명령도 차단합니다. 대상은 `podman volume rm`(또는 `remove`), `podman volume prune`, `podman compose down -v`, 단독 실행 파일 `podman-compose down -v`, `podman system prune --volumes`, `podman rm -v` / `podman container rm -v`, 그리고 이 컴퓨터의 모든 컨테이너, 이미지, Pod, 볼륨을 지우는 `podman system reset`입니다(`podman.exe`, 전체 경로, `--connection`·`--url`·`--root` 같은 전역 옵션, `-fv` 같은 짧은 옵션 묶음, `cmd /c` 및 `powershell -Command` 경유 호출 포함). FileTomb는 Podman 볼륨을 매장하거나 부활시키지 않으며 이 명령들을 `obit bury --docker-volume`로 바꾸지도 않습니다. 거부 안내에서는 수동 확인 전 백업 단계로 `podman volume export <name> -o <backup.tar>`를 제시합니다. `podman volume ls`, `-v` 없는 `podman compose down`, `podman rm <container>`, `podman --version`, 그리고 `--help`·`--dry-run`·`--volumes=false`가 붙은 명령은 그대로 통과합니다.
 
 ## 실제 실행 예
 
 삭제 가드를 켜면 훅이 Claude Code의 Bash 호출 `rm -rf build`을 받아 다음과 같이 응답합니다. `rm`은 실행되지 않습니다.
 
 ```json
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Obituary's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"FileTomb's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries."}}
 ```
 
-에이전트는 Obituary 명령으로 전환하고, 폴더는 묘지로 이동한 뒤 한 명령으로 되돌릴 수 있습니다.
+에이전트는 FileTomb 명령으로 전환하고, 폴더는 묘지로 이동한 뒤 한 명령으로 되돌릴 수 있습니다.
 
 ```console
 $ obit rm -rf build
@@ -33,7 +33,7 @@ $ obit resurrect --last
 
 ## 원칙
 
-- **거부하고 다시 쓰지 않습니다.** Obituary는 에이전트 명령을 바꾸지 않습니다. Claude Code는 바뀐 명령을 기준으로 권한을 확인하므로 원래 명령에 대한 `deny` 규칙이 무력화될 수 있습니다. 원래 실행을 거부하고 에이전트가 동등한 명령을 새로 내리게 하면 권한 규칙이 그대로 적용됩니다.
+- **거부하고 다시 쓰지 않습니다.** FileTomb는 에이전트 명령을 바꾸지 않습니다. Claude Code는 바뀐 명령을 기준으로 권한을 확인하므로 원래 명령에 대한 `deny` 규칙이 무력화될 수 있습니다. 원래 실행을 거부하고 에이전트가 동등한 명령을 새로 내리게 하면 권한 규칙이 그대로 적용됩니다.
 - **문자 그대로의 삭제는 중지합니다.** `rm`、`rmdir`、`git clean`、`Remove-Item`（`del`、`rd`、`ri` 같은 별칭 포함）가 `&&`、`||`、`;` 뒤, 파이프라인, `$(…)`, 서브셸, 조건문, 반복문 등 어떤 명령 위치에 나타나도 실행을 중지합니다. 예를 들어 `rm -rf build && npm run build`, `rm -rf build 2>/dev/null`, `git clean -fdx && npm ci`입니다. 문자열, 주석 또는 `echo` 인자 속 `rm`은 제외하며 `rm --help`, `git clean -n`, `Remove-Item -WhatIf` 같은 미리 보기 역시 제외합니다.
 - **실행 중 선택되는 대상은 먼저 나열합니다.** Bash의 `find -delete`, `find -exec rm`（`-execdir` 포함）, `xargs rm`, PowerShell의 `Get-ChildItem … | Remove-Item`는 다시 쓰지 않고 거부합니다. 먼저 일치 항목을 검토하고 명시적 경로를 `obit rm -- <path>...`에 하나씩 또는 묶어서 전달하세요. 검색이나 경로 목록만 만드는 `find`는 실행됩니다. `sudo rm`이나 `bash -c '…'` 같은 임의의 래퍼는 검사하지 않습니다.
 - **실제 삭제로 돌아가지 않습니다.** `obit rm`、`obit remove-item`、`obit git-clean`에 전달한 모든 경로는 매장됩니다. 드라이브 루트나 시스템 폴더, 사용자 프로필 등 거부되는 대상은 `rm` 형식으로 오류를 반환하고 종료 코드는 0이 아닙니다.

@@ -49,7 +49,7 @@ for (const l of locales) {
     `<link rel="canonical" href="${url(l)}" />`,
     alternates,
     `<meta property="og:type" content="website" />`,
-    `<meta property="og:site_name" content="Obituary" />`,
+    `<meta property="og:site_name" content="FileTomb" />`,
     `<meta property="og:locale" content="${l.html.replace("-", "_")}" />`,
     `<meta property="og:title" content="${esc(m.title)}" />`,
     `<meta property="og:description" content="${esc(m.ogDescription)}" />`,

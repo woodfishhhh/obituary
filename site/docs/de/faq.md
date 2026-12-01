@@ -2,15 +2,15 @@
 
 ## Warum nicht einfach löschen?
 
-Löschst du eine Datei endgültig und brauchst sie doch noch, kannst du sie nicht zurückholen. Obituary begräbt sie stattdessen auf dem Friedhof, standardmäßig für sieben Tage. Bis dahin kannst du sie mit `obit resurrect` jederzeit zurückholen. Erst nach Ablauf der Frist wird sie dauerhaft gelöscht. Greift ein Agent innerhalb der sieben Tage auf sie zu, erfährt er sofort die Grabnummer und den Befehl zum Wiederbeleben (siehe [Hinweise auf begrabene Dateien](./grave-notices)).
+Löschst du eine Datei endgültig und brauchst sie doch noch, kannst du sie nicht zurückholen. FileTomb begräbt sie stattdessen auf dem Friedhof, standardmäßig für sieben Tage. Bis dahin kannst du sie mit `obit resurrect` jederzeit zurückholen. Erst nach Ablauf der Frist wird sie dauerhaft gelöscht. Greift ein Agent innerhalb der sieben Tage auf sie zu, erfährt er sofort die Grabnummer und den Befehl zum Wiederbeleben (siehe [Hinweise auf begrabene Dateien](./grave-notices)).
 
-## Läuft Obituary unter macOS und Linux?
+## Läuft FileTomb unter macOS und Linux?
 
 Ja. Beide Systeme haben Kommandozeilen- und Hintergrundprogramme für x64 und ARM64, mit Friedhof, Wiederbelebung und automatischem Begraben. Fällige Einträge prüft unter macOS launchd, unter Linux ein systemd-Benutzertimer. Auch die Agenten-Hooks stoßen bei Bedarf eine Prüfung an. Siehe [Schnellstart](./index). Unter Windows und Linux aktiviert `graveyard.mode = "recycle"` den Systempapierkorb. Stelle die Dateien dort wieder her, nicht mit `obit resurrect`. Unter macOS gibt es nur den Friedhof.
 
 ## Windows meldet, der Computer sei geschützt worden. Was tun?
 
-Obituary ist noch nicht codesigniert. Erscheint die Meldung nach dem Download des Archivs im Browser, wähle „Weitere Informationen → Trotzdem ausführen“. Bei Scoop, winget und dem Installationsskript erscheint sie normalerweise nicht. Alle drei prüfen vorher die SHA-256-Prüfsumme des Archivs.
+FileTomb ist noch nicht codesigniert. Erscheint die Meldung nach dem Download des Archivs im Browser, wähle „Weitere Informationen → Trotzdem ausführen“. Bei Scoop, winget und dem Installationsskript erscheint sie normalerweise nicht. Alle drei prüfen vorher die SHA-256-Prüfsumme des Archivs.
 
 ## Gibt es ein kleines Fenster auf ARM64?
 
@@ -22,7 +22,7 @@ Nein. Die automatische Registrierung ist standardmäßig aus. Registriert wird n
 
 ## Was passiert, wenn Git ausfällt oder meine `.gitignore` sehr viele Dateien ausschließt?
 
-Obituary fragt vor der Registrierung bei Git nach, ob es das Objekt bereits verfolgt. Kann Git nicht antworten, etwa weil es fehlt, das Zeitlimit abläuft oder das Repository beschädigt ist, wird nichts registriert. Ordner außerhalb eines Git-Repositorys werden nie automatisch registriert. Nur du oder der Agent können ihnen mit `obit mark` eine Lebensdauer geben. Eine weit gefasste `.gitignore` lässt lediglich mehr Dateien unversioniert; automatisch registriert wird weiterhin nur nach den eingebauten Regeln und einer von dir als vertrauenswürdig bestätigten `.obitrules`.
+FileTomb fragt vor der Registrierung bei Git nach, ob es das Objekt bereits verfolgt. Kann Git nicht antworten, etwa weil es fehlt, das Zeitlimit abläuft oder das Repository beschädigt ist, wird nichts registriert. Ordner außerhalb eines Git-Repositorys werden nie automatisch registriert. Nur du oder der Agent können ihnen mit `obit mark` eine Lebensdauer geben. Eine weit gefasste `.gitignore` lässt lediglich mehr Dateien unversioniert; automatisch registriert wird weiterhin nur nach den eingebauten Regeln und einer von dir als vertrauenswürdig bestätigten `.obitrules`.
 
 ## Kann ein Agent meine Dateien als seine eigenen ausgeben und so den Vorschlag umgehen?
 

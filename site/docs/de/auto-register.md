@@ -1,16 +1,16 @@
 # Welche Dateien registriert werden
 
-## Der Agent und du entscheiden; Obituary begräbt pünktlich
+## Der Agent und du entscheiden; FileTomb begräbt pünktlich
 
-Der Agent und du entscheiden, was in Obituary gelangt (standardmäßig `[proposals] mode = "off"`):
+Der Agent und du entscheiden, was in FileTomb gelangt (standardmäßig `[proposals] mode = "off"`):
 
 - **Der Agent registriert seine eigenen Ergebnisse.** Für Debug-Skripte, Logs und Screenshots setzt er mit `obit mark <path> 2d` eine Lebensdauer, erstellt mit `obit mktemp 1d` temporären Platz und begräbt mit `obit bury`, was er nicht sicher behalten muss. `obit init` erklärt dem Agenten diese Regeln.
-- **Du fügst über das Kontextmenü hinzu.** Klicke im Explorer, Finder, Nautilus oder Dolphin mit der rechten Maustaste auf Dateien oder Ordner, wähle „Add to Obituary“ und dann 1, 7 oder 30 Tage oder „Bury now (recoverable)“. Siehe [Fenster, Tray und Kontextmenü](./desktop).
+- **Du fügst über das Kontextmenü hinzu.** Klicke im Explorer, Finder, Nautilus oder Dolphin mit der rechten Maustaste auf Dateien oder Ordner, wähle „Add to FileTomb“ und dann 1, 7 oder 30 Tage oder „Bury now (recoverable)“. Siehe [Fenster, Tray und Kontextmenü](./desktop).
 - **Ordnerrichtlinien** geben Ordnern wie Downloads eine Lebensdauer. Siehe [Ordnerrichtlinien](./folder-policies).
 
 Registrierte Einträge werden bei Ablauf begraben und können sieben Tage lang unverändert wiederbelebt werden. Nichts anderes wird automatisch aufgenommen.
 
-- **Aufräumen am Sitzungsende.** Wenn ein Claude-Code- oder Codex-Agent stoppt, listet Obituary die in dieser Sitzung erstellten, noch nicht eingeordneten Dateien auf. Der Agent soll Debug-Skripten, Logs und Screenshots eine Lebensdauer geben oder sie begraben, während die Ergebnisse bleiben. Höchstens einmal pro Sitzung; ohne Einträge bleibt es still. Andere Agenten erhalten den Hinweis beim nächsten Sitzungsstart. `[hooks] session_cleanup = false` schaltet ihn aus.
+- **Aufräumen am Sitzungsende.** Wenn ein Claude-Code- oder Codex-Agent stoppt, listet FileTomb die in dieser Sitzung erstellten, noch nicht eingeordneten Dateien auf. Der Agent soll Debug-Skripten, Logs und Screenshots eine Lebensdauer geben oder sie begraben, während die Ergebnisse bleiben. Höchstens einmal pro Sitzung; ohne Einträge bleibt es still. Andere Agenten erhalten den Hinweis beim nächsten Sitzungsstart. `[hooks] session_cleanup = false` schaltet ihn aus.
 - **Beim Upgrade von einer älteren Version** wird diese Einstellung einmalig ausgeschaltet. Zuvor automatisch registrierte Abhängigkeiten, Build-Ausgaben und Caches bleiben am Ort und erhalten keine Lebensdauer.
 
 ## Automatische Registrierung aktivieren, wenn Sie es wünschen
@@ -38,7 +38,7 @@ obit extend 12 1w        # keep it longer
 - **Vor dem Begräbnis wird Git erneut gefragt.** Ein per Regel oder Vorschlag registrierter Eintrag wird nicht begraben, wenn er bei Ablauf bereits committet ist.
 - **Vorschläge laufen selbst ab.** Committete oder gelöschte Einträge verschwinden; leere Vorschläge werden zurückgezogen, im Auditprotokoll vermerkt und nicht als Ablehnung gezählt.
 
-Volumes werden nie automatisch registriert. Obituary verarbeitet nur ausdrücklich registrierte oder begrabene Docker-Volumes; bei Podman werden ausschließlich eigenständige Nicht-Pod-Container verwaltet, Pods, Images, Volumes und Netzwerke bleiben unangetastet.
+Volumes werden nie automatisch registriert. FileTomb verarbeitet nur ausdrücklich registrierte oder begrabene Docker-Volumes; bei Podman werden ausschließlich eigenständige Nicht-Pod-Container verwaltet, Pods, Images, Volumes und Netzwerke bleiben unangetastet.
 
 ## Regeln
 

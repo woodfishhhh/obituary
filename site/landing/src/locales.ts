@@ -18,7 +18,7 @@ export type Lang = (typeof locales)[number]["id"];
 export type Locale = (typeof locales)[number];
 
 export const localeOf = (id: Lang): Locale => locales.find((l) => l.id === id)!;
-export const siteOrigin = "https://obituary.woodfish.site";
+export const siteOrigin = "https://filetomb.woodfish.site";
 // The page's language is the one in <html lang>; the built pages carry it, and dev takes ?lang=.
 export const langFromHtml = (html: string): Lang => locales.find((l) => l.html === html)?.id ?? "en";
 

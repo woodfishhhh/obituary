@@ -1,6 +1,8 @@
 # 快速開始
 
-Obituary 為檔案和資料夾設定壽命。壽命到期後，它們會被下葬到墓地；在保留期內（預設 7 天）隨時可以復活，只有過了保留期才會真正刪除。它是為 AI agent 打造的：agent 產生的除錯指令碼、日誌、截圖和測試輸出，從建立的那一刻起就帶有壽命。沒有人需要記得清理，agent 的 `rm -rf` 也不再把任何東西永久摧毀。
+文件墓碑為檔案和資料夾設定壽命。壽命到期後，它們會被下葬到墓地；在保留期內（預設 7 天）隨時可以復活，只有過了保留期才會真正刪除。它是為 AI agent 打造的：agent 產生的除錯指令碼、日誌、截圖和測試輸出，從建立的那一刻起就帶有壽命。沒有人需要記得清理，agent 的 `rm -rf` 也不再把任何東西永久摧毀。
+
+> **FileTomb（文件墓碑，原 Obituary）** — CLI 命令仍為 `obit`，設定檔、資料目錄與 MCP 工具均完全相容 1.x。
 
 ## 1. 安裝
 
@@ -15,10 +17,10 @@ Windows 10 / 11、macOS 和 Linux（x64 和 ARM64）：
 | 檔案管理員的右鍵選單與下葬日期 | 檔案總管 | Finder：快速動作、日期標籤 | Nautilus：指令稿 · Dolphin：選單、日期標籤 |
 | 資源回收筒模式 | 有 | 僅墓地 | 有 |
 
-**最簡單的方法：讓 agent 幫你處理。** 把這句話傳給你使用的 agent（Claude Code、Codex、Cursor……都可以）。它會安裝 Obituary、連接到自己，並在需要你決定的地方停下來：
+**最簡單的方法：讓 agent 幫你處理。** 把這句話傳給你使用的 agent（Claude Code、Codex、Cursor……都可以）。它會安裝 FileTomb、連接到自己，並在需要你決定的地方停下來：
 
 ```text
-Read https://obituary.woodfish.site/agent-install.md and follow it to install Obituary and connect it to yourself.
+Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
 ```
 
 **手動安裝：** 在下方選擇你的作業系統，然後執行 `obit doctor` 檢查安裝結果。
@@ -43,9 +45,9 @@ bash install.sh
 
 在 macOS 首次使用時，請執行 `obit --version` 和 `obitd --help`。如果 Gatekeeper 要求核准，請開啟「系統設定 → 隱私權與安全性」，對每個已核對來源的執行檔選擇「強制打開」，然後重試命令。
 
-在 WSL 中，請把專案和 agent 設定放在 Linux 原生目錄（如 `~/projects`）。`/mnt/c` 等 DrvFS 掛載磁碟可能不支援安裝所需的安全重新命名。磁碟上的檔案只用 Windows 版 Obituary 設定壽命、下葬與復活，不要交給兩份帳本。
+在 WSL 中，請把專案和 agent 設定放在 Linux 原生目錄（如 `~/projects`）。`/mnt/c` 等 DrvFS 掛載磁碟可能不支援安裝所需的安全重新命名。磁碟上的檔案只用 Windows 版 FileTomb 設定壽命、下葬與復活，不要交給兩份帳本。
 
-在 Docker 中，若容器的 overlayfs 無法提供持久的檔案識別碼，`obit mark` 會拒絕登記，檔案留在原處。若要讓到期下葬的檔案能夠復活，請把檔案和 Obituary 資料目錄放在支援持久識別碼的磁碟區或繫結掛載中，例如 ext4 目錄。
+在 Docker 中，若容器的 overlayfs 無法提供持久的檔案識別碼，`obit mark` 會拒絕登記，檔案留在原處。若要讓到期下葬的檔案能夠復活，請把檔案和 FileTomb 資料目錄放在支援持久識別碼的磁碟區或繫結掛載中，例如 ext4 目錄。
 
 ### Windows
 
@@ -58,7 +60,7 @@ scoop install obituary
 
 ```powershell [winget]
 # In review, available once approved
-winget install woodfishhhh.Obituary
+winget install woodfishhhh.FileTomb
 ```
 
 ```powershell [Install script]
@@ -72,7 +74,7 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 - 三種方式都會從 GitHub 發行版下載同一個壓縮檔，並在解壓縮前核對 SHA-256；不一致就會停止安裝。
 - 程式碼簽署：由 [SignPath.io](https://about.signpath.io/) 提供免費程式碼簽署，憑證由 [SignPath Foundation](https://signpath.org/) 提供。請參閱[程式碼簽署政策](code-signing)和[隱私政策](privacy)。
-- Obituary 目前尚未簽署程式碼。如果用瀏覽器下載壓縮檔，Windows 可能顯示「Windows 已保護你的電腦」；請選擇「更多資訊 → 仍要執行」。Scoop、winget 和安裝指令碼通常不會觸發這個提示。
+- FileTomb 目前尚未簽署程式碼。如果用瀏覽器下載壓縮檔，Windows 可能顯示「Windows 已保護你的電腦」；請選擇「更多資訊 → 仍要執行」。Scoop、winget 和安裝指令碼通常不會觸發這個提示。
 - 小視窗 `obit-gui.exe` 需要 WebView2 執行階段（Windows 11 內建，多數 Windows 10 電腦也已具備），目前只有 x64 版本；ARM64 版本提供命令列和系統匣。
 然後檢查安裝：
 
@@ -127,8 +129,8 @@ obit resurrect --last        # undo the last deletion
 | 把 agent 的 `rm -rf` 變成可以復原的下葬 | [刪除護欄](./delete-guard) |
 | agent 觸及已下葬檔案時會發生什麼 | [墓地通知](./grave-notices) |
 | 為下載和桌面等資料夾設定壽命 | [資料夾策略](./folder-policies) |
-| 不使用命令列也能使用 Obituary | [小視窗、系統匣和內容功能表](./desktop) |
+| 不使用命令列也能使用 FileTomb | [小視窗、系統匣和內容功能表](./desktop) |
 | 工作階段中啟動的 Docker 與 Podman 容器、Docker 本機資料卷 | [Docker 與 Podman 容器與資料卷](./docker) |
 | 所有命令 | [命令](./commands) |
-| 移除 Obituary | [解除安裝](./uninstall) |
+| 移除 FileTomb | [解除安裝](./uninstall) |
 | 其他內容 | [常見問題](./faq) |

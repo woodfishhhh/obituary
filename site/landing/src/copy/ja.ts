@@ -5,25 +5,25 @@ import type { Strings } from "./types";
 // 日本語。用語は README.ja.md に合わせる（埋葬・墓地・復活・寿命・期限切れ・登録・削除ガード・永久削除）。
 export const ja: Strings = {
   meta: {
-    title: "Obituary — AI エージェントのごみ箱",
-    description: "Obituary — AI エージェントのごみ箱。AI が残したものは期限が来ると自動で片づき、AI が削除したものは 7 日間取り戻せます。削除ガードが rm -rf を復活できる埋葬に変える Windows 向けツールです。",
+    title: "FileTomb — AI コーディングエージェントのためのごみ箱と寿命ガード",
+    description: "FileTomb — AI コーディングエージェントのためのごみ箱と寿命ガード。AI が残したものは期限が来ると自動で片づき、AI が削除したものは 7 日間取り戻せます。削除ガードが rm -rf を復活できる埋葬に変えます。",
     ogDescription: "AI が残したものは期限が来ると自動で片づき、AI が削除したものは 7 日間取り戻せます。インストールしておけば、あとは気にする必要はありません。",
-    noscript: "Obituary — AI エージェントのごみ箱：ファイルとフォルダーに寿命を設定し、期限が来たら墓地へ埋葬して、保持期間中はいつでも復活できます。",
+    noscript: "FileTomb — AI コーディングエージェントのためのごみ箱と寿命ガード：ファイルとフォルダーに寿命を設定し、期限が来たら墓地へ埋葬して、保持期間中はいつでも復活できます。",
     noscriptDocs: "ドキュメントを読む",
   },
   a11y: {
     skip: "本文へスキップ",
     mainNav: "メイン",
     footerNav: "フッター",
-    brand: "Obituary",
-    values: "Obituary にできること",
-    wordmark: "Obituary 讣告",
+    brand: "FileTomb",
+    values: "FileTomb にできること",
+    wordmark: "FileTomb 文件墓碑",
     language: "言語",
     hint: { text: "このページは日本語でも読めます。", go: "日本語で見る", close: "閉じる" },
   },
   nav: { blog: "ブログ", why: "なぜ", life: "ライフサイクル", window: "小さなウィンドウ", install: "インストール", docs: "ドキュメント" },
   hero: {
-    tagline: { before: "Obituary — AI エージェントの", words: ["ごみ箱", "門番", "元に戻すボタン", "お掃除係"], after: "", label: "Obituary — AI エージェントのごみ箱" },
+    tagline: { before: "FileTomb — AI エージェントの", words: ["ごみ箱", "門番", "元に戻すボタン", "お掃除係"], after: "", label: "FileTomb — AI コーディングエージェントのためのごみ箱と寿命ガード" },
     before: "AI が作ったファイルに",
     sparkle: "寿命",
     after: "を。",
@@ -32,9 +32,10 @@ export const ja: Strings = {
     systemLabel: "OS を選ぶ",
     secondary: "ドキュメントを読む",
     terms: { windows: "Windows 10 と 11、MIT ライセンス", macos: "macOS（Apple シリコンと Intel）、MIT ライセンス", linux: "Linux（x64 と ARM64）、MIT ライセンス" } as Record<Os, string>,
+    compat: "FileTomb（旧名 Obituary）— CLI コマンドは obit のまま、1.x と完全互換",
   },
   demo: {
-    label: "Obituary の小さなウィンドウを実際に操作できるデモです。ファイルにカーソルを重ねると寿命が分かり、クリックで選んで延長でき、後の日へドラッグできます。サンプルデータです。",
+    label: "FileTomb の小さなウィンドウを実際に操作できるデモです。ファイルにカーソルを重ねると寿命が分かり、クリックで選んで延長でき、後の日へドラッグできます。サンプルデータです。",
     card: { path: "元のパス", left: "残り", life: "寿命", expires: "期限", purges: "永久削除", buried: "埋葬", size: "サイズ", hint: "クリックで選択し、延長または対象から外す" },
     tips: ["カーソルを重ねるかタップして寿命を見る", "クリックして延長", "後の日へドラッグ"],
   },
@@ -46,7 +47,7 @@ export const ja: Strings = {
       { title: "もう少し管理したいとき", line: "右クリックでファイルを追加したり、Downloads フォルダーにポリシーを設定したり、設定で自動登録をオンにしたりできます。" },
     ],
     agents: ["Claude Code", "Codex", "その他のエージェント"],
-    obit: "Obituary",
+    obit: "FileTomb",
     obitNote: "削除を止めて、同等のコマンドを示す",
     grave: "墓地",
     graveNote: "既定で 7 日間保持",
@@ -59,7 +60,7 @@ export const ja: Strings = {
     endDone: "保持期間が終わり、永久削除",
   },
   story: {
-    head: "エージェントに散らかされて、Obituary は生まれた",
+    head: "エージェントに散らかされて、FileTomb は生まれた",
     cards: {
       mess: {
         title: "エージェントは、人が片づけるより速く散らかす",
@@ -70,7 +71,7 @@ export const ja: Strings = {
       },
       notice: {
         title: "まだ必要か分からない？ まず埋葬",
-        line: "7 日のあいだにエージェントがまた必要としたら、Obituary がその場で番号と復活コマンドを伝えます。",
+        line: "7 日のあいだにエージェントがまた必要としたら、FileTomb がその場で番号と復活コマンドを伝えます。",
         call: "エージェントが読む",
       },
       guard: {
@@ -116,12 +117,12 @@ export const ja: Strings = {
       graveyard: "埋葬済みで、まだ復活できるもの。復活は元の場所へ戻して上書きせず、本当に削除されるのは永久削除のときだけです。",
       decisions: "埋葬できなかったものは理由が示され、ワンクリックで再試行できます。自動登録をオンにすると、提案もここで承認を待ちます。",
     } as Record<PageId, string>,
-    alt: (look: string, page: string) => `Obituary の小さなウィンドウ、「${look}」表示の「${page}」ページ（サンプルデータ）`,
+    alt: (look: string, page: string) => `FileTomb の小さなウィンドウ、「${look}」表示の「${page}」ページ（サンプルデータ）`,
   },
   table: {
-    head: "エージェントがすること、Obituary がその次にすること",
+    head: "エージェントがすること、FileTomb がその次にすること",
     agentCol: "エージェント",
-    obitCol: "Obituary",
+    obitCol: "FileTomb",
     rows: [
       { agent: "rm -rf build", obit: "削除ガードがオンなら止めて、代わりに obit rm -rf build を示します。対象は墓地へ移り、元に戻せます。" },
       { agent: "obit mark debug.log 2d", obit: "2 日後に埋葬され、その後 7 日間は元のまま復活できます。" },
@@ -130,7 +131,7 @@ export const ja: Strings = {
     ],
     promisesHead: "3 つの約束",
     promises: [
-      { title: "Git 追跡のファイルには触れない", line: "Obituary は Git が追跡しているファイルを自分では登録しません。追跡中のファイルが 1 つでもあるフォルダーは、丸ごと対象外です。" },
+      { title: "Git 追跡のファイルには触れない", line: "FileTomb は Git が追跡しているファイルを自分では登録しません。追跡中のファイルが 1 つでもあるフォルダーは、丸ごと対象外です。" },
       { title: "7 日間は復活できる", line: "埋葬したものは既定で 7 日間保持され、その間は obit resurrect で元のまま戻せます（ごみ箱モードにした場合を除く）。" },
       { title: "何を入れるかは、あなたとエージェントが決める", line: "既定では何も自動では入りません。入るのはエージェントが登録したものと、あなたが右クリックで追加したものだけ。自動登録は自分でオンにします。" },
     ],
@@ -141,15 +142,15 @@ export const ja: Strings = {
     global: "現在のユーザー用に実行します",
   },
   community: {
-    head: "Obituary を一緒によくする",
+    head: "FileTomb を一緒によくする",
     lead: "issue と PR を歓迎します。いちばん嬉しいのは修正つきの issue です。問題を見つけ、ついでに直せば、あなたのアバターがここに並びます。",
     next: "次はあなた",
     howTo: "参加のしかた",
     stars: "Star の推移",
-    starHistoryAlt: "Obituary リポジトリの Star 数の推移",
+    starHistoryAlt: "FileTomb リポジトリの Star 数の推移",
     qqHead: "QQ ユーザーグループ",
     qqLine: "中国語でのやり取りが中心です。QR コードを読み取るか、QQ でグループ番号を検索してください。",
-    qqAlt: "Obituary の QQ グループの QR コード、グループ番号 1135603207",
+    qqAlt: "FileTomb の QQ グループの QR コード、グループ番号 1135603207",
   },
   install: {
     head: "インストール",
@@ -158,7 +159,7 @@ export const ja: Strings = {
     payoff: "インストールしたら、エージェントを再起動します。エージェントが書くログやスクリーンショットには寿命が付き、期限が来ると埋葬され、7 日間は復活できます。削除ガードをオンにすれば、rm -rf は復活できる obit rm -rf に置き換わります。",
     updateHead: "更新とアンインストール",
     update: {
-      windows: "更新：scoop update obituary、winget upgrade woodfishhhh.Obituary、またはインストールスクリプトをもう一度実行します。obit update で現在のバージョンと使うべきコマンドが分かります。",
+      windows: "更新：scoop update obituary、winget upgrade woodfishhhh.FileTomb、またはインストールスクリプトをもう一度実行します。obit update で現在のバージョンと使うべきコマンドが分かります。",
       macos: "更新：brew upgrade --cask obituary、またはインストールスクリプトをもう一度実行します。obit update で現在のバージョンと最新バージョンが分かります。",
       linux: "更新：インストールスクリプトをもう一度実行します。obit update で現在のバージョンと最新バージョンが分かります。",
     } as Record<Os, string>,

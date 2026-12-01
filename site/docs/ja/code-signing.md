@@ -7,7 +7,7 @@
 - リリースの配布アーカイブに含まれる `obit.exe`、`obitd.exe`、`obit-gui.exe`。
 - GitHub Actions のリリースワークフロー（[`release.yml`](https://github.com/woodfishhhh/obituary/blob/main/.github/workflows/release.yml)）が、このリポジトリのタグ付きコミットからのみ、これらのプログラムを自動ビルドします。ビルドスクリプトと CI の設定も同じリポジトリにあります。
 - 署名要求は、以下の承認担当者が一件ずつ手動で承認します。
-- ファイルの「プロパティ」→「詳細」で、製品名「Obituary 讣告」とバージョンを確認できます。
+- ファイルの「プロパティ」→「詳細」で、製品名「FileTomb 文件墓碑」とバージョンを確認できます。
 
 ## チームの役割
 

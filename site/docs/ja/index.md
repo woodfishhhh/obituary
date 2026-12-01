@@ -1,6 +1,8 @@
 # クイックスタート
 
-Obituary はファイルとフォルダーに寿命を設定します。寿命が切れると墓地に埋葬されます。保管期間（既定では 7 日間）中ならいつでも復活でき、本当に削除されるのはその後です。AI エージェント向けに作られているため、エージェントが作成するデバッグスクリプト、ログ、スクリーンショット、テスト出力には作成時点から寿命が付きます。片付けを覚えておく必要はなく、エージェントの `rm -rf` で何かが永久に失われることもありません。
+FileTomb はファイルとフォルダーに寿命を設定します。寿命が切れると墓地に埋葬されます。保管期間（既定では 7 日間）中ならいつでも復活でき、本当に削除されるのはその後です。AI エージェント向けに作られているため、エージェントが作成するデバッグスクリプト、ログ、スクリーンショット、テスト出力には作成時点から寿命が付きます。片付けを覚えておく必要はなく、エージェントの `rm -rf` で何かが永久に失われることもありません。
+
+> **FileTomb（旧名 Obituary）** — CLI コマンドは `obit` のままで、設定ファイル・データディレクトリ・MCP ツールは 1.x と完全に互換性があります。
 
 ## 1. インストール
 
@@ -15,10 +17,10 @@ Windows 10 / 11、macOS、Linux（x64 と ARM64）：
 | ファイルマネージャーのコンテキストメニューと埋葬日 | エクスプローラー | Finder: クイックアクション、日付タグ | Nautilus: スクリプト · Dolphin: メニュー、日付タグ |
 | ごみ箱モード | あり | 墓地のみ | あり |
 
-**簡単な方法：エージェントに任せる。** 使用中のエージェント（Claude Code、Codex、Cursor など）にこの文を送ってください。Obituary をインストールして自分自身に接続し、あなたの判断が必要なところで停止します。
+**簡単な方法：エージェントに任せる。** 使用中のエージェント（Claude Code、Codex、Cursor など）にこの文を送ってください。FileTomb をインストールして自分自身に接続し、あなたの判断が必要なところで停止します。
 
 ```text
-Read https://obituary.woodfish.site/agent-install.md and follow it to install Obituary and connect it to yourself.
+Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
 ```
 
 **手動で:** 以下からオペレーティングシステムを選び、`obit doctor` を実行してインストールを確認します。
@@ -45,7 +47,7 @@ macOS で初めて使うときは、`obit --version` と `obitd --help` を実�
 
 WSL では、プロジェクトとエージェントの設定を `~/projects` など Linux ネイティブのディレクトリに置いてください。`/mnt/c` などの DrvFS マウントでは、インストールに必要な安全な名前変更ができない場合があります。これらのドライブ上のファイルの寿命設定・埋葬・復活には Windows 版のみを使用してください。
 
-Docker コンテナの overlayfs が永続的なファイル識別子を提供できない場合、`obit mark` は登録を拒否し、ファイルは元の場所に残ります。期限が切れたファイルを復活できるようにするには、ファイルと Obituary のデータディレクトリを、ext4 など永続的な識別子を提供するファイルシステムのボリュームまたはバインドマウントに置いてください。
+Docker コンテナの overlayfs が永続的なファイル識別子を提供できない場合、`obit mark` は登録を拒否し、ファイルは元の場所に残ります。期限が切れたファイルを復活できるようにするには、ファイルと FileTomb のデータディレクトリを、ext4 など永続的な識別子を提供するファイルシステムのボリュームまたはバインドマウントに置いてください。
 
 ### Windows
 
@@ -58,7 +60,7 @@ scoop install obituary
 
 ```powershell [winget]
 # In review, available once approved
-winget install woodfishhhh.Obituary
+winget install woodfishhhh.FileTomb
 ```
 
 ```powershell [Install script]
@@ -72,7 +74,7 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 - 3 つとも GitHub リリースから同じアーカイブをダウンロードし、展開前に SHA-256 を検証します。一致しなければインストールを停止します。
 - コード署名：無料のコード署名は [SignPath.io](https://about.signpath.io/) が提供し、証明書は [SignPath Foundation](https://signpath.org/) が提供します。[コード署名ポリシー](code-signing)と[プライバシーポリシー](privacy)を参照してください。
-- Obituary はまだコード署名されていません。ブラウザーでアーカイブをダウンロードすると、Windows が「Windows によって PC が保護されました」と表示することがあります。「詳細情報 → 実行」を選択してください。Scoop、winget、インストールスクリプトでは通常表示されません。
+- FileTomb はまだコード署名されていません。ブラウザーでアーカイブをダウンロードすると、Windows が「Windows によって PC が保護されました」と表示することがあります。「詳細情報 → 実行」を選択してください。Scoop、winget、インストールスクリプトでは通常表示されません。
 - 小さなウィンドウ `obit-gui.exe` には WebView2 ランタイムが必要です（Windows 11 には組み込まれており、ほとんどの Windows 10 にもあります）。x64 専用で、ARM64 ビルドにはコマンドラインとトレイがあります。
 続いてインストールを確認します。
 
@@ -127,8 +129,8 @@ obit resurrect --last        # undo the last deletion
 | エージェントの `rm -rf` を取り消せる埋葬に変える方法 | [削除ガード](./delete-guard) |
 | エージェントが埋葬されたファイルにアクセスしたときの動作 | [墓地からの通知](./grave-notices) |
 | Downloads や Desktop などのフォルダーに設定する寿命 | [フォルダーポリシー](./folder-policies) |
-| コマンドラインを使わずに Obituary を使う方法 | [ウィンドウ、トレイ、コンテキストメニュー](./desktop) |
+| コマンドラインを使わずに FileTomb を使う方法 | [ウィンドウ、トレイ、コンテキストメニュー](./desktop) |
 | セッション中に起動した Docker・Podman コンテナ、Docker ボリューム | [Docker・Podman コンテナーとボリューム](./docker) |
 | すべてのコマンド | [コマンド一覧](./commands) |
-| Obituary の削除 | [アンインストール](./uninstall) |
+| FileTomb の削除 | [アンインストール](./uninstall) |
 | その他 | [よくある質問](./faq) |

@@ -1,6 +1,6 @@
 <!-- @content -->
 
-::: details ¿Aún no tienes Obituary?
+::: details ¿Aún no tienes FileTomb?
 
 Descarga y revisa el script antes de ejecutarlo.
 

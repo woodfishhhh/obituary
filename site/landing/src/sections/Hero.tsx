@@ -83,6 +83,7 @@ export function Hero({ c }: { c: Copy }) {
             ))}
           </div>
           <p className="mt-3 text-sm text-muted"><Swap texts={osList.map((o) => h.terms[o])} active={active} /></p>
+          <p className="mt-1.5 text-xs text-muted">{h.compat}</p>
         </div>
       </div>
 

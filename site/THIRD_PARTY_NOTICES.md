@@ -39,7 +39,7 @@ SOFTWARE.
 ## React Bits components (MIT + Commons Clause)
 
 These files were copied from React Bits. They are covered by the
-licence below, not by Obituary's MIT licence: they may be used and changed as
+licence below, not by FileTomb's MIT licence: they may be used and changed as
 part of a website or product, but not sold or redistributed on their own.
 
 - `landing/src/components/reactbits/CountUp.tsx`
@@ -86,7 +86,7 @@ SOFTWARE.
 The agent logos on the landing page (`landing/src/agents.ts`) are SVG files
 from the `@lobehub/icons-static-svg` package (lobe-icons), used unaltered and
 installed from npm at build time. Each mark remains the trademark of its owner;
-it is shown only to say which agents Obituary can connect to.
+it is shown only to say which agents FileTomb can connect to.
 
 | Agent | File |
 |---|---|
@@ -126,7 +126,7 @@ Copyright (c) 2023 LobeHub
 Four agents have no mark in that package. Their own marks are in
 `landing/src/assets/agents/`, used unaltered (Oh My Pi's light mark sits on a
 dark tile; the file is not recoloured). Each is the trademark of its owner,
-shown only to say that Obituary can connect to that agent (nominative use).
+shown only to say that FileTomb can connect to that agent (nominative use).
 
 | Agent | File | Source |
 |---|---|---|

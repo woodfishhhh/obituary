@@ -1,6 +1,8 @@
 # 快速开始
 
-讣告给文件和文件夹设寿命。寿命一到，东西下葬进墓地；保留期内（默认 7 天）随时可以复活，过了保留期才真正删除。它为 AI agent 设计：agent 生成的调试脚本、日志、截图、测试产物，从生成那一刻起就带着寿命，用不着它「记得清理」，也不会被 `rm -rf` 误删。
+文件墓碑给文件和文件夹设寿命。寿命一到，东西下葬进墓地；保留期内（默认 7 天）随时可以复活，过了保留期才真正删除。它为 AI agent 设计：agent 生成的调试脚本、日志、截图、测试产物，从生成那一刻起就带着寿命，用不着它「记得清理」，也不会被 `rm -rf` 误删。
+
+> **FileTomb（文件墓碑，原 Obituary）** — CLI 命令仍为 `obit`，配置文件、数据目录与 MCP 工具均完全兼容 1.x。
 
 ## 1. 安装
 
@@ -15,10 +17,10 @@
 | 文件管理器里的右键菜单和下葬日期 | 资源管理器 | Finder：快速操作、日期标签 | Nautilus：脚本 · Dolphin：菜单、日期标签 |
 | 回收站模式 | 有 | 只用墓地 | 有 |
 
-**最省事：让 agent 帮你装。** 把这句话发给你正在用的 agent（Claude Code、Codex、Cursor……都行），它会装好讣告、接到自己身上，要你拍板的地方会停下来问你：
+**最省事：让 agent 帮你装。** 把这句话发给你正在用的 agent（Claude Code、Codex、Cursor……都行），它会装好文件墓碑、接到自己身上，要你拍板的地方会停下来问你：
 
 ```text
-读 https://obituary.woodfish.site/agent-install.md ，照里面的步骤帮我安装讣告并接入你自己。
+读 https://filetomb.woodfish.site/agent-install.md ，照里面的步骤帮我安装文件墓碑并接入你自己。
 ```
 
 **自己装**：按操作系统选择安装方式，装好后执行 `obit doctor` 体检。
@@ -43,9 +45,9 @@ bash install.sh
 
 macOS 首次使用先运行 `obit --version` 和 `obitd --help`。若系统要求确认开发者，在「系统设置 → 隐私与安全性」为已核对来源的两个程序分别点「仍要打开」，再重试命令。
 
-在 WSL 中，把项目和 agent 配置放在 Linux 原生目录（如 `~/projects`）。`/mnt/c` 等 DrvFS 挂载盘可能不支持安装所需的安全改名。盘上的文件只用 Windows 版讣告设寿命、下葬和复活，不要交给两个账本。
+在 WSL 中，把项目和 agent 配置放在 Linux 原生目录（如 `~/projects`）。`/mnt/c` 等 DrvFS 挂载盘可能不支持安装所需的安全改名。盘上的文件只用 Windows 版文件墓碑设寿命、下葬和复活，不要交给两个账本。
 
-在 Docker 中，若容器的 overlayfs 无法提供持久文件身份，`obit mark` 会拒绝登记，文件留在原处。要让文件到期下葬后还能复活，请把文件和讣告数据目录放在支持持久身份的卷或绑定挂载中，例如由 ext4 提供的目录。
+在 Docker 中，若容器的 overlayfs 无法提供持久文件身份，`obit mark` 会拒绝登记，文件留在原处。要让文件到期下葬后还能复活，请把文件和文件墓碑数据目录放在支持持久身份的卷或绑定挂载中，例如由 ext4 提供的目录。
 
 ### Windows
 
@@ -58,7 +60,7 @@ scoop install obituary
 
 ```powershell [winget]
 # 审核中，通过后可用
-winget install woodfishhhh.Obituary
+winget install woodfishhhh.FileTomb
 ```
 
 ```powershell [安装脚本]
@@ -71,7 +73,7 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 - 三种方式下载的都是 GitHub Release 里的同一个压缩包，安装前都会核对 SHA-256，对不上就不解压。
 - 代码签名：Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)。详见[代码签名政策](code-signing)和[隐私政策](privacy)。
-- 讣告还没有代码签名。用浏览器手动下载压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可；Scoop、winget 和安装脚本一般不会遇到。
+- 文件墓碑还没有代码签名。用浏览器手动下载压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可；Scoop、winget 和安装脚本一般不会遇到。
 - 小窗口 `obit-gui.exe` 需要 WebView2 运行时（Windows 11 自带，Windows 10 多数已经装好），目前只有 x64 版；ARM64 版只有命令行和后台托盘。
 装好后先体检一遍：
 
@@ -120,14 +122,14 @@ obit resurrect --last        # 撤销上一次删除
 
 | 想知道 | 看这里 |
 |---|---|
-| 登记、下葬、复活、火化怎么运作，墓地放在哪里 | [讣告怎么运作](./how-it-works) |
+| 登记、下葬、复活、火化怎么运作，墓地放在哪里 | [文件墓碑怎么运作](./how-it-works) |
 | 接到 Claude Code、Codex 和其他 agent 上 | [接入 agent](./agents) |
-| 什么进讣告：agent 登记、右键放进来，以及可选的自动登记 | [什么进讣告](./auto-register) |
+| 什么进文件墓碑：agent 登记、右键放进来，以及可选的自动登记 | [什么进文件墓碑](./auto-register) |
 | 把 agent 的 `rm -rf` 变成可以复活的下葬 | [删除护栏](./delete-guard) |
 | agent 又用到已经下葬的文件时会发生什么 | [墓地提醒](./grave-notices) |
 | 给下载、桌面这类文件夹设寿命 | [文件夹策略](./folder-policies) |
 | 不用命令行也能用 | [小窗口、托盘和右键菜单](./desktop) |
 | 会话里起的 Docker 与 Podman 容器、Docker 本地卷 | [Docker 与 Podman 容器和卷](./docker) |
 | 每条命令的用法 | [命令参考](./commands) |
-| 撤掉讣告 | [卸载](./uninstall) |
+| 撤掉文件墓碑 | [卸载](./uninstall) |
 | 其他问题 | [常见问题](./faq) |

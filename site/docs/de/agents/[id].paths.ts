@@ -2,12 +2,12 @@ import { agentPaths } from '../../.vitepress/agents/paths';
 
 export default agentPaths({
   intro: 'Bitten Sie den Agenten, Dateien mit `obit bury` zu begraben. Im Friedhofsmodus können Sie sie während der Aufbewahrungsfrist mit `obit resurrect` wiederbeleben. Ein Arbeitsordner aus `obit mktemp 1d` gibt den temporären Dateien darin eine Lebensdauer von einem Tag.',
-  setup: 'Obituary einrichten', project: 'Führen Sie diesen Befehl im gewünschten Projektordner aus:', global: 'Führen Sie diesen Befehl für Ihr Benutzerkonto aus:', files: 'Standardpfade der Konfiguration:', variant: 'Für die Variante {id} gilt stattdessen der folgende Befehl. Verwenden Sie dieselbe ID auch zum Prüfen und Entfernen.',
+  setup: 'FileTomb einrichten', project: 'Führen Sie diesen Befehl im gewünschten Projektordner aus:', global: 'Führen Sie diesen Befehl für Ihr Benutzerkonto aus:', files: 'Standardpfade der Konfiguration:', variant: 'Für die Variante {id} gilt stattdessen der folgende Befehl. Verwenden Sie dieselbe ID auch zum Prüfen und Entfernen.',
   check: 'Verbindung prüfen', test: 'Starten Sie den Agenten neu und bitten Sie ihn, `obit_list` aufzurufen. Auch eine leere Liste bestätigt die Verbindung. Die gespeicherte Konfiguration prüfen Sie mit:',
-  remove: 'Pausieren oder entfernen', pause: 'Starten Sie den Agenten mit `OBIT_DISABLED=1`, um die Rückrufe zu pausieren. Direkte MCP-Aufrufe funktionieren weiterhin.', manualOff: 'Bitten Sie den Agenten für die Pause, Obituary nicht zu verwenden. Deaktivieren Sie eine manuell hinzugefügte Verbindung namens `obituary` im Client.', disconnect: 'Zum Entfernen führen Sie diesen Befehl aus und starten den Agenten neu. Entfernen Sie manuell hinzugefügte Einträge ebenfalls. Dateien auf dem Friedhof bleiben erhalten.',
+  remove: 'Pausieren oder entfernen', pause: 'Starten Sie den Agenten mit `OBIT_DISABLED=1`, um die Rückrufe zu pausieren. Direkte MCP-Aufrufe funktionieren weiterhin.', manualOff: 'Bitten Sie den Agenten für die Pause, FileTomb nicht zu verwenden. Deaktivieren Sie eine manuell hinzugefügte Verbindung namens `obituary` im Client.', disconnect: 'Zum Entfernen führen Sie diesen Befehl aus und starten den Agenten neu. Entfernen Sie manuell hinzugefügte Einträge ebenfalls. Dateien auf dem Friedhof bleiben erhalten.',
   notes: {
     claude: 'Verwenden Sie Claude Code ab Version 2.1.139. Erkennt der Löschschutz einen Löschbefehl der Shell, erhält Claude den entsprechenden `obit`-Befehl. Erst wenn Claude diesen ausführt, wird die Datei begraben.',
-    codex: 'Stufen Sie das Projekt als vertrauenswürdig ein und bestätigen Sie die Obituary-Einträge unter `/hooks`. Prüfen Sie unter Windows die von `--show` gemeldete Shell, bevor Sie sich auf den Löschschutz verlassen.',
+    codex: 'Stufen Sie das Projekt als vertrauenswürdig ein und bestätigen Sie die FileTomb-Einträge unter `/hooks`. Prüfen Sie unter Windows die von `--show` gemeldete Shell, bevor Sie sich auf den Löschschutz verlassen.',
     cursor: 'Öffnen Sie den Projektordner in Cursor. Bitten Sie Cursor ausdrücklich, mit `obit bury` zu löschen: Lokale Dateiänderungen sind sichtbar, gewöhnliche Löschbefehle der Shell werden aber nicht abgefangen.',
     copilot: 'Dies gilt für die Copilot CLI und die aktuelle Copilot-Umgebung in VS Code. Wählen Sie in der älteren Local-Umgebung das MCP-Profil von Hand aus.',
     gemini: 'Die Gemini CLI liest die Verbindung und die Einstellungen für Schreibvorgänge aus derselben Datei. Geben Sie zum Löschen `obit bury` an.',
@@ -15,7 +15,7 @@ export default agentPaths({
     trae: 'Aktivieren Sie unter Einstellungen → MCP die projektbezogene MCP-Konfiguration. Beide Ausgaben nutzen denselben Projektordner.',
     kimi: 'Die Verbindung für das Benutzerkonto benötigt keine Startoption. Bitten Sie Kimi ausdrücklich, temporäre Dateien zu registrieren.',
     vibe: 'Stufen Sie das Projekt in Vibe als vertrauenswürdig ein, damit die lokalen Einstellungen geladen werden.',
-    antigravity: 'Öffnen Sie einen einzelnen lokalen Arbeitsbereich und prüfen Sie unter `/plugins`, ob Obituary aktiviert ist.',
+    antigravity: 'Öffnen Sie einen einzelnen lokalen Arbeitsbereich und prüfen Sie unter `/plugins`, ob FileTomb aktiviert ist.',
     codebuddy: 'Die CLI nimmt die erste vorhandene MCP-Datei in ihrer Suchreihenfolge. Fügen Sie in der IDE unter Einstellungen → MCP den angezeigten lokalen Server hinzu.',
     qoder: 'Starten Sie die IDE neu und prüfen Sie die Vertrauenseinstellung für den Ordner in der CLI. Ein ausdrückliches `--settings` kann Projekteinstellungen übersteuern.',
     lingma: 'Wählen Sie in den persönlichen Einstellungen unter Regeln für `obituary` die Option „Immer“. Fügen Sie das ausgegebene JSON unter MCP-Server hinzu und starten Sie die IDE neu.',

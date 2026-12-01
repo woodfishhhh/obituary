@@ -7,7 +7,7 @@
 - Die Programme `obit.exe`, `obitd.exe` und `obit-gui.exe` in den Release-Archiven.
 - Der Release-Workflow in GitHub Actions ([`release.yml`](https://github.com/woodfishhhh/obituary/blob/main/.github/workflows/release.yml)) baut diese Programme automatisch und ausschließlich aus mit einem Tag versehenen Commits dieses Repositorys. Auch die Build-Skripte und die CI-Konfiguration liegen im Repository.
 - Jede Signaturanfrage muss eine der unten aufgeführten Personen manuell freigeben.
-- Unter Eigenschaften → Details stehen der Produktname „Obituary 讣告“ und die Version.
+- Unter Eigenschaften → Details stehen der Produktname „FileTomb 文件墓碑“ und die Version.
 
 ## Teamrollen
 

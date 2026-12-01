@@ -5,13 +5,13 @@ import { docLocales, searchLocales } from './navigation.mts';
 import { pageLocales, pageSuffix } from './routes';
 import squircleCorners from "../../../cmd/obit-gui/frontend/scripts/squircle-corners.mjs";
 
-// Both builds serve the landing page at the root of obituary.woodfish.site
+// Both builds serve the landing page at the root of filetomb.woodfish.site
 // (GitHub Pages abroad, the mainland China mirror built with VITE_SITE=cn at
 // home); the docs sit under it at docs/. SITE_BASE and SITE_URL override them.
 const mirror = process.env.VITE_SITE === "cn";
 const siteBase = process.env.SITE_BASE ?? "/";
 const base = `${siteBase}docs/`;
-const siteUrl = process.env.SITE_URL ?? "https://obituary.woodfish.site";
+const siteUrl = process.env.SITE_URL ?? "https://filetomb.woodfish.site";
 // Programs fetch from this host, which always reaches the mirror server.
 const mirrorHost = "https://cn.obituary.woodfish.site/";
 

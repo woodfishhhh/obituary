@@ -16,7 +16,7 @@ On Windows, close the terminal and open a new one. On macOS and Linux, add `~/.l
 
 ## `obit doctor` cannot find `obitd`
 
-A `FAIL obitd` line in `obit doctor` means the background program `obitd` is not next to `obit`. Obituary looks for it in the same folder, so copying `obit` alone is not enough. Put `obit` and `obitd` together, or run the installer again for the way you installed. When `obit doctor` shows `PASS` on that line, it is fixed.
+A `FAIL obitd` line in `obit doctor` means the background program `obitd` is not next to `obit`. FileTomb looks for it in the same folder, so copying `obit` alone is not enough. Put `obit` and `obitd` together, or run the installer again for the way you installed. When `obit doctor` shows `PASS` on that line, it is fixed.
 
 ## A downloaded file fails its checksum
 
@@ -40,13 +40,13 @@ Linux and macOS print the file name followed by `OK`, and PowerShell prints `Tru
 
 ## Windows says "Windows protected your PC"
 
-Windows SmartScreen may stop an archive you downloaded by hand in the browser, because Obituary's programs are not code-signed yet. Scoop, winget and the install script rarely run into it. First check the SHA-256 as described above; once it matches, choose "More info" and then "Run anyway". If you cannot check it, or Windows reports malware rather than only an unknown publisher, do not run it.
+Windows SmartScreen may stop an archive you downloaded by hand in the browser, because FileTomb's programs are not code-signed yet. Scoop, winget and the install script rarely run into it. First check the SHA-256 as described above; once it matches, choose "More info" and then "Run anyway". If you cannot check it, or Windows reports malware rather than only an unknown publisher, do not run it.
 
 ## The Windows window does not open
 
-Clicking Obituary in the Start menu or the tray does nothing, or you are told a runtime is missing. The window is drawn by the Microsoft Edge WebView2 runtime. Windows 11 includes it and most Windows 10 machines already have it, but where it is missing the window cannot start. Download and install the WebView2 runtime from Microsoft (the Evergreen version) and click Obituary again; when the window opens, it is fixed.
+Clicking FileTomb in the Start menu or the tray does nothing, or you are told a runtime is missing. The window is drawn by the Microsoft Edge WebView2 runtime. Windows 11 includes it and most Windows 10 machines already have it, but where it is missing the window cannot start. Download and install the WebView2 runtime from Microsoft (the Evergreen version) and click FileTomb again; when the window opens, it is fixed.
 
-The window exists only for x64 so far. The ARM64 Windows archive has no `obit-gui.exe`, so there you use the command line. If "Open Obituary" in the tray menu shows a notification saying it cannot find the window program, `obit-gui.exe` is not next to `obitd.exe`, which is how the ARM64 archive is laid out. On x64, put the two in the same folder.
+The window exists only for x64 so far. The ARM64 Windows archive has no `obit-gui.exe`, so there you use the command line. If "Open FileTomb" in the tray menu shows a notification saying it cannot find the window program, `obit-gui.exe` is not next to `obitd.exe`, which is how the ARM64 archive is laid out. On x64, put the two in the same folder.
 
 ## macOS: the app says it is not compatible with this version
 
@@ -54,24 +54,24 @@ The macOS window in 1.6.0 (`Obituary.app` in the DMG) needs macOS 26. On macOS 1
 
 ## macOS: "cannot verify the developer"
 
-The app in the DMG has no Developer ID signature and is not notarized, so Gatekeeper stops it the first time. After checking the SHA-256, open it normally once. When macOS says it cannot verify the developer, go to System Settings, then Privacy & Security, find Obituary at the bottom of the page, choose Open Anyway and confirm once more. The steps are in [First opening an unsigned app](./desktop#first-opening-an-unsigned-app). Do not turn Gatekeeper off globally for this. If macOS says the app is damaged or contains malware, that is a different matter, and you should not allow it.
+The app in the DMG has no Developer ID signature and is not notarized, so Gatekeeper stops it the first time. After checking the SHA-256, open it normally once. When macOS says it cannot verify the developer, go to System Settings, then Privacy & Security, find FileTomb at the bottom of the page, choose Open Anyway and confirm once more. The steps are in [First opening an unsigned app](./desktop#first-opening-an-unsigned-app). Do not turn Gatekeeper off globally for this. If macOS says the app is damaged or contains malware, that is a different matter, and you should not allow it.
 
 ## The tray does not start at login (macOS, Ubuntu)
 
-After you sign in there is no Obituary icon in the menu bar or the tray. Starting at login relies on a startup entry: on macOS the user LaunchAgent `site.woodfish.obituary.tray.supervised`, on Ubuntu `obituary-tray.service`. If the switch in the window's Settings is off, or the app was moved, or the switch was turned on while the app ran straight from the DMG, the path recorded in the entry is stale and nothing is found at login.
+After you sign in there is no FileTomb icon in the menu bar or the tray. Starting at login relies on a startup entry: on macOS the user LaunchAgent `site.woodfish.obituary.tray.supervised`, on Ubuntu `obituary-tray.service`. If the switch in the window's Settings is off, or the app was moved, or the switch was turned on while the app ran straight from the DMG, the path recorded in the entry is stale and nothing is found at login.
 
-Open the window and, in Settings, turn "Start the tray at sign-in" off and on again, so that Obituary rewrites the entry. On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service.
+Open the window and, in Settings, turn "Start the tray at sign-in" off and on again, so that FileTomb rewrites the entry. On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service.
 
 ## Ubuntu: the window does not open, or there is no tray icon
 
-Clicking Obituary in the application list does nothing, which usually means GTK 3 or WebKitGTK 4.1 is missing. `apt install ./….deb` installs them for you; they are missing only if they were removed later or the installation broke halfway. On Ubuntu 24.04 the GTK 3 package is called `libgtk-3-0t64`; the name without `t64`, `libgtk-3-0`, does not exist in this release, so a command copied from an older guide fails:
+Clicking FileTomb in the application list does nothing, which usually means GTK 3 or WebKitGTK 4.1 is missing. `apt install ./….deb` installs them for you; they are missing only if they were removed later or the installation broke halfway. On Ubuntu 24.04 the GTK 3 package is called `libgtk-3-0t64`; the name without `t64`, `libgtk-3-0`, does not exist in this release, so a command copied from an older guide fails:
 
 ```bash
 sudo apt update
 sudo apt install libgtk-3-0t64 libwebkit2gtk-4.1-0 xdg-utils
 ```
 
-Open Obituary from the application list again; when the window appears, it is fixed. If the window opens but there is no tray icon, that is because the tray needs the desktop to provide a StatusNotifierItem host, and GNOME does not by default. You can open the same window from the application list without any extension; for the icon, add an extension that supports it to GNOME, such as AppIndicator.
+Open FileTomb from the application list again; when the window appears, it is fixed. If the window opens but there is no tray icon, that is because the tray needs the desktop to provide a StatusNotifierItem host, and GNOME does not by default. You can open the same window from the application list without any extension; for the icon, add an extension that supports it to GNOME, such as AppIndicator.
 
 ## Expired items are not being buried
 
@@ -85,7 +85,7 @@ Run `obit daemon enable` to install the job (on Windows this also installs the t
 
 ## An item expired but was not buried
 
-The item shows up on the window's "For you" page under "Burials that failed", with a reason next to it. Often a file is open in an editor, a sync client or another program, and it is still where it was. Burying means moving the file, and that fails when it is in use or you lack permission. Obituary does not force it: the original stays untouched, it tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you.
+The item shows up on the window's "For you" page under "Burials that failed", with a reason next to it. Often a file is open in an editor, a sync client or another program, and it is still where it was. Burying means moving the file, and that fails when it is in use or you lack permission. FileTomb does not force it: the original stays untouched, it tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you.
 
 Close whatever is holding the file and click "Retry", or run `obit sweep`. If you no longer want it dealt with, click "Stop tracking": the file stays where it is and the countdown ends. When the item disappears from "Burials that failed" and shows up in `obit graveyard`, it was buried.
 
@@ -95,7 +95,7 @@ Close whatever is holding the file and click "Retry", or run `obit sweep`. If yo
 
 ## The configuration file has a mistake
 
-`obit config` says `config file has errors`, followed by a file path, a line number and a key name. `config.toml` contains a key Obituary does not know, or a value that is not allowed. Obituary does not quietly ignore these, because then `retention = 30` would leave the 7-day retention in force while you believed it had changed. Correct the spelling, quotes or duration on the line it names and run `obit config` again; when it stops complaining and the `config` line of `obit doctor` is `PASS`, it is fixed. How each setting is written is in the [configuration reference](./config).
+`obit config` says `config file has errors`, followed by a file path, a line number and a key name. `config.toml` contains a key FileTomb does not know, or a value that is not allowed. FileTomb does not quietly ignore these, because then `retention = 30` would leave the 7-day retention in force while you believed it had changed. Correct the spelling, quotes or duration on the line it names and run `obit config` again; when it stops complaining and the `config` line of `obit doctor` is `PASS`, it is fixed. How each setting is written is in the [configuration reference](./config).
 
 ## A hook has no effect
 
@@ -109,7 +109,7 @@ obit init --show           # what is installed in the current project
 obit doctor --verbose      # how each agent is connected
 ```
 
-If it is not installed, install it with `obit init -g --agent <name>`, adding `--dry-run` if you want to see the plan first. Restart the agent afterwards; in Codex, also run `/hooks` and trust Obituary's hooks. To see what the hook actually receives, set `OBIT_HOOK_AUDIT=1` in the terminal you start the agent from, use the agent for a while, then run `obit hook audit`. Denied delete commands need no such switch, since they are always recorded. The hook's own errors go to `hook.log` in the data directory, and the `hook-log` line of `obit doctor` counts the errors of the last 24 hours.
+If it is not installed, install it with `obit init -g --agent <name>`, adding `--dry-run` if you want to see the plan first. Restart the agent afterwards; in Codex, also run `/hooks` and trust FileTomb's hooks. To see what the hook actually receives, set `OBIT_HOOK_AUDIT=1` in the terminal you start the agent from, use the agent for a while, then run `obit hook audit`. Denied delete commands need no such switch, since they are always recorded. The hook's own errors go to `hook.log` in the data directory, and the `hook-log` line of `obit doctor` counts the errors of the last 24 hours.
 
 When the agent's line in `obit doctor` (`claude`, for example) is `PASS` and says `integration is current`, it is installed; if you use the delete guard, a line such as `claude-guard-rm` should say `registered: yes`. Run `obit doctor` in the same terminal you start the agent from: if an environment variable has switched the hooks off, that line becomes `WARN` and names the variable.
 
@@ -117,7 +117,7 @@ When the agent's line in `obit doctor` (`claude`, for example) is `PASS` and say
 
 "Approve" on a container proposal in the window is greyed out, and the card says Docker or Podman is not running. Registering a container means asking the originating engine for its full ID and creation time, which cannot be done while the engine is off. Start Docker Desktop / Docker Engine, or start local Podman / Podman Machine, and approve again; when "Approve" can be clicked and `obit docker list` or `obit podman list` shows the container, it worked. When Podman is not installed or unavailable, `obit doctor` reports `podman` as `INFO` and skips standalone container discovery quietly.
 
-When a container expires, Obituary only stops it and keeps its writable layer, and resurrecting starts it again; a stopped container is deleted only after the retention period, leaving volumes and images untouched.
+When a container expires, FileTomb only stops it and keeps its writable layer, and resurrecting starts it again; a stopped container is deleted only after the retention period, leaving volumes and images untouched.
 
 ## The Docker volume was not confirmed as buried
 

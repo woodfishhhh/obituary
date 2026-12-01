@@ -29,10 +29,10 @@ obit watch "$HOME/Downloads" 2w
 
 ## Dates dans l’Explorateur de fichiers {#dates-in-explorer}
 
-Dans Téléchargements, sur le Bureau et dans les dossiers soumis à une règle, l’Explorateur affiche les éléments suivis sous la forme « name (11-13 burial) ». Le nom réel du fichier ne change pas. Le libellé suit la langue d’Obituary : si l’interface est en chinois simplifié, il prend la forme « name（11-13 下葬） » ; sinon, il reste en anglais.
+Dans Téléchargements, sur le Bureau et dans les dossiers soumis à une règle, l’Explorateur affiche les éléments suivis sous la forme « name (11-13 burial) ». Le nom réel du fichier ne change pas. Le libellé suit la langue de FileTomb : si l’interface est en chinois simplifié, il prend la forme « name（11-13 下葬） » ; sinon, il reste en anglais.
 
 - Les dates proviennent du fichier caché `desktop.ini` du dossier.
 - Dans la section `[explorer]` de `config.toml`, utilisez `enabled = false` pour masquer les dates ou `everywhere = true` pour les afficher partout.
 - L’Explorateur met les vues des dossiers en cache. Après une prolongation, l’ancienne date peut rester affichée dans la même fenêtre pendant une minute au maximum.
 
-Finder et Dolphin affichent la date d’enterrement dans une étiquette sans renommer le fichier. Prolonger la durée de vie actualise la date. L’arrêt du suivi et la désinstallation ne retirent que les étiquettes ajoutées par Obituary. Dans Nautilus, consultez `obit list`.
+Finder et Dolphin affichent la date d’enterrement dans une étiquette sans renommer le fichier. Prolonger la durée de vie actualise la date. L’arrêt du suivi et la désinstallation ne retirent que les étiquettes ajoutées par FileTomb. Dans Nautilus, consultez `obit list`.

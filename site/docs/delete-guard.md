@@ -1,6 +1,6 @@
 # 删除护栏
 
-agent 删光用户目录、删空整块盘，这样的事故已经有人贴出来过不止一次。打开删除护栏后，agent 执行 `rm -rf build`、`rmdir`、`git clean -fdx`、`Remove-Item -Recurse` 这类删除命令时，讣告会拦下这一次执行，并告诉 agent 一条等价命令，比如 `obit rm -rf build`。agent 改用它之后，东西进墓地而不是消失，`obit resurrect <id>` 一条命令放回原处。
+agent 删光用户目录、删空整块盘，这样的事故已经有人贴出来过不止一次。打开删除护栏后，agent 执行 `rm -rf build`、`rmdir`、`git clean -fdx`、`Remove-Item -Recurse` 这类删除命令时，文件墓碑会拦下这一次执行，并告诉 agent 一条等价命令，比如 `obit rm -rf build`。agent 改用它之后，东西进墓地而不是消失，`obit resurrect <id>` 一条命令放回原处。
 
 ```powershell
 obit init -g --guard-rm                 # Claude Code；Codex 加 --agent codex。默认不开
@@ -8,19 +8,19 @@ obit init -g --guard-rm                 # Claude Code；Codex 加 --agent codex�
 
 删除护栏能识别 `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（或 `--volumes`）、独立的 `docker-compose down -v`、连同匿名卷一起删容器的 `docker rm -v` / `docker container rm -v` 和 `docker system prune --volumes`，`-fv`、`-vf` 这类组合短参数也算，`-f v.yml` 这类参数值里的 `v` 不算。只有直接用 `docker volume rm` 指定卷名时，才建议改用 `obit bury --docker-volume`；不会猜测批量清理会删哪些卷。`docker rm -v`、`docker compose down -v` 和 `docker-compose down -v` 拦下时会说明去掉 `-v` 即可保留卷，要留数据就先手动备份。
 
-删除护栏还会拦截会永久销毁整个发行版及其虚拟磁盘（`ext4.vhdx`）的 `wsl --unregister`（含 `wsl.exe`、完整路径、`=` 写法以及经 `cmd /c`、`powershell -Command` 调用的形态）。WSL 发行版不纳入讣告自动下葬与复活，拦下时会提示先执行 `wsl --export <distro> <backup.tar>` 导出备份，再由你确认手动执行；`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` 等只读或非销毁命令不受影响。
+删除护栏还会拦截会永久销毁整个发行版及其虚拟磁盘（`ext4.vhdx`）的 `wsl --unregister`（含 `wsl.exe`、完整路径、`=` 写法以及经 `cmd /c`、`powershell -Command` 调用的形态）。WSL 发行版不纳入文件墓碑自动下葬与复活，拦下时会提示先执行 `wsl --export <distro> <backup.tar>` 导出备份，再由你确认手动执行；`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` 等只读或非销毁命令不受影响。
 
-删除护栏还会拦截 Podman 的删数据命令：`podman volume rm`（或 `remove`）、`podman volume prune`、`podman compose down -v`、独立的 `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`，以及会清空本机全部容器、镜像、Pod 与卷的 `podman system reset`（含 `podman.exe`、完整路径、`--connection`、`--url`、`--root` 等全局参数、`-fv` 这类组合短参数以及经 `cmd /c`、`powershell -Command` 调用的形态）。Podman 的卷不纳入讣告自动下葬与复活，也不会被改写成 `obit bury --docker-volume`；拦下时会提示先执行 `podman volume export <name> -o <backup.tar>` 导出要保留的卷，再由你确认手动执行。`podman volume ls`、不带 `-v` 的 `podman compose down`、`podman rm <容器>`、`podman --version` 以及带 `--help`、`--dry-run`、`--volumes=false` 的命令不受影响。
+删除护栏还会拦截 Podman 的删数据命令：`podman volume rm`（或 `remove`）、`podman volume prune`、`podman compose down -v`、独立的 `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`，以及会清空本机全部容器、镜像、Pod 与卷的 `podman system reset`（含 `podman.exe`、完整路径、`--connection`、`--url`、`--root` 等全局参数、`-fv` 这类组合短参数以及经 `cmd /c`、`powershell -Command` 调用的形态）。Podman 的卷不纳入文件墓碑自动下葬与复活，也不会被改写成 `obit bury --docker-volume`；拦下时会提示先执行 `podman volume export <name> -o <backup.tar>` 导出要保留的卷，再由你确认手动执行。`podman volume ls`、不带 `-v` 的 `podman compose down`、`podman rm <容器>`、`podman --version` 以及带 `--help`、`--dry-run`、`--volumes=false` 的命令不受影响。
 
 ## 一次真实的输出
 
 删除护栏打开时，hook 收到 Claude Code 的一次 Bash 调用 `rm -rf build`，回复如下，`rm` 没有执行：
 
 ```json
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Obituary's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"FileTomb's delete guard is on: `'C:/work/obit.exe' rm -rf build` provides restorable deletion; `obit resurrect` restores graveyard entries."}}
 ```
 
-之后 agent 改用讣告，东西进墓地，再一条命令放回：
+之后 agent 改用文件墓碑，东西进墓地，再一条命令放回：
 
 ```console
 $ obit rm -rf build
@@ -33,7 +33,7 @@ $ obit resurrect --last
 
 ## 原则
 
-- **只拦不改。** 讣告不改写 agent 的命令：Claude Code 会按改写后的命令检查权限，改写会让你设的 `deny` 规则失效。拦下再让 agent 自己发出等价命令，你的所有权限规则照常生效。
+- **只拦不改。** 文件墓碑不改写 agent 的命令：Claude Code 会按改写后的命令检查权限，改写会让你设的 `deny` 规则失效。拦下再让 agent 自己发出等价命令，你的所有权限规则照常生效。
 - **出现字面的删除就拦。** 命令里任何一个命令位置上出现 `rm`、`rmdir`、`git clean`、`Remove-Item`（含 `del`、`rd`、`ri` 这些别名），不论在 `&&`、`||`、`;`、管道、`$(…)`、子 shell、条件还是循环里，都拦下这一次执行，例如 `rm -rf build && npm run build`、`rm -rf build 2>/dev/null`、`git clean -fdx && npm ci`。字符串、注释、`echo` 的参数里的 `rm` 不算；`rm --help`、`git clean -n`、`Remove-Item -WhatIf` 只是预览，也不算。
 - **运行时才选出的目标先列出再下葬。** Bash 的 `find -delete`、`find -exec rm`（含 `-execdir`）和 `xargs rm`，以及 PowerShell 的 `Get-ChildItem … | Remove-Item`，都会被拦下，但不提供等价改写。先列出并核对目标，再把明确的路径逐项或批量交给 `obit rm -- <路径>...`；只查找或列出路径的 `find` 不受影响。护栏不分析任意包装命令，例如 `sudo rm` 和 `bash -c '…'`。
 - **不会退回成真删。** `obit rm` / `obit remove-item` / `obit git-clean` 的每个路径都走下葬；被拒绝（盘符根、系统目录、用户目录本身等）时照 `rm` 的格式报错、返回非零。
@@ -41,7 +41,7 @@ $ obit resurrect --last
 - **Windows 上的 Codex，引号里的替换也查。** Codex 在 Windows 上会把命令再交给另一层 shell，引号可能在那一层失效，按 Bash 规则只是文字的内容也可能被执行。所以 Windows 上 Codex 的命令里，反引号片段和 `$(…)` 片段不论出现在引号、带引号的 heredoc 还是注释里，都按 Bash 和 PowerShell 两种读法检查，里面出现删除就拦下。带反引号的文字用编辑工具写进文件、再把文件路径交给命令，就不会被拦。
 - 被 Git 跟踪的文件也照样下葬，这样未提交的修改也找得回来（这是 agent 主动删除，和「自动登记绝不碰被跟踪文件」不冲突）。
 - `obit rm -rf` 一个含 `.git` 的目录会把整个仓库下葬：真正的 `rm -rf` 会把它永久删掉，下葬至少还能复活。系统目录、用户文件夹这些不能强制的保护照样生效。
-- **等价命令刻意收窄**：等价命令绝不能比原命令选中更多东西，所以讣告不做跨 shell 的翻译，只在下表的写法里给。给不出时照样拦下，理由里写明为什么给不出，并说明 `obit bury <路径>`（字面路径）和 `obit git-clean` 可以做到可复活的删除，agent 据此改写命令。
+- **等价命令刻意收窄**：等价命令绝不能比原命令选中更多东西，所以文件墓碑不做跨 shell 的翻译，只在下表的写法里给。给不出时照样拦下，理由里写明为什么给不出，并说明 `obit bury <路径>`（字面路径）和 `obit git-clean` 可以做到可复活的删除，agent 据此改写命令。
 
 ## 各场景下拦下和放行的写法
 

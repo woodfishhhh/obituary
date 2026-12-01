@@ -2,12 +2,12 @@ import { agentPaths } from '../../.vitepress/agents/paths';
 
 export default agentPaths({
   intro: '파일을 지울 때 에이전트에게 `obit bury`로 매장해 달라고 하세요. 묘지 모드에서는 보관 기간 안에 `obit resurrect`로 부활시킬 수 있습니다. `obit mktemp 1d`로 작업 폴더를 만들면 그 안에 둔 임시 파일의 수명은 하루입니다.',
-  setup: 'Obituary 연결', project: '연결할 프로젝트 폴더에서 실행하세요.', global: '현재 사용자 계정에서 실행하세요.', files: '기본 설정 위치:', variant: '{id} 버전은 다음 명령을 대신 사용하세요. 확인하거나 제거할 때도 같은 ID를 사용합니다.',
+  setup: 'FileTomb 연결', project: '연결할 프로젝트 폴더에서 실행하세요.', global: '현재 사용자 계정에서 실행하세요.', files: '기본 설정 위치:', variant: '{id} 버전은 다음 명령을 대신 사용하세요. 확인하거나 제거할 때도 같은 ID를 사용합니다.',
   check: '연결 확인', test: '에이전트를 다시 시작하고 `obit_list`를 호출해 달라고 하세요. 빈 목록이 돌아와도 연결된 것입니다. 저장된 설정은 다음 명령으로 확인합니다.',
-  remove: '일시 중지 또는 연결 해제', pause: '콜백을 잠시 중지하려면 `OBIT_DISABLED=1`을 설정하고 에이전트를 시작하세요. MCP 도구는 여전히 직접 호출할 수 있습니다.', manualOff: '잠시 중지하려면 에이전트에게 Obituary를 사용하지 말라고 하세요. 직접 추가한 `obituary` 연결이 있으면 클라이언트에서도 끄세요.', disconnect: '연결을 제거하려면 다음 명령을 실행하고 에이전트를 다시 시작하세요. 직접 추가한 항목도 제거하세요. 묘지에 있는 파일은 그대로 남습니다.',
+  remove: '일시 중지 또는 연결 해제', pause: '콜백을 잠시 중지하려면 `OBIT_DISABLED=1`을 설정하고 에이전트를 시작하세요. MCP 도구는 여전히 직접 호출할 수 있습니다.', manualOff: '잠시 중지하려면 에이전트에게 FileTomb를 사용하지 말라고 하세요. 직접 추가한 `obituary` 연결이 있으면 클라이언트에서도 끄세요.', disconnect: '연결을 제거하려면 다음 명령을 실행하고 에이전트를 다시 시작하세요. 직접 추가한 항목도 제거하세요. 묘지에 있는 파일은 그대로 남습니다.',
   notes: {
     claude: 'Claude Code 2.1.139 이상을 사용하세요. 삭제 가드가 셸 삭제 명령을 감지하면 그에 해당하는 `obit` 명령을 Claude에 알려 줍니다. Claude가 그 명령을 실행해야 파일이 매장됩니다.',
-    codex: '프로젝트를 신뢰한 뒤 `/hooks`를 열어 Obituary 항목을 신뢰하세요. Windows에서는 삭제 가드를 사용하기 전에 `--show`로 셸을 확인하세요.',
+    codex: '프로젝트를 신뢰한 뒤 `/hooks`를 열어 FileTomb 항목을 신뢰하세요. Windows에서는 삭제 가드를 사용하기 전에 `--show`로 셸을 확인하세요.',
     cursor: 'Cursor에서 프로젝트 폴더를 여세요. 파일을 지울 때는 `obit bury`를 지정하세요. 로컬 파일 편집은 감지하지만 일반 셸 삭제 명령을 차단하지는 않습니다.',
     copilot: 'Copilot CLI와 현재 VS Code Copilot 환경에서 사용하세요. 이전 Local 환경에서는 MCP 프로필을 직접 선택합니다.',
     gemini: 'Gemini CLI는 연결 설정과 파일 쓰기 설정을 같은 파일에서 읽습니다. 삭제할 때는 `obit bury`를 사용해 달라고 하세요.',
@@ -15,7 +15,7 @@ export default agentPaths({
     trae: '설정 → MCP에서 프로젝트 수준의 MCP를 켜세요. 두 버전은 같은 프로젝트 폴더를 사용합니다.',
     kimi: '사용자 계정에 연결하면 별도의 시작 옵션이 필요 없습니다. 임시 파일은 Kimi에게 등록해 달라고 하세요.',
     vibe: '프로젝트 설정을 읽을 수 있도록 Vibe에서 프로젝트를 신뢰하세요.',
-    antigravity: '로컬 작업 공간 하나를 열고 `/plugins`에서 Obituary가 켜져 있는지 확인하세요.',
+    antigravity: '로컬 작업 공간 하나를 열고 `/plugins`에서 FileTomb가 켜져 있는지 확인하세요.',
     codebuddy: 'CLI는 검색 순서상 처음 발견한 MCP 파일을 사용합니다. IDE에서는 설정 → MCP에 설치 명령이 표시한 로컬 서버를 추가하세요.',
     qoder: 'IDE를 다시 시작하고 CLI에서 폴더 신뢰 상태를 확인하세요. `--settings`로 지정한 설정이 프로젝트 설정보다 우선할 수 있습니다.',
     lingma: '개인 설정의 규칙에서 `obituary`를 선택해 항상 적용하세요. MCP 서버 설정에 설치 명령이 출력한 사용자 지정 JSON을 추가하고 IDE를 다시 시작하세요.',

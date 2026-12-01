@@ -89,7 +89,7 @@ obit log                 # the full record of everything done
 obit config              # show the configuration; --create writes a commented default
 obit config telemetry off # disable usage reporting and clear the local installation ID; update checks are separate
 obit hook audit          # with OBIT_HOOK_AUDIT=1: what each hook received and did
-obit uninstall           # remove everything Obituary set up (try --dry-run first)
+obit uninstall           # remove everything FileTomb set up (try --dry-run first)
 ```
 
 `list`、`graveyard`、`proposals`、`stats`、`mark`、`bury`、`resurrect` など、状態や処理結果を返すコマンドは、スクリプトやエージェント向けに `--json` をサポートします。`obit rm` などの削除ラッパーは元のコマンドの出力形式を維持するため、`--json` は使えません。
@@ -110,7 +110,7 @@ obit uninstall           # remove everything Obituary set up (try --dry-run firs
 
 ### `obit`
 
-Obituary (讣告)。AI エージェント向けのごみ箱で、ファイルに寿命を設定する。寿命が尽きると墓地に埋葬され、そこから復活させられる
+FileTomb (文件墓碑)。AI エージェント向けのごみ箱で、ファイルに寿命を設定する。寿命が尽きると墓地に埋葬され、そこから復活させられる
 
 使い方: `obit [command]`
 
@@ -767,7 +767,7 @@ stdin から zcode のフックイベントを 1 件処理する。エラー時�
 
 ### `obit init`
 
-エージェント向けに Obituary のフックと指示をインストールする（--uninstall で削除）
+エージェント向けに FileTomb のフックと指示をインストールする（--uninstall で削除）
 
 使い方: `obit init [flags]`
 
@@ -780,13 +780,13 @@ stdin から zcode のフックイベントを 1 件処理する。エラー時�
 | `--global` | `-g` | `false` | このプロジェクトだけでなく、ユーザー全体に適用する |
 | `--guard-rm` | なし | `false` | 対応する削除コマンドを拒否し、復元できる obit のコマンドを代わりに示す |
 | `--help` | `-h` | `false` | init のヘルプ |
-| `--mcp` | なし | `false` | Obituary の MCP stdio サーバーを登録する |
+| `--mcp` | なし | `false` | FileTomb の MCP stdio サーバーを登録する |
 | `--no-context-menu` | なし | `false` | ファイルマネージャーのコンテキストメニューを変更しない |
 | `--no-shortcuts` | なし | `false` | スタートメニューとデスクトップのショートカットを作らない |
-| `--no-skill` | なし | `false` | Obituary の Agent Skill には手を加えない |
+| `--no-skill` | なし | `false` | FileTomb の Agent Skill には手を加えない |
 | `--show` | なし | `false` | インストール済みの内容を表示する |
-| `--skill` | なし | `false` | Obituary の Agent Skill をインストールする（既定で有効） |
-| `--uninstall` | なし | `false` | Obituary が追加したものを削除する |
+| `--skill` | なし | `false` | FileTomb の Agent Skill をインストールする（既定で有効） |
+| `--uninstall` | なし | `false` | FileTomb が追加したものを削除する |
 | `--verbose` | なし | `false` | --show と併用：すべてのエージェントの機能の詳細を一覧する |
 | `--yes` | なし | `false` | 確認せずに適用する |
 
@@ -796,7 +796,7 @@ stdin から zcode のフックイベントを 1 件処理する。エラー時�
 obit init -g  # Claude Code、すべてのプロジェクト向け（~/.claude）
 obit init  # Claude Code、このプロジェクトだけ（.claude/）
 obit init -g --agent codex  # Codex（~/.codex/hooks.json + AGENTS.md）
-obit init -g --uninstall  # Obituary が追加したものだけを削除する
+obit init -g --uninstall  # FileTomb が追加したものだけを削除する
 obit init -g --show  # インストール済みの内容
 obit init --show --format markdown > docs/agents.md
 ```
@@ -815,7 +815,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit log`
 
-Obituary が行ったすべての操作の監査ログを表示する
+FileTomb が行ったすべての操作の監査ログを表示する
 
 使い方: `obit log [flags]`
 
@@ -827,7 +827,7 @@ Obituary が行ったすべての操作の監査ログを表示する
 
 ### `obit mcp`
 
-MCP stdio で Obituary のツールを提供する
+MCP stdio で FileTomb のツールを提供する
 
 使い方: `obit mcp [flags]`
 
@@ -854,6 +854,38 @@ MCP stdio で Obituary のツールを提供する
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+Compose や Kubernetes に属さない独立した nerdctl コンテナ（containerd / Rancher Desktop）を、不変の完全な ID、名前空間、作成時刻で追跡する。期限が切れるとコンテナを停止し、書き込み可能なレイヤーは保持する。復活させると起動する。[graveyard] retention_days が過ぎると、永久削除で停止中のコンテナを削除するが、ボリュームやイメージは削除しない。Kubernetes（k8s.io）、Compose、サービス、--rm コンテナは拒否される。
+
+使い方: `obit nerdctl [command]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | nerdctl のヘルプ |
+
+### `obit nerdctl add`
+
+独立した nerdctl コンテナを 1 つ登録する。期限が切れると停止する
+
+使い方: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add のヘルプ |
+| `--json` | なし | `false` | JSON を出力する |
+
+### `obit nerdctl list`
+
+登録済みの独立した nerdctl コンテナを一覧表示する
+
+使い方: `obit nerdctl list [flags]`
+
+| パラメーター | 短縮 | 既定値 | 説明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list のヘルプ |
+| `--json` | なし | `false` | JSON を出力する |
 
 ### `obit podman`
 
@@ -1004,7 +1036,7 @@ PowerShell のパラメーターの一部だけを使って、ファイルシス
 
 ### `obit stats`
 
-Obituary がしたこと：追跡数、埋葬数、取り戻した容量、復活の回数
+FileTomb がしたこと：追跡数、埋葬数、取り戻した容量、復活の回数
 
 別名: `stats`, `eulogy`
 使い方: `obit stats [flags]`
@@ -1040,7 +1072,7 @@ Obituary がしたこと：追跡数、埋葬数、取り戻した容量、復�
 
 ### `obit uninstall`
 
-Obituary の連携とバックグラウンドサービスを削除する。既定ではデータを残す
+FileTomb の連携とバックグラウンドサービスを削除する。既定ではデータを残す
 
 使い方: `obit uninstall [flags]`
 
@@ -1048,7 +1080,7 @@ Obituary の連携とバックグラウンドサービスを削除する。既�
 | --- | --- | --- | --- |
 | `--dry-run` | なし | `false` | アンインストール計画の表示だけを行い、ファイルやサービスは変更しない |
 | `--help` | `-h` | `false` | uninstall のヘルプ |
-| `--purge-data` | なし | `false` | 一覧にある墓を永久削除し、Obituary 所有のデータを削除する。不明なファイルは残す |
+| `--purge-data` | なし | `false` | 一覧にある墓を永久削除し、FileTomb 所有のデータを削除する。不明なファイルは残す |
 | `--yes` | なし | `false` | 計画を確認する（データの削除は --purge-data も指定した場合のみ） |
 
 ### `obit untrust`
@@ -1069,7 +1101,7 @@ Obituary の連携とバックグラウンドサービスを削除する。既�
 
 | パラメーター | 短縮 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `--apply` | なし | `false` | キャッシュ済みの新しい安定版をダウンロードして検証し、インストールする（手動インストールでは Obituary 自身のプログラムだけを置き換える） |
+| `--apply` | なし | `false` | キャッシュ済みの新しい安定版をダウンロードして検証し、インストールする（手動インストールでは FileTomb 自身のプログラムだけを置き換える） |
 | `--check` | なし | `false` | 今すぐ GitHub を確認する（自動チェックが無効でも確認する） |
 | `--help` | `-h` | `false` | update のヘルプ |
 | `--relaunch-gui` | なし | `false` | 更新後に小ウィンドウを開き直す（Windows） |

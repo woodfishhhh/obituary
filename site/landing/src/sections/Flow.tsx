@@ -10,7 +10,7 @@ import mark from "@/assets/mark-full.webp";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
-// One delete, told as a loop: an agent types rm -rf, Obituary denies it and
+// One delete, told as a loop: an agent types rm -rf, FileTomb denies it and
 // offers the obit equivalent, the folder lands in the graveyard, and then it is
 // either resurrected or purged. Each round moves to the next agent and
 // alternates the ending. Under reduced motion the finished state stays put.

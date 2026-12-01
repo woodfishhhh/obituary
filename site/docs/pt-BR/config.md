@@ -1,6 +1,6 @@
 # Referência de configuração
 
-O Obituary guarda suas configurações em `config.toml`, no diretório de configuração. O arquivo é opcional: sem ele, ou com apenas algumas linhas, todo o resto usa o valor padrão. `obit config` mostra onde o arquivo está, se ele existe e o valor que cada configuração tem de fato neste momento. `obit config --create` escreve um arquivo comentado com todos os valores padrão, que é o jeito mais simples de começar a editar.
+O FileTomb guarda suas configurações em `config.toml`, no diretório de configuração. O arquivo é opcional: sem ele, ou com apenas algumas linhas, todo o resto usa o valor padrão. `obit config` mostra onde o arquivo está, se ele existe e o valor que cada configuração tem de fato neste momento. `obit config --create` escreve um arquivo comentado com todos os valores padrão, que é o jeito mais simples de começar a editar.
 
 O diretório de configuração é `%APPDATA%\obituary` no Windows, `~/Library/Application Support/obituary` no macOS e `~/.config/obituary` no Linux (ou `obituary` dentro de `XDG_CONFIG_HOME`, quando ela estiver definida). Para colocá-lo em outro lugar, defina a variável de ambiente `OBIT_CONFIG_DIR`.
 
@@ -27,15 +27,15 @@ O diretório de configuração é `%APPDATA%\obituary` no Windows, `~/Library/Ap
 
 ## Para onde vai o que expira
 
-Por padrão, o que esgota a vida útil vai para o cemitério do Obituary. Durante `graveyard.retention_days` dias (7, se você não mudar) é possível devolvê-lo ao lugar com `obit resurrect`; só depois desse prazo ele é excluído de vez. O número pode ser qualquer valor entre 1 e 3650.
+Por padrão, o que esgota a vida útil vai para o cemitério do FileTomb. Durante `graveyard.retention_days` dias (7, se você não mudar) é possível devolvê-lo ao lugar com `obit resurrect`; só depois desse prazo ele é excluído de vez. O número pode ser qualquer valor entre 1 e 3650.
 
 No Windows e no Linux, `graveyard.mode = "recycle"` usa a Lixeira do sistema. Restaure os arquivos pela Lixeira, não com `obit resurrect`. O macOS só oferece o cemitério.
 
-`graveyard.max_size` vem vazio por padrão (sem limite de capacidade). Ao definir um tamanho como `500MB`, `5GB`, `10GiB` ou um número de bytes, o Obituary contabiliza apenas o uso em disco de arquivos e pastas locais no cemitério (sem seguir links simbólicos e excluindo contêineres). Quando um enterro normal faz o total ultrapassar o limite, as sepulturas mais antigas são excluídas permanentemente primeiro até o uso voltar ao limite. Se um único item já for maior que o limite, ele permanece intacto no local original sem esvaziar sepulturas antigas e entra na fila de decisões para que você exclua permanentemente, prorrogue, pare de acompanhar ou aumente o limite. Reduzir o limite com `obit config --max-size` mostra uma prévia e pede confirmação (`--dry-run` só pré-visualiza e `--yes` confirma sem perguntar).
+`graveyard.max_size` vem vazio por padrão (sem limite de capacidade). Ao definir um tamanho como `500MB`, `5GB`, `10GiB` ou um número de bytes, o FileTomb contabiliza apenas o uso em disco de arquivos e pastas locais no cemitério (sem seguir links simbólicos e excluindo contêineres). Quando um enterro normal faz o total ultrapassar o limite, as sepulturas mais antigas são excluídas permanentemente primeiro até o uso voltar ao limite. Se um único item já for maior que o limite, ele permanece intacto no local original sem esvaziar sepulturas antigas e entra na fila de decisões para que você exclua permanentemente, prorrogue, pare de acompanhar ou aumente o limite. Reduzir o limite com `obit config --max-size` mostra uma prévia e pede confirmação (`--dry-run` só pré-visualiza e `--yes` confirma sem perguntar).
 
 ## Registro automático e sessões de agentes
 
-`proposals.mode` decide se o Obituary dá vida útil aos arquivos por conta própria. O padrão, `off`, não faz nada automaticamente: só entra o que um agente ou você registram por comandos, pelo menu de contexto ou por políticas de pastas. Com `tiered`, os arquivos que o agente criou nesta sessão e os contêineres que a sessão iniciou entram na hora e você é avisado depois; `obit spare` desfaz um deles. Todo o resto espera sua aprovação em `obit proposals`. `auto` registra tudo o que o registro automático encontra e avisa depois. `ask` pergunta primeiro sobre cada item. Em qualquer modo, arquivos que o Git já acompanha, dependências, saídas de compilação e caches (`node_modules`, `dist`, `__pycache__` e semelhantes) nunca são registrados automaticamente. As regras estão em [Quais arquivos são registrados](./auto-register).
+`proposals.mode` decide se o FileTomb dá vida útil aos arquivos por conta própria. O padrão, `off`, não faz nada automaticamente: só entra o que um agente ou você registram por comandos, pelo menu de contexto ou por políticas de pastas. Com `tiered`, os arquivos que o agente criou nesta sessão e os contêineres que a sessão iniciou entram na hora e você é avisado depois; `obit spare` desfaz um deles. Todo o resto espera sua aprovação em `obit proposals`. `auto` registra tudo o que o registro automático encontra e avisa depois. `ask` pergunta primeiro sobre cada item. Em qualquer modo, arquivos que o Git já acompanha, dependências, saídas de compilação e caches (`node_modules`, `dist`, `__pycache__` e semelhantes) nunca são registrados automaticamente. As regras estão em [Quais arquivos são registrados](./auto-register).
 
 `hooks.session_cleanup` vem ativado. Perto do fim de cada sessão, o agente fica sabendo quais arquivos criou que não têm vida útil e que o Git não acompanha, e é convidado a dar vida útil aos arquivos temporários (`obit mark`) ou a enterrá-los; os entregáveis ficam. `hooks.session_summary` vem desativado; se você o ativar, no início da sessão o agente também fica sabendo quais itens do projeto expiram em 24 horas e o que foi enterrado recentemente. Ele fica desativado para economizar tokens, porque o agente é avisado de qualquer forma quando toca um caminho enterrado.
 
@@ -53,11 +53,11 @@ As configurações `explorer.*` controlam as datas no nome exibido pelo Explorad
 
 ## Verificação de atualizações e estatísticas de uso
 
-Com `update.check` ativado, o Obituary lê as informações públicas de versões no GitHub no máximo uma vez por dia e não envia dados de uso. Com ele desativado, você ainda pode executar `obit update --check` quando quiser. `telemetry.enabled` controla as estatísticas de uso anônimas. É um interruptor separado do das atualizações: `obit config telemetry off` desativa só as estatísticas e apaga deste computador o ID de instalação e qualquer relatório pendente. Os detalhes estão na [política de privacidade](./privacy).
+Com `update.check` ativado, o FileTomb lê as informações públicas de versões no GitHub no máximo uma vez por dia e não envia dados de uso. Com ele desativado, você ainda pode executar `obit update --check` quando quiser. `telemetry.enabled` controla as estatísticas de uso anônimas. É um interruptor separado do das atualizações: `obit config telemetry off` desativa só as estatísticas e apaga deste computador o ID de instalação e qualquer relatório pendente. Os detalhes estão na [política de privacidade](./privacy).
 
 ## Qual shell um agente usa no Windows
 
-O guardião de exclusão precisa ler o comando de exclusão que um agente está prestes a executar para poder sugerir o comando `obit` equivalente. No Windows, um agente pode usar bash ou PowerShell, e o Obituary não consegue saber qual, então você declara: este agente roda neste computador Windows, neste shell. Sem declaração, comandos de significado ambíguo passam sem ser bloqueados.
+O guardião de exclusão precisa ler o comando de exclusão que um agente está prestes a executar para poder sugerir o comando `obit` equivalente. No Windows, um agente pode usar bash ou PowerShell, e o FileTomb não consegue saber qual, então você declara: este agente roda neste computador Windows, neste shell. Sem declaração, comandos de significado ambíguo passam sem ser bloqueados.
 
 ```toml
 [agent_shells]
@@ -68,7 +68,7 @@ As chaves de `agent_shells` são nomes de agentes. Hoje quem a lê são `codex`,
 
 ## Como aparece um erro
 
-O Obituary não ignora em silêncio uma chave que não conhece. Se ignorasse, `retention = 30` deixaria em vigor a retenção de 7 dias enquanto você acredita que ela passou a 30. Por isso `obit config` informa o caminho do arquivo, o número da linha e o nome completo do que não reconhece, e sugere a chave certa quando a grafia é parecida:
+O FileTomb não ignora em silêncio uma chave que não conhece. Se ignorasse, `retention = 30` deixaria em vigor a retenção de 7 dias enquanto você acredita que ela passou a 30. Por isso `obit config` informa o caminho do arquivo, o número da linha e o nome completo do que não reconhece, e sugere a chave certa quando a grafia é parecida:
 
 ```text
 obit: config file has errors: …\config.toml:2: unknown key "graveyard.retention" (did you mean "graveyard.retention_days"?)

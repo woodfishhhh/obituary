@@ -89,7 +89,7 @@ obit log                 # 生平记录：做过的所有事
 obit config              # 查看配置；--create 生成带注释的默认配置
 obit config telemetry off # 关闭使用统计并清除本地安装 ID；不影响查更新
 obit hook audit          # 设了 OBIT_HOOK_AUDIT=1 时，查看每次 hook 收到了什么、做了什么
-obit uninstall           # 撤掉讣告装过的所有东西（先 --dry-run 看看）
+obit uninstall           # 撤掉文件墓碑装过的所有东西（先 --dry-run 看看）
 ```
 
 查询和结果类命令（`list`、`graveyard`、`proposals`、`stats`、`mark`、`bury`、`resurrect` 等）支持 `--json`，方便脚本和 AI agent 调用；`obit rm` 这类删除包装器照原命令的格式输出，不支持 `--json`。
@@ -119,7 +119,7 @@ obit uninstall           # 撤掉讣告装过的所有东西（先 --dry-run 看
 
 ### `obit`
 
-讣告（Obituary），AI agent 的回收站：给文件设定寿命，寿命用完就下葬进墓地，墓地里的东西可以复活
+文件墓碑（FileTomb），AI agent 的回收站：给文件设定寿命，寿命用完就下葬进墓地，墓地里的东西可以复活
 
 用法: `obit [command]`
 
@@ -776,7 +776,7 @@ agent hook 的入口（由 agent 调用，不是给人用的）
 
 ### `obit init`
 
-为 agent 安装（或用 --uninstall 卸载）讣告的 hook 和说明
+为 agent 安装（或用 --uninstall 卸载）文件墓碑的 hook 和说明
 
 用法: `obit init [flags]`
 
@@ -789,13 +789,13 @@ agent hook 的入口（由 agent 调用，不是给人用的）
 | `--global` | `-g` | `false` | 对当前用户生效，而不是只对这个项目生效 |
 | `--guard-rm` | 无 | `false` | 拒绝受支持的删除命令，并给出可以复活的 obit 替代命令 |
 | `--help` | `-h` | `false` | init 的帮助 |
-| `--mcp` | 无 | `false` | 注册讣告的 MCP stdio 服务 |
+| `--mcp` | 无 | `false` | 注册文件墓碑的 MCP stdio 服务 |
 | `--no-context-menu` | 无 | `false` | 跳过文件管理器右键菜单 |
 | `--no-shortcuts` | 无 | `false` | 不创建开始菜单和桌面快捷方式 |
-| `--no-skill` | 无 | `false` | 不改动讣告的 Agent Skill |
+| `--no-skill` | 无 | `false` | 不改动文件墓碑的 Agent Skill |
 | `--show` | 无 | `false` | 显示已安装的内容 |
-| `--skill` | 无 | `false` | 安装讣告的 Agent Skill（默认启用） |
-| `--uninstall` | 无 | `false` | 移除讣告添加的内容 |
+| `--skill` | 无 | `false` | 安装文件墓碑的 Agent Skill（默认启用） |
+| `--uninstall` | 无 | `false` | 移除文件墓碑添加的内容 |
 | `--verbose` | 无 | `false` | 与 --show 一起用：列出每个 agent 的能力详情 |
 | `--yes` | 无 | `false` | 不询问，直接执行 |
 
@@ -805,7 +805,7 @@ agent hook 的入口（由 agent 调用，不是给人用的）
 obit init -g  # Claude Code，对所有项目生效（~/.claude）
 obit init  # Claude Code，只对这个项目生效（.claude/）
 obit init -g --agent codex  # Codex（~/.codex/hooks.json + AGENTS.md）
-obit init -g --uninstall  # 只移除讣告添加的内容
+obit init -g --uninstall  # 只移除文件墓碑添加的内容
 obit init -g --show  # 已安装的内容
 obit init --show --format markdown > docs/agents.md
 ```
@@ -824,7 +824,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit log`
 
-显示讣告所做的一切的审计日志
+显示文件墓碑所做的一切的审计日志
 
 用法: `obit log [flags]`
 
@@ -836,7 +836,7 @@ obit init --show --format markdown > docs/agents.md
 
 ### `obit mcp`
 
-通过 MCP stdio 提供讣告的工具
+通过 MCP stdio 提供文件墓碑的工具
 
 用法: `obit mcp [flags]`
 
@@ -863,6 +863,38 @@ obit init --show --format markdown > docs/agents.md
 dir=$(obit mktemp 1d)
 obit mktemp 2h --name screenshots
 ```
+
+### `obit nerdctl`
+
+按不可变的完整 ID、命名空间和创建时间跟踪独立的非 Compose、非 Kubernetes nerdctl 容器（containerd / Rancher Desktop）。到期时停止容器并保留它的可写层，复活时启动它。过了 [graveyard] retention_days 之后，火化会移除已停止的容器，但不移除卷或镜像。Kubernetes（k8s.io）、Compose、服务容器和 --rm 容器会被拒绝。
+
+用法: `obit nerdctl [command]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | nerdctl 的帮助 |
+
+### `obit nerdctl add`
+
+登记一个独立 nerdctl 容器；到期时停止它
+
+用法: `obit nerdctl add <container name|ID> <lifespan> [flags]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | add 的帮助 |
+| `--json` | 无 | `false` | 输出 JSON |
+
+### `obit nerdctl list`
+
+列出已登记的独立 nerdctl 容器
+
+用法: `obit nerdctl list [flags]`
+
+| 参数 | 简写 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `--help` | `-h` | `false` | list 的帮助 |
+| `--json` | 无 | `false` | 输出 JSON |
 
 ### `obit podman`
 
@@ -1013,7 +1045,7 @@ obit mktemp 2h --name screenshots
 
 ### `obit stats`
 
-讣告做过的事：跟踪了多少、下葬了多少、腾出多少空间、复活了几次
+文件墓碑做过的事：跟踪了多少、下葬了多少、腾出多少空间、复活了几次
 
 别名: `stats`, `eulogy`
 用法: `obit stats [flags]`
@@ -1049,7 +1081,7 @@ obit mktemp 2h --name screenshots
 
 ### `obit uninstall`
 
-移除讣告的集成和后台服务；默认保留数据
+移除文件墓碑的集成和后台服务；默认保留数据
 
 用法: `obit uninstall [flags]`
 
@@ -1057,7 +1089,7 @@ obit mktemp 2h --name screenshots
 | --- | --- | --- | --- |
 | `--dry-run` | 无 | `false` | 只打印卸载计划，不改动文件和服务 |
 | `--help` | `-h` | `false` | uninstall 的帮助 |
-| `--purge-data` | 无 | `false` | 永久火化列出的墓，并移除讣告自己的数据；不认识的文件保留 |
+| `--purge-data` | 无 | `false` | 永久火化列出的墓，并移除文件墓碑自己的数据；不认识的文件保留 |
 | `--yes` | 无 | `false` | 确认计划（只有同时给了 --purge-data，才同时确认清除数据） |
 
 ### `obit untrust`
@@ -1078,7 +1110,7 @@ obit mktemp 2h --name screenshots
 
 | 参数 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--apply` | 无 | `false` | 下载、校验并安装已缓存的较新正式版（手动安装只替换讣告自己的程序） |
+| `--apply` | 无 | `false` | 下载、校验并安装已缓存的较新正式版（手动安装只替换文件墓碑自己的程序） |
 | `--check` | 无 | `false` | 立即检查 GitHub，自动检查被关闭时也会检查 |
 | `--help` | `-h` | `false` | update 的帮助 |
 | `--relaunch-gui` | 无 | `false` | 更新后重新打开小窗口（Windows） |

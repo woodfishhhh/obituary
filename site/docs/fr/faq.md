@@ -2,15 +2,15 @@
 
 ## Pourquoi ne pas supprimer directement ?
 
-Si vous supprimez un fichier dont vous aurez finalement besoin, vous ne pourrez pas le récupérer. Obituary l’enterre dans le cimetière et le conserve sept jours par défaut. Pendant ce délai, `obit resurrect` le remet à sa place ; la suppression définitive n’intervient qu’ensuite. Si l’agent cherche le fichier pendant ces sept jours, il reçoit immédiatement le numéro de la tombe et la commande de résurrection (voir les [avis du cimetière](./grave-notices)).
+Si vous supprimez un fichier dont vous aurez finalement besoin, vous ne pourrez pas le récupérer. FileTomb l’enterre dans le cimetière et le conserve sept jours par défaut. Pendant ce délai, `obit resurrect` le remet à sa place ; la suppression définitive n’intervient qu’ensuite. Si l’agent cherche le fichier pendant ces sept jours, il reçoit immédiatement le numéro de la tombe et la commande de résurrection (voir les [avis du cimetière](./grave-notices)).
 
-## Obituary fonctionne-t-il sous macOS et Linux ?
+## FileTomb fonctionne-t-il sous macOS et Linux ?
 
 Oui. Les deux systèmes disposent d’un outil en ligne de commande et d’un programme d’arrière-plan pour x64 et ARM64, avec cimetière, résurrection et enterrement automatique. Pour vérifier les échéances, macOS utilise launchd et Linux un minuteur systemd de l’utilisateur. Les hooks de l’agent peuvent aussi lancer une vérification si nécessaire. Voir le [démarrage rapide](./index). Sous Windows et Linux, `graveyard.mode = "recycle"` utilise la Corbeille du système. Restaurez les fichiers depuis celle-ci, et non avec `obit resurrect`. Sous macOS, seul le cimetière est disponible.
 
 ## Windows indique « Windows a protégé votre ordinateur » ?
 
-Obituary n’est pas encore signé. Si cet avertissement apparaît après le téléchargement de l’archive depuis un navigateur, choisissez « Informations complémentaires → Exécuter quand même ». Scoop, winget et le script d’installation ne le déclenchent généralement pas ; tous trois vérifient d’abord l’empreinte SHA-256 de l’archive.
+FileTomb n’est pas encore signé. Si cet avertissement apparaît après le téléchargement de l’archive depuis un navigateur, choisissez « Informations complémentaires → Exécuter quand même ». Scoop, winget et le script d’installation ne le déclenchent généralement pas ; tous trois vérifient d’abord l’empreinte SHA-256 de l’archive.
 
 ## La petite fenêtre est-elle disponible sur ARM64 ?
 
@@ -22,7 +22,7 @@ Non. L’enregistrement automatique est désactivé par défaut : seuls sont pri
 
 ## Que se passe-t-il si Git échoue ou si mon `.gitignore` couvre beaucoup de fichiers ?
 
-Avant tout enregistrement, Obituary demande à Git s’il suit l’élément. Si Git ne peut répondre (absent, délai dépassé, dépôt endommagé), rien n’est enregistré. Les dossiers hors d’un dépôt Git ne sont jamais enregistrés automatiquement ; seuls vous ou l’agent pouvez leur attribuer une durée de vie avec `obit mark`. Un `.gitignore` très large laisse davantage d’éléments non suivis, mais seules les règles intégrées et le fichier `.obitrules` auquel vous avez accordé votre confiance s’appliquent.
+Avant tout enregistrement, FileTomb demande à Git s’il suit l’élément. Si Git ne peut répondre (absent, délai dépassé, dépôt endommagé), rien n’est enregistré. Les dossiers hors d’un dépôt Git ne sont jamais enregistrés automatiquement ; seuls vous ou l’agent pouvez leur attribuer une durée de vie avec `obit mark`. Un `.gitignore` très large laisse davantage d’éléments non suivis, mais seules les règles intégrées et le fichier `.obitrules` auquel vous avez accordé votre confiance s’appliquent.
 
 ## Un agent peut-il faire passer mes fichiers pour les siens et éviter la proposition ?
 

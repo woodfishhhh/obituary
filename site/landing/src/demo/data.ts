@@ -190,5 +190,5 @@ export function demoGraves(now = Date.now()): Burial[] {
   }));
 }
 
-// What Obituary has cleared so far, shown at the top of Settings.
+// What FileTomb has cleared so far, shown at the top of Settings.
 export const lifetime = { buried: 1284, buriedBytes: Math.round(165.36 * GB), purgedBytes: Math.round(158.9 * GB), resurrected: 17 };

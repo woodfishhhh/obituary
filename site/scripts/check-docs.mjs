@@ -90,7 +90,7 @@ for (const l of locales) {
     assert.ok(sitemap.includes(`/docs/${href}</loc>`), `sitemap: ${href}`);
     for (const other of locales) {
       const dest = other.path + (page === 'index.md' ? '' : file);
-      assert.ok(html.includes(`hreflang="${other.html}" href="${process.env.SITE_URL ?? 'https://obituary.woodfish.site'}${process.env.SITE_BASE ?? '/'}docs/${dest}"`), `alternate ${other.html} on ${href}`);
+      assert.ok(html.includes(`hreflang="${other.html}" href="${process.env.SITE_URL ?? siteOrigin}${process.env.SITE_BASE ?? '/'}docs/${dest}"`), `alternate ${other.html} on ${href}`);
     }
     if (process.env.VITE_SITE === 'cn' && (page === 'index.md' || agentPages.includes(page))) {
       const commands = [...html.matchAll(/<pre\b[^>]*>([\s\S]*?)<\/pre>/g)].map(m => m[1].replace(/<[^>]+>/g,'')).join('\n');

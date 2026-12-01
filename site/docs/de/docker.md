@@ -40,7 +40,7 @@ Manuell mit `obit docker add` registrierte Container sind keinem Projektverzeich
 
 ## Ein Volume vormerken oder sofort begraben
 
-Volumes werden nie automatisch registriert. Obituary verarbeitet nur ausdrücklich registrierte oder begrabene Volumes und löscht weder Images noch Netzwerke.
+Volumes werden nie automatisch registriert. FileTomb verarbeitet nur ausdrücklich registrierte oder begrabene Volumes und löscht weder Images noch Netzwerke.
 
 Mit `obit mark --docker-volume cache 3d` (auch `add`) wird `cache` in drei Tagen begraben, mit `obit bury --docker-volume -- cache` sofort.
 
@@ -58,19 +58,19 @@ Der Löschschutz erkennt `docker volume rm`, `docker volume remove`, `docker vol
 
 - Nach `docker stop` bleiben der Container und seine beschreibbare Schicht erhalten. `obit resurrect <id>` startet ihn mit `docker start` und beendet die Überwachung seiner Lebensdauer.
 - Erst nach der Aufbewahrungsfrist (`[graveyard] retention_days`, standardmäßig 7 Tage) wird der Container mit `docker rm` entfernt, niemals mit `-v` oder `-f`.
-- Startest du den Container während der Aufbewahrungsfrist, bleibt er erhalten und wird nicht weiter verfolgt, auch wenn du ihn wieder stoppst. Bei Containern aus älteren Versionen fehlt die Startzeit zum Vergleich. Obituary löscht sie nicht; mit `obit resurrect <id>` kannst du sie wieder starten.
+- Startest du den Container während der Aufbewahrungsfrist, bleibt er erhalten und wird nicht weiter verfolgt, auch wenn du ihn wieder stoppst. Bei Containern aus älteren Versionen fehlt die Startzeit zum Vergleich. FileTomb löscht sie nicht; mit `obit resurrect <id>` kannst du sie wieder starten.
 - Auch `obit purge` und `--all` müssen bei Containern die Aufbewahrungsfrist abwarten. Der Papierkorbmodus gilt nicht für Container: Sie werden zuerst gestoppt und erst nach Ablauf der Frist entfernt.
 
 ## Identifikation anhand der vollständigen ID
 
-- Der Name dient nur der Anzeige. Vor jedem Stoppen, Starten oder Entfernen vergleicht Obituary die vollständige ID und den Erstellungszeitpunkt mit dem gespeicherten Eintrag. Bei einer Abweichung passiert nichts.
-- Obituary speichert den Docker-Kontext und den zugehörigen Daemon und führt Aktionen nur auf diesem Daemon aus. Ein Wechsel mit `docker context` kann sie nicht umleiten.
-- Entfernst du einen Container außerhalb von Obituary, wird die externe Entfernung vermerkt und der Eintrag aus dem Register genommen.
+- Der Name dient nur der Anzeige. Vor jedem Stoppen, Starten oder Entfernen vergleicht FileTomb die vollständige ID und den Erstellungszeitpunkt mit dem gespeicherten Eintrag. Bei einer Abweichung passiert nichts.
+- FileTomb speichert den Docker-Kontext und den zugehörigen Daemon und führt Aktionen nur auf diesem Daemon aus. Ein Wechsel mit `docker context` kann sie nicht umleiten.
+- Entfernst du einen Container außerhalb von FileTomb, wird die externe Entfernung vermerkt und der Eintrag aus dem Register genommen.
 - Docker löscht mit `--rm` (AutoRemove) gestartete Container beim Stoppen selbst. Diese Container lassen sich deshalb nicht registrieren.
 
 ## Container einer Sitzung automatisch registrieren
 
-Standardmäßig ist die automatische Registrierung aus. Obituary sucht dann nicht nach Containern; mit `obit docker add` kannst du einzelne selbst registrieren. Ist sie eingeschaltet, sucht Obituary am Sitzungsende im Hintergrund nach Containern, die während der Sitzung erstellt wurden. Berücksichtigt werden nur Container, deren Compose-Arbeitsverzeichnis oder Bind-Mounts im Projekt liegen. Die anderen können anderswo gestartet worden sein und bleiben unangetastet. Gefundene Container bekommen drei Tage Lebensdauer, du wirst anschließend informiert. Nach `obit spare <id>` registriert dieselbe Sitzung den Container nicht erneut. Lief die Sitzung außerhalb eines Git-Projekts (etwa im Home-Verzeichnis), oder beanspruchen mehrere Sitzungen denselben Container, ist sein Ursprung unklar. Dann wird er nur vorgeschlagen und wartet auf deine Zustimmung. Mit `[proposals] mode = "ask"` werden ebenfalls nur Vorschläge erstellt; die Nachverfolgung beginnt erst nach `obit approve`.
+Standardmäßig ist die automatische Registrierung aus. FileTomb sucht dann nicht nach Containern; mit `obit docker add` kannst du einzelne selbst registrieren. Ist sie eingeschaltet, sucht FileTomb am Sitzungsende im Hintergrund nach Containern, die während der Sitzung erstellt wurden. Berücksichtigt werden nur Container, deren Compose-Arbeitsverzeichnis oder Bind-Mounts im Projekt liegen. Die anderen können anderswo gestartet worden sein und bleiben unangetastet. Gefundene Container bekommen drei Tage Lebensdauer, du wirst anschließend informiert. Nach `obit spare <id>` registriert dieselbe Sitzung den Container nicht erneut. Lief die Sitzung außerhalb eines Git-Projekts (etwa im Home-Verzeichnis), oder beanspruchen mehrere Sitzungen denselben Container, ist sein Ursprung unklar. Dann wird er nur vorgeschlagen und wartet auf deine Zustimmung. Mit `[proposals] mode = "ask"` werden ebenfalls nur Vorschläge erstellt; die Nachverfolgung beginnt erst nach `obit approve`.
 
 Pro Container gibt es höchstens einen Vorschlag. Hooks rufen Docker nie auf. Ist Docker nicht installiert oder läuft es nicht, wird die Suche still übersprungen; `obit doctor` nennt den Grund. Solange Docker nicht läuft, können Containervorschläge nicht genehmigt werden. `obit proposals` und die Seite „For you“ im Fenster weisen darauf hin. Sobald Docker läuft, kannst du sie genehmigen.
 
@@ -87,5 +87,18 @@ obit resurrect <id>            # start a stopped container during retention
 `obit podman add <name-or-id> <lifespan>` akzeptiert einen Containernamen, eine kurze ID oder die vollständige 64-stellige ID und kennt weder `--at` noch `--note`. Nach der Registrierung gibt der Befehl `#<id> podman:<name> (<12-char-id>)  expires <time>` aus. Vor Ablauf kannst du die Nummer im Register mit `obit extend <id> <lifespan>` oder `obit spare <id>` verwenden.
 
 - **Nur eigenständige Nicht-Pod-Container**: Pod-Mitglieder, Infra-Container, `kube play`-Service-Container und mit `--rm` (AutoRemove) gestartete Container werden bei der Registrierung abgelehnt und nie vorgeschlagen. Pods, Images, Volumes, Build-Caches und Podman-Machine-VMs bleiben unangetastet.
-- **Ablauf heißt Stoppen, geprüft nach voller ID und fixierter Engine**: Beim Ablauf stoppt Obituary den Container mit `podman stop` und behält seine beschreibbare Schicht. Der Container wechselt in den Friedhof (`kind == "podman-container"` in `obit graveyard --json`) für `[graveyard] retention_days` (standardmäßig 7 Tage), wo `obit resurrect <id>` ihn wieder startet und die Verfolgung beendet. Startest du ihn während der Frist selbst, bleibt er erhalten und wird nicht weiter verfolgt. Erst nach der Aufbewahrungsfrist entfernt Obituary ihn mit `podman rm` (niemals mit `-v` oder `-f`). Der Papierkorbmodus gilt nicht für Container. Vor jedem Stoppen, Starten oder Entfernen prüft Obituary die vollständige 64-stellige ID, den Erstellungszeitpunkt sowie das gespeicherte Podman-Engine- und Speicherziel (lokaler rootless/rootful-Speicher oder die benannte Standard-Podman-Machine-Verbindung unter Windows/macOS).
-- **Automatische Erkennung und Diagnose**: Ist die automatische Registrierung aktiv, findet der Sitzungsabschluss neue eigenständige Podman-Container über das Compose-Arbeitsverzeichnis (`com.docker.compose.project.working_dir` oder `io.podman.compose.working_dir`) oder Bind-Mounts im Projekt (3 Tage Lebensdauer, nach denselben Regeln wie bei Docker). Ist Podman nicht installiert oder nicht erreichbar, überspringt Obituary es still und `obit doctor` meldet `podman` als `INFO` (und prüft `podman-targets`, sobald Einträge vorhanden sind). Podman-Vorschläge lassen sich erst genehmigen, wenn Podman läuft.
+- **Ablauf heißt Stoppen, geprüft nach voller ID und fixierter Engine**: Beim Ablauf stoppt FileTomb den Container mit `podman stop` und behält seine beschreibbare Schicht. Der Container wechselt in den Friedhof (`kind == "podman-container"` in `obit graveyard --json`) für `[graveyard] retention_days` (standardmäßig 7 Tage), wo `obit resurrect <id>` ihn wieder startet und die Verfolgung beendet. Startest du ihn während der Frist selbst, bleibt er erhalten und wird nicht weiter verfolgt. Erst nach der Aufbewahrungsfrist entfernt FileTomb ihn mit `podman rm` (niemals mit `-v` oder `-f`). Der Papierkorbmodus gilt nicht für Container. Vor jedem Stoppen, Starten oder Entfernen prüft FileTomb die vollständige 64-stellige ID, den Erstellungszeitpunkt sowie das gespeicherte Podman-Engine- und Speicherziel (lokaler rootless/rootful-Speicher oder die benannte Standard-Podman-Machine-Verbindung unter Windows/macOS).
+- **Automatische Erkennung und Diagnose**: Ist die automatische Registrierung aktiv, findet der Sitzungsabschluss neue eigenständige Podman-Container über das Compose-Arbeitsverzeichnis (`com.docker.compose.project.working_dir` oder `io.podman.compose.working_dir`) oder Bind-Mounts im Projekt (3 Tage Lebensdauer, nach denselben Regeln wie bei Docker). Ist Podman nicht installiert oder nicht erreichbar, überspringt FileTomb es still und `obit doctor` meldet `podman` als `INFO` (und prüft `podman-targets`, sobald Einträge vorhanden sind). Podman-Vorschläge lassen sich erst genehmigen, wenn Podman läuft.
+
+## Eigenständige nerdctl-Container
+
+Unter containerd oder Rancher Desktop nutzen eigenständige `nerdctl`-Container außerhalb von Compose und Kubernetes denselben Lebensdauer-Ablauf (`kind: "nerdctl-container"`):
+
+```bash
+obit nerdctl add web-1 3d      # eigenständigen nerdctl-Container nach Name oder ID registrieren
+obit nerdctl list              # verfolgte eigenständige nerdctl-Container auflisten (--json möglich)
+obit resurrect <id>            # gestoppten Container während der Aufbewahrung wieder starten
+```
+
+- **Nur eigenständige Container.** Kubernetes-(`k8s.io`-Namespace), Compose-, Service- und mit `--rm` (AutoRemove) gestartete Container werden bei der Registrierung abgelehnt; Volumes und Images bleiben unberührt.
+- **Ablauf bedeutet Stoppen mit Prüfung von vollständiger ID und Namespace.** Beim Ablauf stoppt FileTomb den Container unter Erhalt seiner beschreibbaren Schicht und legt ihn für `[graveyard] retention_days` (standardmäßig 7 Tage) auf dem Friedhof ab. Während der Aufbewahrung startet `obit resurrect <id>` ihn wieder; danach entfernt der Purge-Lauf den gestoppten Container, ohne Volumes oder Images anzutasten. Jede Aktion prüft die unveränderliche 64-stellige ID, den Namespace und den Erstellungszeitpunkt erneut.

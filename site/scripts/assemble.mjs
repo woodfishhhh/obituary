@@ -2,7 +2,7 @@
 //   <out>/        the landing page (landing/dist)
 //   <out>/docs/   the docs (docs/.vitepress/dist)
 // <out> is dist/ for GitHub Pages and dist-cn/ for the mainland China mirror
-// (VITE_SITE=cn); obituary.woodfish.site resolves to one or the other by
+// (VITE_SITE=cn); filetomb.woodfish.site resolves to one or the other by
 // where the visitor is. Both serve /agent-install.md, so the sentence for an
 // agent is the same everywhere: the Pages copy installs from GitHub, the
 // mirror copy from cn.obituary.woodfish.site, which also serves install.ps1.
@@ -70,7 +70,7 @@ if (mirror) {
 } else {
   await writeFile(new URL("agent-install.md", out), guide);
   // GitHub Pages serves this build at the custom domain.
-  await writeFile(new URL("CNAME", out), "obituary.woodfish.site\n");
+  await writeFile(new URL("CNAME", out), "filetomb.woodfish.site\n");
 }
 await cp(new URL("install.sh", repo), new URL("install.sh", out));
 await cp(new URL("packaging/install.ps1", repo), new URL("install.ps1", out));

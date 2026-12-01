@@ -2,15 +2,15 @@ import { agentPaths } from '../../.vitepress/agents/paths';
 
 export default agentPaths({
   intro: 'Ask the agent to use `obit bury` when removing a file. In graveyard mode you can bring it back with `obit resurrect` during the retention period. Ask for a workspace with `obit mktemp 1d` and its temporary files get a one-day lifespan.',
-  setup: 'Connect Obituary', project: 'Run this in the project you want to connect:', global: 'Run this for your user account:',
+  setup: 'Connect FileTomb', project: 'Run this in the project you want to connect:', global: 'Run this for your user account:',
   files: 'Default configuration locations:', variant: 'For the {id} edition, use this command instead. Use the same ID when checking or uninstalling.',
   check: 'Check the connection', test: 'Restart the agent and ask it to call `obit_list`. An empty list is a successful response too. To inspect the configuration on disk, run:',
   remove: 'Pause or disconnect', pause: 'To pause callbacks, start the agent with `OBIT_DISABLED=1`. Explicit MCP calls still work.',
-  manualOff: 'To pause, stop asking the agent to use Obituary and turn off its `obituary` connection in the client if one was added manually.',
+  manualOff: 'To pause, stop asking the agent to use FileTomb and turn off its `obituary` connection in the client if one was added manually.',
   disconnect: 'To uninstall this integration, run the command below and restart the agent. Also remove any entries you added by hand. Files in the graveyard stay there.',
   notes: {
     claude: 'Use Claude Code 2.1.139 or later. When the delete guard recognizes a shell delete, Claude sees the equivalent `obit` command. The file goes to the graveyard when Claude runs that command.',
-    codex: 'Trust the project, then open `/hooks` and trust the Obituary entries. On Windows, check the shell reported by `--show` before relying on the delete guard.',
+    codex: 'Trust the project, then open `/hooks` and trust the FileTomb entries. On Windows, check the shell reported by `--show` before relying on the delete guard.',
     cursor: 'Open the project folder in Cursor. Ask Cursor to use `obit bury` explicitly: editing a local file is observable, but ordinary shell deletes are not intercepted.',
     copilot: 'Use Copilot CLI or the current VS Code Copilot harness. If you use the legacy Local harness, select its MCP profile manually.',
     gemini: 'Gemini CLI reads both the connection and file-write settings from the same settings file. Ask it to use `obit bury` for deletions.',
@@ -18,7 +18,7 @@ export default agentPaths({
     trae: 'In Settings → MCP, enable project-level MCP. Both editions read the same project directory.',
     kimi: 'The user-level connection loads without a launch flag. Ask Kimi to register temporary files explicitly.',
     vibe: 'Trust the project in Vibe so it can read its local configuration.',
-    antigravity: 'Open one local workspace and check that Obituary is enabled in `/plugins`.',
+    antigravity: 'Open one local workspace and check that FileTomb is enabled in `/plugins`.',
     codebuddy: 'The CLI uses the first existing MCP file. For the IDE, open Settings → MCP and add the local server shown by the installer.',
     qoder: 'Restart the IDE and review folder trust in the CLI. An explicit `--settings` option can take precedence over project settings.',
     lingma: 'In Personal Settings → Rules, select `obituary` and Always. In MCP Servers, add the custom JSON printed by the installer, then restart the IDE.',

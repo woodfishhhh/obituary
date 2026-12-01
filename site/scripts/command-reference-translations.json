@@ -3,15 +3,15 @@
     "summary": {
       "source": "Obituary (讣告), the trash bin for AI agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from",
       "translations": {
-        "zh": "讣告（Obituary），AI agent 的回收站：给文件设定寿命，寿命用完就下葬进墓地，墓地里的东西可以复活",
-        "zh-TW": "訃告（Obituary），AI agent 的資源回收筒：為檔案設定壽命，壽命用盡就下葬進墓地，墓地裡的東西可以復活",
-        "ja": "Obituary (讣告)。AI エージェント向けのごみ箱で、ファイルに寿命を設定する。寿命が尽きると墓地に埋葬され、そこから復活させられる",
-        "ko": "Obituary (讣告), AI 에이전트를 위한 휴지통입니다. 파일에 수명을 지정하면 수명이 다했을 때 묘지에 매장되고, 묘지에서 부활시킬 수 있습니다",
-        "es": "Obituary (讣告), la papelera de los agentes de IA: da una vida útil a los archivos y, cuando se agota, los entierra en un cementerio del que se pueden resucitar",
-        "fr": "Obituary (讣告), la corbeille des agents IA : donne une durée de vie aux fichiers ; une fois celle-ci écoulée, ils sont enterrés dans un cimetière d’où l’on peut les ressusciter",
-        "de": "Obituary (讣告), der Papierkorb für KI-Agenten: Dateien erhalten eine Lebensdauer; ist sie abgelaufen, werden sie auf einem Friedhof begraben, von dem aus sie sich wiederbeleben lassen",
-        "pt-BR": "Obituary (讣告), a lixeira dos agentes de IA: dá uma vida útil aos arquivos e, quando ela se esgota, eles são enterrados em um cemitério de onde podem ser ressuscitados",
-        "ru": "Obituary (讣告) — корзина для ИИ-агентов: задаёт файлам срок жизни; когда он истекает, файлы хоронят на кладбище, откуда их можно воскресить"
+        "zh": "文件墓碑（FileTomb），AI agent 的回收站：给文件设定寿命，寿命用完就下葬进墓地，墓地里的东西可以复活",
+        "zh-TW": "文件墓碑（FileTomb），AI agent 的資源回收筒：為檔案設定壽命，壽命用盡就下葬進墓地，墓地裡的東西可以復活",
+        "ja": "FileTomb (文件墓碑)。AI エージェント向けのごみ箱で、ファイルに寿命を設定する。寿命が尽きると墓地に埋葬され、そこから復活させられる",
+        "ko": "FileTomb (文件墓碑), AI 에이전트를 위한 휴지통입니다. 파일에 수명을 지정하면 수명이 다했을 때 묘지에 매장되고, 묘지에서 부활시킬 수 있습니다",
+        "es": "FileTomb (文件墓碑), la papelera de los agentes de IA: da una vida útil a los archivos y, cuando se agota, los entierra en un cementerio del que se pueden resucitar",
+        "fr": "FileTomb (文件墓碑), la corbeille des agents IA : donne une durée de vie aux fichiers ; une fois celle-ci écoulée, ils sont enterrés dans un cimetière d’où l’on peut les ressusciter",
+        "de": "FileTomb (文件墓碑), der Papierkorb für KI-Agenten: Dateien erhalten eine Lebensdauer; ist sie abgelaufen, werden sie auf einem Friedhof begraben, von dem aus sie sich wiederbeleben lassen",
+        "pt-BR": "FileTomb (文件墓碑), a lixeira dos agentes de IA: dá uma vida útil aos arquivos e, quando ela se esgota, eles são enterrados em um cemitério de onde podem ser ressuscitados",
+        "ru": "FileTomb (文件墓碑) — корзина для ИИ-агентов: задаёт файлам срок жизни; когда он истекает, файлы хоронят на кладбище, откуда их можно воскресить"
       }
     },
     "--help": {
@@ -2899,15 +2899,15 @@
     "summary": {
       "source": "Install (or --uninstall) Obituary's hooks and instructions for an agent",
       "translations": {
-        "zh": "为 agent 安装（或用 --uninstall 卸载）讣告的 hook 和说明",
-        "zh-TW": "為 agent 安裝（或用 --uninstall 解除安裝）訃告的 hook 和說明",
-        "ja": "エージェント向けに Obituary のフックと指示をインストールする（--uninstall で削除）",
-        "ko": "에이전트에 Obituary의 훅과 지침을 설치합니다(--uninstall로 제거)",
-        "es": "Instalar (o desinstalar con --uninstall) los hooks y las instrucciones de Obituary para un agente",
-        "fr": "Installer (ou désinstaller avec --uninstall) les hooks et les instructions d’Obituary pour un agent",
-        "de": "Die Hooks und Anweisungen von Obituary für einen Agenten installieren (oder mit --uninstall entfernen)",
-        "pt-BR": "Instalar (ou desinstalar com --uninstall) os hooks e as instruções do Obituary para um agente",
-        "ru": "Установить (или удалить с помощью --uninstall) хуки и инструкции Obituary для агента"
+        "zh": "为 agent 安装（或用 --uninstall 卸载）文件墓碑的 hook 和说明",
+        "zh-TW": "為 agent 安裝（或用 --uninstall 解除安裝）文件墓碑的 hook 和說明",
+        "ja": "エージェント向けに FileTomb のフックと指示をインストールする（--uninstall で削除）",
+        "ko": "에이전트에 FileTomb의 훅과 지침을 설치합니다(--uninstall로 제거)",
+        "es": "Instalar (o desinstalar con --uninstall) los hooks y las instrucciones de FileTomb para un agente",
+        "fr": "Installer (ou désinstaller avec --uninstall) les hooks et les instructions de FileTomb pour un agent",
+        "de": "Die Hooks und Anweisungen von FileTomb für einen Agenten installieren (oder mit --uninstall entfernen)",
+        "pt-BR": "Instalar (ou desinstalar com --uninstall) os hooks e as instruções do FileTomb para um agente",
+        "ru": "Установить (или удалить с помощью --uninstall) хуки и инструкции FileTomb для агента"
       }
     },
     "--agent": {
@@ -3011,15 +3011,15 @@
     "--mcp": {
       "source": "register the Obituary MCP stdio server",
       "translations": {
-        "zh": "注册讣告的 MCP stdio 服务",
-        "zh-TW": "註冊訃告的 MCP stdio 伺服器",
-        "ja": "Obituary の MCP stdio サーバーを登録する",
-        "ko": "Obituary MCP stdio 서버를 등록합니다",
-        "es": "Registrar el servidor MCP stdio de Obituary",
-        "fr": "Enregistrer le serveur MCP stdio d’Obituary",
-        "de": "Den MCP-stdio-Server von Obituary registrieren",
-        "pt-BR": "Registrar o servidor MCP stdio do Obituary",
-        "ru": "Зарегистрировать MCP-сервер Obituary для stdio"
+        "zh": "注册文件墓碑的 MCP stdio 服务",
+        "zh-TW": "註冊文件墓碑的 MCP stdio 伺服器",
+        "ja": "FileTomb の MCP stdio サーバーを登録する",
+        "ko": "FileTomb MCP stdio 서버를 등록합니다",
+        "es": "Registrar el servidor MCP stdio de FileTomb",
+        "fr": "Enregistrer le serveur MCP stdio de FileTomb",
+        "de": "Den MCP-stdio-Server von FileTomb registrieren",
+        "pt-BR": "Registrar o servidor MCP stdio do FileTomb",
+        "ru": "Зарегистрировать MCP-сервер FileTomb для stdio"
       }
     },
     "--no-context-menu": {
@@ -3053,15 +3053,15 @@
     "--no-skill": {
       "source": "leave the Obituary Agent Skill unchanged",
       "translations": {
-        "zh": "不改动讣告的 Agent Skill",
-        "zh-TW": "不更動訃告的 Agent Skill",
-        "ja": "Obituary の Agent Skill には手を加えない",
-        "ko": "Obituary Agent Skill을 변경하지 않습니다",
-        "es": "Dejar sin cambios la Agent Skill de Obituary",
-        "fr": "Laisser l’Agent Skill d’Obituary inchangé",
-        "de": "Den Obituary-Agent-Skill unverändert lassen",
-        "pt-BR": "Deixar o Agent Skill do Obituary inalterado",
-        "ru": "Оставить Agent Skill для Obituary без изменений"
+        "zh": "不改动文件墓碑的 Agent Skill",
+        "zh-TW": "不更動文件墓碑的 Agent Skill",
+        "ja": "FileTomb の Agent Skill には手を加えない",
+        "ko": "FileTomb Agent Skill을 변경하지 않습니다",
+        "es": "Dejar sin cambios la Agent Skill de FileTomb",
+        "fr": "Laisser l’Agent Skill de FileTomb inchangé",
+        "de": "Den FileTomb-Agent-Skill unverändert lassen",
+        "pt-BR": "Deixar o Agent Skill do FileTomb inalterado",
+        "ru": "Оставить Agent Skill для FileTomb без изменений"
       }
     },
     "--show": {
@@ -3081,29 +3081,29 @@
     "--skill": {
       "source": "install the Obituary Agent Skill (enabled by default)",
       "translations": {
-        "zh": "安装讣告的 Agent Skill（默认启用）",
-        "zh-TW": "安裝訃告的 Agent Skill（預設啟用）",
-        "ja": "Obituary の Agent Skill をインストールする（既定で有効）",
-        "ko": "Obituary Agent Skill을 설치합니다(기본적으로 활성화)",
-        "es": "Instalar la Agent Skill de Obituary (activado por defecto)",
-        "fr": "Installer l’Agent Skill d’Obituary (activé par défaut)",
-        "de": "Den Obituary-Agent-Skill installieren (standardmäßig aktiviert)",
-        "pt-BR": "Instalar o Agent Skill do Obituary (ativado por padrão)",
-        "ru": "Установить Agent Skill для Obituary (включено по умолчанию)"
+        "zh": "安装文件墓碑的 Agent Skill（默认启用）",
+        "zh-TW": "安裝文件墓碑的 Agent Skill（預設啟用）",
+        "ja": "FileTomb の Agent Skill をインストールする（既定で有効）",
+        "ko": "FileTomb Agent Skill을 설치합니다(기본적으로 활성화)",
+        "es": "Instalar la Agent Skill de FileTomb (activado por defecto)",
+        "fr": "Installer l’Agent Skill de FileTomb (activé par défaut)",
+        "de": "Den FileTomb-Agent-Skill installieren (standardmäßig aktiviert)",
+        "pt-BR": "Instalar o Agent Skill do FileTomb (ativado por padrão)",
+        "ru": "Установить Agent Skill для FileTomb (включено по умолчанию)"
       }
     },
     "--uninstall": {
       "source": "remove what Obituary added",
       "translations": {
-        "zh": "移除讣告添加的内容",
-        "zh-TW": "移除訃告加入的項目",
-        "ja": "Obituary が追加したものを削除する",
-        "ko": "Obituary가 추가한 항목을 제거합니다",
-        "es": "Quitar lo que Obituary ha añadido",
-        "fr": "Retirer ce qu’Obituary a ajouté",
-        "de": "Entfernen, was Obituary hinzugefügt hat",
-        "pt-BR": "Remover o que o Obituary adicionou",
-        "ru": "Удалить то, что добавил Obituary"
+        "zh": "移除文件墓碑添加的内容",
+        "zh-TW": "移除文件墓碑加入的項目",
+        "ja": "FileTomb が追加したものを削除する",
+        "ko": "FileTomb가 추가한 항목을 제거합니다",
+        "es": "Quitar lo que FileTomb ha añadido",
+        "fr": "Retirer ce qu’FileTomb a ajouté",
+        "de": "Entfernen, was FileTomb hinzugefügt hat",
+        "pt-BR": "Remover o que o FileTomb adicionou",
+        "ru": "Удалить то, что добавил FileTomb"
       }
     },
     "--verbose": {
@@ -3179,15 +3179,15 @@
     "example: obit init -g --uninstall": {
       "source": "remove only what Obituary added",
       "translations": {
-        "zh": "只移除讣告添加的内容",
-        "zh-TW": "只移除訃告加入的項目",
-        "ja": "Obituary が追加したものだけを削除する",
-        "ko": "Obituary가 추가한 항목만 제거합니다",
-        "es": "Quitar solo lo que Obituary ha añadido",
-        "fr": "Retirer uniquement ce qu’Obituary a ajouté",
-        "de": "Nur entfernen, was Obituary hinzugefügt hat",
-        "pt-BR": "Remover apenas o que o Obituary adicionou",
-        "ru": "Удалить только то, что добавил Obituary"
+        "zh": "只移除文件墓碑添加的内容",
+        "zh-TW": "只移除文件墓碑加入的項目",
+        "ja": "FileTomb が追加したものだけを削除する",
+        "ko": "FileTomb가 추가한 항목만 제거합니다",
+        "es": "Quitar solo lo que FileTomb ha añadido",
+        "fr": "Retirer uniquement ce qu’FileTomb a ajouté",
+        "de": "Nur entfernen, was FileTomb hinzugefügt hat",
+        "pt-BR": "Remover apenas o que o FileTomb adicionou",
+        "ru": "Удалить только то, что добавил FileTomb"
       }
     },
     "example: obit init -g --show": {
@@ -3253,15 +3253,15 @@
     "summary": {
       "source": "Show the audit log of everything Obituary did",
       "translations": {
-        "zh": "显示讣告所做的一切的审计日志",
-        "zh-TW": "顯示訃告所做的一切的稽核日誌",
-        "ja": "Obituary が行ったすべての操作の監査ログを表示する",
-        "ko": "Obituary가 수행한 모든 작업의 감사 로그를 표시합니다",
-        "es": "Mostrar el registro de auditoría de todo lo que ha hecho Obituary",
-        "fr": "Afficher le journal d’audit de tout ce qu’Obituary a fait",
-        "de": "Das Auditprotokoll von allem anzeigen, was Obituary getan hat",
-        "pt-BR": "Exibir o log de auditoria de tudo o que o Obituary fez",
-        "ru": "Показать журнал аудита всего, что сделал Obituary"
+        "zh": "显示文件墓碑所做的一切的审计日志",
+        "zh-TW": "顯示文件墓碑所做的一切的稽核日誌",
+        "ja": "FileTomb が行ったすべての操作の監査ログを表示する",
+        "ko": "FileTomb가 수행한 모든 작업의 감사 로그를 표시합니다",
+        "es": "Mostrar el registro de auditoría de todo lo que ha hecho FileTomb",
+        "fr": "Afficher le journal d’audit de tout ce qu’FileTomb a fait",
+        "de": "Das Auditprotokoll von allem anzeigen, was FileTomb getan hat",
+        "pt-BR": "Exibir o log de auditoria de tudo o que o FileTomb fez",
+        "ru": "Показать журнал аудита всего, что сделал FileTomb"
       }
     },
     "--help": {
@@ -3311,15 +3311,15 @@
     "summary": {
       "source": "Serve Obituary tools over MCP stdio",
       "translations": {
-        "zh": "通过 MCP stdio 提供讣告的工具",
-        "zh-TW": "透過 MCP stdio 提供訃告的工具",
-        "ja": "MCP stdio で Obituary のツールを提供する",
-        "ko": "MCP stdio로 Obituary 도구를 제공합니다",
-        "es": "Ofrecer las herramientas de Obituary mediante MCP stdio",
-        "fr": "Exposer les outils d’Obituary via MCP stdio",
-        "de": "Die Werkzeuge von Obituary über MCP stdio bereitstellen",
-        "pt-BR": "Servir as ferramentas do Obituary por MCP stdio",
-        "ru": "Предоставлять инструменты Obituary по MCP через stdio"
+        "zh": "通过 MCP stdio 提供文件墓碑的工具",
+        "zh-TW": "透過 MCP stdio 提供文件墓碑的工具",
+        "ja": "MCP stdio で FileTomb のツールを提供する",
+        "ko": "MCP stdio로 FileTomb 도구를 제공합니다",
+        "es": "Ofrecer las herramientas de FileTomb mediante MCP stdio",
+        "fr": "Exposer les outils de FileTomb via MCP stdio",
+        "de": "Die Werkzeuge von FileTomb über MCP stdio bereitstellen",
+        "pt-BR": "Servir as ferramentas do FileTomb por MCP stdio",
+        "ru": "Предоставлять инструменты FileTomb по MCP через stdio"
       }
     },
     "--help": {
@@ -4013,15 +4013,15 @@
     "summary": {
       "source": "What Obituary has done: tracked, buried, space reclaimed, resurrections",
       "translations": {
-        "zh": "讣告做过的事：跟踪了多少、下葬了多少、腾出多少空间、复活了几次",
-        "zh-TW": "訃告做過的事：追蹤了多少、下葬了多少、釋出多少空間、復活了幾次",
-        "ja": "Obituary がしたこと：追跡数、埋葬数、取り戻した容量、復活の回数",
-        "ko": "Obituary가 한 일: 추적, 매장, 확보한 공간, 부활 횟수",
-        "es": "Lo que ha hecho Obituary: elementos con seguimiento, entierros, espacio recuperado y resurrecciones",
-        "fr": "Ce qu’Obituary a fait : éléments suivis, enterrés, espace récupéré, résurrections",
-        "de": "Was Obituary getan hat: verfolgt, begraben, freigegebener Speicherplatz, Wiederbelebungen",
-        "pt-BR": "O que o Obituary fez: itens acompanhados, enterros, espaço recuperado, ressurreições",
-        "ru": "Что сделал Obituary: отслеживание, захоронения, освобождённое место, воскрешения"
+        "zh": "文件墓碑做过的事：跟踪了多少、下葬了多少、腾出多少空间、复活了几次",
+        "zh-TW": "文件墓碑做過的事：追蹤了多少、下葬了多少、釋出多少空間、復活了幾次",
+        "ja": "FileTomb がしたこと：追跡数、埋葬数、取り戻した容量、復活の回数",
+        "ko": "FileTomb가 한 일: 추적, 매장, 확보한 공간, 부활 횟수",
+        "es": "Lo que ha hecho FileTomb: elementos con seguimiento, entierros, espacio recuperado y resurrecciones",
+        "fr": "Ce qu’FileTomb a fait : éléments suivis, enterrés, espace récupéré, résurrections",
+        "de": "Was FileTomb getan hat: verfolgt, begraben, freigegebener Speicherplatz, Wiederbelebungen",
+        "pt-BR": "O que o FileTomb fez: itens acompanhados, enterros, espaço recuperado, ressurreições",
+        "ru": "Что сделал FileTomb: отслеживание, захоронения, освобождённое место, воскрешения"
       }
     },
     "--help": {
@@ -4159,15 +4159,15 @@
     "summary": {
       "source": "Remove Obituary integrations and background services; keep data by default",
       "translations": {
-        "zh": "移除讣告的集成和后台服务；默认保留数据",
-        "zh-TW": "移除訃告的整合和背景服務；預設保留資料",
-        "ja": "Obituary の連携とバックグラウンドサービスを削除する。既定ではデータを残す",
-        "ko": "Obituary 연동과 백그라운드 서비스를 제거합니다. 기본적으로 데이터는 남깁니다",
-        "es": "Quitar las integraciones y los servicios en segundo plano de Obituary; los datos se conservan por defecto",
-        "fr": "Retirer les intégrations et les services en arrière-plan d’Obituary ; les données sont conservées par défaut",
-        "de": "Die Integrationen und Hintergrunddienste von Obituary entfernen; Daten bleiben standardmäßig erhalten",
-        "pt-BR": "Remover as integrações e os serviços em segundo plano do Obituary; os dados são mantidos por padrão",
-        "ru": "Удалить интеграции и фоновые службы Obituary; данные по умолчанию остаются"
+        "zh": "移除文件墓碑的集成和后台服务；默认保留数据",
+        "zh-TW": "移除文件墓碑的整合和背景服務；預設保留資料",
+        "ja": "FileTomb の連携とバックグラウンドサービスを削除する。既定ではデータを残す",
+        "ko": "FileTomb 연동과 백그라운드 서비스를 제거합니다. 기본적으로 데이터는 남깁니다",
+        "es": "Quitar las integraciones y los servicios en segundo plano de FileTomb; los datos se conservan por defecto",
+        "fr": "Retirer les intégrations et les services en arrière-plan de FileTomb ; les données sont conservées par défaut",
+        "de": "Die Integrationen und Hintergrunddienste von FileTomb entfernen; Daten bleiben standardmäßig erhalten",
+        "pt-BR": "Remover as integrações e os serviços em segundo plano do FileTomb; os dados são mantidos por padrão",
+        "ru": "Удалить интеграции и фоновые службы FileTomb; данные по умолчанию остаются"
       }
     },
     "--dry-run": {
@@ -4201,15 +4201,15 @@
     "--purge-data": {
       "source": "permanently purge listed graves and remove owned data; keep unknown files",
       "translations": {
-        "zh": "永久火化列出的墓，并移除讣告自己的数据；不认识的文件保留",
-        "zh-TW": "永久刪除列出的墳墓，並移除訃告自己的資料；不認識的檔案保留",
-        "ja": "一覧にある墓を永久削除し、Obituary 所有のデータを削除する。不明なファイルは残す",
-        "ko": "나열된 무덤을 영구 삭제하고 Obituary가 소유한 데이터를 제거합니다. 알 수 없는 파일은 남깁니다",
-        "es": "Eliminar definitivamente las tumbas listadas y quitar los datos propios de Obituary; conservar los archivos desconocidos",
-        "fr": "Supprimer définitivement les tombes listées et retirer les données appartenant à Obituary ; conserver les fichiers inconnus",
-        "de": "Aufgelistete Gräber dauerhaft löschen und die Obituary gehörenden Daten entfernen; unbekannte Dateien behalten",
-        "pt-BR": "Excluir permanentemente os túmulos listados e remover os dados pertencentes ao Obituary; manter os arquivos desconhecidos",
-        "ru": "Удалить навсегда перечисленные могилы и убрать данные, принадлежащие Obituary; неизвестные файлы оставить"
+        "zh": "永久火化列出的墓，并移除文件墓碑自己的数据；不认识的文件保留",
+        "zh-TW": "永久刪除列出的墳墓，並移除文件墓碑自己的資料；不認識的檔案保留",
+        "ja": "一覧にある墓を永久削除し、FileTomb 所有のデータを削除する。不明なファイルは残す",
+        "ko": "나열된 무덤을 영구 삭제하고 FileTomb가 소유한 데이터를 제거합니다. 알 수 없는 파일은 남깁니다",
+        "es": "Eliminar definitivamente las tumbas listadas y quitar los datos propios de FileTomb; conservar los archivos desconocidos",
+        "fr": "Supprimer définitivement les tombes listées et retirer les données appartenant à FileTomb ; conserver les fichiers inconnus",
+        "de": "Aufgelistete Gräber dauerhaft löschen und die FileTomb gehörenden Daten entfernen; unbekannte Dateien behalten",
+        "pt-BR": "Excluir permanentemente os túmulos listados e remover os dados pertencentes ao FileTomb; manter os arquivos desconhecidos",
+        "ru": "Удалить навсегда перечисленные могилы и убрать данные, принадлежащие FileTomb; неизвестные файлы оставить"
       }
     },
     "--yes": {
@@ -4275,15 +4275,15 @@
     "--apply": {
       "source": "download, verify and install the cached newer stable release (a manual install replaces only Obituary's own programs)",
       "translations": {
-        "zh": "下载、校验并安装已缓存的较新正式版（手动安装只替换讣告自己的程序）",
-        "zh-TW": "下載、驗證並安裝已快取的較新穩定版（手動安裝只會取代訃告自己的程式）",
-        "ja": "キャッシュ済みの新しい安定版をダウンロードして検証し、インストールする（手動インストールでは Obituary 自身のプログラムだけを置き換える）",
-        "ko": "캐시된 최신 안정 버전을 다운로드하고 검증한 뒤 설치합니다(수동 설치는 Obituary 자체 프로그램만 교체합니다)",
-        "es": "Descargar, verificar e instalar la versión estable más reciente guardada en caché (una instalación manual solo sustituye los programas propios de Obituary)",
-        "fr": "Télécharger, vérifier et installer la version stable plus récente mise en cache (une installation manuelle ne remplace que les programmes d’Obituary)",
-        "de": "Das zwischengespeicherte neuere stabile Release herunterladen, prüfen und installieren (eine manuelle Installation ersetzt nur die eigenen Programme von Obituary)",
-        "pt-BR": "Baixar, verificar e instalar a versão estável mais recente que está em cache (uma instalação manual substitui apenas os programas do próprio Obituary)",
-        "ru": "Скачать, проверить и установить кэшированную более новую стабильную версию (при ручной установке заменяются только собственные программы Obituary)"
+        "zh": "下载、校验并安装已缓存的较新正式版（手动安装只替换文件墓碑自己的程序）",
+        "zh-TW": "下載、驗證並安裝已快取的較新穩定版（手動安裝只會取代文件墓碑自己的程式）",
+        "ja": "キャッシュ済みの新しい安定版をダウンロードして検証し、インストールする（手動インストールでは FileTomb 自身のプログラムだけを置き換える）",
+        "ko": "캐시된 최신 안정 버전을 다운로드하고 검증한 뒤 설치합니다(수동 설치는 FileTomb 자체 프로그램만 교체합니다)",
+        "es": "Descargar, verificar e instalar la versión estable más reciente guardada en caché (una instalación manual solo sustituye los programas propios de FileTomb)",
+        "fr": "Télécharger, vérifier et installer la version stable plus récente mise en cache (une installation manuelle ne remplace que les programmes de FileTomb)",
+        "de": "Das zwischengespeicherte neuere stabile Release herunterladen, prüfen und installieren (eine manuelle Installation ersetzt nur die eigenen Programme von FileTomb)",
+        "pt-BR": "Baixar, verificar e instalar a versão estável mais recente que está em cache (uma instalação manual substitui apenas os programas do próprio FileTomb)",
+        "ru": "Скачать, проверить и установить кэшированную более новую стабильную версию (при ручной установке заменяются только собственные программы FileTomb)"
       }
     },
     "--check": {
@@ -4482,6 +4482,124 @@
         "de": "Eine Ordnerrichtlinie per ID entfernen, auch bei fehlenden Pfaden",
         "pt-BR": "Remover uma política de pasta por ID, inclusive para caminhos ausentes",
         "ru": "Удалить правило для папки по ID, в том числе для отсутствующих путей"
+      }
+    }
+  },
+  "obit nerdctl": {
+    "summary": {
+      "source": "Track standalone non-Compose, non-Kubernetes nerdctl containers (containerd / Rancher Desktop) by immutable full ID, namespace and creation time. Expiry stops the container and retains its writable layer. Resurrection starts it. After [graveyard] retention_days, purge removes stopped containers without removing volumes or images. Kubernetes (k8s.io), Compose, service and --rm containers are refused.",
+      "translations": {
+        "zh": "按不可变的完整 ID、命名空间和创建时间跟踪独立的非 Compose、非 Kubernetes nerdctl 容器（containerd / Rancher Desktop）。到期时停止容器并保留它的可写层，复活时启动它。过了 [graveyard] retention_days 之后，火化会移除已停止的容器，但不移除卷或镜像。Kubernetes（k8s.io）、Compose、服务容器和 --rm 容器会被拒绝。",
+        "zh-TW": "依不可變的完整 ID、命名空間和建立時間追蹤獨立的非 Compose、非 Kubernetes nerdctl 容器（containerd / Rancher Desktop）。到期時停止容器並保留它的可寫層，復活時啟動它。超過 [graveyard] retention_days 之後，永久刪除會移除已停止的容器，但不會移除磁碟區或映像檔。Kubernetes（k8s.io）、Compose、服務容器與 --rm 容器會被拒絕。",
+        "ja": "Compose や Kubernetes に属さない独立した nerdctl コンテナ（containerd / Rancher Desktop）を、不変の完全な ID、名前空間、作成時刻で追跡する。期限が切れるとコンテナを停止し、書き込み可能なレイヤーは保持する。復活させると起動する。[graveyard] retention_days が過ぎると、永久削除で停止中のコンテナを削除するが、ボリュームやイメージは削除しない。Kubernetes（k8s.io）、Compose、サービス、--rm コンテナは拒否される。",
+        "ko": "Compose나 Kubernetes에 속하지 않은 독립 nerdctl 컨테이너(containerd / Rancher Desktop)를 변하지 않는 전체 ID, 네임스페이스, 생성 시각으로 추적합니다. 만료되면 컨테이너를 중지하고 쓰기 가능한 레이어는 유지합니다. 부활시키면 컨테이너를 시작합니다. [graveyard] retention_days가 지나면 영구 삭제가 중지된 컨테이너를 제거하며 볼륨이나 이미지는 제거하지 않습니다. Kubernetes(k8s.io), Compose, 서비스, --rm 컨테이너는 거부됩니다.",
+        "es": "Hacer seguimiento de contenedores independientes de nerdctl (containerd / Rancher Desktop, fuera de Compose y Kubernetes) por su ID completo inmutable, espacio de nombres y fecha de creación. Al caducar, el contenedor se detiene y se conserva su capa de escritura. Al resucitarlo, se inicia. Una vez transcurridos los días de [graveyard] retention_days, la eliminación definitiva borra los contenedores detenidos sin borrar volúmenes ni imágenes. Los contenedores de Kubernetes (k8s.io), Compose, de servicio y con --rm se rechazan.",
+        "fr": "Suivre les conteneurs nerdctl autonomes (containerd / Rancher Desktop, hors Compose et Kubernetes) par leur ID complet immuable, leur espace de noms et leur date de création. À l’expiration, le conteneur est arrêté et sa couche accessible en écriture est conservée. La résurrection le démarre. Une fois écoulés les jours de [graveyard] retention_days, la suppression définitive retire les conteneurs arrêtés sans toucher aux volumes ni aux images. Les conteneurs Kubernetes (k8s.io), Compose, de service et lancés avec --rm sont refusés.",
+        "de": "Eigenständige nerdctl-Container (containerd / Rancher Desktop, außerhalb von Compose und Kubernetes) anhand ihrer unveränderlichen vollständigen ID, ihres Namespace und ihrer Erstellungszeit verfolgen. Beim Ablauf wird der Container gestoppt und seine beschreibbare Schicht bleibt erhalten. Beim Wiederbeleben wird er gestartet. Nach Ablauf von [graveyard] retention_days entfernt das endgültige Löschen gestoppte Container, ohne Volumes oder Images zu entfernen. Kubernetes-(k8s.io), Compose-, Service- und --rm-Container werden abgelehnt.",
+        "pt-BR": "Acompanhar contêineres nerdctl independentes (containerd / Rancher Desktop, fora de Compose e Kubernetes) pelo ID completo imutável, namespace e data de criação. No vencimento, o contêiner é parado e sua camada gravável é mantida. A ressurreição o inicia. Depois de [graveyard] retention_days, a exclusão permanente remove contêineres parados sem remover volumes nem imagens. Contêineres Kubernetes (k8s.io), Compose, de serviço e com --rm são recusados.",
+        "ru": "Отслеживать автономные контейнеры nerdctl (containerd / Rancher Desktop, вне Compose и Kubernetes) по неизменяемому полному ID, пространству имён и времени создания. По истечении срока контейнер останавливается, а его слой для записи сохраняется. Воскрешение запускает контейнер. Когда пройдёт [graveyard] retention_days, окончательное удаление убирает остановленные контейнеры, не трогая тома и образы. Контейнеры Kubernetes (k8s.io), Compose, сервисные и с --rm отклоняются."
+      }
+    },
+    "--help": {
+      "source": "help for nerdctl",
+      "translations": {
+        "zh": "nerdctl 的帮助",
+        "zh-TW": "nerdctl 的說明",
+        "ja": "nerdctl のヘルプ",
+        "ko": "nerdctl 도움말",
+        "es": "Ayuda de nerdctl",
+        "fr": "Aide pour nerdctl",
+        "de": "Hilfe zu nerdctl",
+        "pt-BR": "Ajuda de nerdctl",
+        "ru": "Справка по nerdctl"
+      }
+    }
+  },
+  "obit nerdctl add": {
+    "summary": {
+      "source": "Register one standalone nerdctl container; expiry stops it",
+      "translations": {
+        "zh": "登记一个独立 nerdctl 容器；到期时停止它",
+        "zh-TW": "登記一個獨立 nerdctl 容器；到期時停止它",
+        "ja": "独立した nerdctl コンテナを 1 つ登録する。期限が切れると停止する",
+        "ko": "독립 nerdctl 컨테이너 하나를 등록합니다. 만료되면 컨테이너를 중지합니다",
+        "es": "Registrar un contenedor independiente de nerdctl; al caducar se detiene",
+        "fr": "Enregistrer un conteneur nerdctl autonome ; l’expiration l’arrête",
+        "de": "Einen eigenständigen nerdctl-Container registrieren; beim Ablauf wird er gestoppt",
+        "pt-BR": "Registrar um contêiner nerdctl independente; no vencimento ele é parado",
+        "ru": "Зарегистрировать один автономный контейнер nerdctl; по истечении срока он останавливается"
+      }
+    },
+    "--help": {
+      "source": "help for add",
+      "translations": {
+        "zh": "add 的帮助",
+        "zh-TW": "add 的說明",
+        "ja": "add のヘルプ",
+        "ko": "add 도움말",
+        "es": "Ayuda de add",
+        "fr": "Aide pour add",
+        "de": "Hilfe zu add",
+        "pt-BR": "Ajuda de add",
+        "ru": "Справка по add"
+      }
+    },
+    "--json": {
+      "source": "print JSON",
+      "translations": {
+        "zh": "输出 JSON",
+        "zh-TW": "輸出 JSON",
+        "ja": "JSON を出力する",
+        "ko": "JSON으로 출력합니다",
+        "es": "Imprimir JSON",
+        "fr": "Afficher le JSON",
+        "de": "JSON ausgeben",
+        "pt-BR": "Imprimir JSON",
+        "ru": "Вывести JSON"
+      }
+    }
+  },
+  "obit nerdctl list": {
+    "summary": {
+      "source": "List registered standalone nerdctl containers",
+      "translations": {
+        "zh": "列出已登记的独立 nerdctl 容器",
+        "zh-TW": "列出已登記的獨立 nerdctl 容器",
+        "ja": "登録済みの独立した nerdctl コンテナを一覧表示する",
+        "ko": "등록된 독립 nerdctl 컨테이너를 나열합니다",
+        "es": "Listar los contenedores independientes de nerdctl registrados",
+        "fr": "Lister les conteneurs nerdctl autonomes enregistrés",
+        "de": "Registrierte eigenständige nerdctl-Container auflisten",
+        "pt-BR": "Listar os contêineres nerdctl independentes registrados",
+        "ru": "Показать список зарегистрированных автономных контейнеров nerdctl"
+      }
+    },
+    "--help": {
+      "source": "help for list",
+      "translations": {
+        "zh": "list 的帮助",
+        "zh-TW": "list 的說明",
+        "ja": "list のヘルプ",
+        "ko": "list 도움말",
+        "es": "Ayuda de list",
+        "fr": "Aide pour list",
+        "de": "Hilfe zu list",
+        "pt-BR": "Ajuda de list",
+        "ru": "Справка по list"
+      }
+    },
+    "--json": {
+      "source": "print JSON",
+      "translations": {
+        "zh": "输出 JSON",
+        "zh-TW": "輸出 JSON",
+        "ja": "JSON を出力する",
+        "ko": "JSON으로 출력합니다",
+        "es": "Imprimir JSON",
+        "fr": "Afficher le JSON",
+        "de": "JSON ausgeben",
+        "pt-BR": "Imprimir JSON",
+        "ru": "Вывести JSON"
       }
     }
   }

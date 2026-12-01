@@ -5,7 +5,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import squircleCorners from "../../cmd/obit-gui/frontend/scripts/squircle-corners.mjs";
 
-// Both builds serve from the root of obituary.woodfish.site (GitHub Pages
+// Both builds serve from the root of filetomb.woodfish.site (GitHub Pages
 // with a custom domain, and the mainland China mirror); the docs live under
 // /docs/ and are built separately (site/docs). SITE_BASE overrides it.
 const base = process.env.SITE_BASE ?? "/";

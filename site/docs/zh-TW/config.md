@@ -1,6 +1,6 @@
 # 設定參考
 
-訃告的設定都寫在設定目錄裡的 `config.toml`。這個檔案不是必要的：沒有它，或是裡面只寫了幾項，其餘的都使用預設值。`obit config` 會告訴你檔案在哪裡、有沒有建立，以及每一項目前實際採用的值；`obit config --create` 會寫出一份附有註解、所有值都是預設值的檔案，從它開始修改最省事。
+文件墓碑的設定都寫在設定目錄裡的 `config.toml`。這個檔案不是必要的：沒有它，或是裡面只寫了幾項，其餘的都使用預設值。`obit config` 會告訴你檔案在哪裡、有沒有建立，以及每一項目前實際採用的值；`obit config --create` 會寫出一份附有註解、所有值都是預設值的檔案，從它開始修改最省事。
 
 設定目錄在 Windows 上是 `%APPDATA%\obituary`，在 macOS 上是 `~/Library/Application Support/obituary`，在 Linux 上是 `~/.config/obituary`（若設定了 `XDG_CONFIG_HOME`，就是它底下的 `obituary`）。想換位置的話，設定環境變數 `OBIT_CONFIG_DIR`。
 
@@ -27,7 +27,7 @@
 
 ## 到期之後去哪裡
 
-預設情況下，壽命用完的項目會進訃告自己的墓地，在 `graveyard.retention_days` 天內（預設 7 天）可以用 `obit resurrect` 放回原處，超過這個期限才會被永久刪除。天數可以在 1 到 3650 之間調整。
+預設情況下，壽命用完的項目會進文件墓碑自己的墓地，在 `graveyard.retention_days` 天內（預設 7 天）可以用 `obit resurrect` 放回原處，超過這個期限才會被永久刪除。天數可以在 1 到 3650 之間調整。
 
 Windows 和 Linux 可將 `graveyard.mode` 設為 `recycle`。請從系統資源回收筒還原，不能用 `obit resurrect`。macOS 僅支援墓地。
 
@@ -35,7 +35,7 @@ Windows 和 Linux 可將 `graveyard.mode` 設為 `recycle`。請從系統資源�
 
 ## 自動登記與 agent 工作階段
 
-`proposals.mode` 決定訃告會不會自己替檔案登記壽命。預設的 `off` 什麼都不自動做，只有 agent 或你透過命令、右鍵選單、資料夾策略登記的項目才會進來。`tiered` 讓 agent 在這次工作階段中建立的檔案、工作階段啟動的容器直接進來，事後再告訴你，不想要的話可以用 `obit spare` 撤回；其餘的先放進 `obit proposals`，等你批准。`auto` 會把自動登記找到的一切直接登記，事後告訴你。`ask` 則是每一項都先問你。無論哪一種模式，Git 已經追蹤的檔案，以及相依套件、建置產物和快取（`node_modules`、`dist`、`__pycache__` 之類）都不會被自動登記。詳細規則見[哪些項目會納入訃告](./auto-register)。
+`proposals.mode` 決定文件墓碑會不會自己替檔案登記壽命。預設的 `off` 什麼都不自動做，只有 agent 或你透過命令、右鍵選單、資料夾策略登記的項目才會進來。`tiered` 讓 agent 在這次工作階段中建立的檔案、工作階段啟動的容器直接進來，事後再告訴你，不想要的話可以用 `obit spare` 撤回；其餘的先放進 `obit proposals`，等你批准。`auto` 會把自動登記找到的一切直接登記，事後告訴你。`ask` 則是每一項都先問你。無論哪一種模式，Git 已經追蹤的檔案，以及相依套件、建置產物和快取（`node_modules`、`dist`、`__pycache__` 之類）都不會被自動登記。詳細規則見[哪些項目會納入文件墓碑](./auto-register)。
 
 `hooks.session_cleanup` 預設開啟。每個工作階段快結束時，agent 會被告知它這次建立、還沒有壽命、Git 也沒有追蹤的檔案，並被請求替暫存檔登記壽命（`obit mark`）或直接下葬，交付成果則保持不動。`hooks.session_summary` 預設關閉；開啟後，agent 在工作階段開始時還會聽到專案裡 24 小時內到期的項目和最近下葬的項目。預設關閉是為了節省 token：agent 碰到已下葬的路徑時，本來就會被告知。
 
@@ -53,11 +53,11 @@ Windows 在檔案總管的顯示名稱旁標出日期；Finder 和 Dolphin 使�
 
 ## 更新檢查與使用統計
 
-`update.check` 開啟時，訃告每天最多讀取一次 GitHub 上公開的發行資訊，不會傳送任何使用資料；關閉之後仍然可以隨時用 `obit update --check` 手動檢查。`telemetry.enabled` 控制匿名的使用統計，它和更新檢查是兩個獨立的開關：`obit config telemetry off` 只會關閉統計，並清除這台電腦上的安裝 ID 和尚未送出的資料。詳情見[隱私政策](./privacy)。
+`update.check` 開啟時，文件墓碑每天最多讀取一次 GitHub 上公開的發行資訊，不會傳送任何使用資料；關閉之後仍然可以隨時用 `obit update --check` 手動檢查。`telemetry.enabled` 控制匿名的使用統計，它和更新檢查是兩個獨立的開關：`obit config telemetry off` 只會關閉統計，並清除這台電腦上的安裝 ID 和尚未送出的資料。詳情見[隱私政策](./privacy)。
 
 ## Windows 上 agent 使用哪種 shell
 
-刪除護欄必須讀懂 agent 即將執行的刪除命令，才能給出對等的 `obit` 命令。Windows 上的 agent 可能使用 bash，也可能使用 PowerShell，訃告自己分辨不出來，所以由你來宣告：這個 agent 就在這台 Windows 電腦上，用這種 shell 執行命令。沒有宣告時，意思不明確的命令一律放行，不攔截。
+刪除護欄必須讀懂 agent 即將執行的刪除命令，才能給出對等的 `obit` 命令。Windows 上的 agent 可能使用 bash，也可能使用 PowerShell，文件墓碑自己分辨不出來，所以由你來宣告：這個 agent 就在這台 Windows 電腦上，用這種 shell 執行命令。沒有宣告時，意思不明確的命令一律放行，不攔截。
 
 ```toml
 [agent_shells]
@@ -68,7 +68,7 @@ codex = "powershell"
 
 ## 寫錯了會怎麼樣
 
-訃告不會默默忽略寫錯的鍵。如果忽略，`retention = 30` 會讓 7 天的保留期照舊生效，而你以為已經改成 30 了。所以遇到不認得的鍵，`obit config` 會回報檔案路徑、行號和完整的鍵名，拼法接近時還會給出建議：
+文件墓碑不會默默忽略寫錯的鍵。如果忽略，`retention = 30` 會讓 7 天的保留期照舊生效，而你以為已經改成 30 了。所以遇到不認得的鍵，`obit config` 會回報檔案路徑、行號和完整的鍵名，拼法接近時還會給出建議：
 
 ```text
 obit: config file has errors: …\config.toml:2: unknown key "graveyard.retention" (did you mean "graveyard.retention_days"?)

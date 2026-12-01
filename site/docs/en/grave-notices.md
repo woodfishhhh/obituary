@@ -1,6 +1,6 @@
 # Grave notices
 
-Burying first only works if a burial can be remembered. When an agent's tool call touches a path that is buried and still restorable (or something inside a buried directory), Obituary tells it:
+Burying first only works if a burial can be remembered. When an agent's tool call touches a path that is buried and still restorable (or something inside a buried directory), FileTomb tells it:
 
 - the grave number;
 - when it was buried;
@@ -12,7 +12,7 @@ Burying first only works if a burial can be remembered. When an agent's tool cal
 - The tool call is never blocked or changed.
 - Each grave is mentioned once per session.
 - Claude Code and Codex hear it before the tool runs; other agents at the point listed in `obit init --show`.
-- The rest of the time it stays out of the way: an agent starts work knowing only that Obituary is there, without reading a list first.
+- The rest of the time it stays out of the way: an agent starts work knowing only that FileTomb is there, without reading a list first.
 
 Existing installations get grave notices by running `obit init` again.
 

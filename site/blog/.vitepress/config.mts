@@ -6,7 +6,7 @@ import { devLocales, pageSuffix } from '../../docs/.vitepress/routes';
 import { loadPosts } from './posts.mjs';
 import squircleCorners from '../../../cmd/obit-gui/frontend/scripts/squircle-corners.mjs';
 
-const site = `${process.env.SITE_URL ?? 'https://obituary.woodfish.site'}${process.env.SITE_BASE ?? '/'}`;
+const site = `${process.env.SITE_URL ?? 'https://filetomb.woodfish.site'}${process.env.SITE_BASE ?? '/'}`;
 const base = `${process.env.SITE_BASE ?? '/'}blog/`;
 const absolute = `${site}blog/`;
 const xml = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -31,7 +31,7 @@ export default defineConfig({
   locales: Object.fromEntries(devLocales.map(l => {
     const en = l.id === 'en';
     // The pages that carry no description of their own (the two home pages) fall back to the blog's title.
-    const title = en ? 'Obituary · Development blog' : '讣告 · 开发博客';
+    const title = en ? 'FileTomb · Development blog' : '文件墓碑 · 开发博客';
     return [en ? 'en' : 'root', {label:l.name, lang:l.html, title, description:title, themeConfig:{
       langMenuLabel:en ? 'Language' : '语言', outline:{label:en ? 'On this page' : '本页内容'},
     }}];
@@ -50,7 +50,7 @@ export default defineConfig({
     const posts = await loadPosts().load();
     for (const l of devLocales) {
       const en = l.id === 'en';
-      const title = en ? 'Obituary development blog' : '讣告开发博客';
+      const title = en ? 'FileTomb development blog' : '文件墓碑开发博客';
       const items = posts.filter(p => p.en === en).map(p => {
         const url = xml(absolute + p.url.slice(1));
         return `<item><title>${xml(p.title)}</title><link>${url}</link><guid>${url}</guid><description>${xml(p.description)}</description><pubDate>${new Date(p.date).toUTCString()}</pubDate></item>`;

@@ -24,13 +24,13 @@ Windows starts the tray with a scheduled task at sign-in, macOS uses a user Laun
 
 With desktop supervision enabled, the tray handles expiries as they occur and an independent job checks once an hour. Without tray supervision for this data directory, the job runs every five minutes.
 
-On Windows, an old scheduled task is migrated only if it matches the one Obituary created for this installation. Its original definition is saved for rollback; modified or disabled tasks stay as they are.
+On Windows, an old scheduled task is migrated only if it matches the one FileTomb created for this installation. Its original definition is saved for rollback; modified or disabled tasks stay as they are.
 
 ## macOS app and menu bar icon
 
 Download the universal DMG (`obituary_<version>_darwin_universal.dmg`) and `checksums.txt` from the release page, check the SHA-256, open the DMG, drag Obituary.app into Applications, eject the DMG, and open the app from Applications. Drag it out first because the login startup entry records where the app is, and an app run straight from the DMG is no longer there once the DMG is ejected.
 
-The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. Turning on "Start the tray at sign-in" in Settings installs Obituary's own user LaunchAgent so that the menu bar icon appears when you sign in; turning it off removes only that entry.
+The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. Turning on "Start the tray at sign-in" in Settings installs FileTomb's own user LaunchAgent so that the menu bar icon appears when you sign in; turning it off removes only that entry.
 
 Install the independent expiry job with `obit daemon enable`. Closing the window or the menu bar icon does not disable it.
 
@@ -38,7 +38,7 @@ Removing `Obituary.app` leaves your data in `~/Library/Application Support/obitu
 
 ### First opening an unsigned app
 
-The release has no Developer ID signature and is not notarized, so macOS stops it the first time. After making sure the download came from a trusted release page and checking the SHA-256, open it normally once. If the system says it cannot verify the developer, open System Settings, then Privacy & Security, find Obituary at the bottom of the page, choose Open Anyway, confirm once more, and open the app again. Do not turn off Gatekeeper globally for this, and do not clear the quarantine attribute recursively. If the system reports that the app is damaged or contains malware, or a company policy forbids opening it, stop there.
+The release has no Developer ID signature and is not notarized, so macOS stops it the first time. After making sure the download came from a trusted release page and checking the SHA-256, open it normally once. If the system says it cannot verify the developer, open System Settings, then Privacy & Security, find FileTomb at the bottom of the page, choose Open Anyway, confirm once more, and open the app again. Do not turn off Gatekeeper globally for this, and do not clear the quarantine attribute recursively. If the system reports that the app is damaged or contains malware, or a company policy forbids opening it, stop there.
 
 ### 1.6.0 needs macOS 26
 
@@ -53,9 +53,9 @@ file=obituary_VERSION_linux_amd64.deb
 grep -F "  $file" checksums.txt | sha256sum --check --strict - && sudo apt install "./$file"
 ```
 
-Afterwards open Obituary from the application list. The window uses GTK 3 and WebKitGTK 4.1, and apt installs them with the package. The programs live in `/usr/libexec/obituary/`, which is not on your PATH; to use `obit` in a terminal, install the command line separately with the install script.
+Afterwards open FileTomb from the application list. The window uses GTK 3 and WebKitGTK 4.1, and apt installs them with the package. The programs live in `/usr/libexec/obituary/`, which is not on your PATH; to use `obit` in a terminal, install the command line separately with the install script.
 
-The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by default. There you open the same window from the application list, with no extension, but there is no tray icon. On desktops that send StatusNotifierItem `Activate` (such as KDE), left-clicking the tray icon opens the window directly and right-clicking opens the menu. To have the tray appear at your next login, turn on "Start the tray at sign-in" in Settings; turning it off deletes the startup entry Obituary wrote. For uninstalling, see [Uninstall](./uninstall).
+The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by default. There you open the same window from the application list, with no extension, but there is no tray icon. On desktops that send StatusNotifierItem `Activate` (such as KDE), left-clicking the tray icon opens the window directly and right-clicking opens the menu. To have the tray appear at your next login, turn on "Start the tray at sign-in" in Settings; turning it off deletes the startup entry FileTomb wrote. For uninstalling, see [Uninstall](./uninstall).
 
 ## The Windows tray
 
@@ -64,15 +64,15 @@ The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by
 - recent burials (click one to resurrect it);
 - items due within 24 hours;
 - pause / resume automatic cleanup;
-- Open Obituary (the small window; a notification explains when `obit-gui.exe` is not next to `obitd.exe`);
+- Open FileTomb (the small window; a notification explains when `obit-gui.exe` is not next to `obitd.exe`);
 - Quit (the scheduled task keeps working).
 
 ## The Windows window
 
-`obit-gui.exe` has five pages: Expiring, Graveyard, For you, Settings and Logs. "Obituary" in Start, the desktop shortcut, double-clicking the tray icon and "Open Obituary" in the tray menu all open it.
+`obit-gui.exe` has five pages: Expiring, Graveyard, For you, Settings and Logs. "FileTomb" in Start, the desktop shortcut, double-clicking the tray icon and "Open FileTomb" in the tray menu all open it.
 
 - The home page's top bar says "Auto registration: off" or "on"; click it to open Settings. Both the top of For you and Settings switch it: Off (the default: only what agents and you register goes in), Tiered, Fully automatic and Ask about everything; see [What goes in](./auto-register). What went in without asking is listed further down under Handled automatically, each with one-click Undo (the countdown stops, it stays where it is) and Keep longer.
-- Items that were due but could not be buried (another program holding a file open, say) are listed under "Burials that failed" on For you, with the reason and when it is tried next. Obituary tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you: Retry buries it again now, Stop tracking leaves it where it is.
+- Items that were due but could not be buried (another program holding a file open, say) are listed under "Burials that failed" on For you, with the reason and when it is tried next. FileTomb tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you: Retry buries it again now, Stop tracking leaves it where it is.
 - In Settings you can set a graveyard capacity limit (presets or a custom size); lowering the limit previews which graves will be purged and asks for confirmation first. When a limit is active, Graveyard shows a usage bar, and any single item larger than the limit stays in place under For you so you can permanently delete, extend, stop tracking, or raise the limit.
 - While Docker or Podman is not running, Approve on that engine's container proposal is unavailable and the card says why; approve it once the engine is up.
 - Trusting a `.obitrules` file trusts exactly the version shown in the window.
@@ -81,9 +81,9 @@ The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by
 
 ### Updates
 
-Install a newer stable release from Settings > About and updates. Obituary closes the window and the running tray, updates through the original Scoop, WinGet or script channel, then attempts to restore the tray and reopen the window. Failures and log paths are shown on the same page.
+Install a newer stable release from Settings > About and updates. FileTomb closes the window and the running tray, updates through the original Scoop, WinGet or script channel, then attempts to restore the tray and reopen the window. Failures and log paths are shown on the same page.
 
-A copy you unpacked yourself updates in place too, and its button reads "Download and restart to update". Obituary downloads the release from GitHub (from the mainland China mirror when GitHub does not answer within ten seconds), checks its SHA-256, and only then closes the window and replaces Obituary's own programs in that folder (`obit`, `obitd` and `obit-gui`). Every other file in the folder stays as it is, and PATH and the Start menu are not touched. The previous programs wait for a day in a hidden `.obituary-update-…` folder in the same place, then go to the graveyard, where they can still be resurrected; if any step fails, including a new `obit` that does not start, the previous version is put back. This needs a stable release (not a development build), every program of the release in the folder as a plain file, and a folder the current user can write to without administrator rights. When one of these does not hold, the page says which, and you can still download a replacement from the release page. From a terminal, `obit update --apply` does the same. "What changed" shows the notes in the window's language, in English when there is no translation.
+A copy you unpacked yourself updates in place too, and its button reads "Download and restart to update". FileTomb downloads the release from GitHub (from the mainland China mirror when GitHub does not answer within ten seconds), checks its SHA-256, and only then closes the window and replaces FileTomb's own programs in that folder (`obit`, `obitd` and `obit-gui`). Every other file in the folder stays as it is, and PATH and the Start menu are not touched. The previous programs wait for a day in a hidden `.obituary-update-…` folder in the same place, then go to the graveyard, where they can still be resurrected; if any step fails, including a new `obit` that does not start, the previous version is put back. This needs a stable release (not a development build), every program of the release in the folder as a plain file, and a folder the current user can write to without administrator rights. When one of these does not hold, the page says which, and you can still download a replacement from the release page. From a terminal, `obit update --apply` does the same. "What changed" shows the notes in the window's language, in English when there is no translation.
 
 ### Eight looks
 
@@ -102,16 +102,16 @@ Switch in Settings → Appearance. It changes only how the window looks on this 
 
 ## Context menu
 
-`obit init` installs the Explorer context menu by default (for the current user only). Right-click a file or folder, choose "Add to Obituary", then:
+`obit init` installs the Explorer context menu by default (for the current user only). Right-click a file or folder, choose "Add to FileTomb", then:
 
 - **1 day / 7 days / 30 days**: buried when the time is up; use it as usual until then;
 - **Bury now (recoverable)**: into the graveyard right away, restorable during the retention period (7 days by default).
 
-Select many files and add them at once. A notification says how many went in, when they will be buried, and how many failed. Windows 11's new menu does not show it: click "Show more options" (or hold Shift while right-clicking). `obit init --dry-run` lists every entry and its command, and `obit doctor` checks that it is installed correctly.
+Select many files and add them at once. A notification says how many went in, when they will be buried, and how many failed. On Windows 11 with Developer Mode enabled, `obit init` registers the top-level "FileTomb" entry directly in the modern context menu without administrator privileges (covering both selected files/folders and folder backgrounds, while automatically clearing duplicate classic entries). When Developer Mode is off, it falls back cleanly to the classic menu ("Show more options", or Shift+right-click), and Settings includes a one-click shortcut to Windows Developer settings so you can enable it and refresh. `obit init --dry-run` lists every entry and its command, and `obit doctor` checks that it is installed correctly.
 
 If all Explorer menu labels are in another supported language after an upgrade, the menu still works. `obit doctor` reports this as information (`installation: label-language-mismatch` in JSON). Run `obit init --context-menu --yes` to switch the labels to the current interface language.
 
-Use Quick Actions in Finder or Scripts → Obituary in Nautilus. Dolphin passes the same target for empty space and a single selected folder, so neither offers Obituary actions. In Dolphin, the Obituary submenu appears for a file or a multiple selection, and a folder policy requires at least two selected folders. For a single selected folder, use the CLI or Nautilus. Run `obit init --context-menu --yes` to update an existing menu.
+Use Quick Actions in Finder or Scripts → FileTomb in Nautilus. Dolphin passes the same target for empty space and a single selected folder, so neither offers FileTomb actions. In Dolphin, the FileTomb submenu appears for a file or a multiple selection, and a folder policy requires at least two selected folders. For a single selected folder, use the CLI or Nautilus. Run `obit init --context-menu --yes` to update an existing menu.
 
 ## Icons and menus
 
@@ -119,11 +119,11 @@ Use Quick Actions in Finder or Scripts → Obituary in Nautilus. Dolphin passes 
 
 | Switch | What it covers |
 |---|---|
-| Tray icon | Obituary in the notification area; hidden, cleanup keeps running |
+| Tray icon | FileTomb in the notification area; hidden, cleanup keeps running |
 | Taskbar icon | Whether the window takes a taskbar slot while open |
-| Start menu | "Obituary" in Start |
-| Desktop shortcut | "Obituary" on the desktop |
-| Context menu | The "Add to Obituary" menu in Explorer |
+| Start menu | "FileTomb" in Start |
+| Desktop shortcut | "FileTomb" on the desktop |
+| Context menu | The "Add to FileTomb" menu in Explorer |
 
 To skip them at install time, add `obit init --no-context-menu` to leave out the context menu or `--no-shortcuts` to leave out the Start menu and desktop shortcuts. The same options apply when you uninstall: `obit init --uninstall --no-shortcuts` leaves the existing shortcuts in place and removes the rest as usual, and `--no-context-menu` does the same for the context menu.
 

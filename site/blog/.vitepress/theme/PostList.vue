@@ -42,6 +42,7 @@ const minutes = computed(() => list.value.reduce((sum, p) => sum + p.minutes, 0)
       <ul class="stats rise" style="--i: 3">
         <li>{{ c.count(list.length) }}</li><li>{{ span }}</li><li>{{ c.total(minutes) }}</li>
       </ul>
+      <p class="history-note rise" style="--i: 4">{{ c.historyNote }}</p>
     </header>
 
     <section class="latest" aria-labelledby="latest-head">
@@ -95,6 +96,7 @@ h1 { max-width: 16ch; margin: 1.5rem 0 0; font-size: clamp(2.5rem, 6.4vw, 4.75re
 .btn.primary:hover span { transform: translateX(3px); }
 .stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem 1.5rem; margin: 1.75rem 0 0; padding: 0; list-style: none; font-size: 0.875rem; color: var(--vp-c-text-3); }
 @media (min-width: 640px) { .stats li + li::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 1.5rem 0.2em -1.5rem; border-radius: 50%; background: var(--vp-c-divider); } }
+.history-note { max-width: 44rem; margin: 0.85rem 0 0; font-size: 0.8125rem; line-height: 1.5; color: var(--vp-c-text-3); }
 
 .latest { display: grid; gap: 1.25rem; width: var(--page); margin: 0 auto; }
 @media (min-width: 800px) { .latest { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; } }
