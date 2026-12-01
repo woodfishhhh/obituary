@@ -1,0 +1,35 @@
+#pragma code_page(65001)
+
+#include <winver.h>
+#include "resource.h"
+
+IDI_FILETOMB ICON "filetomb.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION FILETOMB_VER_MAJOR,FILETOMB_VER_MINOR,FILETOMB_VER_PATCH,0
+ PRODUCTVERSION FILETOMB_VER_MAJOR,FILETOMB_VER_MINOR,FILETOMB_VER_PATCH,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_DLL
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "woodfishhhh"
+            VALUE "FileDescription", "FileTomb Windows 11 Explorer Context Menu"
+            VALUE "FileVersion", FILETOMB_VER_STR
+            VALUE "InternalName", "filetomb-shell"
+            VALUE "LegalCopyright", "Copyright (c) 2026 woodfishhhh"
+            VALUE "OriginalFilename", "filetomb-shell.dll"
+            VALUE "ProductName", "FileTomb 文件墓碑"
+            VALUE "ProductVersion", FILETOMB_VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
