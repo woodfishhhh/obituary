@@ -1,20 +1,20 @@
-<img src="assets/brand/obituary-mark-512.png" width="72" height="72" align="right" alt="讣告 Obituary">
+<img src="assets/brand/obituary-mark-512.png" width="72" height="72" align="right" alt="文件墓碑 FileTomb">
 
-# 讣告 Obituary 文档
+# 文件墓碑 FileTomb 文档
 
-[首页](../README.md) · **文档** · [架构](architecture.md)
+[首页](../README.md) · **文档** · [架构](architecture.md) · [官网](https://filetomb.woodfish.site)
 
-讣告的文档索引：每份文档讲什么、写给谁，以及从哪里读起。
+文件墓碑（FileTomb，原 Obituary — CLI 命令仍为 `obit`，完全兼容 1.x）的文档索引：每份文档讲什么、写给谁，以及从哪里读起。
 
 ## 文档一览
 
 | 文档 | 讲什么 | 写给谁 |
 |---|---|---|
-| [README](../README.md) | 讣告是什么、为什么有它、交给 agent 安装、常用命令 | 第一次来的人 |
-| [usage.md](usage.md)（[English](usage.en.md)） | 使用手册：托盘和小窗口、接入 Claude Code、Codex 和其他 agent、Docker 与 Podman 容器、删除护栏、MCP 与 Skill、自动登记、安全设计、后台运行、构建 | 用讣告的人 |
-| [architecture.md](architecture.md) | 架构：东西怎么流动，每个决定在哪里做出，哪些约定不能破。包括威胁模型、关卡、各条流程、`core.FS` 契约、数据布局、运行器和测试 | 要改代码的人和 agent |
-| [install.md](install.md)（[English](install.en.md)） | 自己动手安装：Scoop、winget、安装脚本和国内镜像，接到 agent 上，体检、更新和卸载 | 想自己装的人 |
-| [agent-install.md](agent-install.md) | 一段可以直接发给 agent 的话：让它装好讣告、接到自己身上，要你拍板的地方停下来问你（中英文） | 想让 agent 替自己装的人 |
+| [README](../README.md) | 文件墓碑是什么、为什么有它、交给 agent 安装、常用命令 | 第一次来的人 |
+| [usage.md](usage.md)（[English](usage.en.md)） | 使用手册：托盘、小窗口与 Win11 顶层右键菜单、接入 Claude Code、Codex 和其他 agent、Docker / Podman / nerdctl 容器、删除护栏、MCP 与 Skill、自动登记、安全设计、后台运行、构建 | 用文件墓碑的人 |
+| [architecture.md](architecture.md) | 架构：东西怎么流动，每个决定在哪里做出，哪些约定不能破。包括威胁模型、关卡、各条流程、`extres` 提供者抽象、`windows/shell-ext` 原生 Win11 菜单、`core.FS` 契约、数据布局、运行器和测试 | 要改代码的人和 agent |
+| [install.md](install.md)（[English](install.en.md)） | 自己动手安装：Scoop、WinGet（`woodfishhhh.FileTomb`）、安装脚本和国内镜像，接到 agent 上，体检、更新和卸载 | 想自己装的人 |
+| [agent-install.md](agent-install.md) | 一段可以直接发给 agent 的话：让它装好文件墓碑、接到自己身上，要你拍板的地方停下来问你（中英文） | 想让 agent 替自己装的人 |
 | [agents.md](agents.md) | agent 覆盖表：30 家 agent 按接入方式分组，写文件后登记、会话提示、删除护栏、MCP、Skill 各支持到哪一步、为什么。由 `obit init --show --format markdown` 生成，不要手改 | 想知道自己用的 agent 能接到什么程度的人 |
 | [AGENTS.md](../AGENTS.md) | 代码约定：布局、规则、命令、已知坑 | 在这个仓库里写代码的 agent |
 | [CONTRIBUTING.md](../CONTRIBUTING.md) | 怎么提 issue 和 PR，提交前跑什么 | 想参与的人 |
@@ -23,17 +23,17 @@
 
 ## 从哪里读起
 
-- **第一次用**：README 的[快速上手](../README.md#快速上手)，再按需要看使用手册的[接入 Claude Code](usage.md#接入-claude-code) 或[接入 Codex](usage.md#接入-codex)。
+- **第一次用**：README 的[快速上手](../README.zh-CN.md#快速上手)（[Quick start](../README.md#quick-start)），再按需要看使用手册的[接入 Claude Code](usage.md#接入-claude-code) 或[接入 Codex](usage.md#接入-codex)。
 - **要改代码**：先读 [AGENTS.md](../AGENTS.md)；改动跨模块时先读 [architecture.md](architecture.md)，尤其是[关卡](architecture.md#关卡)：每类决定只在一处做出，新入口必须调用这些关卡。
 
 ## 品牌物料
 
-[`assets/brand/`](assets/brand/) 里只放文档用到的标志，都是透明底 PNG：
+[`assets/brand/`](assets/brand/) 里只放文档用到的标志，都是透明底 PNG（文件名保持兼容不变）：
 
 | 文件 | 内容 | 用在 |
 |---|---|---|
-| `obituary-horizontal-light.png` | 双语横版标志，浅色页面用 | README 页头（浅色主题） |
-| `obituary-horizontal-dark.png` | 双语横版标志，深色页面用 | README 页头（深色主题） |
+| `obituary-horizontal-light.png` | 文件墓碑 FileTomb 双语横版标志，浅色页面用 | README 页头（浅色主题） |
+| `obituary-horizontal-dark.png` | 文件墓碑 FileTomb 双语横版标志，深色页面用 | README 页头（深色主题） |
 | `obituary-mark-512.png` | 512 px 方形标志，墓碑占满画面，从横版标志里裁出 | 各文档页头、程序和托盘图标、小窗口里的标志、头像 |
 | `obituary-icon-128.png` | 128 px 图标，留白较多 | 插件清单里要求的图标 |
 

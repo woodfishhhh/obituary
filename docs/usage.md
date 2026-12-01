@@ -1,30 +1,33 @@
 # 使用手册
 
-[English](usage.en.md) · [首页](../README.md)
+[English](usage.en.md) · [首页](../README.zh-CN.md) · [官网](https://filetomb.woodfish.site)
 
-讣告各项功能的详细用法。安装见[安装文档](install.md)，命令速查见 README 的[快速上手](../README.md#快速上手)。
+文件墓碑（FileTomb，原 Obituary — CLI 命令仍为 `obit`，完全兼容 1.x）各项功能的详细用法。安装见[安装文档](install.md)，命令速查见 README 的[快速上手](../README.zh-CN.md#快速上手)。
 
 ## 给人用：托盘、小窗口、右键菜单
 
 ```powershell
 obit init                                   # 装 Claude Code 的 hook，并让托盘随登录启动
-obit init --context-menu --yes              # 兼容写法，右键菜单默认安装（经典菜单，Win11 在「显示更多选项」里；--dry-run 列出每一项菜单名和命令）
+obit init --context-menu --yes              # 兼容写法，右键菜单默认安装（Win11 开发者模式下免 UAC 启用一级顶层菜单，未开自动降级经典菜单；--dry-run 列出每一项菜单名和命令）
 obit watch C:\Users\你\Downloads 2w          # 下载文件夹：放进来的每样东西两周后进墓地（生成提议，obit approve 或在「待你决定」里批准后才生效；文件到期、并且安静 10 分钟没被改动后自动下葬，子文件夹到期另出提议）
 obit watch --list                           # 有哪些文件夹策略，各自的豁免和安静期
 obit watch --remove C:\Users\你\Downloads    # 移除策略，它登记过的寿命一起取消
 ```
 
-- 右键菜单：在资源管理器里右键文件或文件夹（可以多选），选「放进讣告」再选 1 天、7 天或 30 天，或者「现在埋掉（可恢复）」；Windows 11 在「显示更多选项」里。做完弹一条通知，说放进了几项、失败几项。macOS 在 Finder 的「快速操作」里，Linux 在 Nautilus 的「脚本 → Obituary」或 Dolphin 的讣告菜单里；Dolphin 单独选中一个文件夹时没有入口，请改用命令（`obit mark <路径> 7d`、`obit bury <路径>`）或 Nautilus。
+- 右键菜单：
+  - **Windows 11（已开启开发者模式）**：通过随附的原生 C++20 COM 扩展（`filetomb-shell.dll`）与松散清单 Sparse Package 注册，**免管理员 UAC 权限**直接在一级顶层右键菜单显示「文件墓碑」入口（同时自动清理经典菜单及 1.x 旧 `Obituary.*` 项，不会出现重复菜单）。右键文件或文件夹（支持任意多选）展开「设寿命 · 1 天 / 7 天 / 30 天」「现在埋掉（可恢复）」「复活最近下葬的」；在文件夹空白处右键展开「设置文件夹策略」「复活最近下葬的」。
+  - **Windows 11（未开开发者模式）与 Windows 10**：自动降级为经典「文件墓碑」右键菜单（Windows 11 位于「显示更多选项」），同时在终端、`obit doctor` 和小窗口「设置」里提供直达系统开发者选项（`ms-settings:developers`）的升级引导；开启开发者模式后刷新即可免 UAC 升级为一级顶层菜单。做完操作都会弹一条通知，说放进了几项、失败几项。
+  - **macOS 与 Linux**：macOS 在 Finder 的「快速操作」里，Linux 在 Nautilus 的「脚本 → FileTomb」（升级时自动清理旧 `Obituary` 目录）或 Dolphin 的文件墓碑菜单里；Dolphin 单独选中一个文件夹时没有入口，请改用命令（`obit mark <路径> 7d`、`obit bury <路径>`）或 Nautilus。
 
-  <img alt="资源管理器右键菜单：现在埋掉（可恢复）、放进讣告（1 天、7 天、30 天）、复活最近下葬的" src="assets/readme/context-menu-zh.png" width="420">
+  <img alt="资源管理器右键菜单：文件墓碑（设寿命 1 天、7 天、30 天、现在埋掉（可恢复）、复活最近下葬的）" src="assets/readme/context-menu-zh.png" width="420">
 
-- 托盘菜单：Windows 上左键双击托盘图标可直接打开或唤起小窗口，右键单击打开托盘菜单；macOS 单击菜单栏图标展开菜单；Linux 在支持 StatusNotifierItem `Activate` 的桌面（如 KDE）左键单击可打开小窗口、右键展开菜单。菜单顶上一行是 24 小时内要下葬几项、墓地里有几座（暂停时写「已暂停」）；最近下葬的（点一条就复活，通知会说放回了哪里）、24 小时内要到期的（点一条打开小窗口，在那里延长或不再跟踪）、暂停 / 继续、打开讣告（小窗口）、退出（定时任务仍在兜底）。
+- 托盘菜单：Windows 上左键双击托盘图标可直接打开或唤起小窗口，右键单击打开托盘菜单；macOS 单击菜单栏图标展开菜单；Linux 在支持 StatusNotifierItem `Activate` 的桌面（如 KDE）左键单击可打开小窗口、右键展开菜单。菜单顶上一行是 24 小时内要下葬几项、墓地里有几座（暂停时写「已暂停」）；最近下葬的（点一条就复活，通知会说放回了哪里）、24 小时内要到期的（点一条打开小窗口，在那里延长或不再跟踪）、暂停 / 继续、打开文件墓碑（小窗口）、退出（定时任务仍在兜底）。
 - 小窗口 `obit-gui.exe` 和 `obitd.exe` 放在同一个目录，托盘才能打开它。日历外观里点某一天列头可以全选当天卡片，底部胶囊栏支持批量续命、下葬、复活和永久火化（下葬与永久火化分别确认）。设置了墓地容量上限时，「墓地」顶栏显示占用条，「设置」里可调上限并先预演将被火化的条目，单个超限条目会留在原处并出现在「待你决定」里。每个开关先给你看要改什么，确认后才写入；信任 `.obitrules` 时只信任你在窗口里看到的那一版内容。
 - 资源管理器里的日期靠文件夹里隐藏的 `desktop.ini`，默认只在下载、桌面和文件夹策略管的目录里显示，日期标签会随界面语言自动刷新；`config.toml` 的 `[explorer]` 可以关掉（`enabled = false`）或扩大到其他位置（`everywhere = true`）。资源管理器有自己的缓存，延长寿命后同一个窗口最长约一分钟还显示旧日期。macOS Finder 和 Linux Dolphin 用原生标签显示下葬日期，同样遵循 `[explorer]` 配置且不改真实文件名。
 
 ## 切换语言
 
-讣告支持 English 和简体中文。命令行、托盘、小窗口和资源管理器菜单共用同一个语言设置。
+文件墓碑支持 English 和简体中文。命令行、托盘、小窗口和资源管理器菜单共用同一个语言设置。
 
 - 临时切换：设置环境变量 OBIT_LANG=en 或 OBIT_LANG=zh-CN 后运行命令；auto 或删除变量时按配置、LC_ALL、LC_MESSAGES、LANG 和系统界面语言选择。
 - 保存设置：运行 obit config --language en、obit config --language zh-CN 或 obit config --language auto。
@@ -35,7 +38,7 @@ obit watch --remove C:\Users\你\Downloads    # 移除策略，它登记过的�
 ```powershell
 obit init -g             # 所有项目（~/.claude）；obit init 只装当前项目（.claude/）
 obit init -g --show --agent claude  # 装了什么、这家 agent 能做到哪一步（不加 --agent 只给简短摘要；加 --verbose 再列每家的明细）
-obit init -g --uninstall # 只删讣告加的东西
+obit init -g --uninstall # 只删文件墓碑加的东西
 ```
 
 `obit init` 默认安装所选 agent 的 Agent Skill、右键菜单、开始菜单和桌面快捷方式；可用 `--no-skill` / `--no-context-menu` / `--no-shortcuts` 跳过，右键菜单和快捷方式以后也能在设置里关闭。托盘图标和小窗口的任务栏图标也可在设置里切换，隐藏托盘后后台清理仍会运行。
@@ -46,8 +49,8 @@ obit init -g --uninstall # 只删讣告加的东西
   <summary><code>obit init</code> 怎么改你的配置</summary>
 
   - 你原来的设置和键顺序保持不变。重复执行不会重复添加；`obit.exe` 换了位置，再执行一次就会刷新路径。
-  - 每次改之前都先备份：第一次是 `.bak`，之后是 `.bak.1`、`.bak.2` …，旧备份永远不会被覆盖。从算出改动到写入之间，如果你保存过这个文件，讣告就拒绝写入。
-  - 只有带讣告标记的 `OBIT.md` 才会被替换或删除，同名的其他文件不会动；你自己写的、恰好包含 `obit hook claude` 的复合命令，也不会被当成讣告的。只有用绝对路径指向 `obit.exe` 的 hook 才算讣告的（`obit init` 总是写绝对路径）；用相对路径或裸命令 `obit` 写的，讣告不改也不删。
+  - 每次改之前都先备份：第一次是 `.bak`，之后是 `.bak.1`、`.bak.2` …，旧备份永远不会被覆盖。从算出改动到写入之间，如果你保存过这个文件，文件墓碑就拒绝写入。
+  - 只有带文件墓碑标记的 `OBIT.md` 才会被替换或删除，同名的其他文件不会动；你自己写的、恰好包含 `obit hook claude` 的复合命令，也不会被当成文件墓碑的。只有用绝对路径指向 `obit.exe` 的 hook 才算文件墓碑的（`obit init` 总是写绝对路径）；用相对路径或裸命令 `obit` 写的，文件墓碑不改也不删。
 
   </details>
 
@@ -59,22 +62,22 @@ obit doctor              # 体检，一个方面一行；完整报告存成 HTML
 
 装好后：
 
-- **什么进讣告，由 agent 和你决定**（默认，`[proposals] mode = "off"`）：什么都不会自己进讣告。进来的只有 agent 用 `obit mark` / `obit mktemp` / `obit bury` 登记的、你在资源管理器里右键「放进讣告」的，和你批准过的文件夹策略管的。删除护栏、墓地提醒和收工整理照常工作。从旧版本升级时，讣告把这个设置切到关闭一次（之后你再改的设置一直有效），以前自动登记的依赖、构建产物和缓存一并撤回：东西留在原处，不再计时。
+- **什么进文件墓碑，由 agent 和你决定**（默认，`[proposals] mode = "off"`）：什么都不会自己进文件墓碑。进来的只有 agent 用 `obit mark` / `obit mktemp` / `obit bury` 登记的、你在资源管理器里右键「放进文件墓碑」的，和你批准过的文件夹策略管的。删除护栏、墓地提醒和收工整理照常工作。从旧版本升级时，文件墓碑把这个设置切到关闭一次（之后你再改的设置一直有效），以前自动登记的依赖、构建产物和缓存一并撤回：东西留在原处，不再计时。
 - **需要时打开自动登记**：常驻进程会在写入后处理自动登记，刚写的文件可能要稍等片刻才会出现在 `obit list` 中。在小窗口「设置」或「待你决定」页切换，或在 `config.toml` 里设 `[proposals] mode`：
   - `"tiered"`（分级）：下面两类直接登记，事后告诉 agent，也列在 `obit proposals` 和「待你决定」的「已自动处理」里，`obit spare <编号>` 撤回（东西留在原处、不再计时），`obit extend <编号> <寿命>` 续命，下葬了就 `obit resurrect <编号>`：
     1. **agent 这次会话自己新建的文件**：hook 看着它写的，会话开始时的快照里没有它、它上面的文件夹和它里面的东西，文件系统记的创建时间也在会话开始之后（改名、挪过来的旧文件夹创建时间不变，照样算你的）。规则认得的按规则的寿命登记。
-    2. **会话里为这个项目起的容器**（Docker 容器与 Podman 独立容器，见下面「Docker 容器」和「Podman 独立容器」）。
+    2. **会话里为这个项目起的容器**（Docker 容器、Podman 独立容器与 nerdctl 独立容器，见下面「Docker 容器」「Podman 独立容器」和「nerdctl 独立容器」）。
 
-    其余的先提议：会话开始前就在的文件、hook 没看到 agent 写的文件（比如会话期间别的程序生成的），讣告只列成提议，等你 `obit approve <id>`；批准一个项目的提议后，这个项目里规则认得的东西以后都直接登记，`obit reject <id>` 则表示以后别再自动登记这个项目（拒绝过的项目在任何模式下都不会被直接登记）。超大的东西（超过 1 GB 或 200 个文件）不是 agent 新建的，也先提议。
+    其余的先提议：会话开始前就在的文件、hook 没看到 agent 写的文件（比如会话期间别的程序生成的），文件墓碑只列成提议，等你 `obit approve <id>`；批准一个项目的提议后，这个项目里规则认得的东西以后都直接登记，`obit reject <id>` 则表示以后别再自动登记这个项目（拒绝过的项目在任何模式下都不会被直接登记）。超大的东西（超过 1 GB 或 200 个文件）不是 agent 新建的，也先提议。
   - `"auto"`（全自动）：自动登记找到的东西都直接进，只事后告诉你。
   - `"ask"`（全部都问）：都先列成提议。
 
   依赖目录、构建输出和缓存（`node_modules`、`dist`、`.turbo`、`__pycache__` 等）在任何模式下都不会被自动登记，也不会出现在提议里，要清理就自己 `obit mark`。Git 跟踪的文件不会被自动登记，下葬后照样能复活；文件夹策略和 `.obitrules` 的信任始终要你点头。改了模式之后，还在等你的提议由后台按新模式重新分一次：能直接进的自动登记并告诉你，其余照旧等你。
 - **会话差分**（自动登记打开时）：会话开始时记一份快照（存在数据目录，不往你的仓库里放东西），结束时对比。规则认得的东西按上面的模式处理；规则认不得的新文件既不登记也不提议，它们可能是你还没提交的代码或 `.env` 这类本地配置。下次会话开始时，agent 会看到「上次自动登记了哪些东西」。你复活或饶过的东西，在再次被写入之前不会被重新登记。
-- **收工整理**：Claude Code 和 Codex 的 agent 停下来时，如果这次会话它自己新建的文件里还有没归类的（没被登记、没被 Git 跟踪、不在提议里），讣告请它过一遍：调试脚本、日志、截图、临时输出用 `obit mark <路径> 2d` 登记或 `obit bury` 下葬，正式成果留下。只列 agent 自己这次新建的文件，每个会话最多问一次，没有就不打扰。其他 agent 停下时没法接着干，改在这个项目下一次会话开始时提一次。不想要就在小窗口「设置」里关掉「收工整理」，或设 `[hooks] session_cleanup = false`。
+- **收工整理**：Claude Code 和 Codex 的 agent 停下来时，如果这次会话它自己新建的文件里还有没归类的（没被登记、没被 Git 跟踪、不在提议里），文件墓碑请它过一遍：调试脚本、日志、截图、临时输出用 `obit mark <路径> 2d` 登记或 `obit bury` 下葬，正式成果留下。只列 agent 自己这次新建的文件，每个会话最多问一次，没有就不打扰。其他 agent 停下时没法接着干，改在这个项目下一次会话开始时提一次。不想要就在小窗口「设置」里关掉「收工整理」，或设 `[hooks] session_cleanup = false`。
 - **下葬前再问一次 Git**：按规则或提议登记的东西，到期时如果已经被提交，就不下葬。
 - **提议会自己过期**：展示提议时，已经不存在的文件不再列出；后台运行器每次都按项目分批问一遍 git，已经被提交或删掉的条目从提议里去掉，全部失效的提议自动撤回（记进审计日志，不算你拒绝）。项目文件夹或 Git 仓库暂时访问不到时（改名、盘离线），提议原样保留。
-- **墓地提醒**：agent 的工具调用用到一个已经下葬、还能复活的路径（或下葬目录里的东西）时，讣告告诉它编号、什么时候下葬的、还能复活到什么时候和 `obit resurrect <编号>`。只提醒，不拦也不改它的操作；同一个会话里每座坟只提一次。Claude Code 和 Codex 在调用工具前当场提醒，其他家按 `obit init --show` 里写的时机。以前装过的，重新执行一次 `obit init` 才有。
+- **墓地提醒**：agent 的工具调用用到一个已经下葬、还能复活的路径（或下葬目录里的东西）时，文件墓碑告诉它编号、什么时候下葬的、还能复活到什么时候和 `obit resurrect <编号>`。只提醒，不拦也不改它的操作；同一个会话里每座坟只提一次。Claude Code 和 Codex 在调用工具前当场提醒，其他家按 `obit init --show` 里写的时机。以前装过的，重新执行一次 `obit init` 才有。
 - **开工清单（可选）**：为了省 agent 的 token，会话开始时默认只转告需要你拍板的提议和刚自动登记的东西。在桌面程序「设置」里打开「开工清单」，或在 `config.toml` 里设 `[hooks] session_summary = true`，agent 开工时还会看到这个项目 24 小时内要到期的条目和最近下葬、还能复活的东西（`obit mktemp` 的临时目录不算）。
 - **到期预告（开工清单打开时）**：会话开始时，agent 会看到这个项目 24 小时内要到期的条目。
 
@@ -92,8 +95,8 @@ obit init -g --agent codex   # ~/.codex/hooks.json + AGENTS.md 里的说明块�
 ```
 
 - 同一份 `hooks.json` 同时支持 Windows 和 WSL：`command` 写 `/mnt/d/…/obit.exe hook codex`（WSL 里通过 interop 调用 Windows 版），`commandWindows` 写 PowerShell 形式的 Windows 命令（`& "D:/…/obit.exe" hook codex`），因为 Windows 版 Codex 用 PowerShell 跑 hook。WSL 传来的 `/mnt/<盘>/…` 路径会自动换成 `<盘>:\…`；WSL 自己文件系统里的路径（`/home/…`）暂时静默跳过。
-- Codex 改文件用 `apply_patch`，讣告从补丁里解析出新增、修改、移动后的文件（删除的不算）。
-- **Codex 只执行你信任过的 hook**：装完后打开 Codex，运行 `/hooks`，信任讣告的 hook。项目级的 hook 还需要这个项目本身是受信任的。
+- Codex 改文件用 `apply_patch`，文件墓碑从补丁里解析出新增、修改、移动后的文件（删除的不算）。
+- **Codex 只执行你信任过的 hook**：装完后打开 Codex，运行 `/hooks`，信任文件墓碑的 hook。项目级的 hook 还需要这个项目本身是受信任的。
 - 项目级安装时，如果 `.codex`、`.claude` 或备份文件是指向项目外的链接，就拒绝写入。
 
 ## 接入其他 agent
@@ -102,7 +105,7 @@ obit init -g --agent codex   # ~/.codex/hooks.json + AGENTS.md 里的说明块�
 obit init -g --show                         # 全部可接入的 agent 和装没装的简短摘要（--verbose：各自能做到哪一步）
 obit init -g --agent gemini,cursor          # 装一家或几家；不带 -g 只装当前项目
 obit init -g --agent gemini --mcp --skill   # 同时注册 MCP 服务、安装 Skill（看各家是否支持）
-obit init -g --agent gemini --uninstall     # 只删讣告加的东西
+obit init -g --agent gemini --uninstall     # 只删文件墓碑加的东西
 ```
 
 不带 `--agent` 时只装 Claude Code（Codex 照上一节单独装），不会替你给别的 agent 装东西。
@@ -110,7 +113,7 @@ obit init -g --agent gemini --uninstall     # 只删讣告加的东西
 | 方式 | agent |
 |---|---|
 | 原生 hook | GitHub Copilot（VS Code 和 Copilot CLI）、Cursor、Gemini CLI、Factory Droid、Trae / Trae CN、Kimi、Mistral Vibe、Google Antigravity；国内的腾讯 CodeBuddy（CLI 和 IDE）、Qoder / Qoder CN / 灵码、智谱 ZCode |
-| 插件（讣告装一个小插件，插件调用 `obit hook`） | OpenCode、OpenClaw、Pi、Oh My Pi、Hermes、Cline、Kilo Code、MiniMax Code、DeepSeek Harness |
+| 插件（文件墓碑装一个小插件，插件调用 `obit hook`） | OpenCode、OpenClaw、Pi、Oh My Pi、Hermes、Cline、Kilo Code、MiniMax Code、DeepSeek Harness |
 | 只有规则文件和 MCP | Roo Code、Windsurf、WorkBuddy、QoderWork |
 
 - 各家能做到的程度不一样：写文件后的登记、会话开头的提示、删除护栏、MCP、Skill。逐项的「支持 / 有限 / 不支持」和原因见 [agent 覆盖表](agents.md)，它由 `obit init --show --format markdown` 从代码里的能力声明生成，和代码对不上时测试会失败。删除护栏只在宿主能证明命令在本机、用哪种 shell 执行时才开。
@@ -140,7 +143,7 @@ if ($LASTEXITCODE -eq 0) { obit docker add $cid 4h }
 cid=$(docker run -d redis:7) && obit docker add "$cid" 4h
 ```
 
-`obit docker add <容器名或 ID> <时长>` 接收容器名、短 ID 或完整 64 位 ID，不支持 `--at` 或 `--note`；登记后会输出账本编号和到期时间（格式为 `#<编号> docker:<名字> (<12位短ID>)  到期 <时间>`）。起临时容器时不要加 `docker run --rm`：带 `--rm` 的容器停下就会被 Docker 直接删掉，讣告会拒绝登记它。到期前要续命或取消跟踪，按 `obit docker list` 或 `obit list` 里的编号运行 `obit extend <编号> <时长>` 或 `obit spare <编号>`。
+`obit docker add <容器名或 ID> <时长>` 接收容器名、短 ID 或完整 64 位 ID，不支持 `--at` 或 `--note`；登记后会输出账本编号和到期时间（格式为 `#<编号> docker:<名字> (<12位短ID>)  到期 <时间>`）。起临时容器时不要加 `docker run --rm`：带 `--rm` 的容器停下就会被 Docker 直接删掉，文件墓碑会拒绝登记它。到期前要续命或取消跟踪，按 `obit docker list` 或 `obit list` 里的编号运行 `obit extend <编号> <时长>` 或 `obit spare <编号>`。
 
 ### 保留期内查看和捞回已停止容器
 
@@ -155,10 +158,10 @@ obit resurrect <编号>          # 按墓地里的数字编号执行 docker star
 
 手动用 `obit docker add` 登记的容器不绑定项目目录，不会出现在 `obit graveyard --here` 里，只有通过项目自动登记或提议批准的容器才会按当前目录过滤出来。桌面端也可以在托盘菜单里看当前墓地总数和「最近下葬的」（最多最近 10 条，点一条直接复活），或打开小窗口的「墓地」页按名字搜索、查看剩余倒计时并勾选复活。后台在容器停下或临近火化前不会主动弹系统通知，想在 7 天内定期清理或捞回，直接看 `obit graveyard` 或小窗口墓地页。
 
-卷不会自动登记。讣告只处理你明确登记或下葬的卷，不删除镜像和网络。
-- **到期 = 停下。** `docker stop` 之后容器和它的可写层都还在，`obit resurrect <编号>` 就是 `docker start`，复活后不再跟踪它的寿命。保留期（`[graveyard] retention_days`，默认 7 天）过后才 `docker rm`，不带 `-v`、不带 `-f`；如果你在保留期内手动启动过容器，即使后来又停了它，讣告也会保留它并停止跟踪（旧版本停下的容器没有启动时间可供核对，讣告同样保留它，仍可用 `obit resurrect <编号>` 复活）。`obit purge` 和 `--all` 对容器同样要等保留期。回收站模式对容器不适用，照样是先停下、保留期后删除。
-- **按完整 ID 认容器。** 名字只用于显示；每次停、启、删之前都重新核对完整 ID 和创建时间，对不上就不动。讣告还记住容器所在的 Docker 上下文和 daemon，之后只对那一个 daemon 操作；你切换了 `docker context` 也不会动到别处的同名容器。容器被你在讣告之外删掉了，讣告会把它记成「外部移除」并清掉记录。设了 `--rm`（AutoRemove）的容器停下就会被 Docker 自己删掉，讣告拒绝登记它。
-- **打开自动登记后，会话里新起的容器也会登记。** 自动登记关闭（默认）时讣告不找容器，用 `obit docker add` 手动登记。打开后，agent 会话结束时，讣告在后台找出这个会话期间新建的容器：只认 compose 的工作目录或绑定挂载在项目里的；归不到项目的可能是你在别处起的，不碰。认出来的直接登记 3 天寿命，事后告诉你；`obit spare <编号>` 撤回后，这个会话不会再登记它。会话不在 Git 项目里（比如在用户目录里开的会话），或者同一个容器同时被几个会话认领，说不清是谁起的，就只列成提议等你批准。设了 `[proposals] mode = "ask"` 时改为提议，你 `obit approve` 才登记。每个容器只出一条提议。hook 里从不调用 docker；没装 Docker 或 Docker 没启动时静默跳过，`obit doctor` 会说明；已有的容器提议在 Docker 没启动时不能批准，`obit proposals` 和「待你决定」会直说，启动 Docker 后再批准。
+卷不会自动登记。文件墓碑只处理你明确登记或下葬的卷，不删除镜像和网络。
+- **到期 = 停下。** `docker stop` 之后容器和它的可写层都还在，`obit resurrect <编号>` 就是 `docker start`，复活后不再跟踪它的寿命。保留期（`[graveyard] retention_days`，默认 7 天）过后才 `docker rm`，不带 `-v`、不带 `-f`；如果你在保留期内手动启动过容器，即使后来又停了它，文件墓碑也会保留它并停止跟踪（旧版本停下的容器没有启动时间可供核对，文件墓碑同样保留它，仍可用 `obit resurrect <编号>` 复活）。`obit purge` 和 `--all` 对容器同样要等保留期。回收站模式对容器不适用，照样是先停下、保留期后删除。
+- **按完整 ID 认容器。** 名字只用于显示；每次停、启、删之前都重新核对完整 ID 和创建时间，对不上就不动。文件墓碑还记住容器所在的 Docker 上下文和 daemon，之后只对那一个 daemon 操作；你切换了 `docker context` 也不会动到别处的同名容器。容器被你在文件墓碑之外删掉了，文件墓碑会把它记成「外部移除」并清掉记录。设了 `--rm`（AutoRemove）的容器停下就会被 Docker 自己删掉，文件墓碑拒绝登记它。
+- **打开自动登记后，会话里新起的容器也会登记。** 自动登记关闭（默认）时文件墓碑不找容器，用 `obit docker add` 手动登记。打开后，agent 会话结束时，文件墓碑在后台找出这个会话期间新建的容器：只认 compose 的工作目录或绑定挂载在项目里的；归不到项目的可能是你在别处起的，不碰。认出来的直接登记 3 天寿命，事后告诉你；`obit spare <编号>` 撤回后，这个会话不会再登记它。会话不在 Git 项目里（比如在用户目录里开的会话），或者同一个容器同时被几个会话认领，说不清是谁起的，就只列成提议等你批准。设了 `[proposals] mode = "ask"` 时改为提议，你 `obit approve` 才登记。每个容器只出一条提议。hook 里从不调用 docker；没装 Docker 或 Docker 没启动时静默跳过，`obit doctor` 会说明；已有的容器提议在 Docker 没启动时不能批准，`obit proposals` 和「待你决定」会直说，启动 Docker 后再批准。
 
 ### 给卷设寿命，或立即下葬
 
@@ -166,11 +169,11 @@ obit resurrect <编号>          # 按墓地里的数字编号执行 docker star
 
 Docker 必须使用 Linux 容器模式。只支持本地作用域、使用 `local` 驱动且没有额外选项的卷。首次使用时，如果本地还没有辅助镜像，Docker 会拉取固定版本的 Debian 镜像。
 
-请给墓地留够存放完整归档的空间。讣告先归档、校验，再删卷；归档失败就不删。只要还有容器引用这个卷（即使容器已停止），或卷路径与 bind 挂载路径重叠，讣告就不会动它。
+请给墓地留够存放完整归档的空间。文件墓碑先归档、校验，再删卷；归档失败就不删。只要还有容器引用这个卷（即使容器已停止），或卷路径与 bind 挂载路径重叠，文件墓碑就不会动它。
 
 `obit resurrect <编号>` 按原名重建卷，重建的卷会永久带有 `io.obituary.restore` 标签。原名已被占用时，即使同名卷是空的也不会覆盖。
 
-讣告在删除前后核对 Docker 事件。如果无法确认卷已删除，请保留已校验的归档，查看 `obit doctor` 的诊断，不要当作下葬成功。
+文件墓碑在删除前后核对 Docker 事件。如果无法确认卷已删除，请保留已校验的归档，查看 `obit doctor` 的诊断，不要当作下葬成功。
 
 删除护栏能识别 `docker volume rm`、`docker volume remove`、`docker volume prune`、`docker compose down -v`（或 `--volumes`）、独立的 `docker-compose down -v`、连同匿名卷一起删容器的 `docker rm -v` / `docker container rm -v` 和 `docker system prune --volumes`，`-fv`、`-vf` 这类组合短参数也算，`-f v.yml` 这类参数值里的 `v` 不算。只有直接用 `docker volume rm` 指定卷名时，才建议改用 `obit bury --docker-volume`；不会猜测批量清理会删哪些卷。`docker rm -v`、`docker compose down -v` 和 `docker-compose down -v` 拦下时会说明去掉 `-v` 即可保留卷，要留数据就先手动备份。
 
@@ -188,6 +191,20 @@ obit resurrect <编号>          # 在保留期内重新启动已停止的容器
 - **到期 = 停下，按完整 ID 与引擎身份核对**：到期执行 `podman stop` 并保留可写层，进入墓地（`obit graveyard --json` 中 `kind == "podman-container"`）；保留期（`[graveyard] retention_days`，默认 7 天）内可用 `obit resurrect <编号>` 启动并结束跟踪；保留期内被手动启动过的容器会保留并停止跟踪；保留期过后才执行 `podman rm`（不带 `-v` 和 `-f`）。回收站模式不适用于容器。每次操作都会重新核对完整 ID、创建时间以及绑定的 Podman 引擎与存储身份（本机 rootless/rootful 存储目录，或 Windows/macOS Podman Machine 默认命名连接），防止切换连接后误操作别处同名容器。
 - **自动发现与诊断**：打开自动登记后，会话结束时同样会在后台按 compose 工作目录（`com.docker.compose.project.working_dir` 或 `io.podman.compose.working_dir`）或项目内绑定挂载发现新建的独立 Podman 容器（默认 3 天寿命，与 Docker 容器沿用同一套提议与审批规则）；与既有 v18 账本中的 Docker 容器与卷记录向后兼容共存。本机未安装或未运行 Podman 时静默跳过，`obit doctor` 会以 `INFO` 如实说明（检查 `podman` 与 `podman-targets`）；Podman 不可用时无法批准相关容器提议。
 
+### nerdctl 独立容器（containerd / Rancher Desktop）
+
+```bash
+obit nerdctl add web-1 3d      # 按名字或 ID 登记一个独立 nerdctl 容器，三天后到期
+obit nerdctl list              # 列出正在跟踪的独立 nerdctl 容器（--json 可用）
+obit resurrect <编号>          # 在保留期内重新启动已停止的容器
+```
+
+`obit nerdctl add <容器名或 ID> <时长>` 接收容器名、短 ID 或完整 64 位 ID，不支持 `--at` 或 `--note`；登记后输出账本编号和到期时间，到期前同样可用 `obit extend <编号> <时长>` 续命或 `obit spare <编号>` 取消跟踪。
+
+- **仅限独立非 Compose、非 Kubernetes 容器**：属于 `k8s.io` 命名空间或带 `io.kubernetes.*` / `io.cri-containerd.*` 标签的 Kubernetes 容器、Compose 项目容器、编排/服务容器以及带 `--rm`（AutoRemove）启动的容器都会被拒绝登记，也不会进入自动提议；镜像、卷、构建缓存和 Kubernetes 工作负载保持不动。
+- **到期 = 停下，按完整 ID 与命名空间固定核对**：到期执行 `nerdctl stop` 并保留可写层，进入墓地（`obit graveyard --json` 中 `kind == "nerdctl-container"`）；保留期（`[graveyard] retention_days`，默认 7 天）内可用 `obit resurrect <编号>` 启动并结束跟踪；保留期内被手动启动过的容器会保留并停止跟踪；保留期过后才执行 `nerdctl rm`（不带 `-v` 和 `-f`）。回收站模式不适用于容器。每次操作都会重新核对完整 ID、创建时间以及绑定的 containerd 引擎和命名空间，防止切换命名空间后误操作别处同名容器。
+- **自动发现与诊断**：打开自动登记后，会话结束时在后台按项目内绑定挂载发现新建的独立 nerdctl 容器（默认 3 天寿命，与 Docker / Podman 沿用同一套提议与审批规则）。本机未安装或未运行 nerdctl / containerd 时静默跳过，`obit doctor` 会以 `INFO` 如实说明（检查 `nerdctl` 与 `nerdctl-targets`）；nerdctl 不可用时无法批准相关容器提议。
+
 ## 删除护栏：agent 删掉的东西都能复活
 
 ```powershell
@@ -198,22 +215,22 @@ obit init -g --guard-rm                 # Claude Code；Codex 加 --agent codex�
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/readme/i18n/zh-CN/delete-guard-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="assets/readme/i18n/zh-CN/delete-guard-light.svg">
-    <img alt="删除护栏：agent 发出 rm -rf build，讣告拦下这一次执行（只拦不改），告诉 agent 等价命令 obit rm -rf build；agent 改用它，东西进墓地，obit resurrect &lt;id&gt; 一条命令放回原处" src="assets/readme/i18n/zh-CN/delete-guard-light.svg" width="100%">
+    <img alt="删除护栏：agent 发出 rm -rf build，文件墓碑拦下这一次执行（只拦不改），告诉 agent 等价命令 obit rm -rf build；agent 改用它，东西进墓地，obit resurrect &lt;id&gt; 一条命令放回原处" src="assets/readme/i18n/zh-CN/delete-guard-light.svg" width="100%">
   </picture>
 </p>
 
-开启后，agent 执行 `rm -rf build`、`rmdir`、`git clean -fdx`、`Remove-Item -Recurse` 这类删除命令时，讣告会拦下这一次执行，并告诉 agent 一条等价命令，比如 `obit rm -rf build`。agent 改用它之后，东西进墓地而不是消失，`obit resurrect <id>` 一条命令放回原处。
+开启后，agent 执行 `rm -rf build`、`rmdir`、`git clean -fdx`、`Remove-Item -Recurse` 这类删除命令时，文件墓碑会拦下这一次执行，并告诉 agent 一条等价命令，比如 `obit rm -rf build`。agent 改用它之后，东西进墓地而不是消失，`obit resurrect <id>` 一条命令放回原处。
 
-- **只拦不改。** 讣告不改写 agent 的命令：Claude Code 会按改写后的命令检查权限，改写会让你设的 `deny` 规则失效。拦下再让 agent 自己发出等价命令，你的所有权限规则照常生效。
+- **只拦不改。** 文件墓碑不改写 agent 的命令：Claude Code 会按改写后的命令检查权限，改写会让你设的 `deny` 规则失效。拦下再让 agent 自己发出等价命令，你的所有权限规则照常生效。
 - **出现字面的删除就拦。** 命令里任何一个命令位置上出现 `rm`、`rmdir`、`git clean`、`Remove-Item`（含 `del`、`rd`、`ri` 这些别名），不论在 `&&`、`||`、`;`、管道、`$(…)`、子 shell、条件还是循环里，都拦下这一次执行，例如 `rm -rf build && npm run build`、`rm -rf build 2>/dev/null`、`git clean -fdx && npm ci`。字符串、注释、`echo` 的参数里的 `rm` 不算；`rm --help`、`git clean -n`、`Remove-Item -WhatIf` 只是预览，也不算。
-- **拦截 `wsl --unregister`。** 删除护栏还会拦截会永久销毁整个发行版及其虚拟磁盘（`ext4.vhdx`）的 `wsl --unregister`（含 `wsl.exe`、完整路径、`=` 写法以及经 `cmd /c`、`powershell -Command` 调用的形态）。WSL 发行版不纳入讣告自动下葬与复活，拦下时会提示先执行 `wsl --export <distro> <backup.tar>` 导出备份，再由你确认手动执行；`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` 等只读或非销毁命令不受影响。
-- **拦截 Podman 删数据命令。** 删除护栏还会拦截 Podman 的删数据命令：`podman volume rm`（或 `remove`）、`podman volume prune`、`podman compose down -v`、独立的 `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`，以及会清空本机全部容器、镜像、Pod 与卷的 `podman system reset`（含 `podman.exe`、完整路径、`--connection`、`--url`、`--root` 等全局参数、`-fv` 这类组合短参数以及经 `cmd /c`、`powershell -Command` 调用的形态）。Podman 的卷不纳入讣告自动下葬与复活，也不会被改写成 `obit bury --docker-volume`；拦下时会提示先执行 `podman volume export <name> -o <backup.tar>` 导出要保留的卷，再由你确认手动执行。`podman volume ls`、不带 `-v` 的 `podman compose down`、`podman rm <容器>`、`podman --version` 以及带 `--help`、`--dry-run`、`--volumes=false` 的命令不受影响。
+- **拦截 `wsl --unregister`。** 删除护栏还会拦截会永久销毁整个发行版及其虚拟磁盘（`ext4.vhdx`）的 `wsl --unregister`（含 `wsl.exe`、完整路径、`=` 写法以及经 `cmd /c`、`powershell -Command` 调用的形态）。WSL 发行版不纳入文件墓碑自动下葬与复活，拦下时会提示先执行 `wsl --export <distro> <backup.tar>` 导出备份，再由你确认手动执行；`wsl --list`、`wsl --status`、`wsl --export`、`wsl --terminate`、`wsl --shutdown` 等只读或非销毁命令不受影响。
+- **拦截 Podman 删数据命令。** 删除护栏还会拦截 Podman 的删数据命令：`podman volume rm`（或 `remove`）、`podman volume prune`、`podman compose down -v`、独立的 `podman-compose down -v`、`podman system prune --volumes`、`podman rm -v` / `podman container rm -v`，以及会清空本机全部容器、镜像、Pod 与卷的 `podman system reset`（含 `podman.exe`、完整路径、`--connection`、`--url`、`--root` 等全局参数、`-fv` 这类组合短参数以及经 `cmd /c`、`powershell -Command` 调用的形态）。Podman 的卷不纳入文件墓碑自动下葬与复活，也不会被改写成 `obit bury --docker-volume`；拦下时会提示先执行 `podman volume export <name> -o <backup.tar>` 导出要保留的卷，再由你确认手动执行。`podman volume ls`、不带 `-v` 的 `podman compose down`、`podman rm <容器>`、`podman --version` 以及带 `--help`、`--dry-run`、`--volumes=false` 的命令不受影响。
 - **运行时才选出的目标先列出再下葬。** Bash 的 `find -delete`、`find -exec rm`（含 `-execdir`）和 `xargs rm`，以及 PowerShell 的 `Get-ChildItem … | Remove-Item`，都会被拦下，但不提供等价改写。先列出并核对目标，再把明确的路径逐项或批量交给 `obit rm -- <路径>...`；只查找或列出路径的 `find` 不受影响。护栏不分析任意包装命令，例如 `sudo rm` 和 `bash -c '…'`。
 - **Windows 上的 Codex，引号里的替换也查。** Codex 在 Windows 上会把命令再交给另一层 shell，引号可能在那一层失效，按 Bash 规则只是文字的内容也可能被执行。所以 Windows 上 Codex 的命令里，反引号片段和 `$(…)` 片段不论出现在引号、带引号的 heredoc 还是注释里，都按 Bash 和 PowerShell 两种读法检查，里面出现删除就拦下。带反引号的文字用编辑工具写进文件、再把文件路径交给命令，就不会被拦。
 - **不会退回成真删。** `obit rm` / `obit remove-item` / `obit git-clean` 的每个路径都走下葬；被 Guard 拒绝（盘符根、系统目录、用户目录本身等）时照 `rm` 的格式报错、返回非零。
 - 被 Git 跟踪的文件也照样下葬，这样未提交的修改也找得回来（这是 agent 主动删除，和「自动登记绝不碰被跟踪文件」不冲突）。
 - `obit rm -rf` 一个含 `.git` 的目录会把整个仓库下葬：真正的 `rm -rf` 会把它永久删掉，下葬至少还能复活；拒绝反而可能让 agent 改用 `/bin/rm`。系统目录、用户文件夹这些不能强制的保护照样生效。
-- **等价命令刻意收窄**：等价命令绝不能比原命令选中更多东西，所以讣告不做跨 shell 的翻译，只在下表的写法里给。给不出时照样拦下，理由里写明为什么给不出，并说明 `obit bury <路径>`（字面路径）和 `obit git-clean` 可以做到可复活的删除，agent 据此改写命令。
+- **等价命令刻意收窄**：等价命令绝不能比原命令选中更多东西，所以文件墓碑不做跨 shell 的翻译，只在下表的写法里给。给不出时照样拦下，理由里写明为什么给不出，并说明 `obit bury <路径>`（字面路径）和 `obit git-clean` 可以做到可复活的删除，agent 据此改写命令。
 
   <details>
   <summary>各场景下拦下和放行的写法</summary>
@@ -240,21 +257,21 @@ obit init -g --mcp --skill                 # Claude Code；Codex 加 --agent cod
 obit init -g --show                        # 也会列出 mcp / skill 是否装了、是不是最新
 ```
 
-- **`obit mcp`** 是一个 stdio MCP 服务，把讣告的操作做成 agent 可以直接调用的工具：`obit_mark`、`obit_mktemp`、`obit_bury`、`obit_resurrect`、`obit_extend`、`obit_spare`，以及查询用的 `obit_list`、`obit_graveyard`、`obit_proposals`、`obit_stats`（`obit_graveyard` 会顺手补记核实过的中断复活，其余只读）。
+- **`obit mcp`** 是一个 stdio MCP 服务，把文件墓碑的操作做成 agent 可以直接调用的工具：`obit_mark`、`obit_mktemp`、`obit_bury`、`obit_resurrect`、`obit_extend`、`obit_spare`，以及查询用的 `obit_list`、`obit_graveyard`、`obit_proposals`、`obit_stats`（`obit_graveyard` 会顺手补记核实过的中断复活，其余只读）。
 - **你的决定不交给 agent。** 批准或拒绝提议、信任 `.obitrules`、火化墓地、改配置，MCP 里都没有对应的工具，工具清单由测试固定。agent 只能把提议的内容转述给你。
 - 路径必须是绝对路径：MCP 服务的工作目录不一定是 agent 的，不猜相对路径。编号写成 `5` 或 `#5`，找不到这个编号就报错，不会退回去当成文件名。一次最多 100 项；备注、会话这类文字最长 4 KiB（命令行同样限制）；`obit_list`、`obit_graveyard`、`obit_proposals` 每页最多 200 条，按编号用 `limit` / `after` 翻页；回执带 `version`，翻页时传回它，列表在两页之间变了会标出 `changed: true`，这时从头再读一遍才是完整的，回执里过长的文字会截断并标明，保证回执始终在协议的大小上限以内。
 - <details>
   <summary>注册位置</summary>
 
-  - Claude Code 用户级交给官方命令（`claude mcp add --scope user --transport stdio obituary -- <obit.exe> mcp` / `claude mcp remove --scope user obituary`，`--dry-run` 会打印完整命令），需要 Claude Code 2.1.318 或更新（`claude update`）：更早的版本写这个文件时不拿锁。`~/.claude.json` 是 Claude Code 运行时不断整体重写的状态文件，讣告只读它、不直接改。项目级直接写 `.mcp.json`。
-  - Codex 写 `config.toml` 的 `[mcp_servers.obituary]`，用 `# obit:mcp:begin` / `# obit:mcp:end` 两行注释包起来。卸载删掉整个标记块，包括你在块里加的选项（如 `enabled`、`env`）。块里的命令或参数被改成别的东西、或者块外也定义了 `obituary`，讣告就不认这块，安装和卸载都不动它。
+  - Claude Code 用户级交给官方命令（`claude mcp add --scope user --transport stdio obituary -- <obit.exe> mcp` / `claude mcp remove --scope user obituary`，`--dry-run` 会打印完整命令），需要 Claude Code 2.1.318 或更新（`claude update`）：更早的版本写这个文件时不拿锁。`~/.claude.json` 是 Claude Code 运行时不断整体重写的状态文件，文件墓碑只读它、不直接改。项目级直接写 `.mcp.json`。
+  - Codex 写 `config.toml` 的 `[mcp_servers.obituary]`，用 `# obit:mcp:begin` / `# obit:mcp:end` 两行注释包起来。卸载删掉整个标记块，包括你在块里加的选项（如 `enabled`、`env`）。块里的命令或参数被改成别的东西、或者块外也定义了 `obituary`，文件墓碑就不认这块，安装和卸载都不动它。
 
   </details>
 
-- **Agent Skill** 是一份 `SKILL.md`，告诉 agent 什么时候给产物设寿命、怎么可复活地删除、哪些事要交给你决定。Claude Code 装到 `~/.claude/skills/obituary/`，Codex 装到 `~/.agents/skills/obituary/`（项目级对应 `.claude/skills/`、`.agents/skills/`）。旁边的 `.obituary-skill` 记着装进去时的哈希：你改过这份文件，讣告就不再覆盖或删除它。
+- **Agent Skill** 是一份 `SKILL.md`，告诉 agent 什么时候给产物设寿命、怎么可复活地删除、哪些事要交给你决定。Claude Code 装到 `~/.claude/skills/obituary/`，Codex 装到 `~/.agents/skills/obituary/`（项目级对应 `.claude/skills/`、`.agents/skills/`）。旁边的 `.obituary-skill` 记着装进去时的哈希：你改过这份文件，文件墓碑就不再覆盖或删除它。
 - 普通的 `obit init -g` 会安装或刷新 Skill（`--no-skill` 跳过）；Codex 的 MCP 块会在已安装时刷新（比如 `obit.exe` 换了位置），没装的 MCP 不会新装。Claude Code 用户级的 MCP 注册例外：官方命令只能先删再加，不是原子的，所以普通刷新只报告「过期」并给出手动命令，要替换就显式加 `--mcp`。扩展的配置文件坏了也不会挡住 hooks 的安装，只给出警告。
 - 安装器只执行 PATH 里绝对目录下的 `claude.exe`（npm 安装的会顺着 `claude.cmd` 找到它背后的 exe），落在当前目录或当前仓库里的一律拒绝，免得在别人的仓库里运行 `obit init` 时执行了仓库里放的程序。判断按文件夹在磁盘上的身份，不按路径写法，所以换个名字（junction、`\\localhost\C$`、短名、硬链接）也绕不过去。手动命令里的参数含双引号时，需要在 PowerShell 7.3 或更新版本里粘贴。
-- `config.toml` 里设了 `mode = "recycle"` 时，普通文件进入系统回收站，从回收站恢复。目录进入讣告墓地，用 `obit resurrect <id>` 恢复。
+- `config.toml` 里设了 `mode = "recycle"` 时，普通文件进入系统回收站，从回收站恢复。目录进入文件墓碑墓地，用 `obit resurrect <id>` 恢复。
 - 装完重启 agent。`obit doctor` 会检查两项是否装好、指向的 `obit.exe` 是否是当前这个（没装算正常，它们是可选的）；它只说明配置写对了，不代表 agent 已经连上。
 
 ## 按规则给 agent 产物定寿命
@@ -303,7 +320,7 @@ test-results/    off     # 关掉某条内置规则
 
 Windows 用登录时启动的计划任务看管托盘，macOS 用用户 LaunchAgent，Linux 在图形会话中用用户 systemd 服务。异常退出后等 60 秒重新启动；15 分钟内第三次异常退出后停止重启。
 
-Windows 旧计划任务只有与讣告为当前安装生成的定义一致才会迁移。迁移前保存原始定义，供回滚使用；改过或已停用的任务保持原样。
+Windows 旧计划任务只有与文件墓碑为当前安装生成的定义一致才会迁移。迁移前保存原始定义，供回滚使用；改过或已停用的任务保持原样。
 
 它在任务计划程序里设为隐藏，用电池时照样运行，错过的时间点（关机、睡眠）会补跑。agent 的 hook 在会话开始和结束时也会顺手处理一轮；`obit reap` 立即处理。`list`、`graveyard`、`stats`、`log` 这类查询只读，不会顺手下葬。
 
@@ -314,13 +331,13 @@ obit daemon status              # 现在是哪种模式、下一次到期（支�
 obit daemon disable             # 撤掉定时任务和登录启动，并停掉正在运行的常驻进程（--dry-run 只预览）
 ```
 
-登记（`add`、`approve`、`mktemp`、`rules apply`）或下葬之后，如果没有运行器在服务你的数据目录，讣告会先临时启动一个常驻进程，并提示你执行 `enable`。定时任务服务的是另一个数据目录（比如你用 `OBIT_HOME` 换过位置）时也算没有；`obit daemon status` 会指出这一点。
+登记（`add`、`approve`、`mktemp`、`rules apply`）或下葬之后，如果没有运行器在服务你的数据目录，文件墓碑会先临时启动一个常驻进程，并提示你执行 `enable`。定时任务服务的是另一个数据目录（比如你用 `OBIT_HOME` 换过位置）时也算没有；`obit daemon status` 会指出这一点。
 
 数据放在 `%LOCALAPPDATA%\obituary`：`store.json`（账本）、`audit.jsonl`（审计日志）、`obitd.log`（后台进程日志）、`graveyard\`（这块盘的墓地），完整清单见 [docs/architecture.md](architecture.md#数据布局)。配置文件是 `%APPDATA%\obituary\config.toml`，`obit config` 可以查看，`obit config --create` 生成带注释的默认配置：
 
 ```toml
 [graveyard]
-mode = "graveyard"      # 或 "recycle"：普通文件进系统回收站，目录进讣告墓地，可用 obit resurrect 恢复
+mode = "graveyard"      # 或 "recycle"：普通文件进系统回收站，目录进文件墓碑墓地，可用 obit resurrect 恢复
 retention_days = 7      # 墓地保留天数
 max_size = ""           # 可选墓地容量上限，如 "500MB"、"5GB"、"10GiB"；留空、"0" 或 "unlimited" 为不限制
 ```
@@ -352,5 +369,5 @@ go build -o bin/obit ./cmd/obit
 go build -o bin/obitd ./cmd/obitd
 ```
 
-Windows 的三个 exe 要放在同一个目录，macOS / Linux 的两个程序也一样。小窗口的界面在 `cmd/obit-gui/frontend`（React，pnpm），构建结果 `dist/` 已经提交，只改 Go 代码时不需要 Node；改界面时 `pnpm install`、`pnpm dev` 打开预览，`pnpm build` 更新 `dist/`。真实回收站测试默认跳过，设置 `OBIT_TEST_RECYCLE=1` 才会跑，跑的时候测试文件会进你的回收站。
+Windows 的三个 exe（以及用于 Windows 11 一级顶层右键菜单的 `filetomb-shell.dll`，位于 `windows/shell-ext/`，可用 `windows/shell-ext/build.ps1` 构建）要放在同一个目录，macOS / Linux 的两个程序也一样。小窗口的界面在 `cmd/obit-gui/frontend`（React，pnpm），构建结果 `dist/` 已经提交，只改 Go 代码时不需要 Node；改界面时 `pnpm install`、`pnpm dev` 打开预览，`pnpm build` 更新 `dist/`。真实回收站测试默认跳过，设置 `OBIT_TEST_RECYCLE=1` 才会跑，跑的时候测试文件会进你的回收站。
 

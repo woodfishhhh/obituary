@@ -2,7 +2,7 @@
 
 ## 构建与分发
 
-`site/`：官网，pnpm workspace，和 Go 代码互不依赖。`landing/` 是落地页（Vite + React + Tailwind，组件用 Magic UI、React Bits 和自己写的；React Bits 放在 `components/reactbits/`，许可是 MIT + Commons Clause，只能随网站使用，不能单独再分发），`docs/` 是文档站（VitePress，挂在 `/docs/`）。`pnpm build` 产出 GitHub Pages 版 `dist/`，`pnpm build:cn` 产出国内镜像版 `dist-cn/`：链接、给 agent 的那句话和安装脚本都指向 obituary.woodfish.site，不发任何站外请求，页脚有备案号。`scripts/assemble.mjs` 会核对 `docs/agent-install.md` 的原文，替换不上就让构建失败。
+`site/`：官网，pnpm workspace，和 Go 代码互不依赖。`landing/` 是落地页（Vite + React + Tailwind，组件用 Magic UI、React Bits 和自己写的；React Bits 放在 `components/reactbits/`，许可是 MIT + Commons Clause，只能随网站使用，不能单独再分发），`docs/` 是文档站（VitePress，挂在 `/docs/`）。`pnpm build` 产出 GitHub Pages 版 `dist/`，`pnpm build:cn` 产出国内镜像版 `dist-cn/`：主站链接与给 agent 的那句话指向 `filetomb.woodfish.site`，国内下载与镜像脚本端点保持 `cn.obituary.woodfish.site`（兼容 1.x/2.0 下载），不发任何站外请求，页脚有备案号。`scripts/assemble.mjs` 会核对 `docs/agent-install.md` 的原文，替换不上就让构建失败。
 
 贡献者墙在构建时拉取，头像存进产物。第三方图标的来源和许可写在 `site/THIRD_PARTY_NOTICES.md`，正文和注释里不提出处。`pages.yml` 只在仓库公开后部署（Pages 和镜像都是）。
 

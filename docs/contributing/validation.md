@@ -2,7 +2,7 @@
 
 ## 隔离测试环境
 
-- `internal/testenv`：每个测试包的 `TestMain` 都调用 `testenv.Main(m)`，把上面这些目录和临时目录指到一次性目录，清掉继承来的 `GIT_*`，换上专用 gitconfig；用 `OBIT_TEST_REGISTRY_ROOT` 把本进程和它启动的 obit/obitd 子进程的右键菜单、开机启动项写到一次性的 `HKCU\Software\obituary-test-*` 下（结束时删掉），并在前后只读比较真实的讣告右键菜单、Run 项和开始菜单/桌面快捷方式，有变化就让测试失败；还会在测试前后比较 TEMP 所在卷根 `.obituary\graveyard` 下的顶层条目（账本键目录，以及 `<键>.owner`、`.owner.lock` 这类文件），多出新条目就让测试失败（说明东西漏到了真实卷根；不递归进其他账本）。测试里下葬时，对象和 Home 要用同一种卷根写法，否则坟墓会建到真实卷根的 `.obituary` 下。新建测试包时照抄一个 `main_test.go`。编译一次性源码（`-overlay` 变异体和夹具）的 go 命令要带上 `testenv.MutantGoEnv(t)` 给的环境（`gocache.go`）：GOCACHEPROG 指回测试二进制，只读命中用户的 GOCACHE，新条目写进随测试删除的目录。否则每个变异体连同它上面的包都会在用户 GOCACHE 里留下再也命中不了的条目（一轮 MCP 变异约 6 GB）。`TestOverlayBuildsUseMutantGoEnv` 扫描源码强制这一点。
+- `internal/testenv`：每个测试包的 `TestMain` 都调用 `testenv.Main(m)`，把上面这些目录和临时目录指到一次性目录，清掉继承来的 `GIT_*`，换上专用 gitconfig；用 `OBIT_TEST_REGISTRY_ROOT` 把本进程和它启动的 obit/obitd 子进程的右键菜单、开机启动项写到一次性的 `HKCU\Software\obituary-test-*` 下（结束时删掉），并在前后只读比较真实的文件墓碑右键菜单、Run 项和开始菜单/桌面快捷方式，有变化就让测试失败；还会在测试前后比较 TEMP 所在卷根 `.obituary\graveyard` 下的顶层条目（账本键目录，以及 `<键>.owner`、`.owner.lock` 这类文件），多出新条目就让测试失败（说明东西漏到了真实卷根；不递归进其他账本）。测试里下葬时，对象和 Home 要用同一种卷根写法，否则坟墓会建到真实卷根的 `.obituary` 下。新建测试包时照抄一个 `main_test.go`。编译一次性源码（`-overlay` 变异体和夹具）的 go 命令要带上 `testenv.MutantGoEnv(t)` 给的环境（`gocache.go`）：GOCACHEPROG 指回测试二进制，只读命中用户的 GOCACHE，新条目写进随测试删除的目录。否则每个变异体连同它上面的包都会在用户 GOCACHE 里留下再也命中不了的条目（一轮 MCP 变异约 6 GB）。`TestOverlayBuildsUseMutantGoEnv` 扫描源码强制这一点。
 - `internal/e2e`：跨模块的端到端测试（外部包）：真实 shell 执行、hook 与 MCP 的协议抓取、安装、后台进程。
 - 测试只测可观察的行为。`core` 的测试用真实文件 ID 加上不进回收站的 `testFS`，不碰用户的回收站。真实回收站测试要设 `OBIT_TEST_RECYCLE=1`，跑完从回收站清掉 `obit-*` 条目。
 - 手动验收时 `OBIT_HOME` 和 `OBIT_CONFIG_DIR` 都要指向临时目录，不要污染 `%LOCALAPPDATA%\obituary` 和 `%APPDATA%\obituary`；结束后执行 `obit daemon stop`。
@@ -13,6 +13,8 @@
 golangci-lint run ./...   # 只报相对 main 新增的问题；装法：go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest
 go build -o bin/obit.exe ./cmd/obit
 go build -ldflags=-H=windowsgui -o bin/obitd.exe ./cmd/obitd
+# Windows 11 原生右键菜单 DLL（MSVC 或 MinGW-w64）：
+pwsh windows/shell-ext/build.ps1
 ```
 
 `bin/` 已忽略。只格式化改过的文件（`gofmt -w <files>`）。

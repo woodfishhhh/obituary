@@ -1,6 +1,6 @@
 # 平台构建与发布验收
 
-Windows 与 Ubuntu 24.04 amd64 提供小窗口和托盘。资源管理器右键菜单和系统回收站模式仅限 Windows。
+Windows、macOS（通用 DMG）与 Ubuntu 24.04 amd64（`.deb`）提供小窗口和托盘。Windows 11 一级顶层右键菜单由 `windows/shell-ext/` 的原生 C++20 COM DLL（`filetomb-shell.dll`，分别在 `windows-latest` x64 与 `windows-11-arm` arm64 原生编译并跑 COM 契约测试）随 Windows 归档分发。
 
 ## Linux 桌面
 
@@ -8,7 +8,7 @@ Linux 桌面用 Ubuntu 24.04 amd64 原生构建：安装 `libgtk-3-dev libwebkit
 
 ## macOS 桌面
 
-macOS GUI 只能在 GitHub Actions 的 macOS runner 上构建和验收：`go test -tags desktop ./internal/app ./internal/gui ./internal/tray` 验证原生绑定，`bash scripts/build-macos-desktop.sh VERSION OUTPUT_DIR` 生成通用 `Obituary.app`、DMG 和 checksums。工作流 `.github/workflows/macos-desktop.yml` 还会用 `plutil`、`lipo`、ad-hoc `codesign`、`hdiutil` 和 app 内的 `--smoke` 检查包，并上传窗口与菜单栏截图；Windows 本地不要交叉构建 macOS GUI，也不要把 CI 收据当作真机通知授权或首次放行证明。
+macOS GUI 只能在 GitHub Actions 的 macOS runner 上构建和验收：`go test -tags desktop ./internal/app ./internal/gui ./internal/tray` 验证原生绑定，`bash scripts/build-macos-desktop.sh VERSION OUTPUT_DIR` 生成通用 `.app`（对外显示名 FileTomb，保留 `CFBundleIdentifier` 兼容 1.x）、DMG 和 checksums。工作流 `.github/workflows/macos-desktop.yml` 还会用 `plutil`、`lipo`、ad-hoc `codesign`、`hdiutil` 和 app 内的 `--smoke` 检查包，并上传窗口与菜单栏截图；Windows 本地不要交叉构建 macOS GUI，也不要把 CI 收据当作真机通知授权或首次放行证明。
 
 发布前用 `macos-acceptance.yml` 检查候选 DMG。发版工作流把同一次构建的 DMG 分发到 macOS 15、26 的 arm64 和 x86_64 runner，全部通过后才允许将该产物上传到草稿发布。核对每个切片的最低系统版本、首次打开的窗口和菜单栏、菜单只复活所选样本，以及卸载前后的账本、设置和保留样本哈希。隔离属性测试和桌面测试使用不同的干净用户环境；Gatekeeper 手动放行、通知授权和真实重新登录不能由截图代替。发布后用 `workflow_dispatch` 指定 `release_tag` 复核正式 DMG，不重新构建。
 

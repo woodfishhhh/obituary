@@ -1,6 +1,6 @@
-# 参与讣告
+# 参与文件墓碑（FileTomb）
 
-[English](#contributing-to-obituary)
+[English](#contributing-to-filetomb)
 
 欢迎提 issue 和 PR。最欢迎的是带着修复来的 issue：发现问题，顺手修好，一起提上来。合进去之后，你的头像会出现在 README 和官网的贡献者墙上。
 
@@ -13,8 +13,8 @@
 
 ## 改代码
 
-- 先读 [AGENTS.md](AGENTS.md)。平台要求、构建与测试、文件安全和文档规范见[开发文档](https://obituary.woodfish.site/docs/dev/)。
-- 仓库自带一份审过的 .obitrules 项目规则；信任前先读一遍，确认它只覆盖临时产物。
+- 先读 [AGENTS.md](AGENTS.md)。平台要求、构建与测试、文件安全和文档规范见[开发文档](https://filetomb.woodfish.site/docs/dev/)。
+- 仓库自带一份审过的 `.obitrules` 项目规则；信任前先读一遍，确认它只覆盖临时产物。
 - 提交信息用英文，一句话说清改了什么，例如 `fix: resurrect keeps the original name when the folder is empty`。
 
 ## 许可
@@ -23,7 +23,7 @@
 
 ---
 
-# Contributing to Obituary
+# Contributing to FileTomb
 
 Issues and pull requests are welcome. The most welcome is an issue that comes with its fix: you found it, you fixed it, send both. Once it is merged, your avatar joins the contributor wall in the README and on the website.
 
@@ -36,8 +36,8 @@ Issues and pull requests are welcome. The most welcome is an issue that comes wi
 
 ## Code
 
-- Read [AGENTS.md](AGENTS.md) first. See the [developer guide](https://obituary.woodfish.site/docs/en/dev/) for supported platforms, builds, tests, filesystem safety and documentation conventions.
-- The repository includes a reviewed .obitrules; read it before trusting the project rules and confirm it only covers temporary artifacts.
+- Read [AGENTS.md](AGENTS.md) first. See the [developer guide](https://filetomb.woodfish.site/docs/en/dev/) for supported platforms, builds, tests, filesystem safety and documentation conventions.
+- The repository includes a reviewed `.obitrules`; read it before trusting the project rules and confirm it only covers temporary artifacts.
 - Commit messages in English, one line saying what changed, e.g. `fix: resurrect keeps the original name when the folder is empty`.
 
 ## Licence

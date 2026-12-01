@@ -1,6 +1,6 @@
-# 讣告 Obituary
+# 文件墓碑 FileTomb
 
-讣告为文件和文件夹设定寿命。命令行 `obit` 和后台 `obitd` 使用 Go 1.26，支持 Windows、macOS、Linux。用法见 [README](README.md)。跨模块改动先读[架构与 core.FS 契约](docs/architecture.md)。
+文件墓碑（FileTomb，原 Obituary）为文件和文件夹设定寿命。命令行 `obit` 和后台 `obitd` 使用 Go 1.26，支持 Windows、macOS、Linux；Windows 11 一级顶层右键菜单扩展位于 `windows/shell-ext/`（小型原生 C++20 COM DLL，纯 Win32/COM、静态 CRT `/MT`、零外部依赖，x64 与 arm64 原生构建）。用法见 [README](README.md)。跨模块改动先读[架构与 core.FS 契约](docs/architecture.md)。
 
 ## 数据安全
 
