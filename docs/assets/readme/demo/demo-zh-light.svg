@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="t d">
-  <title id="t">讣告 Obituary demo</title>
-  <desc id="d">agent 执行 rm -rf build 被讣告的删除护栏拦下，改用 obit rm -rf build 后 build 进了墓地，obit resurrect --last 把它原样放回。</desc>
+  <title id="t">文件墓碑 FileTomb demo</title>
+  <desc id="d">agent 执行 rm -rf build 被文件墓碑的删除护栏拦下，改用 obit rm -rf build 后 build 进了墓地，obit resurrect --last 把它原样放回。</desc>
   <defs>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2F7BFF"/><stop offset="0.55" stop-color="#7FB2FF"/><stop offset="1" stop-color="#FFC83D"/>
@@ -27,13 +27,13 @@
     <circle cx="842" cy="490" r="5" fill="#C3D0E6"/>
     <circle cx="842" cy="520" r="5" fill="#C3D0E6"/>
     <g id="line1" transform="translate(0 166)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="20" font-weight="600" fill="#FFC83D">agent ›</text><text x="184" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="24" fill="#E6ECF5">rm -rf build</text></g>
-    <g id="line2" transform="translate(0 218)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="21" fill="#FFB547">✕ Obituary&apos;s delete guard is on:</text><text x="102" y="34" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="21" fill="#FFB547">`obit rm -rf build` provides restorable deletion</text></g>
+    <g id="line2" transform="translate(0 218)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="21" fill="#FFB547">✕ FileTomb&apos;s delete guard is on:</text><text x="102" y="34" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="21" fill="#FFB547">`obit rm -rf build` provides restorable deletion</text></g>
     <g id="line3" transform="translate(0 306)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="20" font-weight="600" fill="#FFC83D">agent ›</text><text x="184" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="24" fill="#E6ECF5">obit rm -rf build</text></g>
     <g id="line4" transform="translate(0 384)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="20" font-weight="600" fill="#2F7BFF">you ›</text><text x="184" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="24" fill="#E6ECF5">obit resurrect --last</text></g>
     <g id="line5" transform="translate(0 432)"><text x="76" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="22" fill="#3DD68C">#2 resurrected  C:\work\shop\build</text></g>
     <g id="chip"><rect x="910" y="310" width="140" height="44" rx="12" fill="#FFFFFF" stroke="#C9D6EC"/><path d="M 930 324 h 12 l 4 4 h 14 v 16 h -30 Z" fill="#FFC83D"/><text x="968" y="339" font-family="'Cascadia Mono', Consolas, 'JetBrains Mono', monospace" font-size="20" fill="#0F1B33">build/</text></g>
     <g id="step1" transform="translate(842 437)"><circle cx="0" cy="-7" r="5" fill="#2F7BFF"/><text x="18" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" fill="#0F1B33">AI 想 rm -rf</text></g>
-    <g id="step2" transform="translate(842 467)"><circle cx="0" cy="-7" r="5" fill="#2F7BFF"/><text x="18" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" fill="#0F1B33">讣告拦下，换成 obit</text></g>
+    <g id="step2" transform="translate(842 467)"><circle cx="0" cy="-7" r="5" fill="#2F7BFF"/><text x="18" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" fill="#0F1B33">文件墓碑拦下，换成 obit</text></g>
     <g id="step3" transform="translate(842 497)"><circle cx="0" cy="-7" r="5" fill="#2F7BFF"/><text x="18" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" fill="#0F1B33">进墓地，编号 #2</text></g>
     <g id="step4" transform="translate(842 527)"><circle cx="0" cy="-7" r="5" fill="#3DD68C"/><text x="18" font-family="'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif" font-size="20" fill="#0F1B33">原样复活</text></g>
   </g>

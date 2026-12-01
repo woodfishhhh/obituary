@@ -35,15 +35,15 @@ THEMES = {
 COPY = {
     "zh": {
         "title": "墓地", "sub": "七天内原样放回",
-        "steps": ["AI 想 rm -rf", "讣告拦下，换成 obit", "进墓地，编号 #2", "原样复活"],
+        "steps": ["AI 想 rm -rf", "文件墓碑拦下，换成 obit", "进墓地，编号 #2", "原样复活"],
         "chip_note": "#2 · 7 天内可复活",
-        "desc": "agent 执行 rm -rf build 被讣告的删除护栏拦下，改用 obit rm -rf build 后 build 进了墓地，obit resurrect --last 把它原样放回。",
+        "desc": "agent 执行 rm -rf build 被文件墓碑的删除护栏拦下，改用 obit rm -rf build 后 build 进了墓地，obit resurrect --last 把它原样放回。",
     },
     "en": {
         "title": "Graveyard", "sub": "Back as it was, for 7 days",
         "steps": ["The AI runs rm -rf", "The guard swaps in obit", "Buried as #2", "Resurrected"],
         "chip_note": "#2 · restorable for 7 days",
-        "desc": "An agent's rm -rf build is stopped by Obituary's delete guard; obit rm -rf build buries it instead, and obit resurrect --last puts it back as it was.",
+        "desc": "An agent's rm -rf build is stopped by FileTomb's delete guard; obit rm -rf build buries it instead, and obit resurrect --last puts it back as it was.",
     },
 }
 
@@ -66,7 +66,7 @@ def svg(lang: str, theme: str) -> str:
 
     lines = [
         ("line1", y0, f'{who("agent ›", t["yellow"])}<text x="{x0 + 108}" font-family="{MONO}" font-size="24" fill="{t["term_text"]}">rm -rf build</text>'),
-        ("line2", y0 + 52, f'<text x="{x0}" font-family="{MONO}" font-size="21" fill="{t["warn"]}">✕ Obituary&apos;s delete guard is on:</text>'
+        ("line2", y0 + 52, f'<text x="{x0}" font-family="{MONO}" font-size="21" fill="{t["warn"]}">✕ FileTomb&apos;s delete guard is on:</text>'
                            f'<text x="{x0 + 26}" y="34" font-family="{MONO}" font-size="21" fill="{t["warn"]}">`obit rm -rf build` provides restorable deletion</text>'),
         ("line3", y0 + 140, f'{who("agent ›", t["yellow"])}<text x="{x0 + 108}" font-family="{MONO}" font-size="24" fill="{t["term_text"]}">obit rm -rf build</text>'),
         ("line4", y0 + 218, f'{who("you ›", t["blue"])}<text x="{x0 + 108}" font-family="{MONO}" font-size="24" fill="{t["term_text"]}">obit resurrect --last</text>'),
@@ -98,7 +98,7 @@ def svg(lang: str, theme: str) -> str:
             f'<text x="{gx - 12}" y="{gy + 47}" font-family="{MONO}" font-size="20" fill="{t["ink"]}">build/</text></g>')
 
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-labelledby="t d">
-  <title id="t">讣告 Obituary demo</title>
+  <title id="t">文件墓碑 FileTomb demo</title>
   <desc id="d">{esc(c["desc"])}</desc>
   <defs>
     <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
@@ -151,6 +151,6 @@ def spec() -> dict:
 for lang in COPY:
     for theme in THEMES:
         name = f"demo-{lang}-{theme}"
-        (HERE / f"{name}.svg").write_text(svg(lang, theme), encoding="utf-8")
-        (HERE / f"{name}.motion.json").write_text(json.dumps(spec(), indent=2) + "\n", encoding="utf-8")
+        (HERE / f"{name}.svg").write_text(svg(lang, theme), encoding="utf-8", newline="\n")
+        (HERE / f"{name}.motion.json").write_text(json.dumps(spec(), indent=2) + "\n", encoding="utf-8", newline="\n")
 print("written", sorted(p.name for p in HERE.glob("demo-*")))
