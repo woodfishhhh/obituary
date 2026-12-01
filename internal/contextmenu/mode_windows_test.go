@@ -393,6 +393,49 @@ func TestWriteReadDeleteShellLanguageRespectsTestRoot(t *testing.T) {
 	}
 }
 
+func TestCleanupSparseDirRemovesEmptySystemMetadataAndPreservesUserFiles(t *testing.T) {
+	t.Run("removes_empty_appx_system_metadata_dir", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "win11-shell")
+		if _, _, err := stageSparseAssets(dir, "2.0.0", "amd64"); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeSparseReceipt(dir, SparseReceipt{PackageName: SparsePackageName}); err != nil {
+			t.Fatal(err)
+		}
+		meta := filepath.Join(dir, "microsoft.system.package.metadata")
+		if err := os.Mkdir(meta, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := cleanupSparseDir(dir); err != nil {
+			t.Fatalf("cleanupSparseDir: %v", err)
+		}
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatalf("expected win11-shell dir to be removed, stat err = %v", err)
+		}
+	})
+
+	t.Run("preserves_non_empty_metadata_or_user_files", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "win11-shell")
+		if _, _, err := stageSparseAssets(dir, "2.0.0", "amd64"); err != nil {
+			t.Fatal(err)
+		}
+		meta := filepath.Join(dir, "microsoft.system.package.metadata")
+		if err := os.Mkdir(meta, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		extra := filepath.Join(meta, "keep.txt")
+		if err := os.WriteFile(extra, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := cleanupSparseDir(dir); err != nil {
+			t.Fatalf("cleanupSparseDir: %v", err)
+		}
+		if _, err := os.Stat(extra); err != nil {
+			t.Fatalf("expected user file inside metadata dir to be preserved: %v", err)
+		}
+	})
+}
+
 func TestWinRTFindPackagesReadOnlySmoke(t *testing.T) {
 	// Pure read-only WinRT PackageManager ABI verification on real Windows.
 	pkgs, err := (winrtSparseBackend{}).Find(SparsePackageName, SparsePackagePublisher)

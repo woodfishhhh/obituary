@@ -19,35 +19,41 @@ import (
 )
 
 type Settings struct {
-	Capabilities         Capabilities  `json:"capabilities"`
-	TrayIcon             bool          `json:"trayIcon"`
-	Taskbar              bool          `json:"taskbar"`
-	StartMenu            bool          `json:"startMenu"`
-	DesktopShortcut      bool          `json:"desktopShortcut"`
-	Mode                 string        `json:"mode"`
-	RetentionDays        int           `json:"retentionDays"`
-	GraveyardMaxSize     string        `json:"graveyardMaxSize"`
-	GraveyardMaxBytes    int64         `json:"graveyardMaxBytes"`
-	GraveCount           int           `json:"graveCount"`
-	GraveBytes           int64         `json:"graveBytes"`
-	ConfigPath           string        `json:"configPath"`
-	ContextMenuInstalled bool          `json:"contextMenuInstalled"`
-	ContextMenuCurrent   bool          `json:"contextMenuCurrent"`
-	ContextMenuDetail    string        `json:"contextMenuDetail"`
-	Autostart            bool          `json:"autostart"`
-	Paused               bool          `json:"paused"`
-	Language             string        `json:"language"`
-	EffectiveLanguage    i18n.Language `json:"effectiveLanguage"`
-	SessionSummary       bool          `json:"sessionSummary"`
-	SessionCleanup       bool          `json:"sessionCleanup"`
-	ProposalMode         string        `json:"proposalMode"` // [proposals] mode: automatic registration
+	Capabilities              Capabilities                `json:"capabilities"`
+	TrayIcon                  bool                        `json:"trayIcon"`
+	Taskbar                   bool                        `json:"taskbar"`
+	StartMenu                 bool                        `json:"startMenu"`
+	DesktopShortcut           bool                        `json:"desktopShortcut"`
+	Mode                      string                      `json:"mode"`
+	RetentionDays             int                         `json:"retentionDays"`
+	GraveyardMaxSize          string                      `json:"graveyardMaxSize"`
+	GraveyardMaxBytes         int64                       `json:"graveyardMaxBytes"`
+	GraveCount                int                         `json:"graveCount"`
+	GraveBytes                int64                       `json:"graveBytes"`
+	ConfigPath                string                      `json:"configPath"`
+	ContextMenuInstalled      bool                        `json:"contextMenuInstalled"`
+	ContextMenuCurrent        bool                        `json:"contextMenuCurrent"`
+	ContextMenuDetail         string                      `json:"contextMenuDetail"`
+	ContextMenuMode           contextmenu.WindowsMenuMode `json:"contextMenuMode,omitempty"`
+	ContextMenuFallbackReason contextmenu.FallbackReason  `json:"contextMenuFallbackReason,omitempty"`
+	IsWindows11               bool                        `json:"isWindows11"`
+	DeveloperMode             bool                        `json:"developerMode"`
+	ShellExtPresent           bool                        `json:"shellExtPresent"`
+	LegacyMenuDetected        bool                        `json:"legacyMenuDetected"`
+	Autostart                 bool                        `json:"autostart"`
+	Paused                    bool                        `json:"paused"`
+	Language                  string                      `json:"language"`
+	EffectiveLanguage         i18n.Language               `json:"effectiveLanguage"`
+	SessionSummary            bool                        `json:"sessionSummary"`
+	SessionCleanup            bool                        `json:"sessionCleanup"`
+	ProposalMode              string                      `json:"proposalMode"` // [proposals] mode: automatic registration
 	// Lifetime counts from the ledger; nil when it cannot be read.
 	Lifetime *Lifetime `json:"lifetime,omitempty"`
 	// Downloads is the user's Downloads folder, offered for folder policies.
 	Downloads string `json:"downloads,omitempty"`
 }
 
-// Lifetime is what Obituary has cleared so far: everything it buried, and how
+// Lifetime is what FileTomb has cleared so far: everything it buried, and how
 // much of that was purged (space freed) or resurrected.
 type Lifetime struct {
 	Buried      int64 `json:"buried"`
@@ -115,7 +121,7 @@ func (a *API) Settings() (Settings, error) {
 		return Settings{}, err
 	}
 	language := i18n.Resolve(cfg.UI.Language, a.deps.SystemLanguage)
-	menu, err := contextmenu.InspectLanguage(a.deps.ContextMenu, a.deps.Executable, language)
+	menu, err := a.inspectContextMenu(language)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -144,7 +150,11 @@ func (a *API) Settings() (Settings, error) {
 		GraveyardMaxSize: cfg.Graveyard.MaxSize, GraveyardMaxBytes: cfg.Graveyard.MaxBytes(), GraveCount: graveCount, GraveBytes: graveBytes,
 		Language: cfg.UI.Language, EffectiveLanguage: language,
 		ConfigPath: filepath.Join(a.deps.ConfigDir, "config.toml"), ContextMenuInstalled: menu.Installed,
-		ContextMenuCurrent: menu.Current, ContextMenuDetail: menu.Detail, Autostart: startup.Before != "", Paused: paused,
+		ContextMenuCurrent: menu.Current, ContextMenuDetail: menu.Detail,
+		ContextMenuMode: menu.Mode, ContextMenuFallbackReason: menu.FallbackReason,
+		IsWindows11: menu.IsWindows11, DeveloperMode: menu.DeveloperMode,
+		ShellExtPresent: menu.ShellExtPresent, LegacyMenuDetected: menu.LegacyMenuDetected,
+		Autostart: startup.Before != "", Paused: paused,
 		SessionSummary: cfg.Hooks.SessionSummary, SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode}, err
 }
 

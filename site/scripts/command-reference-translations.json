@@ -1,7 +1,7 @@
 {
   "obit": {
     "summary": {
-      "source": "Obituary (讣告), the trash bin for AI agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from",
+      "source": "FileTomb (文件墓碑), the trash bin & lifespan guard for AI coding agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from (CLI: obit)",
       "translations": {
         "zh": "文件墓碑（FileTomb），AI agent 的回收站：给文件设定寿命，寿命用完就下葬进墓地，墓地里的东西可以复活",
         "zh-TW": "文件墓碑（FileTomb），AI agent 的資源回收筒：為檔案設定壽命，壽命用盡就下葬進墓地，墓地裡的東西可以復活",
@@ -2897,7 +2897,7 @@
   },
   "obit init": {
     "summary": {
-      "source": "Install (or --uninstall) Obituary's hooks and instructions for an agent",
+      "source": "Install (or --uninstall) FileTomb's hooks and instructions for an agent",
       "translations": {
         "zh": "为 agent 安装（或用 --uninstall 卸载）文件墓碑的 hook 和说明",
         "zh-TW": "為 agent 安裝（或用 --uninstall 解除安裝）文件墓碑的 hook 和說明",
@@ -3009,7 +3009,7 @@
       }
     },
     "--mcp": {
-      "source": "register the Obituary MCP stdio server",
+      "source": "register the FileTomb MCP stdio server",
       "translations": {
         "zh": "注册文件墓碑的 MCP stdio 服务",
         "zh-TW": "註冊文件墓碑的 MCP stdio 伺服器",
@@ -3051,7 +3051,7 @@
       }
     },
     "--no-skill": {
-      "source": "leave the Obituary Agent Skill unchanged",
+      "source": "leave the FileTomb Agent Skill unchanged",
       "translations": {
         "zh": "不改动文件墓碑的 Agent Skill",
         "zh-TW": "不更動文件墓碑的 Agent Skill",
@@ -3079,7 +3079,7 @@
       }
     },
     "--skill": {
-      "source": "install the Obituary Agent Skill (enabled by default)",
+      "source": "install the FileTomb Agent Skill (enabled by default)",
       "translations": {
         "zh": "安装文件墓碑的 Agent Skill（默认启用）",
         "zh-TW": "安裝文件墓碑的 Agent Skill（預設啟用）",
@@ -3093,7 +3093,7 @@
       }
     },
     "--uninstall": {
-      "source": "remove what Obituary added",
+      "source": "remove what FileTomb added",
       "translations": {
         "zh": "移除文件墓碑添加的内容",
         "zh-TW": "移除文件墓碑加入的項目",
@@ -3177,7 +3177,7 @@
       }
     },
     "example: obit init -g --uninstall": {
-      "source": "remove only what Obituary added",
+      "source": "remove only what FileTomb added",
       "translations": {
         "zh": "只移除文件墓碑添加的内容",
         "zh-TW": "只移除文件墓碑加入的項目",
@@ -3251,7 +3251,7 @@
   },
   "obit log": {
     "summary": {
-      "source": "Show the audit log of everything Obituary did",
+      "source": "Show the audit log of everything FileTomb did",
       "translations": {
         "zh": "显示文件墓碑所做的一切的审计日志",
         "zh-TW": "顯示文件墓碑所做的一切的稽核日誌",
@@ -3309,7 +3309,7 @@
   },
   "obit mcp": {
     "summary": {
-      "source": "Serve Obituary tools over MCP stdio",
+      "source": "Serve FileTomb tools over MCP stdio",
       "translations": {
         "zh": "通过 MCP stdio 提供文件墓碑的工具",
         "zh-TW": "透過 MCP stdio 提供文件墓碑的工具",
@@ -4011,7 +4011,7 @@
   },
   "obit stats": {
     "summary": {
-      "source": "What Obituary has done: tracked, buried, space reclaimed, resurrections",
+      "source": "What FileTomb has done: tracked, buried, space reclaimed, resurrections",
       "translations": {
         "zh": "文件墓碑做过的事：跟踪了多少、下葬了多少、腾出多少空间、复活了几次",
         "zh-TW": "文件墓碑做過的事：追蹤了多少、下葬了多少、釋出多少空間、復活了幾次",
@@ -4157,7 +4157,7 @@
   },
   "obit uninstall": {
     "summary": {
-      "source": "Remove Obituary integrations and background services; keep data by default",
+      "source": "Remove FileTomb integrations and background services; keep data by default",
       "translations": {
         "zh": "移除文件墓碑的集成和后台服务；默认保留数据",
         "zh-TW": "移除文件墓碑的整合和背景服務；預設保留資料",
@@ -4273,7 +4273,7 @@
       }
     },
     "--apply": {
-      "source": "download, verify and install the cached newer stable release (a manual install replaces only Obituary's own programs)",
+      "source": "download, verify and install the cached newer stable release (a manual install replaces only FileTomb's own programs)",
       "translations": {
         "zh": "下载、校验并安装已缓存的较新正式版（手动安装只替换文件墓碑自己的程序）",
         "zh-TW": "下載、驗證並安裝已快取的較新穩定版（手動安裝只會取代文件墓碑自己的程式）",

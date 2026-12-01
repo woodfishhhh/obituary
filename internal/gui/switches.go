@@ -26,38 +26,13 @@ func (a *API) PlanContextMenu(enabled bool) (Plan, error) {
 		cfg = config.Default()
 	}
 	language := i18n.Resolve(cfg.UI.Language, a.deps.SystemLanguage)
-	changes, preview, err := a.contextMenuPlan(enabled, language, language)
+	preview, applyFn, err := a.planContextMenu(enabled, language, language)
 	if err != nil {
 		return Plan{}, err
 	}
 	view := a.savePlan("contextMenu", preview, nil)
-	a.plan.applyMenu = func() (contextmenu.ApplyReceipt, error) {
-		return contextmenu.ApplyWithReceipt(a.deps.ContextMenu, changes)
-	}
+	a.plan.applyMenu = applyFn
 	return view, nil
-}
-
-// Both the context-menu switch and language changes use this same planner.
-// labels is the language the menu will use; ui is the window's language, in
-// which the preview describes each change.
-func (a *API) contextMenuPlan(enabled bool, labels, ui i18n.Language) ([]contextmenu.Change, []ChangePreview, error) {
-	if enabled {
-		if _, err := os.Stat(a.deps.Executable); err != nil {
-			return nil, nil, err
-		}
-		if _, err := os.Stat(a.deps.Daemon); runtime.GOOS == "windows" && err != nil {
-			return nil, nil, err
-		}
-	}
-	changes, err := contextmenu.PlanLanguage(a.deps.ContextMenu, a.deps.Executable, !enabled, labels)
-	if err != nil {
-		return nil, nil, err
-	}
-	preview := make([]ChangePreview, 0, len(changes))
-	for _, change := range changes {
-		preview = append(preview, menuPreview(change, ui))
-	}
-	return changes, preview, nil
 }
 
 // menuPreview says where a registry change shows up in Explorer and which
@@ -75,7 +50,7 @@ func menuPreview(change contextmenu.Change, ui i18n.Language) ChangePreview {
 		place = ui.Text(i18n.MenuNotifyName)
 	case strings.HasPrefix(change.Path, `CLSID\`):
 		place = ui.Text(i18n.MenuSelectionHandler)
-	case change.Path == contextmenu.AppID:
+	case change.Path == contextmenu.AppID, change.Path == "Obituary.ContextMenu":
 		place = fmt.Sprintf(ui.Text(i18n.MenuSubmenu), ui.Text(i18n.Mark))
 	}
 	before, after := menuLabels(change.Before, ui), menuLabels(change.After, ui)

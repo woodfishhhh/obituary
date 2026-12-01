@@ -54,6 +54,11 @@ for (const l of locales) {
     `<meta property="og:title" content="${esc(m.title)}" />`,
     `<meta property="og:description" content="${esc(m.ogDescription)}" />`,
     `<meta property="og:url" content="${url(l)}" />`,
+    `<meta property="og:image" content="${siteOrigin}/og-filetomb.png" />`,
+    `<meta property="og:image:width" content="1200" />`,
+    `<meta property="og:image:height" content="630" />`,
+    `<meta name="twitter:card" content="summary_large_image" />`,
+    `<meta name="twitter:image" content="${siteOrigin}/og-filetomb.png" />`,
   ].join("\n    ");
   const noscript = `<noscript>\n      <p>${esc(m.noscript)} <a href="/${m.docs}">${esc(m.noscriptDocs)}</a> · <a href="https://github.com/woodfishhhh/obituary">GitHub</a></p>\n    </noscript>`;
   const html = await render(l.id);

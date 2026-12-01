@@ -74,15 +74,15 @@ func TestLanguagePlanIncludesInstalledMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg := a.deps.ContextMenu.(*fakeMenu)
-	const markPath = `*\shell\Obituary.Mark`
+	const markPath = `*\shell\FileTomb.Mark`
 	plan, err := a.PlanLanguage("en")
-	if err != nil || len(plan.Changes) != 14 || reg.trees[markPath][""]["MUIVerb"] != "放进讣告" {
+	if err != nil || len(plan.Changes) != 14 || reg.trees[markPath][""]["MUIVerb"] != "放进文件墓碑" {
 		t.Fatalf("combined preview: %+v %v", plan, err)
 	}
 	found := false
 	for _, change := range plan.Changes {
 		if change.Key == markPath {
-			found = strings.Contains(change.Before, "放进讣告") && strings.Contains(change.After, "Add to Obituary")
+			found = strings.Contains(change.Before, "放进文件墓碑") && strings.Contains(change.After, "Add to FileTomb")
 		}
 	}
 	if !found {
@@ -93,7 +93,7 @@ func TestLanguagePlanIncludesInstalledMenu(t *testing.T) {
 		t.Fatalf("combined apply: %+v %v", receipt, err)
 	}
 	settings, err := a.Settings()
-	if err != nil || settings.Language != "en" || !settings.ContextMenuCurrent || reg.trees[markPath][""]["MUIVerb"] != "Add to Obituary" {
+	if err != nil || settings.Language != "en" || !settings.ContextMenuCurrent || reg.trees[markPath][""]["MUIVerb"] != "Add to FileTomb" {
 		t.Fatalf("settings/menu differ: %+v %v", settings, err)
 	}
 	plan, err = a.PlanLanguage("en")
@@ -166,7 +166,7 @@ func TestLanguagePlanPreservesConcurrentEdits(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := a.deps.ContextMenu.(*fakeMenu)
-			const path = `*\shell\Obituary.Mark`
+			const path = `*\shell\FileTomb.Mark`
 			if changed == "config" {
 				write(t, filepath.Join(a.deps.ConfigDir, "config.toml"), "# editor\n[ui]\nlanguage='zh-CN'\n")
 			} else {

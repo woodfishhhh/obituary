@@ -36,6 +36,7 @@ const (
 
 	sparseDirName    = "win11-shell"
 	sparseReceipt    = "receipt.json"
+	appxMetaDirName  = "microsoft.system.package.metadata"
 	appModelUnlock   = `SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock`
 	devModeValueName = "AllowDevelopmentWithoutDevLicense"
 )
@@ -206,7 +207,8 @@ func writeSparseReceipt(dir string, r SparseReceipt) error {
 }
 
 // cleanupSparseDir removes only FileTomb's own staged manifest, logos and
-// receipt, then removes the directory only if empty.
+// receipt, plus the empty hidden AppX metadata directory created by Windows
+// deployment, then removes the directory only if empty.
 func cleanupSparseDir(dir string) error {
 	owned := append([]string{"AppxManifest.xml", sparseReceipt}, sparseLogoFiles...)
 	for _, name := range owned {
@@ -214,6 +216,7 @@ func cleanupSparseDir(dir string) error {
 			return err
 		}
 	}
+	removeEmptyPlainDir(filepath.Join(dir, appxMetaDirName))
 	err := os.Remove(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -223,6 +226,14 @@ func cleanupSparseDir(dir string) error {
 		return nil
 	}
 	return err
+}
+
+func removeEmptyPlainDir(path string) {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode().Type() != os.ModeDir {
+		return
+	}
+	_ = os.Remove(path)
 }
 
 func dirHasEntries(dir string) bool {

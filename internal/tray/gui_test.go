@@ -21,7 +21,7 @@ func TestGUIMenuUsesSiblingExecutableAndInjectedLauncher(t *testing.T) {
 	var launched string
 	action := newGUIAction(filepath.Join(root, "obitd.exe"), func(path string) error { launched = path; return nil })
 	action.localize(i18n.Chinese)
-	if !action.enabled || action.title != "打开讣告" {
+	if !action.enabled || action.title != "打开文件墓碑" {
 		t.Fatalf("menu: %+v", action)
 	}
 	if err := action.open(); err != nil || launched != gui {

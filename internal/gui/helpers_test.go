@@ -84,8 +84,11 @@ func fixture(t *testing.T) (*API, string) {
 	write(t, d.Executable, "fixture")
 	write(t, d.Daemon, "fixture")
 	write(t, filepath.Join(root, "obit-gui.exe"), "fixture")
+	t.Setenv("OBIT_HOME", home)
+	t.Setenv("OBIT_CONFIG_DIR", d.ConfigDir)
 	t.Setenv("OBIT_USER_HOME", filepath.Join(root, "user"))
 	t.Setenv("OBIT_START_MENU_DIR", filepath.Join(root, "programs"))
+	isolateMenuPlatform(t)
 	a, err := New(d)
 	if err != nil {
 		t.Fatal(err)

@@ -118,7 +118,7 @@ func (a *API) Reject(refs, fingerprints []string) (ProposalReply, error) {
 }
 
 // PurgeQuotaProposal permanently deletes the single reviewed oversized object
-// via Obituary's verified grave-and-purge path without evicting existing graves.
+// via FileTomb's verified grave-and-purge path without evicting existing graves.
 func (a *API) PurgeQuotaProposal(ref, fingerprint string) (ProposalReply, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

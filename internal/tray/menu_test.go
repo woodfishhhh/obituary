@@ -56,8 +56,8 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 		empty, upcoming, paused, resume, name string
 		pausedSummary                         string
 	}{
-		{"zh-CN", []string{"打开讣告", "24 小时内下葬 0 项 · 墓地 0 座", "最近下葬的（点一条复活）", "即将下葬的（24 小时内）", "暂停", "打开数据目录", "退出"}, "暂无墓地记录", "24 小时内没有要下葬的", "讣告 Obituary（已暂停）", "继续", "讣告 Obituary", "已暂停，不会自动下葬 · 墓地 0 座"},
-		{"en", []string{"Open Obituary", "Next 24 hours: 0 to bury · 0 in the graveyard", "Recently buried (click one to resurrect)", "Expiring soon (within 24 hours)", "Pause", "Open data directory", "Quit"}, "No graveyard records", "No items expire within 24 hours", "Obituary (paused)", "Resume", "Obituary", "Paused, nothing is buried · 0 in the graveyard"},
+		{"zh-CN", []string{"打开文件墓碑", "24 小时内下葬 0 项 · 墓地 0 座", "最近下葬的（点一条复活）", "即将下葬的（24 小时内）", "暂停", "打开数据目录", "退出"}, "暂无墓地记录", "24 小时内没有要下葬的", "文件墓碑 FileTomb（已暂停）", "继续", "文件墓碑 FileTomb", "已暂停，不会自动下葬 · 墓地 0 座"},
+		{"en", []string{"Open FileTomb", "Next 24 hours: 0 to bury · 0 in the graveyard", "Recently buried (click one to resurrect)", "Expiring soon (within 24 hours)", "Pause", "Open data directory", "Quit"}, "No graveyard records", "No items expire within 24 hours", "FileTomb (paused)", "Resume", "FileTomb", "Paused, nothing is buried · 0 in the graveyard"},
 	} {
 		if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte("[ui]\nlanguage='"+tc.language+"'\n"), 0o600); err != nil {
 			t.Fatal(err)

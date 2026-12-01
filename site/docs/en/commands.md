@@ -119,7 +119,7 @@ Query and result commands (`list`, `graveyard`, `proposals`, `stats`, `mark`, `b
 
 ### `obit`
 
-Obituary (讣告), the trash bin for AI agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from
+FileTomb (文件墓碑), the trash bin & lifespan guard for AI coding agents: give files a lifespan; when it runs out they are buried in a graveyard you can resurrect from (CLI: obit)
 
 Usage: `obit [command]`
 
@@ -776,7 +776,7 @@ Usage: `obit hook finish [flags]`
 
 ### `obit init`
 
-Install (or --uninstall) Obituary's hooks and instructions for an agent
+Install (or --uninstall) FileTomb's hooks and instructions for an agent
 
 Usage: `obit init [flags]`
 
@@ -789,13 +789,13 @@ Usage: `obit init [flags]`
 | `--global` | `-g` | `false` | user-wide instead of this project |
 | `--guard-rm` | none | `false` | deny supported deletion commands with restorable obit alternatives |
 | `--help` | `-h` | `false` | help for init |
-| `--mcp` | none | `false` | register the Obituary MCP stdio server |
+| `--mcp` | none | `false` | register the FileTomb MCP stdio server |
 | `--no-context-menu` | none | `false` | skip file manager context menus |
 | `--no-shortcuts` | none | `false` | skip Start menu and desktop shortcuts |
-| `--no-skill` | none | `false` | leave the Obituary Agent Skill unchanged |
+| `--no-skill` | none | `false` | leave the FileTomb Agent Skill unchanged |
 | `--show` | none | `false` | show what is installed |
-| `--skill` | none | `false` | install the Obituary Agent Skill (enabled by default) |
-| `--uninstall` | none | `false` | remove what Obituary added |
+| `--skill` | none | `false` | install the FileTomb Agent Skill (enabled by default) |
+| `--uninstall` | none | `false` | remove what FileTomb added |
 | `--verbose` | none | `false` | with --show: list every agent's capability details |
 | `--yes` | none | `false` | apply without asking |
 
@@ -805,7 +805,7 @@ Examples:
 obit init -g  # Claude Code, for every project (~/.claude)
 obit init  # Claude Code, this project only (.claude/)
 obit init -g --agent codex  # Codex (~/.codex/hooks.json + AGENTS.md)
-obit init -g --uninstall  # remove only what Obituary added
+obit init -g --uninstall  # remove only what FileTomb added
 obit init -g --show  # what is installed
 obit init --show --format markdown > docs/agents.md
 ```
@@ -824,7 +824,7 @@ Usage: `obit list [flags]`
 
 ### `obit log`
 
-Show the audit log of everything Obituary did
+Show the audit log of everything FileTomb did
 
 Usage: `obit log [flags]`
 
@@ -836,7 +836,7 @@ Usage: `obit log [flags]`
 
 ### `obit mcp`
 
-Serve Obituary tools over MCP stdio
+Serve FileTomb tools over MCP stdio
 
 Usage: `obit mcp [flags]`
 
@@ -1045,7 +1045,7 @@ Usage: `obit rules check <path>... [flags]`
 
 ### `obit stats`
 
-What Obituary has done: tracked, buried, space reclaimed, resurrections
+What FileTomb has done: tracked, buried, space reclaimed, resurrections
 
 Aliases: `stats`, `eulogy`
 Usage: `obit stats [flags]`
@@ -1081,7 +1081,7 @@ Usage: `obit trust [rules file] [flags]`
 
 ### `obit uninstall`
 
-Remove Obituary integrations and background services; keep data by default
+Remove FileTomb integrations and background services; keep data by default
 
 Usage: `obit uninstall [flags]`
 
@@ -1110,7 +1110,7 @@ Usage: `obit update [flags]`
 
 | Option | Short | Default | Description |
 | --- | --- | --- | --- |
-| `--apply` | none | `false` | download, verify and install the cached newer stable release (a manual install replaces only Obituary's own programs) |
+| `--apply` | none | `false` | download, verify and install the cached newer stable release (a manual install replaces only FileTomb's own programs) |
 | `--check` | none | `false` | check GitHub now, including when automatic checks are disabled |
 | `--help` | `-h` | `false` | help for update |
 | `--relaunch-gui` | none | `false` | reopen the desktop window after updating (Windows) |

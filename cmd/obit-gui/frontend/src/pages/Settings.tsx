@@ -1,4 +1,4 @@
-import { AppWindow, Archive, CalendarClock, ClipboardList, FolderInput, FolderOpen, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Plus, Power, Sparkles, Trash2 } from "lucide-react";
+import { AppWindow, Archive, CalendarClock, ClipboardList, ExternalLink, FolderInput, FolderOpen, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Plus, Power, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
 import { bytes, lifespanText, when } from "../format";
@@ -146,9 +146,31 @@ export default function Settings() {
           </Setting>
         ) : null}
         {s.capabilities?.contextMenu !== false ? (
-          <Setting icon={MousePointerClick} label={t("set.menu")} desc={s.contextMenuInstalled && !s.contextMenuCurrent ? s.contextMenuDetail || t("set.menuStale") : t("set.menuDesc")}>
-            <Switch on={s.contextMenuInstalled} label={t("set.menu")} onToggle={async () => apply(await api.PlanContextMenu(!s.contextMenuInstalled), s.contextMenuInstalled ? t("set.menuOff") : t("set.menuOn"), { ask: true })} />
-          </Setting>
+          <ContextMenuSetting
+            s={s}
+            onToggle={async () => apply(await api.PlanContextMenu(!s.contextMenuInstalled), s.contextMenuInstalled ? t("set.menuOff") : t("set.menuOn"), { ask: true })}
+            onUpgradeOrRefresh={async (isLegacy) => {
+              const plan = await api.PlanContextMenu(true);
+              if (plan.changes.length) {
+                await apply(plan, isLegacy ? t("set.menuUpgraded") : t("set.menuRefreshed"), { ask: true });
+                return;
+              }
+              bump();
+              const fresh = await api.Settings();
+              if (fresh.isWindows11 && !fresh.developerMode && fresh.contextMenuMode === "classic") {
+                toast(t("set.menuStillDevOff"));
+              } else {
+                toast(t("set.already"));
+              }
+            }}
+            onOpenDevSettings={api.OpenDeveloperSettings ? async () => {
+              try {
+                await api.OpenDeveloperSettings!();
+              } catch (error) {
+                toast(errorText(error), "error");
+              }
+            } : undefined}
+          />
         ) : null}
       </div></>}
 
@@ -191,14 +213,78 @@ export default function Settings() {
   );
 }
 
-function Setting({ icon: Icon, label, desc, children }: { icon: typeof Archive; label: string; desc: string; children: ReactNode }) {
+function Setting({ icon: Icon, label, desc, children }: { icon: typeof Archive; label: string; desc: ReactNode; children: ReactNode }) {
   return (
     <div className="setting">
       <span className="setting-icon"><Icon aria-hidden /></span>
       <span className="setting-label">{label}</span>
-      <span className="setting-desc">{desc}</span>
+      <div className="setting-desc">{desc}</div>
       {children}
     </div>
+  );
+}
+
+function ContextMenuSetting({ s, onToggle, onUpgradeOrRefresh, onOpenDevSettings }: {
+  s: SettingsData;
+  onToggle: () => Promise<void>;
+  onUpgradeOrRefresh: (isLegacy: boolean) => Promise<void>;
+  onOpenDevSettings?: () => Promise<void>;
+}) {
+  const isWin11Top = s.contextMenuInstalled && s.contextMenuMode === "win11_top_level" && s.contextMenuCurrent && !s.legacyMenuDetected;
+  const isWin11ClassicFallback = s.contextMenuInstalled && s.isWindows11 && s.contextMenuMode === "classic" && !s.legacyMenuDetected && (s.contextMenuFallbackReason === "developer_mode_off" || !s.developerMode);
+  const isWin11MissingDll = s.contextMenuInstalled && s.isWindows11 && s.contextMenuFallbackReason === "missing_dll" && !s.legacyMenuDetected;
+  const isWin11ReadyToUpgrade = s.contextMenuInstalled && s.isWindows11 && s.contextMenuMode === "classic" && !s.legacyMenuDetected && Boolean(s.developerMode) && Boolean(s.shellExtPresent);
+
+  let badge: { text: string; tone: "" | "ok" | "warn" } | null = null;
+  let text = t("set.menuDesc");
+  if (s.legacyMenuDetected) {
+    badge = { text: t("set.menuBadgeLegacy"), tone: "warn" };
+    text = t("set.menuLegacyDetected");
+  } else if (isWin11Top) {
+    badge = { text: t("set.menuBadgeWin11"), tone: "ok" };
+    text = t("set.menuWin11Active");
+  } else if (isWin11MissingDll) {
+    badge = { text: t("set.menuBadgeClassic"), tone: "warn" };
+    text = t("set.menuWin11MissingDll");
+  } else if (isWin11ClassicFallback) {
+    badge = { text: t("set.menuBadgeClassic"), tone: "" };
+    text = t("set.menuWin11ClassicFallback");
+  } else if (isWin11ReadyToUpgrade) {
+    badge = { text: t("set.menuBadgeClassic"), tone: "" };
+    text = t("set.menuWin11ReadyToUpgrade");
+  } else if (s.contextMenuInstalled && !s.contextMenuCurrent) {
+    if (s.contextMenuMode === "win11_top_level") {
+      badge = { text: t("set.menuBadgeWin11"), tone: "warn" };
+    }
+    text = s.contextMenuDetail || t("set.menuStale");
+  }
+
+  const showDevButton = Boolean(onOpenDevSettings && s.isWindows11 && !s.developerMode && (isWin11ClassicFallback || s.legacyMenuDetected));
+  const showRefreshButton = Boolean(isWin11ClassicFallback || isWin11ReadyToUpgrade || isWin11MissingDll || (s.contextMenuInstalled && !s.contextMenuCurrent && !s.legacyMenuDetected));
+  const showUpgradeButton = Boolean(s.legacyMenuDetected);
+
+  return (
+    <Setting
+      icon={MousePointerClick}
+      label={t("set.menu")}
+      desc={
+        <div className="menu-status">
+          <div className="menu-status-line">
+            {badge ? <span className={`tag${badge.tone ? ` ${badge.tone}` : ""}`}>{badge.text}</span> : null}
+            <span>{text}</span>
+          </div>
+          {showUpgradeButton || showDevButton || showRefreshButton ? (
+            <div className="setting-actions">
+              {showUpgradeButton ? <Button kind="primary" icon={RefreshCw} onClick={() => onUpgradeOrRefresh(true)}>{t("set.menuUpgrade")}</Button> : null}
+              {showDevButton ? <Button icon={ExternalLink} onClick={onOpenDevSettings}>{t("set.menuOpenDevSettings")}</Button> : null}
+              {showRefreshButton ? <Button kind="ghost" icon={RefreshCw} onClick={() => onUpgradeOrRefresh(false)}>{t("set.menuRefresh")}</Button> : null}
+            </div>
+          ) : null}
+        </div>
+      }
+    >
+      <Switch on={s.contextMenuInstalled} label={t("set.menu")} onToggle={onToggle} />
+    </Setting>
   );
 }
 

@@ -102,10 +102,33 @@ type windowsPlatform struct {
 	arch            func() string
 }
 
+var (
+	probeIsWin11 func() bool
+	probeDevMode func() bool
+)
+
+// SetWindowsProbeForTesting overrides Win11 / Developer Mode detection and
+// CurrentSparse until the returned restore function is called.
+func SetWindowsProbeForTesting(isWin11, devMode func() bool, backend SparseBackend) func() {
+	oldWin11, oldDev, oldSparse := probeIsWin11, probeDevMode, CurrentSparse
+	probeIsWin11, probeDevMode, CurrentSparse = isWin11, devMode, backend
+	return func() {
+		probeIsWin11, probeDevMode, CurrentSparse = oldWin11, oldDev, oldSparse
+	}
+}
+
 func defaultWindowsPlatform() windowsPlatform {
+	isWin11 := IsWindows11
+	if probeIsWin11 != nil {
+		isWin11 = probeIsWin11
+	}
+	devMode := DeveloperModeEnabled
+	if probeDevMode != nil {
+		devMode = probeDevMode
+	}
 	return windowsPlatform{
-		isWin11:         IsWindows11,
-		devMode:         DeveloperModeEnabled,
+		isWin11:         isWin11,
+		devMode:         devMode,
 		shellExt:        ShellExtPath,
 		sparseDir:       SparseDir,
 		backend:         defaultSparseBackend,

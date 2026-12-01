@@ -172,6 +172,9 @@ export interface WatchPolicy {
   approvedRev?: number;
 }
 
+export type WindowsMenuMode = "none" | "classic" | "win11_top_level" | string;
+export type ContextMenuFallbackReason = "" | "win10" | "developer_mode_off" | "missing_dll" | string;
+
 export interface Settings {
   capabilities?: {
     recycle?: boolean;
@@ -191,6 +194,12 @@ export interface Settings {
   contextMenuInstalled: boolean;
   contextMenuCurrent: boolean;
   contextMenuDetail: string;
+  contextMenuMode?: WindowsMenuMode;
+  contextMenuFallbackReason?: ContextMenuFallbackReason;
+  isWindows11?: boolean;
+  developerMode?: boolean;
+  shellExtPresent?: boolean;
+  legacyMenuDetected?: boolean;
   autostart: boolean;
   paused: boolean;
   // The interface language, kept in config.toml so the tray and the context
@@ -344,6 +353,7 @@ export interface Api {
   PreviewGraveyardQuotaEviction?(maxSize: string): Promise<QuotaEviction>;
   PlanGraveyardMaxSize?(maxSize: string): Promise<Plan>;
   PlanContextMenu(enabled: boolean): Promise<Plan>;
+  OpenDeveloperSettings?(): Promise<void>;
   PlanAutostart(enabled: boolean): Promise<Plan>;
   PlanPause(paused: boolean): Promise<Plan>;
   // Missing on an older backend.
