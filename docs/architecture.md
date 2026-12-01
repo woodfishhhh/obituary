@@ -1,10 +1,10 @@
-<img src="assets/brand/obituary-mark-512.png" width="72" height="72" align="right" alt="讣告 Obituary">
+<img src="assets/brand/obituary-mark-512.png" width="72" height="72" align="right" alt="文件墓碑 FileTomb">
 
-# 讣告 Obituary 架构
+# 文件墓碑 FileTomb 架构
 
-[首页](../README.md) · [文档](README.md) · **架构**
+[首页](../README.zh-CN.md) · [文档](README.md) · **架构** · [官网](https://filetomb.woodfish.site)
 
-这份文档写给要改代码的人和 agent：东西怎么流动，每个决定在哪里做出，哪些约定不能破。用法见 [README](../README.md)，代码约定见 [AGENTS.md](../AGENTS.md)。
+这份文档写给要改代码的人和 agent：东西怎么流动，每个决定在哪里做出，哪些约定不能破。FileTomb（文件墓碑，原 Obituary）保持 `obit` / `obitd` CLI、数据目录（`%LOCALAPPDATA%\obituary`）、`.obitrules` 与 1.x 账本向后兼容。用法见 [README](../README.zh-CN.md)，代码约定见 [AGENTS.md](../AGENTS.md)。
 
 ## 目录
 
@@ -56,7 +56,7 @@ flowchart TD
 | `core/ledger` | 账本：热账本 `store.json` 和不可变的墓地快照、事务、锁、审计 |
 | `core/guard` | 哪些路径可以给寿命：登记时和下葬前各查一次，数据目录和必须保住的位置连同祖先一律拒绝 |
 | `core/fs` | `core/fs.FS` 接口和身份类型 |
-| `core/extres` | 外部资源提供者契约（`Provider`、可选能力接口、不可变 `Registry`），仅依赖标准库 |
+| `core/extres` | 外部资源提供者契约（`Provider`、可选能力接口 `RetentionPolicy` / `IdentityMatcher` / `RemovalVerifier` / `AvailabilityScoper` / `Doctor` / `Discoverer` 与不可变 `Registry`），仅依赖标准库；统一接入 Docker 容器与卷、Podman 独立容器及 nerdctl 独立容器 |
 | `core/lifespan` | 寿命和时间的解析、格式化 |
 | `core/internal/fileio`、`core/internal/pathcheck` | 落盘同步和路径检查，只给 core 的子包用 |
 
@@ -75,7 +75,7 @@ flowchart TD
 
 ## 威胁模型
 
-讣告要防的是**失误和意外**，不是和你同权限的恶意程序：
+文件墓碑要防的是**失误和意外**，不是和你同权限的恶意程序：
 
 | 要防住 | 例子 |
 |---|---|
@@ -96,7 +96,7 @@ flowchart TD
 - WSL 开了 `metadata` 挂载选项时，Linux 侧的文件权限 Windows 这边不检查：`rm` 因 Linux 权限失败的地方，`obit.exe rm` 可能成功下葬。
 - agent 的 shell 若继承了同名的包装函数（例如导出的 `rm() { /usr/bin/rm -i "$@"; }`），hook 只看得到命令文本、看不到会话里的函数，建议的 `obit rm` 会绕过这个包装。
 
-**不防**：以你的身份运行、专门针对讣告的恶意进程，比如在「核对坟墓」和「删除坟墓」之间的一瞬把目录换掉。这样的进程本来就能直接删除你的文件，防它没有意义。审查时这类问题不算缺陷；但凡是普通程序就能碰上的时间窗，依然要处理。
+**不防**：以你的身份运行、专门针对文件墓碑的恶意进程，比如在「核对坟墓」和「删除坟墓」之间的一瞬把目录换掉。这样的进程本来就能直接删除你的文件，防它没有意义。审查时这类问题不算缺陷；但凡是普通程序就能碰上的时间窗，依然要处理。
 
 ## 关卡
 
@@ -125,7 +125,7 @@ flowchart TD
 1. **显式**：`obit add` / `mark`、`obit mktemp`。只过 Guard 和身份校验，用户点名的路径就是用户的意思。`mktemp` 的 cwd 必须是存在的目录。
 2. **规则**：写文件之后的 hook，或 `obit rules apply`。`auto.decide` 在真实路径上找项目、加载已信任的规则、匹配出登记单元（目录可以整体折叠成一个单元，除非里面有被否定规则保护的东西），再过 `vetUnit`。
 3. **提议**：项目第一次要自动登记、单次太大、会话遗留物、会话容器，按提议模式不能直接登记的，都先生成提议。`obit approve` 原子地认领提议，对每个候选重新 `vetCandidate`（还在、还在同一个项目、规则没保护、过 `vetUnit`），通过的以来源 `proposal` 登记。
-   - **提议模式**：`[proposals] mode` 默认 `off`：hook 的 Observe、会话差分和容器发现都不做（`auto.Engine.off`），什么都不会自己进讣告，进讣告的只有显式命令、右键菜单和文件夹策略。可选 `tiered`：写文件的 hook 里，规则匹配的单元若能证明是 agent 本会话新建的（见「关卡」），不论项目有没有同意过、单元多大，都直接走 Apply 登记（来源仍是 `rule`）；容器先照常生成提议，紧接着用 `ClaimProposalAuto` 认领、按 `autoCandidates` 挑出可放行的候选走批准的同一条路，只是不记项目同意。每个这样登记的条目在同一次账本提交里留一张 `AutoReceipt`（类别 `created` / `container` / `auto`），hook 把还没告诉过任何会话的回执汇总告诉一个会话（写文件之后或下次会话开始），`obit proposals` 和小窗口「待你决定」在条目还被跟踪时列出它们；`obit spare` 撤回时删掉回执，容器还记成这个会话拒绝过，不会被再登记。`auto` 模式下项目第一次和太大的单元也直接登记，`ask` 模式下都先提议。拒绝过的项目在任何模式下都只提议。依赖、构建输出和缓存（`auto.regenerableNames`，由 `auto.NeverAutomatic` 判断）在任何模式下都不登记、不提议：它们被忽略不代表没用，删了要重装或重建。
+   - **提议模式**：`[proposals] mode` 默认 `off`：hook 的 Observe、会话差分和容器发现都不做（`auto.Engine.off`），什么都不会自己进文件墓碑，进文件墓碑的只有显式命令、右键菜单和文件夹策略。可选 `tiered`：写文件的 hook 里，规则匹配的单元若能证明是 agent 本会话新建的（见「关卡」），不论项目有没有同意过、单元多大，都直接走 Apply 登记（来源仍是 `rule`）；容器先照常生成提议，紧接着用 `ClaimProposalAuto` 认领、按 `autoCandidates` 挑出可放行的候选走批准的同一条路，只是不记项目同意。每个这样登记的条目在同一次账本提交里留一张 `AutoReceipt`（类别 `created` / `container` / `auto`），hook 把还没告诉过任何会话的回执汇总告诉一个会话（写文件之后或下次会话开始），`obit proposals` 和小窗口「待你决定」在条目还被跟踪时列出它们；`obit spare` 撤回时删掉回执，容器还记成这个会话拒绝过，不会被再登记。`auto` 模式下项目第一次和太大的单元也直接登记，`ask` 模式下都先提议。拒绝过的项目在任何模式下都只提议。依赖、构建输出和缓存（`auto.regenerableNames`，由 `auto.NeverAutomatic` 判断）在任何模式下都不登记、不提议：它们被忽略不代表没用，删了要重装或重建。
    - **迁移与重试**：后台每次刷新提议后跑 `AutoApprovePending`，按当前模式把还在等的提议重新分一次（`off` 什么都不放行）。容器候选必须带着归属项目的理由（compose 工作目录或绑定挂载），提议的项目必须是 Git 工作区的根（不在项目里的会话拿会话目录当「项目」，比如用户目录，它下面的绑定挂载证明不了什么），而且没有别的待处理提议认领同一个容器（几个会话同时开着时说不清是谁起的）；`onboard` / `large` 无法事后证明是 agent 新建的，只在 `auto` 模式下放行。刷新时从旧提议里撤掉 `NeverAutomatic` 认得的候选，清空的提议自动撤回。proposals.lock 被用户的决定占着时跳过，下一轮再试。
    - **升级到关闭**：1.3 起默认 `off`。后台 tick 第一次运行时（`app.migrateAutoOff`，数据目录里的 `migrated-1.3-auto-off` 标记保证只做一次）经 `integrate` 的计划和备份把 `[proposals] mode` 写成 `off`，并把 `NeverAutomatic` 认得的自动登记条目 `Cancel`（东西留在原处，不再计时）；之后用户再改的模式一直有效。
    - 提议会过期：展示时（hook、`obit proposals`、MCP）只用 Lstat 去掉已不存在的候选，hook 里不起 git；后台运行器（每次 tick 和 `obit reap`）按项目用 `git ls-files` 批量复核（按 Windows 原生命令行 32767 字符上限分批，匹配规则和 git 的 `:(icase)` 一样只折叠 ASCII 大小写），已被跟踪或已不存在的候选按原始路径加修订号精确移除，清空的提议自动撤回（审计记为 `proposal-withdrawn`，不算用户拒绝）。
@@ -146,7 +146,7 @@ flowchart TD
 2. 用文件 ID 找到对象现在的位置（被改名、移动了也找得到）。
 3. 过 Guard；自动登记的条目过 `recheckAutomatic`（在下葬的写锁内再过一次）。目录条目先在锁外用最多 30 秒（`guardWalkBudget`）找里面有没有 Git 仓库：找到就拒绝，没找完就记成失败稍后重试；锁内只做 100 毫秒的快速复查，复查超时而锁外已经找完时，只重做不需要遍历的检查（`force` 检查），锁内绝不把「没找完」当成「没有」。
 4. 下葬（见下一节；或按配置进回收站）。
-5. 回写：如果期间这条记录被续命或取消（`Rev` 变了），以新记录为准。拒绝的从账本删掉，文件原地不动；重试的记下错误并指数退避（1 分钟起翻倍，最长一天）；连续 12 次失败后 `NextAttempt` 设为 `RetryStopped`（9999 年），不再自动重试，等用户 `Retry`（小窗口「重试」）、`extend`（都会清零计数）或 `spare`。后台每次 tick 还跑 `SettleVanished`：没到期的条目在讣告之外被删掉了（`locate` 确定 `ErrNotFound`），记成「外部移除」并结案，不等到期。
+5. 回写：如果期间这条记录被续命或取消（`Rev` 变了），以新记录为准。拒绝的从账本删掉，文件原地不动；重试的记下错误并指数退避（1 分钟起翻倍，最长一天）；连续 12 次失败后 `NextAttempt` 设为 `RetryStopped`（9999 年），不再自动重试，等用户 `Retry`（小窗口「重试」）、`extend`（都会清零计数）或 `spare`。后台每次 tick 还跑 `SettleVanished`：没到期的条目在文件墓碑之外被删掉了（`locate` 确定 `ErrNotFound`），记成「外部移除」并结案，不等到期。
 
 ### 墓地
 
@@ -166,7 +166,7 @@ flowchart TD
 #### 根或坟墓不见了
 
 - 按规则算出的根不存在时，只有确认坟墓目录本身也不在、而且卷在线，才算丢失；坟墓目录还在（哪怕里面的对象被改了名）就拒绝并保留记录（布局不受支持）。
-- 坟墓目录还在、身份相符、但里面的对象被讣告之外的程序删掉了（空坟墓）：resurrect 报 `grave is empty; its object was removed outside Obituary; obit purge <id> clears the record`，doctor 报 WARN，只有显式 `obit purge <编号>` 会删掉这条记录，并清理能证明属于自己的空坟墓（不计入火化统计）。
+- 坟墓目录还在、身份相符、但里面的对象被文件墓碑之外的程序删掉了（空坟墓）：resurrect 报 `grave is empty; its object was removed outside FileTomb; obit purge <id> clears the record`，doctor 报 WARN，只有显式 `obit purge <编号>` 会删掉这条记录，并清理能证明属于自己的空坟墓（不计入火化统计）。
 
 #### 下葬
 
@@ -253,18 +253,28 @@ flowchart TD
 
 - Docker 卷是第三种条目（`kind: "docker-volume"`），沿用统一编号、寿命、墓地、复活和火化流程；卷身份保存原 daemon 上下文、端点、daemon ID、精确名称、创建时间、驱动、scope、标签和 options。首版只接受 Linux daemon 的空 options、local driver、local scope；bind、NFS、CIFS、tmpfs 等 local 选项和 Windows 容器一律拒绝。
 - `obit mark --docker-volume <name> <lifespan>` 只登记卷，`obit bury --docker-volume -- <name>...` 才执行明确删除。登记和删除前都重新 inspect；运行中及已停止容器的精确 volume 引用都拒绝，bind 源与卷 Mountpoint 相同、祖先或子目录的 Docker 可见重叠也拒绝。无关 bind 不影响；绕过 Docker 直接访问 daemon 私有目录不在可证明范围内。
-- 下葬先在讣告自己的墓地流式写 tar，关闭后重新打开并校验完整 footer、目录树、路径安全、条目数、字节数和 SHA-256；校验通过才允许删除原卷。辅助容器使用固定摘要的 Debian bookworm-slim、只读源、无网络、`volume-nocopy`，不使用宿主 Mountpoint。归档文件和卷原始元数据均留在私有墓地，不进入公开输出。
-- 复活只在原名不存在时创建新卷，保留全部原标签，并追加讣告命名空间标签 `io.obituary.restore`；标签值是本次随机事务号，不含路径、安装 ID 或会话信息。已存在同名卷（即使为空）不写入；原标签已有该键而账本不能证明由讣告写入时停止。成功复活后该键永久存在，下一次复活只替换其值。
+- 下葬先在文件墓碑自己的墓地流式写 tar，关闭后重新打开并校验完整 footer、目录树、路径安全、条目数、字节数和 SHA-256；校验通过才允许删除原卷。辅助容器使用固定摘要的 Debian bookworm-slim、只读源、无网络、`volume-nocopy`，不使用宿主 Mountpoint。归档文件和卷原始元数据均留在私有墓地，不进入公开输出。
+- 复活只在原名不存在时创建新卷，保留全部原标签，并追加文件墓碑命名空间标签 `io.obituary.restore`；标签值是本次随机事务号，不含路径、安装 ID 或会话信息。已存在同名卷（即使为空）不写入；原标签已有该键而账本不能证明由文件墓碑写入时停止。成功复活后该键永久存在，下一次复活只替换其值。
 - 卷删除仍受 Docker 名称窗口限制：使用占位引用、辅助容器事件和删除后事件核对压缩窗口；事件历史不完整、外部 mount/create/destroy 无法排除时不删。删除后才发现证据缺失只能保留归档、冻结火化并交 `obit doctor` 人工核实，不能假报成功或自动补救。
 - 卷归档不走文件路径关卡、回收站或文件消失结案；文件与卷共用冷热账本和审计 outbox。v17 到 v18 迁移先载入旧冷快照再写热账本，保证续命等只写热侧的第一次操作不会丢失已有墓地记录。
 
-### Podman 独立容器（`extres` 提供者）
+### 外部资源提供者抽象（`extres`：Docker / Podman / nerdctl）
 
-- 通过 `internal/core/extres` 组合契约（`Provider`、`RetentionPolicy`、`IdentityMatcher`、`RemovalVerifier`、`AvailabilityScoper`、`Doctor`、`Discoverer`）接入独立包 `internal/podman`（`kind: "podman-container"`）。`core/extres`、`core/ledger`、`core/lifecycle`、`auto` 均不导入 `internal/podman`；条目、墓地、提议候选通过可选 `external` 凭证字段与 `externalIntents` 持久意图与 v18 账本向后兼容共存，不改动既有 Docker 容器和卷的账本结构。
+- `internal/core/extres` 定义最小组合契约：`Provider`（登记、下葬、复活、火化、探活）与可选能力接口 `RetentionPolicy`、`IdentityMatcher`、`RemovalVerifier`、`AvailabilityScoper`、`Doctor`、`Discoverer`，通过不可变 `Registry` 在 `internal/app` 统一注册并分发到 `core/lifecycle`、`auto`、`doctor` 与 `app.ProposalViews`。`core/*` 与 `auto` 不反向导入具体容器包，保证新增运行时不侵入核心文件生命周期。
+- **Docker 容器与本地卷**通过适配器接入同一 `extres` 注册表，保留既有 v14/v18 账本字段兼容；**Podman（`internal/podman`，`kind: "podman-container"`）**与 **nerdctl（`internal/nerdctl`，`kind: "nerdctl-container"`）**使用可选 `external` 凭证与 `externalIntents` 持久意图在 v18 账本中向后兼容共存。
+
+#### Podman 独立容器
+
 - 安全准入仅限独立非 Pod 容器：登记、核验、下葬、复活、火化与会话发现阶段均显式拒绝 Pod 成员容器（`Pod` / `PodName` / `IsInfra`）、`kube play` 服务容器（`IsService`）与 `--rm`（`AutoRemove`）容器；不触碰 Pod、镜像、卷、构建缓存或 Podman Machine VM。
 - 目标固定（`Target`）：本地模式固定 `graphRoot` 与 `EngineID`，并在调用本地 `podman` 前剔除空字符串 `CONTAINER_HOST=""` / `CONTAINER_CONNECTION=""`（Podman 5+ 会将空值视为 `--remote` 模式）；显式远端模式固定 `--connection` 或 `--url`；Windows / macOS 上的 Podman Machine 隐式远端模式（`serviceIsRemote` 为真且未设置环境变量）通过 `podman system connection list --format json` 解析默认命名连接并固定 `--connection <name>`（保留 SSH 身份与机器配置，不将 `remoteSocket.path` 写入 `--url`），若无默认命名连接则保持 `EngineID` 固定的隐式远端模式。
 - 沿用「锁外外部调用 + 事前持久意图 + 事后回读核验」协议：全量 64 位容器 ID 与名冲突检测、下葬前在 `BeforeSend` 中于账本锁内复核条目一致与仍到期（避免并发 `extend` / `spare` 触发无谓的停后再启）、下葬前持久化 `StartedAt`、火化前核对 `StartedAt` 漂移与人工重启保留（从未启动过、下葬前后 `StartedAt` 均为零值且仍停止的容器可在保留期后火化；一旦启动过即视为人工接管并保留停止跟踪）、删除前后容器 ID 清单比对（防连带消失），不确定即保留冻结。
 - `app.ProposalViews` 通过 `AvailabilityScoper` 按 `(kind, scope)` 缓存探活并在不可达时返回 `podman-unavailable`；会话发现按 `com.docker.compose.project.working_dir`、`io.podman.compose.working_dir` 或项目内绑定挂载归属（默认 3 天寿命）。本机未安装 `podman` 或引擎不可达时静默降级并在 `obit doctor` 中以 `INFO` 说明（检查项为 `podman` 与 `podman-targets`）。
+
+#### nerdctl 独立容器（containerd / Rancher Desktop）
+
+- 独立包 `internal/nerdctl` 实现 `extres.Provider` 与全套可选能力（`kind: "nerdctl-container"`），面向独立非 Compose、非 Kubernetes 的 containerd 容器。
+- 安全准入显式拒绝 `k8s.io` 命名空间及带 `io.kubernetes.*` / `io.cri-containerd.*` 标签的容器、Compose 项目容器、编排/服务容器和 `--rm`（`AutoRemove`）容器；不触碰镜像、卷、构建缓存或 Kubernetes 工作负载。
+- 目标固定（`Target`）绑定 containerd 端点、引擎标识与命名空间（`Namespace`），沿用同一套锁外调用、全量 64 位 ID 与名冲突检查、`StartedAt` 漂移核验和删除前后 ID 清单比对；`obit doctor` 检查项为 `nerdctl` 与 `nerdctl-targets`，不可达时按 `nerdctl-unavailable` 阻断提议批准并静默降级。
 
 ### hook
 
@@ -300,8 +310,8 @@ agent 发出 `obit rm …` ──► 用户的权限规则照常检查 ──►
 - **只拦不改。** hook 从不改写命令：Claude Code 按改写后的命令检查权限，改写会绕过用户的 deny；Codex 改写还必须给 allow。hook 只输出 deny，所以只会收紧权限。
 - PreToolUse 现在总是注册：没开删除护栏时命令行带 `--notice-only`，只做墓地提醒。每次工具调用前都会触发，所以它不起 git、不碰网络；判断一条命令靠语法解析，账本只在被引用的路径不存在且命中墓地索引时才读。`deleteGuardExecutable` 会解析自己的真实路径，并在 PATH 里找 `obit` 核对是不是本程序，以决定等价命令和拒绝提示写 `obit` 还是绝对路径。这一步全是文件系统调用，所以只在已经认出、要拒绝的删除命令上做，一次调用最多做一次；普通命令不碰 PATH。WSL 里有一处要靠它判定：hook 自己从 UNC 位置运行时换算不出 WSL 下的路径，这条删除命令就放行，审计里记下原因。不含进程启动，普通命令在进程内一次约 13 到 23 微秒；被拒绝的删除命令约 11 毫秒，其中约九成花在这次路径解析上。
 - **这个数字的测法。** `internal/hook` 的 `BenchmarkPreToolUse` 量 Claude 和 Codex 两个适配器各处理 `git status --short`、`rm -rf build`、`rm -f *.log` 一次的全过程（JSON 解码、删除检查、墓地提醒），共 6 组；`internal/guardrm` 的 `BenchmarkSuggest` 只量 bash 的解析加判断。每组 `-benchtime 2s -count 7`，命令形如 `go test -run '^$' -bench '^BenchmarkPreToolUse$' -benchtime 2s -count 7 ./internal/hook`，两个包分开依次跑。6 组各取 7 个样本的中位数，在 0.013 到 11.1 毫秒之间，单次最快 0.012、最慢 12.7 毫秒；`BenchmarkSuggest` 的中位数是 29 微秒，单次 16 到 37 微秒。机器是 Windows 11、AMD Ryzen 9 7845HX（24 线程）、Go 1.26.11，测量时并不空闲，同时开着其他 agent 会话和浏览器，所以数字只用来判断量级。占比来自同一个基准的 `-cpuprofile`：`deleteGuardExecutable` 在 `rm -rf build` 里占 92%，在 `git status --short` 里未采到样本。
-- **拦得宽，等价命令给得窄。** 「是不是删除」和「能不能给等价命令」是两件事。拒绝本身不执行任何东西，所以只要任何一个命令位置上出现字面的 `rm`、`rmdir`、`git clean`、`Remove-Item`（含别名），就拒绝（`detect.go` 的 `Deletion`）；等价命令却必须逐字等价，只在支持的子集里给（`Suggest`），给不出时拒绝理由写明原因，并附 `obit bury <路径>` 和 `obit git-clean` 的通用说明，审计记一条不带等价命令的 `denied`。凡是可能「多选」的功能（跨 shell 的路径换算、PowerShell 数组与通配、根据参数猜 shell）都不做。shell 不确定（没有声明的 Windows Codex）、WSL 自己的文件系统、Linux 上的 pwsh 照常放行：认不准命令位置，或者讣告管不到那里的文件。由用户声明的 shell 按 bash 和 PowerShell 两种读法都查一遍，因为声明可能不对。Windows 上的 Codex 另有一条不看 shell、工作目录和声明的规则（`EmbeddedDeletion`）：命令原文里的每个反引号片段和 `$(…)` 片段，不论在引号、带引号的 heredoc 还是注释里，都按两种读法查，有删除就拒绝，因为 Codex 会把命令再交给另一层 shell，引号可能失效。常见写法用一张主场景表固定下来，作为回归测试。
-- **什么算命令位置。** bash 用 shfmt 的解析器走遍整棵语法树（`syntax.Walk`）：列表、管道、`||`、后台、子 shell、`$(…)`、反引号、进程替换、未加引号的 heredoc 里的替换、条件、循环、函数体里的每条普通命令都算。命令词静态去引号（`\rm`、`'rm'`、`r''m` 都是 `rm`），带路径或 `.exe`（`/usr/bin/rm`、`rm.exe`）按最后一段认；`git` 先跳过全局选项（`-C`、`-c`、`--git-dir` 等）再看子命令；`wsl` / `wsl.exe` 静态解析选项直到 `--`、`-e`/`--exec` 或首个位置命令，拦截会不可逆销毁整套发行版与 `ext4.vhdx` 的 `--unregister`（含经 `cmd /c`、`powershell -Command` 与 CMD 上下文调用的形态）并提示先用 `wsl --export <distro> <backup.tar>` 备份，不提供 `obit` 下葬改写，也不误拦 `--list` / `--export` / `--terminate` / 内部 Linux 命令；`docker`、`podman` 和独立的 `docker-compose` / `podman-compose` 按它们的选项库（pflag）读参数（`docker.go` 的 `parseContainerArgs`）：组合短参数里遇到带值的选项就结束这一组，所以 `-fv` 是两个开关、`-f v.yml` 的 `v` 是文件名；`-v` 在子命令之前是版本号，在 `compose`、`rm`、`container rm` 之后才是 `--volumes`；`--remote` 这类布尔全局选项不吞下一个词。删卷的 Docker / Podman 命令（含 `docker rm -v`、`podman rm -v`）和清空全部数据的 `podman system reset` 都拦，经 CMD、`cmd /c`、`powershell -Command` 调用也一样；只有明确卷名的 `docker volume rm` 给出 `obit bury --docker-volume` 等价命令。Podman 的卷不归讣告下葬，`Suggest` 一律返回不可改写的原因，拒绝提示只引用识别出的命令名、不回显卷名或连接地址，并给出 `podman volume export <name> -o <backup.tar>` 的备份步骤。含变量、命令替换或通配的命令词不算字面。字符串、注释、带引号的 heredoc 正文、其他命令的参数（`echo rm`、`grep "rm -rf"`）都不算；`rm --help`、`git clean -n`、`Remove-Item -WhatIf` 只是预览，也不算。
+- **拦得宽，等价命令给得窄。** 「是不是删除」和「能不能给等价命令」是两件事。拒绝本身不执行任何东西，所以只要任何一个命令位置上出现字面的 `rm`、`rmdir`、`git clean`、`Remove-Item`（含别名），就拒绝（`detect.go` 的 `Deletion`）；等价命令却必须逐字等价，只在支持的子集里给（`Suggest`），给不出时拒绝理由写明原因，并附 `obit bury <路径>` 和 `obit git-clean` 的通用说明，审计记一条不带等价命令的 `denied`。凡是可能「多选」的功能（跨 shell 的路径换算、PowerShell 数组与通配、根据参数猜 shell）都不做。shell 不确定（没有声明的 Windows Codex）、WSL 自己的文件系统、Linux 上的 pwsh 照常放行：认不准命令位置，或者文件墓碑管不到那里的文件。由用户声明的 shell 按 bash 和 PowerShell 两种读法都查一遍，因为声明可能不对。Windows 上的 Codex 另有一条不看 shell、工作目录和声明的规则（`EmbeddedDeletion`）：命令原文里的每个反引号片段和 `$(…)` 片段，不论在引号、带引号的 heredoc 还是注释里，都按两种读法查，有删除就拒绝，因为 Codex 会把命令再交给另一层 shell，引号可能失效。常见写法用一张主场景表固定下来，作为回归测试。
+- **什么算命令位置。** bash 用 shfmt 的解析器走遍整棵语法树（`syntax.Walk`）：列表、管道、`||`、后台、子 shell、`$(…)`、反引号、进程替换、未加引号的 heredoc 里的替换、条件、循环、函数体里的每条普通命令都算。命令词静态去引号（`\rm`、`'rm'`、`r''m` 都是 `rm`），带路径或 `.exe`（`/usr/bin/rm`、`rm.exe`）按最后一段认；`git` 先跳过全局选项（`-C`、`-c`、`--git-dir` 等）再看子命令；`wsl` / `wsl.exe` 静态解析选项直到 `--`、`-e`/`--exec` 或首个位置命令，拦截会不可逆销毁整套发行版与 `ext4.vhdx` 的 `--unregister`（含经 `cmd /c`、`powershell -Command` 与 CMD 上下文调用的形态）并提示先用 `wsl --export <distro> <backup.tar>` 备份，不提供 `obit` 下葬改写，也不误拦 `--list` / `--export` / `--terminate` / 内部 Linux 命令；`docker`、`podman` 和独立的 `docker-compose` / `podman-compose` 按它们的选项库（pflag）读参数（`docker.go` 的 `parseContainerArgs`）：组合短参数里遇到带值的选项就结束这一组，所以 `-fv` 是两个开关、`-f v.yml` 的 `v` 是文件名；`-v` 在子命令之前是版本号，在 `compose`、`rm`、`container rm` 之后才是 `--volumes`；`--remote` 这类布尔全局选项不吞下一个词。删卷的 Docker / Podman 命令（含 `docker rm -v`、`podman rm -v`）和清空全部数据的 `podman system reset` 都拦，经 CMD、`cmd /c`、`powershell -Command` 调用也一样；只有明确卷名的 `docker volume rm` 给出 `obit bury --docker-volume` 等价命令。Podman 的卷不归文件墓碑下葬，`Suggest` 一律返回不可改写的原因，拒绝提示只引用识别出的命令名、不回显卷名或连接地址，并给出 `podman volume export <name> -o <backup.tar>` 的备份步骤。含变量、命令替换或通配的命令词不算字面。字符串、注释、带引号的 heredoc 正文、其他命令的参数（`echo rm`、`grep "rm -rf"`）都不算；`rm --help`、`git clean -n`、`Remove-Item -WhatIf` 只是预览，也不算。
 - **间接删除只检查已知的参数位置。** Bash 的 `find` 跳过谓词值，识别 `-delete` 和 `-exec` / `-execdir` / `-ok` / `-okdir` 直接启动的删除命令；`xargs` 跳过选项和值，再查看它直接启动的命令。不会运行 `find` 或读取 `xargs` 输入，也不改写间接删除；先列出并核对匹配结果，再把明确路径交给 `obit rm -- <路径>...`。PowerShell 管道的 `Remove-Item` 本身就在命令位置，同样只拒绝。不解析 `sudo rm` 或 `bash -c '…'` 等任意包装命令。
 - **bash 解析的边界。** 用 `Parse` 而不是逐条的 `Stmts`：v3.14.1 的迭代器在调用方遇错停下时会 panic。解析失败时按单词扫一遍整条命令：bash 会先执行语法错误之前的行，解析器也可能比 bash 严格。v3.14.1 会把注释末尾的续行和下一行并成一条命令，和真实 bash 不一致，所以命令里有 `#` 和续行时再按拆开的行读一遍。括号嵌套超过 256 层时不交给解析器（它逐层递归，hook 收到的 4 MiB 括号会让栈溢出），`Suggest` 拒绝，`Deletion` 按单词扫。
 - **PowerShell 没有现成的 Go 解析器。** `Deletion` 用手写的扫描器：跳过注释和字符串内容（PowerShell 自己认的弯引号 `‘ ’ ‚ ‛ “ ” „` 也是引号，`« »` 不是），把脚本块、`(…)`、`$(…)`、`@(…)`、`@{…}`（键不算命令）和可展开字符串、here-string 里的 `$(…)` 当代码读；`;`、换行、`|`、`&`、`&&`、`||`、`=` 之后是新语句，语句的第一个词（去掉 `.` 和模块限定名）是命令。嵌套同样以 256 层为限。`Suggest` 的那半边仍在 `lex.go`。
@@ -331,10 +341,10 @@ agent ──stdio──► obit mcp ──► mcpPaths（只收绝对路径；�
 
 1. **计划**：读出每个要改的文件，记下原文（`Change.orig`）。`settings.json` 保持键顺序，不转义 `&&`；重复的键保留第一次出现的位置、取最后一次的值（和 `JSON.parse` 一致）；内容没变就不写，有改动时整份按两空格缩进重新输出。读入时容忍 UTF-8 BOM；hook 配置（Claude 的 `settings.json`、Codex 的 `hooks.json`）、MCP 的 `.mcp.json` 和 Codex 的 `config.toml` 改写时都保留原来的 BOM，原文件没有 BOM 或新建的文件不加；判断内容是否相同时忽略 BOM，重复执行不改文件。只认严格匹配 `obit … hook <agent>` 的命令是我们的，用户的复合命令不算；路径变了就刷新旧的处理器并去重；`OBIT.md` 必须带归属标记才会被替换或删除；Codex 的 `AGENTS.md` 只改标记块。
 2. **落盘**：再读一次，和原文不一样就拒绝；写编号备份（`.bak`、`.bak.1` …，独占创建，旧备份永不覆盖）；临时文件加改名。项目级安装拒绝写穿指向项目外的链接。
-   - hook 条目只有程序是指向 `obit` / `obit.exe` 的绝对路径（或 WSL 的 `/mnt/<盘>/…` 路径）、参数是 `hook <agent>`（可带 `--notice-only` 或 `--event <事件>`）才算我们的；相对路径和裸命令一律不算。Codex 的 `command` 和 `commandWindows` 每个非空字段都得是我们的，混合条目原样保留，计划里标「保留：含非讣告命令」。是不是删除护栏、是不是纯提醒，都按解码后的同一份 argv 判断，不在 JSON 原文里找子串。
+   - hook 条目只有程序是指向 `obit` / `obit.exe` 的绝对路径（或 WSL 的 `/mnt/<盘>/…` 路径）、参数是 `hook <agent>`（可带 `--notice-only` 或 `--event <事件>`）才算我们的；相对路径和裸命令一律不算。Codex 的 `command` 和 `commandWindows` 每个非空字段都得是我们的，混合条目原样保留，计划里标「保留：含非文件墓碑命令」。是不是删除护栏、是不是纯提醒，都按解码后的同一份 argv 判断，不在 JSON 原文里找子串。
 3. **MCP 与 Skill（`--mcp` / `--skill`，可选）**：
    - Claude 的 `mcpServers.obituary` 只有同时满足这几条才算我们的：`type` 省略或为 `stdio`；`command` 的文件名是 `obit` 或 `obit.exe`（不分大小写），而且要么是绝对路径、要么就是这个裸文件名；`args` 恰好是 `["mcp"]`。不是就拒绝安装、卸载时保留。刷新时保留条目里的其他字段（如 `env`），只换 `command`。
-   - 用户级的 `~/.claude.json` 是 Claude Code 运行时整体重写的状态文件，直接改名覆盖会和它互相吞掉写入。所以讣告只读它判断归属，写入交给官方的 `claude mcp add-json` / `remove --scope user`（2.1.318 起它们在共享锁里重读再合并，更早的版本拒绝执行），执行前只核对 `obituary` 这一条有没有变，执行后再读一次核对结果；刷新时 add 失败会用旧条目恢复。
+   - 用户级的 `~/.claude.json` 是 Claude Code 运行时整体重写的状态文件，直接改名覆盖会和它互相吞掉写入。所以文件墓碑只读它判断归属，写入交给官方的 `claude mcp add-json` / `remove --scope user`（2.1.318 起它们在共享锁里重读再合并，更早的版本拒绝执行），执行前只核对 `obituary` 这一条有没有变，执行后再读一次核对结果；刷新时 add 失败会用旧条目恢复。
    - 只执行真正的 `claude.exe`：npm 安装的 `claude.cmd` 会按 npm 的固定布局找到它背后的 `claude.exe`，绝不经 `cmd.exe` 转一道（参数会被 cmd 再解释一遍）。子进程放进 Job Object，超时连同子进程树一起结束。
    - 找不到合适的 `claude` 就报错并给出可以在 PowerShell 里原样粘贴的手动命令（普通条目用 `claude mcp add … -e KEY=VALUE`，避开 Windows PowerShell 5.1 吞掉参数里双引号的问题；参数含双引号或为空、或条目有其他字段时，改给 `claude.exe mcp add-json` 并注明需要 PowerShell 7.3 或更新），不退回到直接改文件。
    - 查找 `claude.exe` 照 Go 的 `ErrDot` 策略：PATH 里的相对目录、`.`、空项一律跳过；是否落在当前目录或当前 Git 项目里按目录身份（卷序列号 + 128 位文件 ID）判断，不按路径字符串：当前目录取原路径和跟随所有链接后的路径，各自再找项目根；候选 exe 的原路径、解析后路径和它的每个硬链接名字（`FindFirstFileNameW`），逐级向上比较祖先目录的身份，命中就拒绝（向上走到卷根为止，`\\?\UNC\server\share` 这类写法停在共享根，见 `internal/pathutil`）。这样 junction（两个方向）、`\\localhost\C$` 这类 UNC、`\\?\` 前缀、8.3 短名、尾随点都按同一个对象处理。npm 安装的 `claude.exe` 本来就有两个硬链接，所以不拒绝多硬链接，而是逐个检查名字；取不到身份或列不出名字时拒绝。
@@ -349,6 +359,10 @@ agent ──stdio──► obit mcp ──► mcpPaths（只收绝对路径；�
    - 共享的 MCP 注册用归属回执（schema 2）记录哪几家装过。旧版本写的回执标为 `legacy-unverified`，不当作可信归属；最后一家已知的 agent 卸载时保留注册并提示用户核对，显式重装（如 `obit init --mcp`）可以补全归属。
    - 旁注放在数据目录的 `integration-receipts/<路径摘要><原扩展名>`，其回执加 `.obituary-asset`；项目生成资产的回执为 `<路径摘要>.obituary-asset`。摘要算法与快捷方式一致，旁注按旧绝对路径求摘要，内容格式保持不变；全局共用同一套旁注协议。新旧位置一起预检，在数据目录中的 `.lock` 锁内复核正文与归属，持锁到全部提交。先提交新位置，再删除核实过的旧旁注和空锁；中断后重试继续迁移，无法证明归属的旧备份保留。已核实的生成文件不留相邻备份，项目中用户配置的编号备份放在 `integration-backups/<路径摘要>.bak[.编号]`。
 5. **开始菜单与桌面快捷方式**：归属回执放在数据目录的 `shortcut-receipts/<路径摘要>.obituary-asset`；摘要为绝对路径经 `pathutil.Abs`、`filepath.Clean` 和 ASCII 小写折叠后的 SHA-256。回执继续绑定快捷方式绝对路径、目标和内容摘要；包管理器或用户已有的快捷方式保持原样。新旧回执及快捷方式一起预检，在新回执旁的 `.lock` 锁内复核并按原来的原子写入协议提交。旧的相邻回执可只读识别，下一次写入先提交新回执，再删除核实过的旧回执；卸载移除已核实的快捷方式及回执。已核实的生成文件不留相邻备份，桌面与开始菜单只放 `.lnk`。未使用上述旁注协议的全局插件资产继续使用相邻回执和编号备份。
+6. **Windows 11 原生顶层右键菜单（`windows/shell-ext`）**：
+   - `windows/shell-ext/` 是独立的小型原生 C++20 COM DLL 项目（`filetomb-shell.dll`，纯 Win32/COM、静态 CRT `/MT`、零 WRL/ATL/外部依赖，分别构建 x64 与 arm64 产物并与 `obit.exe`/`obitd.exe` 同目录部署）。DLL 实现 `IExplorerCommand` + `IEnumExplorerCommand` + `IObjectWithSite`，暴露两个 CLSID（选中文件/文件夹与文件夹空白处），严守 Win11 现代菜单「1 层根项 → 1 层子菜单」上限，并通过 `com:SurrogateServer` 进程外托管在 `dllhost.exe` 中，崩溃不拖垮 `explorer.exe` 且升级无需重启资源管理器。
+   - **注册与降级策略**：Windows 11 且系统开启开发者模式（`AllowDevelopmentWithoutDevLicense = 1`）时，Go 侧（`internal/contextmenu`）将 `//go:embed` 嵌入的松散 `AppxManifest.xml` 与图标释放到 `%LOCALAPPDATA%\obituary\win11-shell\`，经原生 WinRT `PackageManager` 注册 Sparse Package（`FileTomb.ShellExtension`，`ExternalLocation` 指向安装目录），**免管理员 UAC** 直接启用一级顶层菜单，并自动清理经典壳层动词与 1.x 旧 `Obituary.*` 注册表项防止重复；未开开发者模式或 Windows 10 自动降级为经典 `FileTomb.*` 菜单（同时清理 1.x `Obituary.*`），在 CLI、`obit doctor` 和 GUI 设置页给出直达 `ms-settings:developers` 的引导。
+   - **防虚拟化与多选 IPC**：清单声明 `RegistryWriteVirtualization=disabled` / `FileSystemWriteVirtualization=disabled` 与 `AppListEntry="none"`，DLL 启动子进程时通过 `CreateProcessW` 传入 `CREATE_NO_WINDOW` 和 `PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY` Breakaway 强制脱离容器虚拟化，杜绝账本分裂；多选路径以 UTF-8 NUL 分隔经匿名管道传给 `obitd.exe --context-menu-stdin <obit.exe> <action>`，绕开 32 KB 命令行上限并 100% 复用 Go 侧 `contextmenu.Run` 与 WinRT Toast 逻辑。菜单文案在每次右键时动态读取 `HKCU\Software\FileTomb\Shell\Language` 与 `GetUserPreferredUILanguages`，切换语言无需重启资源管理器。
 
 ## 路径写法
 
@@ -408,7 +422,7 @@ POSIX 没有「在同一个源句柄上改名」，所以换一种做法：先�
 |---|---|
 | `store.json` | v18 热账本：条目、提议、自动登记回执（`autoReceipts`，可选字段，旧版本读写时丢掉不影响别的）、项目状态、策略、统计、待投递审计、容器与外部资源意图（`containerIntents` / `externalIntents`）、数据归属，以及墓地引用和完整安全索引；通过 `store.lock` 串行提交，经 `os.Root` 按目录句柄替换 |
 | `graveyard.<generation>.json` | 不可变墓地快照：`burials`、`restoreCleanups` 和 `parentChains` / `operations` / `origins` / `volumes` 去重表；由热账本的 `{generation,file,hash}` 引用，校验版本、DataID、generation 和 SHA-256 后才能使用 |
-| `store.v<版本>-<SHA-256>.json.bak` | 升级前的完整原字节；保留为回退证据，不覆盖不同内容。最新的一份一直保留；更早的满 30 天、且内容仍与名字里的哈希一致时，由 Tick 删除（数据目录不能下葬，所以讣告自己清理） |
+| `store.v<版本>-<SHA-256>.json.bak` | 升级前的完整原字节；保留为回退证据，不覆盖不同内容。最新的一份一直保留；更早的满 30 天、且内容仍与名字里的哈希一致时，由 Tick 删除（数据目录不能下葬，所以文件墓碑自己清理） |
 | `audit.jsonl` | 审计日志（`obit log`） |
 | `trusted_rules.json` | 已信任的 `.obitrules` 及其 SHA-256（版本 2，键是真实长名；版本 1 的旧键丢掉了大小写，无法证明对应哪个文件，所以一律当作未信任，提示 `trust store format was upgraded; review the rules and run obit trust again`；下一次 trust / untrust 写成版本 2） |
 | `graveyard\` | 这块盘的墓地：坟墓目录，以及正在下葬或复活的那几个的清单 `*.json` |
@@ -456,8 +470,8 @@ POSIX 没有「在同一个源句柄上改名」，所以换一种做法：先�
 
 ## 运行器
 
-- **定时任务**（默认，`obit daemon enable`）：任务计划程序里的隐藏任务 `Obituary Runner`，桌面版启用受监督托盘后每小时运行一次 `obitd --once --home … --config-dir …`，无托盘版本仍每 5 分钟运行；两者都在登录时运行。用 XML 定义（UTF-16 带 BOM，描述只用 ASCII，因为 `schtasks /Query /XML` 按控制台代码页输出），用电池时也运行，错过的会补跑，已有一个在跑时不重复启动。
-- **macOS / Linux**：桌面版的 launchd 用户代理使用 `StartInterval=3600`，systemd 用户单元使用 `OnCalendar=hourly`；无托盘版本仍为 5 分钟，均保留补跑。它们都运行同样的 `obitd --once --home … --config-dir …`。文件头带讣告的所有者标记，被别人改过或不是讣告写的就保留不动、只报告。
+- **定时任务**（默认，`obit daemon enable`）：任务计划程序里的隐藏任务 `Obituary Runner`（保留 1.x 任务名以确保升级无缝接管），桌面版启用受监督托盘后每小时运行一次 `obitd --once --home … --config-dir …`，无托盘版本仍每 5 分钟运行；两者都在登录时运行。用 XML 定义（UTF-16 带 BOM，描述只用 ASCII，因为 `schtasks /Query /XML` 按控制台代码页输出），用电池时也运行，错过的会补跑，已有一个在跑时不重复启动。
+- **macOS / Linux**：桌面版的 launchd 用户代理使用 `StartInterval=3600`，systemd 用户单元使用 `OnCalendar=hourly`；无托盘版本仍为 5 分钟，均保留补跑。它们都运行同样的 `obitd --once --home … --config-dir …`。文件头带文件墓碑的所有者标记，被别人改过或不是文件墓碑写的就保留不动、只报告。
 - **桌面常驻**（`--resident`）：Windows 的非提权登录任务运行 `obitd --supervise`，执行时限为 `PT0S`，监督任务自身只在启动失败时按 1 分钟、最多 3 次重试；监督进程持有托盘子进程句柄并等待。macOS 的托盘 LaunchAgent 用 `SuccessfulExit=false` 和 60 秒节流，Linux 图形会话用 `Restart=on-failure`、60 秒重试和系统限流的用户服务，无图形 user manager 时保留 XDG 登录启动项。主动退出不触发重试，异常后由控制者重新启动；同一数据目录 15 分钟内第三次异常后不再启动业务进程。独立清理不依赖托盘。常驻内部仍每 5 分钟全量对账。
 - **常驻只靠事件醒来，不轮询**：它等数据目录的文件变化（`store.json`、`obitd.stop`、`obitd.paused`、`update.json`）、下一个到期时间和 5 分钟的全量对账。一串连续的提交（agent 一口气写很多文件）合并成一步：安静 300 毫秒再处理，最多推迟 2 秒。每一步先记下 `store.json` 的修改时间再读账本，修改时间没变的事件（包括这一步自己提交引起的）不再唤醒；Windows 丢了事件（缓冲溢出）就按有变化处理，不退出。hook 因账本忙而排队的写入只做回放，不跑整轮 Tick。托盘菜单直接用这一步读到的账本，不再另读。托盘图标的显示开关监听配置目录，`config.toml` 变了才重读。文件夹策略的监视（`internal/watch`）只监视策略文件夹本身、不递归；账本提交只重新核对策略有没有变，文件夹里的事件才重新扫描文件夹，两种事件同样合并。
 - **常驻的软内存上限随账本变大。** 解码一次账本产生的垃圾必须放得进上限，否则回收器连续运行（运行时把它限制在一半 CPU），同一次解码要慢三到四倍。上限是 `store.json` 大小的 64 倍，下限 32 MiB、上限 512 MiB；启动时和每一步都重新核对，只在大小档位变了才调用运行时。
@@ -466,12 +480,12 @@ POSIX 没有「在同一个源句柄上改名」，所以换一种做法：先�
 - **兜底**：登记、批准、`mktemp`、`rules apply`、`bury` 成功后调用 `cmdutil.EnsureDaemon`：有常驻进程在服务这个数据目录，或定时任务的 `--home` 正好是它（`ScheduleServes`，用和 obitd 相同的参数解析），就什么都不做；否则临时起一个常驻进程。`--json` 模式下不往 stderr 写提示。
 - **启动时的资源管理器判断很便宜。** Cobra 的双击检查要把系统进程列表枚举两遍才读出父进程的名字（单跑约 24 毫秒，竞争时更多）。`cmdutil.SkipExplorerCheck` 先向内核问父进程的映像名：确定不是 `explorer.exe` 才关掉 Cobra 的检查；是、或查不出，就由 Cobra 照旧判断，所以无参数双击的行为不变，所有命令（含 hook）都不再付这笔开销。
 - 所有子进程都带 `CREATE_NO_WINDOW`，后台永远不弹黑框；`obitd.exe` 必须用 `-ldflags=-H=windowsgui` 构建。
-- `obit doctor` 只读地检查以上所有环节（PATH、obitd、运行器、两家集成、数据目录权限、账本、信任存储、hook 日志、配置），每项给出 PASS / INFO / WARN / FAIL，有 FAIL 时退出码 1。终端默认只打印精简结论（按类别归并成一类一行，出问题的类别写最严重一项的原因和一条修复），完整内容写进数据目录 `reports/` 下自包含的 HTML 报告，用讣告自己的寿命机制保留 1 天，到期下葬；`--verbose` 打印逐项文字版（不写报告），`--open` 用系统浏览器打开报告，`--json` 的内容和退出码不变。`reports/` 在受保护的数据目录里，Guard 的 `Exempt` 只放行它里面的文件（文件夹本身和数据目录的其余部分照旧拒绝）；账本写不进去时刚写的报告会被删掉，数据目录不存在时不替报告创建它。
+- `obit doctor` 只读地检查以上所有环节（PATH、obitd、运行器、两家集成、数据目录权限、账本、信任存储、hook 日志、配置），每项给出 PASS / INFO / WARN / FAIL，有 FAIL 时退出码 1。终端默认只打印精简结论（按类别归并成一类一行，出问题的类别写最严重一项的原因和一条修复），完整内容写进数据目录 `reports/` 下自包含的 HTML 报告，用文件墓碑自己的寿命机制保留 1 天，到期下葬；`--verbose` 打印逐项文字版（不写报告），`--open` 用系统浏览器打开报告，`--json` 的内容和退出码不变。`reports/` 在受保护的数据目录里，Guard 的 `Exempt` 只放行它里面的文件（文件夹本身和数据目录的其余部分照旧拒绝）；账本写不进去时刚写的报告会被删掉，数据目录不存在时不替报告创建它。
 - Windows 的 `context-menu` 检查核对完整注册树（含命令、当前程序路径和归属清单）。整套标签与当前界面同语言时是 PASS；仅整套标签为另一种支持的语言时是 INFO，`--json` 的 `installation` 为 `label-language-mismatch`。菜单仍能用，用户可运行 `obit init --context-menu --yes` 刷新标签；doctor 和升级都不改写菜单。标签混用、陌生或注册内容不符仍是 WARN，完全未安装是 INFO。
 
 ### Windows 定时任务迁移
 
-旧五分钟任务由已知的完整 XML 模板识别，而不是凭任务名或动作。只有原本随安装时间变化的 `TimeTrigger/StartBoundary` 不参与匹配；它的时区、精度和具体时间不影响归属判断。执行账号必须是当前用户（SID 或账号名），动作必须绑定本次的程序、数据目录和配置目录。禁用、提权、额外动作或触发器、重复周期、电池策略、执行时限、重试等任何其他差异都保留，不强制覆盖，独立清理继续使用原频率并由 doctor 报出差异。完整匹配的任务在 `obit daemon enable` 或升级后的首次调度安装时自动迁移到桌面版的一小时定义；迁移前保存系统导出的原文 `obitd.runner-before-migration.xml`，复读未变后替换并回读核对。原任务不存在时才能从快照恢复；恢复前必须确认当前仍是讣告生成的定义，恢复后逐字核对系统导出，包括原来的首次触发时间。不同内容的同名任务和先前快照都不覆盖。
+旧五分钟任务由已知的完整 XML 模板识别，而不是凭任务名或动作。只有原本随安装时间变化的 `TimeTrigger/StartBoundary` 不参与匹配；它的时区、精度和具体时间不影响归属判断。执行账号必须是当前用户（SID 或账号名），动作必须绑定本次的程序、数据目录和配置目录。禁用、提权、额外动作或触发器、重复周期、电池策略、执行时限、重试等任何其他差异都保留，不强制覆盖，独立清理继续使用原频率并由 doctor 报出差异。完整匹配的任务在 `obit daemon enable` 或升级后的首次调度安装时自动迁移到桌面版的一小时定义；迁移前保存系统导出的原文 `obitd.runner-before-migration.xml`，复读未变后替换并回读核对。原任务不存在时才能从快照恢复；恢复前必须确认当前仍是文件墓碑生成的定义，恢复后逐字核对系统导出，包括原来的首次触发时间。不同内容的同名任务和先前快照都不覆盖。
 
 ### 更新
 
@@ -483,7 +497,7 @@ POSIX 没有「在同一个源句柄上改名」，所以换一种做法：先�
 
 安装方式按程序路径判断 Scoop、WinGet、Homebrew，脚本安装由同目录的 `.obituary-install.json` 标识。GUI 的 `Update` 只读检查缓存和上次升级结果；有新正式版时才可执行升级；手动安装满足下面的条件时同样可以，否则给出发布页和不满足的那一条。包管理器用固定参数列表调用，脚本安装只用 HTTPS 从目标 tag 下载（镜像安装先试镜像的同版本目录，取不到再试 GitHub 的 tag，归档仍由脚本按原渠道下载和校验）。查询新版本不会自动启动升级。
 
-**手动安装的原地升级。** 没有安装回执、也不在 Scoop / WinGet / Homebrew 路径下的安装（`DetectChannel` 仍返回 `other`，统计里的渠道名不变）满足下面全部条件才算 `manual`，由 `update.Inspect` / `update.Review` 判断并给出不满足的那一条（`dev` / `platform` / `bundle` / `files` / `write`，窗口逐条翻译）：运行的是正式发布版（开发和本地构建不行）；这个系统和架构有发布包；不在 `.app` 包里；发布包里讣告自己的全部程序（Windows amd64 是 `obit.exe`、`obitd.exe`、`obit-gui.exe`，arm64 没有窗口，macOS / Linux 是 `obit`、`obitd`）都在运行程序所在的目录且是普通文件（链接、目录、被改名的运行程序都不行）；当前用户能在该目录建文件（建一个自己命名的探测文件再删掉，不需要管理员权限）。只有存在新版本时才探测目录，窗口每次打开不会碰它。
+**手动安装的原地升级。** 没有安装回执、也不在 Scoop / WinGet / Homebrew 路径下的安装（`DetectChannel` 仍返回 `other`，统计里的渠道名不变）满足下面全部条件才算 `manual`，由 `update.Inspect` / `update.Review` 判断并给出不满足的那一条（`dev` / `platform` / `bundle` / `files` / `write`，窗口逐条翻译）：运行的是正式发布版（开发和本地构建不行）；这个系统和架构有发布包；不在 `.app` 包里；发布包里文件墓碑自己的全部程序（Windows amd64 是 `obit.exe`、`obitd.exe`、`obit-gui.exe`，arm64 没有窗口，macOS / Linux 是 `obit`、`obitd`）都在运行程序所在的目录且是普通文件（链接、目录、被改名的运行程序都不行）；当前用户能在该目录建文件（建一个自己命名的探测文件再删掉，不需要管理员权限）。只有存在新版本时才探测目录，窗口每次打开不会碰它。
 
 这个目录是共用的（可能在 PATH 上，里面有别的工具），所以不用安装脚本（它写回执、改 PATH 和开始菜单），由 `plan.installManual` 自己做，只动发布包里的那几个程序：先从 GitHub 取 `checksums.txt`（10 秒内没有任何响应才改用国内镜像；HTTP 错误是 GitHub 的回答，不回退），再从同一处下载归档（上限 256 MiB，重定向只许 HTTPS），按 `checksums.txt` 里唯一的一行核对 SHA-256，核对之后才解包。只取归档顶层名字与程序完全相同的条目，以 `O_EXCL` 写进目录旁的 `.obituary-update-XXXX/new`（同一个卷，改名不会变成复制），其余条目一概忽略。这一阶段窗口还开着：助手把进度写进 `update-progress.json`，窗口轮询，到 `ready`（下载和核对都完成、还没动任何文件）才自己退出；失败时窗口保持打开并显示原因，助手不会再重开第二个窗口。之后助手等窗口退出、核对当前安装版本、停常驻进程，把旧程序逐个改名到 `old/`，再把新程序改名进目录，用新的 `obit --version` 确认版本。版本不对或新程序起不来，按相反顺序改名回去（整体回滚，错误里写明）；回滚本身失败时保留 `old/`，错误里写出位置，且不给它寿命。成功或回滚后，`.obituary-update-XXXX` 经 `ApplyHooks.Retire` 以 1 天寿命登记（等同 `obit mark … 1d`），到期下葬、可以复活。不删除任何文件，不写回执，目录里的其他东西不碰。`OBIT_UPDATE_BASE_URL` 只在是回环地址的 HTTP 时才改变下载源（与 `install.ps1 -BaseUrl` 的本机快照服务器同一例外），供端到端测试使用。
 
@@ -499,7 +513,7 @@ Windows 的 `ApplyUpdate` 和 `obit update --apply` 都从 2 小时寿命的临�
 
 - **隔离**：每个测试包的 `TestMain` 调用 `testenv.Main`：把数据目录、配置目录、主目录、`~/.claude`、`~/.codex`、临时目录都指到一次性目录；清掉继承来的所有 `GIT_*` 变量，换上专用的全局 gitconfig，设 `GIT_CEILING_DIRECTORIES`，让测试仓库不会被外层仓库吞掉。
 - **子进程注册表隔离**：Windows 上 `testenv.Main` 为每个测试进程创建独立的 HKCU 键，统一设置 `OBIT_TEST_REGISTRY_ROOT`；真实程序子进程把右键菜单和开机启动分别写进该根的 `Classes`、`Run`。变量必须以 `Software\obituary-test-` 开头，后续各段只接受 ASCII 字母、数字、连字符和下划线；空值、空段、点段和其他位置都报错。嵌套测试进程在父进程的根下分配独立子键，退出时只清理本次创建的键；崩溃测试故意终止的子进程也由父根清理兜底，显式注册表夹具同样属于本进程根；进程内 Run 测试仍用内存实现。快捷方式沿用 `OBIT_START_MENU_DIR`、`OBIT_USER_HOME` 的目录隔离。
-- **真实桌面集成只读防线**：`testenv.Main` 在测试前后比较真实 Classes 下三类 `shell\Obituary.*`、`Obituary.ContextMenu` 及其 `AppUserModelId` 的完整树（包括空键、值类型和原始值）、真实 Run 中 `Obituary-` 前缀值、已知文件夹 API 返回的开始菜单和桌面「讣告 Obituary.lnk」的存在性、大小、修改时间。读取失败或出现变化就让测试失败并列出位置；快照从不修复或删除真实内容。
+- **真实桌面集成只读防线**：`testenv.Main` 在测试前后比较真实 Classes 下三类 `shell\FileTomb.*` / `shell\Obituary.*`、`FileTomb.ContextMenu` / `Obituary.ContextMenu` 及其 `AppUserModelId`、`HKCU\Software\FileTomb\Shell`、Win11 Sparse Package（`FileTomb.ShellExtension`）的完整树（包括空键、值类型和原始值）、真实 Run 中 `Obituary-` 前缀值、已知文件夹 API 返回的开始菜单和桌面「文件墓碑 FileTomb.lnk」（及旧版「讣告 Obituary.lnk」）的存在性、大小、修改时间。读取失败或出现变化就让测试失败并列出位置；快照从不修复或删除真实内容。
 - **不漏到真实卷根**：`testenv.Main` 在测试前后比较 TEMP 所在卷根 `.obituary\graveyard` 下的顶层条目（账本键目录，以及 `<键>.owner`、`.owner.lock` 这类文件），多出新条目就让测试失败。
 - **源码扫描**：`userdirs` 里的测试解析所有非测试源码，任何别处读 `LOCALAPPDATA`、`USERPROFILE`、`os.UserHomeDir` 之类的地方都要列进豁免表，并写明理由；豁免不再被用到也会报错。
 - **真 Git、真文件 ID**：自动登记的测试跑在真实的临时 Git 仓库里，`core` 的测试用真实文件 ID。真实回收站和真实任务计划的测试默认跳过，要设 `OBIT_TEST_RECYCLE=1` / `OBIT_TEST_SCHEDULER=1`。
@@ -507,7 +521,7 @@ Windows 的 `ApplyUpdate` 和 `obit update --apply` 都从 2 小时寿命的临�
 
 ## 不做的事
 
-- **不校验 hook 脚本。** 讣告的 hook 直接调用二进制，没有脚本可以被改，`obit doctor` 只核对配置里的命令是不是当前版本。
+- **不校验 hook 脚本。** 文件墓碑的 hook 直接调用二进制，没有脚本可以被改，`obit doctor` 只核对配置里的命令是不是当前版本。
 - **不主动弹通知。** 想看就查询（`obit list`、`obit stats`、`obit doctor`），到期预告只出现在 agent 的会话开头。M6 起有一个常驻托盘图标（2026-11-09 定），它只安静地待着，不推送。
 
 ### macOS / Linux 文件夹策略的普通文件
