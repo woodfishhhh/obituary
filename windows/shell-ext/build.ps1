@@ -42,7 +42,12 @@ function Find-Tool([string]$name, [string[]]$extraDirs = @()) {
     return $null
 }
 
-$mingwHints = @("D:\programs\mingw\bin", "C:\msys64\ucrt64\bin", "C:\mingw64\bin")
+$mingwHints = @()
+$customMingwBin = [Environment]::GetEnvironmentVariable("MINGW_BIN")
+if (-not [string]::IsNullOrWhiteSpace($customMingwBin)) {
+    $mingwHints += ($customMingwBin -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+}
+$mingwHints += @("C:\msys64\ucrt64\bin", "C:\mingw64\bin")
 
 $selectedCompiler = $Compiler
 if ($selectedCompiler -eq "auto") {

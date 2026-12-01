@@ -91,7 +91,7 @@ if traypid=$(pgrep -xo obitd); then
   ui -e "${tray}click menu bar item 1 of last menu bar"
   sleep 1
   snap tray-menu
-  ui -e "${tray}click menu item \"Open Obituary\" of menu 1 of menu bar item 1 of last menu bar"
+  ui -e "${tray}click menu item \"Open FileTomb\" of menu 1 of menu bar item 1 of last menu bar"
   sleep 2
   pgrep -lx obit-gui
   snap tray-opened-window

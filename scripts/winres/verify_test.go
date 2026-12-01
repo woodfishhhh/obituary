@@ -239,6 +239,22 @@ func TestCheckShellExtInZipDetectsCorruptOrMissingEntry(t *testing.T) {
 	}
 }
 
+func TestCheckArchiveShellExtsRejectsMissingDLL(t *testing.T) {
+	icon, err := os.ReadFile("../../internal/tray/obituary.ico")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dist := t.TempDir()
+	archive := filepath.Join(dist, "obituary_2.0.0_windows_amd64.zip")
+	if err := writeTestZip(archive, map[string][]byte{"obit.exe": []byte("stub")}); err != nil {
+		t.Fatal(err)
+	}
+	err = checkArchiveShellExts("../..", dist, "2.0.0", icon)
+	if err == nil || !strings.Contains(err.Error(), shellExtName) {
+		t.Fatalf("expected missing %s error, got %v", shellExtName, err)
+	}
+}
+
 func writeTestZip(path string, files map[string][]byte) error {
 	f, err := os.Create(path)
 	if err != nil {

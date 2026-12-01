@@ -26,7 +26,7 @@ else
   sample="$HOME/Downloads/Sample.txt"; touch "$sample"
   tag=com.apple.metadata:_kMDItemUserTags
   xattr -wx "$tag" "$(python3 -c "import plistlib;print(plistlib.dumps([\"work\n6\"],fmt=plistlib.FMT_BINARY).hex())")" "$sample"
-  workflow="$HOME/Library/Services/Add to Obituary · 7 days.workflow"
+  workflow="$HOME/Library/Services/Add to FileTomb · 7 days.workflow"
   plutil -lint "$workflow/Contents/Info.plist" "$workflow/Contents/document.wflow"
   # Services lookup uses the login home, even when the app under test has its own home.
   mkdir -p "$login_home/Library/Services"; ln -s "$workflow" "$login_home/Library/Services/${workflow##*/}"

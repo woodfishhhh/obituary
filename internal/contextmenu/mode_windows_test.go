@@ -3,9 +3,13 @@
 package contextmenu
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -14,12 +18,15 @@ import (
 )
 
 type fakeSparseBackend struct {
-	pkgs     map[string]SparsePackageInfo
-	regCalls int
-	remCalls int
-	regErr   error
-	lastMan  string
-	lastExt  string
+	pkgs      map[string]SparsePackageInfo
+	findCalls int
+	regCalls  int
+	remCalls  int
+	findErr   error
+	regErr    error
+	remErr    error
+	lastMan   string
+	lastExt   string
 }
 
 func newFakeSparseBackend() *fakeSparseBackend {
@@ -27,6 +34,10 @@ func newFakeSparseBackend() *fakeSparseBackend {
 }
 
 func (f *fakeSparseBackend) Find(name, publisher string) ([]SparsePackageInfo, error) {
+	f.findCalls++
+	if f.findErr != nil {
+		return nil, f.findErr
+	}
 	var out []SparsePackageInfo
 	for _, pkg := range f.pkgs {
 		if pkg.Name == name && pkg.Publisher == publisher {
@@ -57,13 +68,18 @@ func (f *fakeSparseBackend) Register(manifestPath, externalLocation string) (Spa
 
 func (f *fakeSparseBackend) Remove(fullName string) error {
 	f.remCalls++
+	if f.remErr != nil {
+		return f.remErr
+	}
 	delete(f.pkgs, fullName)
 	return nil
 }
 
 type fakeShellLang struct {
-	value   string
-	deleted bool
+	value     string
+	deleted   bool
+	writeErr  error
+	deleteErr error
 }
 
 func newTestPlatform(t *testing.T, isWin11, devMode, dllPresent bool, backend *fakeSparseBackend, shellLang *fakeShellLang) (windowsPlatform, string) {
@@ -79,11 +95,17 @@ func newTestPlatform(t *testing.T, isWin11, devMode, dllPresent bool, backend *f
 			return shellLang.value, nil
 		},
 		writeShellLang: func(v string) error {
+			if shellLang.writeErr != nil {
+				return shellLang.writeErr
+			}
 			shellLang.value = v
 			shellLang.deleted = false
 			return nil
 		},
 		deleteShellLang: func() error {
+			if shellLang.deleteErr != nil {
+				return shellLang.deleteErr
+			}
 			shellLang.value = ""
 			shellLang.deleted = true
 			return nil
@@ -434,6 +456,232 @@ func TestCleanupSparseDirRemovesEmptySystemMetadataAndPreservesUserFiles(t *test
 			t.Fatalf("expected user file inside metadata dir to be preserved: %v", err)
 		}
 	})
+
+	t.Run("refuses_unexpected_basename", func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "other-dir")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		manifest := filepath.Join(dir, "AppxManifest.xml")
+		if err := os.WriteFile(manifest, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := cleanupSparseDir(dir); err == nil {
+			t.Fatal("expected error for unexpected basename")
+		}
+		if _, err := os.Stat(manifest); err != nil {
+			t.Fatalf("file in unexpected dir was removed: %v", err)
+		}
+	})
+
+	t.Run("refuses_regular_file", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), sparseDirName)
+		if err := os.WriteFile(file, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := cleanupSparseDir(file); err == nil {
+			t.Fatal("expected error for regular file")
+		}
+		if _, err := os.Stat(file); err != nil {
+			t.Fatalf("regular file was removed: %v", err)
+		}
+	})
+
+	t.Run("refuses_directory_junction", func(t *testing.T) {
+		root := t.TempDir()
+		target := filepath.Join(root, "real-target")
+		if err := os.Mkdir(target, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		victim := filepath.Join(target, "AppxManifest.xml")
+		if err := os.WriteFile(victim, []byte("do-not-delete"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		junction := filepath.Join(root, sparseDirName)
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", junction, target).CombinedOutput(); err != nil {
+			t.Fatalf("mklink /J failed: %v (%s)", err, out)
+		}
+		t.Cleanup(func() { _ = os.Remove(junction) })
+		if err := cleanupSparseDir(junction); err == nil {
+			t.Fatal("expected error when sparse dir is a junction")
+		}
+		if _, err := os.Stat(victim); err != nil {
+			t.Fatalf("file behind junction was deleted: %v", err)
+		}
+	})
+}
+
+func TestNonWin11SkipsSparseBackendFind(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "obit.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := &lockedRegistry{trees: map[string]Tree{}}
+	be, sl := newFakeSparseBackend(), &fakeShellLang{}
+	be.findErr = errors.New("AppX Deployment Service disabled")
+	p, _ := newTestPlatform(t, false, false, true, be, sl)
+
+	st, err := inspectWindowsMenuWith(reg, exe, i18n.English, nil, p)
+	if err != nil || st.Installed || st.IsWindows11 || be.findCalls != 0 {
+		t.Fatalf("inspect on non-Win11: st=%+v err=%v findCalls=%d", st, err, be.findCalls)
+	}
+	plan, err := planWindowsMenuWith(reg, exe, false, i18n.English, p)
+	if err != nil || plan.TargetMode != MenuModeClassic || be.findCalls != 0 {
+		t.Fatalf("plan install on non-Win11: plan=%+v err=%v findCalls=%d", plan, err, be.findCalls)
+	}
+	if _, err := plan.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	langPlan, err := planWindowsLanguageWith(reg, exe, "zh-CN", i18n.Chinese, p)
+	if err != nil || langPlan.TargetMode != MenuModeClassic || !langPlan.Pending() || be.findCalls != 0 {
+		t.Fatalf("plan language on non-Win11: plan=%+v err=%v findCalls=%d", langPlan, err, be.findCalls)
+	}
+	uninstallPlan, err := planWindowsMenuWith(reg, exe, true, i18n.English, p)
+	if err != nil || uninstallPlan.TargetMode != MenuModeNone || be.findCalls != 0 {
+		t.Fatalf("plan uninstall on non-Win11: plan=%+v err=%v findCalls=%d", uninstallPlan, err, be.findCalls)
+	}
+}
+
+func TestWindowsMenuPlanApplyEarlyFailureReceipt(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "obit.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("register_failure_preserves_full_remaining_queue", func(t *testing.T) {
+		reg := &lockedRegistry{trees: map[string]Tree{}}
+		seedLegacy1xRegistration(t, reg, exe, i18n.English)
+		be, sl := newFakeSparseBackend(), &fakeShellLang{}
+		be.regErr = errors.New("developer mode disabled")
+		p, _ := newTestPlatform(t, true, true, true, be, sl)
+
+		plan, err := planWindowsMenuWith(reg, exe, false, i18n.English, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantRemaining := plan.plannedKeys()
+		receipt, err := plan.Apply()
+		if err == nil {
+			t.Fatal("expected register error")
+		}
+		if len(receipt.Applied) != 0 || !reflect.DeepEqual(receipt.Remaining, wantRemaining) {
+			t.Fatalf("register failure receipt: applied=%v remaining=%v want=%v", receipt.Applied, receipt.Remaining, wantRemaining)
+		}
+	})
+
+	t.Run("shell_language_write_failure_reports_applied_and_remaining", func(t *testing.T) {
+		reg := &lockedRegistry{trees: map[string]Tree{}}
+		seedLegacy1xRegistration(t, reg, exe, i18n.English)
+		be, sl := newFakeSparseBackend(), &fakeShellLang{writeErr: errors.New("registry write denied")}
+		p, _ := newTestPlatform(t, true, true, true, be, sl)
+
+		plan, err := planWindowsMenuWith(reg, exe, false, i18n.English, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := plan.plannedKeys()
+		receipt, err := plan.Apply()
+		if err == nil {
+			t.Fatal("expected shell language write error")
+		}
+		if !reflect.DeepEqual(receipt.Applied, keys[:1]) || !reflect.DeepEqual(receipt.Remaining, keys[1:]) {
+			t.Fatalf("shell write failure receipt: applied=%v remaining=%v keys=%v", receipt.Applied, receipt.Remaining, keys)
+		}
+	})
+
+	t.Run("remove_and_shell_delete_failures_report_exact_remaining", func(t *testing.T) {
+		reg := &lockedRegistry{trees: map[string]Tree{}}
+		be, sl := newFakeSparseBackend(), &fakeShellLang{}
+		p, _ := newTestPlatform(t, true, true, true, be, sl)
+		installPlan, err := planWindowsMenuWith(reg, exe, false, i18n.English, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := installPlan.Apply(); err != nil {
+			t.Fatal(err)
+		}
+
+		be.remErr = errors.New("remove failed")
+		uninstallPlan, err := planWindowsMenuWith(reg, exe, true, i18n.English, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := uninstallPlan.plannedKeys()
+		receipt, err := uninstallPlan.Apply()
+		if err == nil || len(receipt.Applied) != 0 || !reflect.DeepEqual(receipt.Remaining, keys) {
+			t.Fatalf("remove failure receipt: err=%v applied=%v remaining=%v keys=%v", err, receipt.Applied, receipt.Remaining, keys)
+		}
+
+		be.remErr = nil
+		sl.deleteErr = errors.New("delete shell key failed")
+		receipt, err = uninstallPlan.Apply()
+		if err == nil || !reflect.DeepEqual(receipt.Applied, keys[:1]) || !reflect.DeepEqual(receipt.Remaining, keys[1:]) {
+			t.Fatalf("shell delete failure receipt: err=%v applied=%v remaining=%v keys=%v", err, receipt.Applied, receipt.Remaining, keys)
+		}
+	})
+}
+
+func TestAppxManifestTemplatesStayIdentical(t *testing.T) {
+	assetPath := filepath.Join("assets", "AppxManifest.xml.tmpl")
+	shellExtPath := filepath.Join("..", "..", "windows", "shell-ext", "manifest", "AppxManifest.xml.tmpl")
+	assetBytes, err := os.ReadFile(assetPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", assetPath, err)
+	}
+	shellExtBytes, err := os.ReadFile(shellExtPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", shellExtPath, err)
+	}
+	embeddedBytes, err := sparseAssetsFS.ReadFile("assets/AppxManifest.xml.tmpl")
+	if err != nil {
+		t.Fatalf("read embedded manifest: %v", err)
+	}
+	if !bytes.Equal(assetBytes, shellExtBytes) {
+		t.Fatalf("manifest templates drifted: %s (%d bytes) != %s (%d bytes)", assetPath, len(assetBytes), shellExtPath, len(shellExtBytes))
+	}
+	if !bytes.Equal(assetBytes, embeddedBytes) {
+		t.Fatalf("embedded manifest template differs from %s", assetPath)
+	}
+}
+
+func TestWin11AUMIDLanguageMismatchIsInfoNotRepair(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "obit.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reg := &lockedRegistry{trees: map[string]Tree{}}
+	be, sl := newFakeSparseBackend(), &fakeShellLang{}
+	p, _ := newTestPlatform(t, true, true, true, be, sl)
+
+	installPlan, err := planWindowsMenuWith(reg, exe, false, i18n.Chinese, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installPlan.Apply(); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate `obit config --language en` updating only HKCU\Software\FileTomb\Shell\Language.
+	sl.value = "en"
+	st, err := inspectWindowsMenuWith(reg, exe, i18n.English, i18n.NewLocalizer(i18n.English), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode != MenuModeWin11TopLevel || !st.Installed || st.Current || !st.LabelLanguageMismatch {
+		t.Fatalf("expected LabelLanguageMismatch=true, got %+v", st)
+	}
+	if !strings.Contains(st.Detail, "Menu labels are in Chinese; the interface is in English.") {
+		t.Fatalf("unexpected mismatch detail: %q", st.Detail)
+	}
+
+	// Missing AUMID is a real repair issue, not a language mismatch.
+	delete(reg.trees, `AppUserModelId\`+AppID)
+	broken, err := inspectWindowsMenuWith(reg, exe, i18n.English, nil, p)
+	if err != nil || broken.LabelLanguageMismatch || broken.Current {
+		t.Fatalf("missing AUMID must not set LabelLanguageMismatch: %+v %v", broken, err)
+	}
 }
 
 func TestWinRTFindPackagesReadOnlySmoke(t *testing.T) {

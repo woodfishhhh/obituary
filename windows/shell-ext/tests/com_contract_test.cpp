@@ -602,6 +602,39 @@ void TestSitePropagationAndVirtualItems(const std::wstring& dll_path) {
     ++g_ctx.passed;
 }
 
+void TestContainerOverflowGuards() {
+    constexpr size_t kSizeMax = static_cast<size_t>(-1);
+    const volatile size_t near_max_chars = ByteStr::kMaxChars - 16u;
+
+    ByteStr bytes;
+    EXPECT_TRUE(!bytes.Reserve(kSizeMax));
+    EXPECT_TRUE(!bytes.Reserve(ByteStr::kMaxChars + 1u));
+    EXPECT_TRUE(!bytes.Resize(kSizeMax));
+    EXPECT_TRUE(!bytes.AppendRepeat(kSizeMax, 'a'));
+    EXPECT_TRUE(!bytes.AppendRepeat(kSizeMax - 1u, 'a'));
+    EXPECT_TRUE(bytes.Assign("abc"));
+    EXPECT_TRUE(!bytes.AppendRepeat(kSizeMax - 2u, 'x'));
+    EXPECT_TRUE(!bytes.AppendRepeat((kSizeMax / 2u) + 16u, 'x'));
+    // Exercises the doubling loop cap without overflowing or hanging.
+    EXPECT_TRUE(!bytes.AppendRepeat(near_max_chars, 'x'));
+    EXPECT_TRUE(bytes.View() == "abc");
+
+    WideStr wide;
+    EXPECT_TRUE(!wide.Reserve(kSizeMax));
+    EXPECT_TRUE(!wide.Reserve(WideStr::kMaxChars + 1u));
+    EXPECT_TRUE(wide.Assign(L"ok"));
+    EXPECT_TRUE(!wide.AppendRepeat(WideStr::kMaxChars, L'z'));
+    EXPECT_EQ_WSTR(wide.View(), L"ok");
+
+    OwnedVec<int> vec;
+    EXPECT_TRUE(!vec.Reserve(kSizeMax));
+    EXPECT_TRUE(!vec.Reserve(OwnedVec<int>::kMaxCap + 1u));
+    EXPECT_TRUE(!vec.Resize(kSizeMax));
+    EXPECT_TRUE(vec.PushBack(42));
+    EXPECT_TRUE(vec.Size() == 1u && vec[0] == 42);
+    ++g_ctx.passed;
+}
+
 void TestLauncherFormattingAndLargeEncoding() {
     EXPECT_TRUE(launcher::IsAllowedAction(L"1d"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"7d"));
@@ -801,6 +834,7 @@ int wmain() {
     run("TestDynamicBilingualMenusAndIcon", [&] { TestDynamicBilingualMenusAndIcon(dll_path); });
     run("TestEnumeratorContract", [&] { TestEnumeratorContract(dll_path); });
     run("TestSitePropagationAndVirtualItems", [&] { TestSitePropagationAndVirtualItems(dll_path); });
+    run("TestContainerOverflowGuards", [&] { TestContainerOverflowGuards(); });
     run("TestLauncherFormattingAndLargeEncoding", [&] { TestLauncherFormattingAndLargeEncoding(); });
     run("TestEndToEndPipeAndComInvoke", [&] { TestEndToEndPipeAndComInvoke(dir); });
 

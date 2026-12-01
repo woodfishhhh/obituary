@@ -38,6 +38,7 @@ def run(exe, root):
     for path in sorted((xdg/"kio/servicemenus").glob("obituary-*.desktop")):
         cfg = configparser.ConfigParser(interpolation=None)
         cfg.read(path, encoding="utf-8")
+        assert cfg["Desktop Entry"].get("X-KDE-Submenu") == "FileTomb", (path, cfg["Desktop Entry"].get("X-KDE-Submenu"))
         menus.append((cfg["Desktop Entry"], cfg["Desktop Action obituary"]))
     def actions(kinds): return [a for entry,a in menus if matches(entry,kinds)]
     file, directory = "text/plain", "inode/directory"
@@ -45,7 +46,7 @@ def run(exe, root):
     for name, kinds in [("background", [directory]), ("one selected folder", [directory]), ("no URLs", [])]:
         available = actions(kinds)
         assert not available, (name, [a["Name"] for a in available])
-    labels = {"Add to Obituary · 1 day", "Add to Obituary · 7 days", "Add to Obituary · 30 days", "Bury now (recoverable)", "Resurrect the most recent burial"}
+    labels = {"Add to FileTomb · 1 day", "Add to FileTomb · 7 days", "Add to FileTomb · 30 days", "Bury now (recoverable)", "Resurrect the most recent burial"}
     for kinds,expected in [([file], labels), ([file,file], labels), ([file,directory], labels), ([directory,directory], labels | {"Set folder policy"})]:
         eligible = [a["Name"] for a in actions(kinds)]
         assert sorted(eligible) == sorted(expected), (kinds, eligible)
@@ -57,7 +58,7 @@ def run(exe, root):
             argv = shlex.split(a["Exec"]); i = argv.index("%F"); argv[i:i+1] = map(str,paths)
             subprocess.run(argv,cwd=home,env=env,check=True); count += 1
         return count
-    assert invoke([file],[selected],"Add to Obituary · 7 days") == 1
+    assert invoke([file],[selected],"Add to FileTomb · 7 days") == 1
     state = json.loads(obit("list", "--json")); assert [r["path"] for r in state] == [str(selected)], state
     def snapshot(): return {p.relative_to(data):p.read_bytes() for p in data.rglob("*") if p.is_file()}
     before = snapshot()

@@ -115,12 +115,23 @@ func (winrtSparseBackend) Remove(packageFullName string) error {
 	})
 }
 
+func stripExtendedPathPrefix(path string) string {
+	switch {
+	case len(path) >= 8 && strings.EqualFold(path[:8], `\\?\UNC\`):
+		return `\\` + path[8:]
+	case strings.HasPrefix(path, `\\?\`):
+		return path[4:]
+	default:
+		return path
+	}
+}
+
 func filePathToURI(path string) (string, error) {
-	abs, err := filepath.Abs(path)
+	abs, err := filepath.Abs(stripExtendedPathPrefix(path))
 	if err != nil {
 		return "", err
 	}
-	slashed := filepath.ToSlash(abs)
+	slashed := filepath.ToSlash(stripExtendedPathPrefix(abs))
 	if strings.HasPrefix(slashed, "//") {
 		rest := strings.TrimPrefix(slashed, "//")
 		host, tail, _ := strings.Cut(rest, "/")

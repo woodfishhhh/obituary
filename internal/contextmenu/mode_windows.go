@@ -172,6 +172,13 @@ func InspectWindowsMenuDisplay(reg Registry, executable string, language i18n.La
 	return inspectWindowsMenuWith(reg, executable, language, l, defaultWindowsPlatform())
 }
 
+func (p windowsPlatform) findSparsePackages() ([]SparsePackageInfo, error) {
+	if !p.isWin11() {
+		return nil, nil
+	}
+	return p.backend().Find(SparsePackageName, SparsePackagePublisher)
+}
+
 func inspectWindowsMenuWith(reg Registry, executable string, language i18n.Language, l *i18n.Localizer, p windowsPlatform) (WindowsMenuStatus, error) {
 	st := WindowsMenuStatus{
 		Mode:                 MenuModeNone,
@@ -180,7 +187,7 @@ func inspectWindowsMenuWith(reg Registry, executable string, language i18n.Langu
 		DeveloperSettingsURI: DeveloperSettingsURI,
 	}
 	st.ShellExtPath, st.ShellExtPresent = p.shellExt(executable)
-	pkgs, err := p.backend().Find(SparsePackageName, SparsePackagePublisher)
+	pkgs, err := p.findSparsePackages()
 	if err != nil {
 		return st, err
 	}
@@ -223,17 +230,45 @@ func inspectWin11Active(st WindowsMenuStatus, reg Registry, executable string, l
 		return st, err
 	}
 	problems := win11Problems(st, wantExt, aumidOK)
-	st.Current = len(problems) == 0
-	if st.Current {
+	if len(problems) == 0 {
+		st.Current = true
 		st.Detail = localizeOrDefault(l, "cli.context_menu.win11_active",
 			fmt.Sprintf("Win11 top-level menu active (Sparse Package, developer mode); pointing to %s", wantExt),
 			map[string]any{"Dir": wantExt})
-	} else {
-		st.Detail = localizeOrDefault(l, "cli.context_menu.win11_needs_repair",
-			fmt.Sprintf("Win11 top-level menu needs repair (%s); run obit init --context-menu --yes", strings.Join(problems, "; ")),
-			map[string]any{"Problems": strings.Join(problems, "; ")})
+		return st, nil
 	}
+	if !aumidOK && len(problems) == 1 {
+		detail, mismatch, err := win11AUMIDLanguageMismatch(reg, language, l)
+		if err != nil {
+			return st, err
+		}
+		if mismatch {
+			st.LabelLanguageMismatch = true
+			st.Detail = detail
+			return st, nil
+		}
+	}
+	st.Detail = localizeOrDefault(l, "cli.context_menu.win11_needs_repair",
+		fmt.Sprintf("Win11 top-level menu needs repair (%s); run obit init --context-menu --yes", strings.Join(problems, "; ")),
+		map[string]any{"Problems": strings.Join(problems, "; ")})
 	return st, nil
+}
+
+func win11AUMIDLanguageMismatch(reg Registry, language i18n.Language, l *i18n.Localizer) (string, bool, error) {
+	other := i18n.Chinese
+	note := "cli.host.registry.chinese_labels"
+	if language == i18n.Chinese {
+		other = i18n.English
+		note = "cli.host.registry.english_labels"
+	}
+	altOK, err := appUserModelMatches(reg, other)
+	if err != nil || !altOK {
+		return "", false, err
+	}
+	if l == nil {
+		l = i18n.NewLocalizer(i18n.English)
+	}
+	return l.Text(note, nil), true, nil
 }
 
 func win11Problems(st WindowsMenuStatus, wantExt string, aumidOK bool) []string {
@@ -309,7 +344,7 @@ func planWindowsMenuWith(reg Registry, executable string, remove bool, language 
 	if err != nil {
 		return nil, err
 	}
-	pkgs, err := p.backend().Find(SparsePackageName, SparsePackagePublisher)
+	pkgs, err := p.findSparsePackages()
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +441,7 @@ func planWindowsLanguageWith(reg Registry, executable, setting string, resolved 
 	if !i18n.Valid(setting) {
 		return nil, fmt.Errorf("invalid language %q", setting)
 	}
-	pkgs, err := p.backend().Find(SparsePackageName, SparsePackagePublisher)
+	pkgs, err := p.findSparsePackages()
 	if err != nil {
 		return nil, err
 	}
@@ -443,6 +478,31 @@ func planWin11Language(reg Registry, setting string, resolved i18n.Language, p w
 	return plan, nil
 }
 
+func (p *WindowsMenuPlan) plannedKeys() []string {
+	keys := make([]string, 0, len(p.RegistryChanges)+2)
+	if p.SparseAction == "register" || p.SparseAction == "remove" {
+		keys = append(keys, "Appx:"+SparsePackageName)
+	}
+	if p.ShellLanguage != "" {
+		keys = append(keys, `HKCU\`+ShellRegKey+`\Language`)
+	}
+	if p.RemoveShellLang {
+		keys = append(keys, `HKCU\`+ShellRegKey)
+	}
+	for _, change := range p.RegistryChanges {
+		keys = append(keys, change.Path)
+	}
+	return keys
+}
+
+func completeReceiptStep(receipt *ApplyReceipt) {
+	if len(receipt.Remaining) == 0 {
+		return
+	}
+	receipt.Applied = append(receipt.Applied, receipt.Remaining[0])
+	receipt.Remaining = receipt.Remaining[1:]
+}
+
 // Apply executes the planned Windows context menu changes in safe order:
 //   - Win11 register: stage assets -> RegisterPackageByUriAsync -> receipt -> shell language -> clean owned classic/1.x verbs & update AUMID.
 //   - Uninstall / downgrade to classic: RemovePackageAsync -> clean win11-shell -> delete shell language -> apply registry changes.
@@ -451,38 +511,41 @@ func (p *WindowsMenuPlan) Apply() (ApplyReceipt, error) {
 	if p == nil || !p.Pending() {
 		return receipt, nil
 	}
+	receipt.Remaining = p.plannedKeys()
 	switch p.SparseAction {
 	case "register":
-		if err := p.applySparseRegister(&receipt); err != nil {
+		if err := p.applySparseRegister(); err != nil {
 			return receipt, err
 		}
+		completeReceiptStep(&receipt)
 	case "remove":
-		if err := p.applySparseRemove(&receipt); err != nil {
+		if err := p.applySparseRemove(); err != nil {
 			return receipt, err
 		}
+		completeReceiptStep(&receipt)
 	}
 	if p.ShellLanguage != "" {
 		if err := p.platform.writeShellLang(p.ShellLanguage); err != nil {
 			return receipt, err
 		}
-		receipt.Applied = append(receipt.Applied, `HKCU\`+ShellRegKey+`\Language`)
+		completeReceiptStep(&receipt)
 	}
 	if p.RemoveShellLang {
 		if err := p.platform.deleteShellLang(); err != nil {
 			return receipt, err
 		}
-		receipt.Applied = append(receipt.Applied, `HKCU\`+ShellRegKey)
+		completeReceiptStep(&receipt)
 	}
 	if len(p.RegistryChanges) > 0 {
 		regReceipt, err := ApplyWithReceipt(p.reg, p.RegistryChanges)
 		receipt.Applied = append(receipt.Applied, regReceipt.Applied...)
-		receipt.Remaining = append(receipt.Remaining, regReceipt.Remaining...)
+		receipt.Remaining = regReceipt.Remaining
 		return receipt, err
 	}
 	return receipt, nil
 }
 
-func (p *WindowsMenuPlan) applySparseRegister(receipt *ApplyReceipt) error {
+func (p *WindowsMenuPlan) applySparseRegister() error {
 	manifestPath, manifestHash, err := stageSparseAssets(p.SparseDir, p.Version, p.Arch)
 	if err != nil {
 		return err
@@ -500,28 +563,16 @@ func (p *WindowsMenuPlan) applySparseRegister(receipt *ApplyReceipt) error {
 		Arch:              SparseProcessorArch(p.Arch),
 		ManifestSHA256:    manifestHash,
 	}
-	if err := writeSparseReceipt(p.SparseDir, rec); err != nil {
-		return err
-	}
-	receipt.Applied = append(receipt.Applied, "Appx:"+SparsePackageName)
-	return nil
+	return writeSparseReceipt(p.SparseDir, rec)
 }
 
-func (p *WindowsMenuPlan) applySparseRemove(receipt *ApplyReceipt) error {
+func (p *WindowsMenuPlan) applySparseRemove() error {
 	for _, fullName := range p.RemovePackages {
 		if err := p.platform.backend().Remove(fullName); err != nil {
 			return err
 		}
-		receipt.Applied = append(receipt.Applied, "Appx:"+fullName)
 	}
-	if err := cleanupSparseDir(p.SparseDir); err != nil {
-		return err
-	}
-	if sparseDirPresent(p.SparseDir) {
-		return nil
-	}
-	receipt.Applied = append(receipt.Applied, p.SparseDir)
-	return nil
+	return cleanupSparseDir(p.SparseDir)
 }
 
 func planWin11Registry(reg Registry, language i18n.Language) ([]Change, error) {

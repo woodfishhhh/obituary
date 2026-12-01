@@ -210,19 +210,33 @@ func writeSparseReceipt(dir string, r SparseReceipt) error {
 // receipt, plus the empty hidden AppX metadata directory created by Windows
 // deployment, then removes the directory only if empty.
 func cleanupSparseDir(dir string) error {
+	clean := filepath.Clean(dir)
+	if filepath.Base(clean) != sparseDirName {
+		return fmt.Errorf("refusing to clean unexpected sparse dir %q", dir)
+	}
+	info, err := os.Lstat(clean)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if info.Mode().Type() != os.ModeDir {
+		return fmt.Errorf("refusing to clean non-directory sparse path %q", dir)
+	}
 	owned := append([]string{"AppxManifest.xml", sparseReceipt}, sparseLogoFiles...)
 	for _, name := range owned {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(filepath.Join(clean, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	removeEmptyPlainDir(filepath.Join(dir, appxMetaDirName))
-	err := os.Remove(dir)
+	removeEmptyPlainDir(filepath.Join(clean, appxMetaDirName))
+	err = os.Remove(clean)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	// Preserve directory if user placed extra files inside it.
-	if err != nil && dirHasEntries(dir) {
+	if err != nil && dirHasEntries(clean) {
 		return nil
 	}
 	return err

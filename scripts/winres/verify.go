@@ -114,9 +114,10 @@ func checkArchiveShellExts(root, dist, release string, icon []byte) error {
 		if err != nil {
 			return fmt.Errorf("%s (%s): %w", archivePath, shellExtName, err)
 		}
-		if ok {
-			fmt.Printf("OK %s/%s (zip): %s; version, icon\n", shellExtName, arch, ver)
+		if !ok {
+			return fmt.Errorf("%s: missing required %s", archivePath, shellExtName)
 		}
+		fmt.Printf("OK %s/%s (zip): %s; version, icon\n", shellExtName, arch, ver)
 	}
 	return nil
 }

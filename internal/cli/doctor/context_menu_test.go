@@ -147,14 +147,21 @@ func TestDoctorContextMenuLabelLanguage(t *testing.T) {
 
 func TestDoctorWindowsContextMenuStates(t *testing.T) {
 	cases := []struct {
-		name   string
-		st     contextmenu.WindowsMenuStatus
-		status string
+		name         string
+		st           contextmenu.WindowsMenuStatus
+		status       string
+		installation string
 	}{
 		{
 			name:   "win11_top_level_active",
 			st:     contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeWin11TopLevel, Installed: true, Current: true, IsWindows11: true, DeveloperMode: true, ShellExtPresent: true, SparseRegistered: true, Detail: "Win11 top-level menu active"},
 			status: "PASS",
+		},
+		{
+			name:         "win11_label_language_mismatch_is_info",
+			st:           contextmenu.WindowsMenuStatus{Mode: contextmenu.MenuModeWin11TopLevel, Installed: true, Current: false, IsWindows11: true, DeveloperMode: true, ShellExtPresent: true, SparseRegistered: true, LabelLanguageMismatch: true, Detail: "Menu labels are in Chinese; the interface is in English."},
+			status:       "INFO",
+			installation: "label-language-mismatch",
 		},
 		{
 			name:   "win11_top_level_needs_repair_legacy_residual",
@@ -185,8 +192,8 @@ func TestDoctorWindowsContextMenuStates(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := windowsMenuDoctorCheck(tc.st)
-			if got.Name != "context-menu" || got.Status != tc.status || got.Detail != tc.st.Detail {
-				t.Fatalf("got %+v, want status=%s", got, tc.status)
+			if got.Name != "context-menu" || got.Status != tc.status || got.Installation != tc.installation || got.Detail != tc.st.Detail {
+				t.Fatalf("got %+v, want status=%s installation=%q", got, tc.status, tc.installation)
 			}
 		})
 	}

@@ -148,19 +148,29 @@ export default function Settings() {
         {s.capabilities?.contextMenu !== false ? (
           <ContextMenuSetting
             s={s}
-            onToggle={async () => apply(await api.PlanContextMenu(!s.contextMenuInstalled), s.contextMenuInstalled ? t("set.menuOff") : t("set.menuOn"), { ask: true })}
-            onUpgradeOrRefresh={async (isLegacy) => {
-              const plan = await api.PlanContextMenu(true);
-              if (plan.changes.length) {
-                await apply(plan, isLegacy ? t("set.menuUpgraded") : t("set.menuRefreshed"), { ask: true });
-                return;
+            onToggle={async () => {
+              try {
+                await apply(await api.PlanContextMenu(!s.contextMenuInstalled), s.contextMenuInstalled ? t("set.menuOff") : t("set.menuOn"), { ask: true });
+              } catch (error) {
+                toast(errorText(error), "error");
               }
-              bump();
-              const fresh = await api.Settings();
-              if (fresh.isWindows11 && !fresh.developerMode && fresh.contextMenuMode === "classic") {
-                toast(t("set.menuStillDevOff"));
-              } else {
-                toast(t("set.already"));
+            }}
+            onUpgradeOrRefresh={async (isLegacy) => {
+              try {
+                const plan = await api.PlanContextMenu(true);
+                if (plan.changes.length) {
+                  await apply(plan, isLegacy ? t("set.menuUpgraded") : t("set.menuRefreshed"), { ask: true });
+                  return;
+                }
+                bump();
+                const fresh = await api.Settings();
+                if (fresh.isWindows11 && !fresh.developerMode && fresh.contextMenuMode === "classic") {
+                  toast(t("set.menuStillDevOff"));
+                } else {
+                  toast(t("set.already"));
+                }
+              } catch (error) {
+                toast(errorText(error), "error");
               }
             }}
             onOpenDevSettings={api.OpenDeveloperSettings ? async () => {
@@ -201,8 +211,12 @@ export default function Settings() {
           <Seg<string> label={t("lang.title")} value={s.language} onChange={async (v) => {
             // Same flow as the switches: preview, confirm, apply. Then the
             // window takes the language the backend now resolves to.
-            const plan = await api.PlanLanguage!(v);
-            await apply(plan, t("lang.changed"), { after: async () => langChoice?.adopt((await api.Settings()).effectiveLanguage) });
+            try {
+              const plan = await api.PlanLanguage!(v);
+              await apply(plan, t("lang.changed"), { after: async () => langChoice?.adopt((await api.Settings()).effectiveLanguage) });
+            } catch (error) {
+              toast(errorText(error), "error");
+            }
           }} options={[["auto", t("lang.system")], ["zh-CN", t("lang.zh")], ["en", t("lang.en")]]} />
           {s.language === "auto" && s.effectiveLanguage ? <span className="hint">{t("lang.systemIs", s.effectiveLanguage === "en" ? t("lang.en") : t("lang.zh"))}</span> : null}
         </div>

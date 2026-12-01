@@ -65,13 +65,40 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Exercise published Explorer handlers (no desktop clicks)
+      - name: Set up MSVC for candidate shell-ext build
+        if: ${{ !inputs.version }}
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Build candidate filetomb-shell.dll
+        if: ${{ !inputs.version }}
+        shell: pwsh
+        run: |
+          windows/shell-ext/build.ps1 -Compiler msvc -Arch x64 -BuildDir "$env:RUNNER_TEMP/shell-ext" -RunTests
+      - name: Set up Go for candidate build
+        if: ${{ !inputs.version }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build candidate Windows binaries
+        if: ${{ !inputs.version }}
+        shell: pwsh
+        run: |
+          $bins = Join-Path $env:RUNNER_TEMP "acceptance-bins"
+          New-Item -ItemType Directory -Force -Path $bins | Out-Null
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags "-s -w -X github.com/woodfishhhh/obituary/internal/buildinfo.Version=2.0.0" -o (Join-Path $bins "obit.exe") ./cmd/obit
+          go build -trimpath -ldflags "-s -w -H windowsgui -X github.com/woodfishhhh/obituary/internal/buildinfo.Version=2.0.0" -o (Join-Path $bins "obitd.exe") ./cmd/obitd
+          Copy-Item (Join-Path $env:RUNNER_TEMP "shell-ext/filetomb-shell.dll") (Join-Path $bins "filetomb-shell.dll")
+      - name: Exercise Windows Explorer handlers (no desktop clicks)
         shell: bash
+        env:
+          OBIT_ACCEPTANCE_BIN_DIR: ${{ !inputs.version && format('{0}/acceptance-bins', runner.temp) || '' }}
         run: python scripts/test-windows-explorer.py
       - name: Upload Explorer evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: explorer-acceptance-${{ inputs.version }}
+          name: explorer-acceptance-${{ inputs.version || 'candidate' }}
           if-no-files-found: error
           path: ${{ runner.temp }}/obit-explorer-acceptance

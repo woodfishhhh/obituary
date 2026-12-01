@@ -57,10 +57,17 @@ void DispatchPipePayload(UniqueHandle write_pipe, ByteStr payload) noexcept {
     ctx->write_pipe = std::move(write_pipe);
     ctx->payload = std::move(payload);
     if (IsRunningInDll()) {
-        GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-            reinterpret_cast<LPCWSTR>(&PipeWriterThreadProc),
-            &ctx->pinned_module);
+        if (!GetModuleHandleExW(
+                GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                reinterpret_cast<LPCWSTR>(&PipeWriterThreadProc),
+                &ctx->pinned_module) ||
+            ctx->pinned_module == nullptr) {
+            ctx->pinned_module = nullptr;
+            WriteAllToPipe(ctx->write_pipe.Get(), ctx->payload);
+            ctx->write_pipe.Reset();
+            HeapDelete(ctx);
+            return;
+        }
     }
     ModuleAddRef();
     HANDLE thread = CreateThread(nullptr, 0, &PipeWriterThreadProc, ctx, 0, nullptr);
@@ -121,6 +128,8 @@ bool RunCreateProcessWithAttrs(
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     si.StartupInfo.wShowWindow = SW_HIDE;
     si.StartupInfo.hStdInput = read_pipe;
+    si.StartupInfo.hStdOutput = INVALID_HANDLE_VALUE;
+    si.StartupInfo.hStdError = INVALID_HANDLE_VALUE;
     si.lpAttributeList = attr_list;
 
     WideStr mutable_cmd;

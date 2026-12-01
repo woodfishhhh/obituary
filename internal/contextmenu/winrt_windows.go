@@ -34,7 +34,12 @@ func (o *runtimeObject) call(method int, args ...uintptr) uintptr {
 	return r
 }
 
-func (o *runtimeObject) release() { o.call(2) }
+func (o *runtimeObject) release() {
+	if o == nil {
+		return
+	}
+	o.call(2)
+}
 
 func winrtError(hr uintptr, operation string) error {
 	if int32(hr) < 0 {
@@ -43,15 +48,36 @@ func winrtError(hr uintptr, operation string) error {
 	return nil // S_FALSE also initializes the apartment successfully.
 }
 
+const hresultRPCChangedMode uint32 = 0x80010106 // RPC_E_CHANGED_MODE
+
 func withWinRT(fn func() error) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hr, _, _ := roInitialize.Call(1) // RO_INIT_MULTITHREADED
+	if uint32(hr) == hresultRPCChangedMode {
+		return withWinRTOnFreshThread(fn)
+	}
 	if err := winrtError(hr, "initialize WinRT"); err != nil {
 		return err
 	}
 	defer roUninitialize.Call()
 	return fn()
+}
+
+func withWinRTOnFreshThread(fn func() error) error {
+	done := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		hr, _, _ := roInitialize.Call(1) // RO_INIT_MULTITHREADED
+		if err := winrtError(hr, "initialize WinRT"); err != nil {
+			done <- err
+			return
+		}
+		defer roUninitialize.Call()
+		done <- fn()
+	}()
+	return <-done
 }
 
 func withHString(value string, fn func(uintptr) error) error {

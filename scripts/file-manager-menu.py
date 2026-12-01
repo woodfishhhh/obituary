@@ -26,16 +26,16 @@ OUT, HOME = Path(os.environ["EVIDENCE"]), Path(os.environ["HOME"])
 NSAMPLE, DSAMPLE = HOME / "Downloads/Nautilus/Sample.txt", HOME / "Desktop/Dolphin/Sample.txt"
 EMPTY, DIRS = HOME / "Desktop/Dolphin-empty", HOME / "Desktop/Dolphin-dirs"
 CHECKS = {  # in report order
-    "nautilus-menu": "Nautilus, file selected: right-click shows Scripts > Obituary with the six actions",
+    "nautilus-menu": "Nautilus, file selected: right-click shows Scripts > FileTomb with the six actions",
     "nautilus-7d": "Nautilus: clicking 7 days registers only Sample.txt, lifespan 7 days",
     "nautilus-tag": "Nautilus: date tag is the expiry day, name and existing tag kept",
-    "dolphin-background": "Dolphin, empty-space menu: real background menu read, no Obituary entry",
+    "dolphin-background": "Dolphin, empty-space menu: real background menu read, no FileTomb entry",
     "dolphin-background-ledger": "Dolphin, empty space: ledger, files and current directory unchanged",
-    "dolphin-one-dir": "Dolphin, one directory selected: menu read, no Obituary entry, ledger unchanged",
-    "dolphin-file-menu": "Dolphin, file selected: Obituary submenu has the five file actions",
+    "dolphin-one-dir": "Dolphin, one directory selected: menu read, no FileTomb entry, ledger unchanged",
+    "dolphin-file-menu": "Dolphin, file selected: FileTomb submenu has the five file actions",
     "dolphin-file-7d": "Dolphin: clicking 7 days registers only the selected file, lifespan 7 days",
     "dolphin-file-tag": "Dolphin: date tag is the expiry day, name and existing tag kept",
-    "dolphin-two-dirs-menu": "Dolphin, two directories selected: Obituary submenu has all six actions",
+    "dolphin-two-dirs-menu": "Dolphin, two directories selected: FileTomb submenu has all six actions",
     "dolphin-two-dirs-1d": "Dolphin: clicking 1 day registers exactly the two directories",
     "dolphin-info": "Dolphin: KDE metadata and information panel show the date tag",
     "uninstall": "Uninstall: original tags, files and folders kept; menus removed",
@@ -298,15 +298,15 @@ def nautilus():
     scripts = shot("nautilus-scripts-page")
     read_popup(scripts, geometry(pwin))
     assert len(scripts_page) >= 2, "the Scripts page lists no folder"
-    press(scripts_page[1])  # [0] is the back row, [1] the Obituary folder
-    obit_page = poll(lambda: len(menu_items()) >= 7 and menu_items(), 10, "the Obituary page with its six actions")
-    obituary = shot("nautilus-obituary-page")
-    rows = read_popup(obituary, geometry(pwin))
-    action_rows(rows, DIR_ROWS, "nautilus Obituary page")
+    press(scripts_page[1])  # [0] is the back row, [1] the FileTomb folder
+    obit_page = poll(lambda: len(menu_items()) >= 7 and menu_items(), 10, "the FileTomb page with its six actions")
+    filetomb = shot("nautilus-filetomb-page")
+    rows = read_popup(filetomb, geometry(pwin))
+    action_rows(rows, DIR_ROWS, "nautilus FileTomb page")
     seven = row_for(rows, "7 days")
     index = [r["y"] for r in rows].index(seven["y"]) if len(rows) == len(obit_page) else 2  # [0] is the back row
     log(f"NAUTILUS pressing menu item {index} of {len(obit_page)}, read as {rows[min(index, len(rows) - 1)]['text']!r}")
-    record("nautilus-menu", "PASS", f"Scripts page {len(scripts_page)} entries; Obituary page {len(obit_page)} entries: {[r['text'] for r in rows]}")
+    record("nautilus-menu", "PASS", f"Scripts page {len(scripts_page)} entries; FileTomb page {len(obit_page)} entries: {[r['text'] for r in rows]}")
     press(obit_page[index])
     time.sleep(1.5)
     shot("nautilus-after-click")
@@ -339,14 +339,21 @@ def dolphin_menu(step, how, geo):
     return box, read_popup(shot(f"{step}-menu"), box)
 
 
+def mentions_filetomb(rows):
+    return mentions(rows, "filetomb") or next(
+        (r for r in rows if difflib.SequenceMatcher(None, "filetomb", re.sub(r"[^a-z]", "", r["text"].lower())).ratio() >= .8),
+        None,
+    )
+
+
 def dolphin_submenu(step, rows):
-    row = mentions(rows, "obituary")
+    row = mentions_filetomb(rows)
     if not row:
-        raise RuntimeError(f"{step}: no Obituary entry in the menu; read {[r['text'] for r in rows]}")
+        raise RuntimeError(f"{step}: no FileTomb entry in the menu; read {[r['text'] for r in rows]}")
     known = windows()
     mouse(row["x"], row["y"], "1")
     image = shot(f"{step}-submenu")
-    _, box = new_popup(known, f"{step} Obituary submenu")
+    _, box = new_popup(known, f"{step} FileTomb submenu")
     return read_popup(image, box)
 
 
@@ -355,12 +362,12 @@ def click_row(rows, key):
     time.sleep(1.5)
 
 
-def no_obituary(rows, step, controls):
+def no_filetomb(rows, step, controls):
     """Absence only counts when the same popup was read well enough to show its ordinary entries."""
     seen = [c for c in controls if mentions(rows, c)]
     assert len(seen) >= 2, f"{step}: popup not read (found only {seen} of {controls}): {[r['text'] for r in rows]}"
-    assert not mentions(rows, "obituary") and not any(row_for(rows, k) for k in ROWS), f"{step}: Obituary entry present: {[r['text'] for r in rows]}"
-    return f"read {[r['text'] for r in rows]}; no Obituary entry"
+    assert not mentions_filetomb(rows) and not mentions(rows, "obituary") and not any(row_for(rows, k) for k in ROWS), f"{step}: FileTomb entry present: {[r['text'] for r in rows]}"
+    return f"read {[r['text'] for r in rows]}; no FileTomb entry"
 
 
 def dolphin_open(step, *args):
@@ -372,7 +379,7 @@ def dolphin_background():
     before = ledger("background-before")
     geo = dolphin_open("dolphin-background", EMPTY)
     _, rows = dolphin_menu("dolphin-background", "blank", geo)
-    record("dolphin-background", "PASS", no_obituary(rows, "empty-space menu", ["create", "paste", "properties", "sort"]))
+    record("dolphin-background", "PASS", no_filetomb(rows, "empty-space menu", ["create", "paste", "properties", "sort"]))
     run("xdotool", "key", "Escape")
     assert before == ledger("background-after") and EMPTY.is_dir() and not list(EMPTY.iterdir()), "ledger or directory changed"
     record("dolphin-background-ledger", "PASS", "ledger identical before and after; directory still empty")
@@ -382,7 +389,7 @@ def dolphin_one_dir():
     before = ledger("one-dir-before")
     geo = dolphin_open("dolphin-one-dir", "--select", DIRS / "dirA")
     _, rows = dolphin_menu("dolphin-one-dir", "key", geo)
-    detail = no_obituary(rows, "one-directory menu", ["rename", "trash", "properties", "copy"])
+    detail = no_filetomb(rows, "one-directory menu", ["rename", "trash", "properties", "copy"])
     run("xdotool", "key", "Escape")
     assert before == ledger("one-dir-after"), "ledger changed"
     record("dolphin-one-dir", "PASS", detail + "; ledger unchanged")
@@ -442,7 +449,12 @@ def uninstall():
     assert sorted(registered) == sorted(kept), f"unexpected registered paths {registered}"
     for path, want in kept.items():
         assert Path(path).exists() and tags(path) == want, f"{path}: exists={Path(path).exists()} tags={tags(path)!r}, expected {want!r}"
-    left = [str(p) for p in [*(HOME / ".local/share/kio/servicemenus").glob("obituary-*"), *(HOME / ".local/share/nautilus/scripts").glob("Obituary*")]]
+    left = [str(p) for p in [
+        *(HOME / ".local/share/kio/servicemenus").glob("obituary-*"),
+        *(HOME / ".local/share/kio/servicemenus").glob("filetomb-*"),
+        *(HOME / ".local/share/nautilus/scripts").glob("FileTomb*"),
+        *(HOME / ".local/share/nautilus/scripts").glob("Obituary*"),
+    ]]
     assert not left, f"menu files left behind: {left}"
     record("uninstall", "PASS", f"tags now {kept}; files and folders present; no menu files left")
 

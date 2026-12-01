@@ -84,11 +84,13 @@ class OwnedVec {
         return *this;
     }
 
+    static constexpr size_t kMaxCap = (static_cast<size_t>(-1) >> 1) / sizeof(T);
+
     bool Reserve(size_t new_cap) noexcept {
         if (new_cap <= cap_) {
             return true;
         }
-        if (new_cap > (static_cast<size_t>(-1) / sizeof(T))) {
+        if (new_cap > kMaxCap) {
             return false;
         }
         auto* next = static_cast<T*>(HeapAlloc(GetProcessHeap(), 0, new_cap * sizeof(T)));
@@ -175,7 +177,12 @@ class OwnedVec {
         if (size_ < cap_) {
             return true;
         }
-        const size_t grown = cap_ == 0 ? 8u : (cap_ * 2u);
+        constexpr size_t kInitialCap = kMaxCap < 8u ? kMaxCap : 8u;
+        if (cap_ >= kMaxCap) {
+            return false;
+        }
+        const size_t grown =
+            cap_ == 0 ? kInitialCap : (cap_ > (kMaxCap / 2u) ? kMaxCap : (cap_ * 2u));
         return Reserve(grown);
     }
 
@@ -230,13 +237,16 @@ class BasicHeapString {
         return *this;
     }
 
+    static constexpr size_t kMaxCap = (static_cast<size_t>(-1) >> 1) / sizeof(CharT);
+    static constexpr size_t kMaxChars = kMaxCap - 1u;
+
     bool Reserve(size_t chars) noexcept {
+        if (chars > kMaxChars) {
+            return false;
+        }
         const size_t needed = chars + 1u;
         if (needed <= cap_) {
             return true;
-        }
-        if (needed > (static_cast<size_t>(-1) / sizeof(CharT))) {
-            return false;
         }
         auto* next = static_cast<CharT*>(HeapAlloc(GetProcessHeap(), 0, needed * sizeof(CharT)));
         if (!next) {
@@ -340,12 +350,20 @@ class BasicHeapString {
     }
 
     bool EnsureAdditional(size_t extra) noexcept {
+        if (extra > kMaxChars - size_) {
+            return false;
+        }
         const size_t target = size_ + extra;
-        if (target + 1u <= cap_) {
+        const size_t needed = target + 1u;
+        if (needed <= cap_) {
             return true;
         }
         size_t grown = cap_ == 0 ? 32u : cap_;
-        while (grown < target + 1u) {
+        while (grown < needed) {
+            if (grown > (kMaxCap / 2u)) {
+                grown = needed;
+                break;
+            }
             grown *= 2u;
         }
         return Reserve(grown - 1u);
