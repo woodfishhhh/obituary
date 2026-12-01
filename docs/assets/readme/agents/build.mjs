@@ -1,5 +1,5 @@
 // Builds the README's agent wall: agents-light.svg and agents-dark.svg.
-// Logos only; each one stands for an agent Obituary connects to (agents
+// Logos only; each one stands for an agent FileTomb connects to (agents
 // that share a mark, such as Trae and Trae CN, appear once).
 // Marks: @lobehub/icons-static-svg (MIT) and the vendors' own marks kept in
 // site/landing/src/assets/agents; see docs/assets/THIRD_PARTY_NOTICES.md.
@@ -95,7 +95,7 @@ function wall(theme) {
   </g>`;
   }).join("\n");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="t d">
-  <title id="t">Agents Obituary connects to</title>
+  <title id="t">Agents FileTomb connects to</title>
   <desc id="d">${agents.map(([name]) => name).join(", ")}</desc>
   <rect width="${width}" height="${height}" rx="28" fill="${t.bg}"/>
 ${tiles}

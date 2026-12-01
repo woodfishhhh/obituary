@@ -203,7 +203,7 @@
         connector({ caption: copy.reap, captionKey: "reap" }),
       ];
     } else {
-      defsTitle = `${copy.guard_title}: Obituary`; desc = copy.guard_desc;
+      defsTitle = `${copy.guard_title}: FileTomb`; desc = copy.guard_desc;
       rowsSpec = [
         { num: 1, title: copy.guard_title, key: "guard_title", note: copy.guard_first, noteKey: "guard_first", chip: "rm -rf build", badge: th.warn, chipStyle: { bg: th.warnChip, fill: th.warn } },
         { num: 2, title: copy.guard_equiv, key: "guard_equiv", note: copy.guard_second, noteKey: "guard_second", chip: "obit rm -rf build", badge: th.badge },

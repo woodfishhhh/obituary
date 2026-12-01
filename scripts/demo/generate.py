@@ -89,9 +89,9 @@ class Cast:
 
     def page(self, at, title):
         self.time = at
-        self.pages.append(["  讣告 Obituary  /  " + title, "", ""])
+        self.pages.append(["  文件墓碑 FileTomb  /  " + title, "", ""])
         self.emit("\x1b[2J\x1b[H\x1b[?25l\x1b[1;34m"
-                  "  讣告 Obituary" + RESET + "  /  " + title + "\n")
+                  "  文件墓碑 FileTomb" + RESET + "  /  " + title + "\n")
         self.rules.append(len(self.events))
         self.emit("")  # Fill the rule after measuring all four pages.
 
@@ -127,7 +127,7 @@ class Cast:
         if any(token.casefold() in rendered.casefold() for token in forbidden):
             raise AssertionError("Private path fragment in rendered text; GIF rendering refused")
         header = {"version": 2, "width": width, "height": height,
-                  "title": "Obituary: rm -rf, then resurrect --last",
+                  "title": "FileTomb: rm -rf, then resurrect --last",
                   "env": {"TERM": "xterm-256color", "SHELL": "bash"}}
         lines = [header, *self.events]
         path.write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines)
