@@ -90,13 +90,14 @@ func TestWindowOptionsBindAPIAndExitOnClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := platformOptions(a, 900, 600)
+	onboarding := newOnboarding(a, t.TempDir(), false)
+	options := platformOptions(a, onboarding, 900, 600, false)
 	// A Wails dialog needs a frontend context. First use must complete without one.
 	options.OnStartup(context.Background())
 	if _, err := os.Stat(filepath.Join(os.Getenv("OBIT_HOME"), "usage.json")); err != nil {
 		t.Fatalf("opening the window did not reserve the first report: %v", err)
 	}
-	if options.Title != config.UILanguage().Text(i18n.AppName) || options.Width != 900 || options.Height != 600 || options.HideWindowOnClose || options.SingleInstanceLock == nil || options.SingleInstanceLock.OnSecondInstanceLaunch == nil || len(options.Bind) != 1 || options.Bind[0] != a {
+	if options.Title != config.UILanguage().Text(i18n.AppName) || options.Width != 900 || options.Height != 600 || options.HideWindowOnClose || options.SingleInstanceLock == nil || options.SingleInstanceLock.OnSecondInstanceLaunch == nil || len(options.Bind) != 2 || options.Bind[0] != a || options.Bind[1] != onboarding {
 		t.Fatalf("window options: %+v", options)
 	}
 	if _, err := assets.ReadFile("frontend/dist/index.html"); err != nil {

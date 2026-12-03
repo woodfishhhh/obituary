@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState, type CSSProperties } from "react";
 import { useApi } from "./api";
+import OnboardingWizard from "./components/OnboardingWizard";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang } from "./i18n";
 import type { PageId } from "./shell";
@@ -39,6 +40,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
                 <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
                   <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
                 </PageBoundary>
+                <OnboardingWizard container={frame} onDone={bump} />
               </NavProvider>
             </ConfirmProvider>
           </ToastProvider>

@@ -94,6 +94,19 @@ jobs:
         run: go run ./scripts/winres -check bin/release
       - name: Finalize local channel manifests (no channel publishing)
         run: node scripts/finalize-manifests.mjs bin/release
+      - name: Build Windows graphical installer (.exe)
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $ver = $env:TAG -replace '^v', ''
+          $hasIscc = (Get-Command iscc -ErrorAction SilentlyContinue) -or
+            (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -or
+            (Test-Path "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          if (-not $hasIscc) {
+            choco install innosetup --no-progress -y
+          }
+          packaging/windows-installer/build-installer.ps1 -Version $ver -ArchivePath "bin/release/obituary_${ver}_windows_amd64.zip" -OutputDir "bin/release" -AppendChecksum
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
@@ -101,6 +114,7 @@ jobs:
           path: |
             bin/release/*.zip
             bin/release/*.tar.gz
+            bin/release/*.exe
             bin/release/checksums.txt
             bin/release/CHANGELOG.md
             bin/release/scoop/**
@@ -149,9 +163,9 @@ jobs:
           if [[ -n "$id" ]]; then
             # Recheck immediately before upload in case it was published meanwhile.
             gh api "repos/$GH_REPO/releases/$id" | jq -e '.draft == true' > /dev/null
-            gh release upload "$TAG" release/*.zip release/*.tar.gz release/*.deb release/*.dmg release/checksums.txt --clobber
+            gh release upload "$TAG" release/*.zip release/*.tar.gz release/*.exe release/*.deb release/*.dmg release/checksums.txt --clobber
           else
             flags=(--draft --verify-tag --title "$TAG" --notes-file release/CHANGELOG.md)
             if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
-            gh release create "$TAG" release/*.zip release/*.tar.gz release/*.deb release/*.dmg release/checksums.txt "${flags[@]}"
+            gh release create "$TAG" release/*.zip release/*.tar.gz release/*.exe release/*.deb release/*.dmg release/checksums.txt "${flags[@]}"
           fi

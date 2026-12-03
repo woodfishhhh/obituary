@@ -155,12 +155,27 @@ jobs:
             bin/release/checksums.txt
       - name: Finalize local channel manifests
         run: node scripts/finalize-manifests.mjs bin/release
+      - name: Build snapshot Windows graphical installer (.exe)
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem -Path bin/release -Filter 'obituary_*_windows_amd64.zip' | Select-Object -First 1
+          if (-not $zip) { throw 'Missing windows amd64 snapshot zip' }
+          if ($zip.Name -notmatch '^obituary_(.+)_windows_amd64\.zip$') { throw "Unexpected archive name: $($zip.Name)" }
+          $ver = $Matches[1]
+          $hasIscc = (Get-Command iscc -ErrorAction SilentlyContinue) -or
+            (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe") -or
+            (Test-Path "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe")
+          if (-not $hasIscc) {
+            choco install innosetup --no-progress -y
+          }
+          packaging/windows-installer/build-installer.ps1 -Version $ver -ArchivePath $zip.FullName -OutputDir "bin/release" -AppendChecksum
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-installer-fixtures
           if-no-files-found: error
           path: |
             bin/release/*.zip
+            bin/release/*.exe
             bin/release/checksums.txt
             bin/release/scoop
             bin/release/winget
@@ -201,6 +216,8 @@ jobs:
         with:
           name: windows-installer-fixtures
           path: bin/release
+      - name: Verify Inno Setup installer definitions and scripts
+        run: node --test packaging/windows-installer/validate-installer.test.mjs
       - name: Verify PS5, PS5 with PS7 modules, and PS7 installs without changing user PATH
         env:
           OBIT_INSTALL_TEST_ROOT: ${{ runner.temp }}

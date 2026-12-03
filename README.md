@@ -86,7 +86,7 @@ Each platform at a glance:
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Install with | Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), the `install.ps1` script | Homebrew (`woodfishhhh/tap/obituary`), the `install.sh` script | the `install.sh` script |
+| Install with | Graphical installer `FileTomb-Setup-<version>-windows-amd64.exe` (no admin, 30s onboarding), Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), the `install.ps1` script | Homebrew (`woodfishhhh/tap/obituary`), the `install.sh` script | the `install.sh` script |
 | Expiry checks | resident tray process, Task Scheduler as a fallback | user launchd agent | `systemd --user` timer; a user crontab without systemd |
 | CLI, graveyard and resurrection, automatic registration (optional), delete guard, agent integration (hooks, Skill, MCP), Docker / Podman / nerdctl containers, folder policies | yes | yes | yes |
 | Tray, small window, context menus, burial dates in Explorer, Start menu and desktop shortcuts | yes (Win11 top-level menu in Developer Mode, no UAC; classic fallback) | Window and tray on macOS (universal DMG) · Finder: Quick Actions, Date tags | Window and tray on Ubuntu 24.04 amd64 (deb) · Nautilus: Scripts · Dolphin: menu, Date tags |

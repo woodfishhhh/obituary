@@ -428,3 +428,76 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .quota-dec-reason { margin: 0 0 10px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--text); font-size: 0.9em; line-height: 1.5; }
 .quota-dec-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--panel-2); border: 1px solid var(--line); }
 .quota-dec-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+
+/* ── First-run 30-second onboarding wizard ─────────────── */
+.onb-dialog {
+  width: min(560px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px 24px 20px;
+  border: 1px solid var(--line);
+}
+.onb-header { display: grid; gap: 8px; margin-bottom: 18px; }
+.onb-badge {
+  display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+  height: 24px; padding: 0 10px; border-radius: 999px;
+  background: var(--gold); color: var(--on-gold);
+  font-size: 12px; font-weight: 700; letter-spacing: 0.01em;
+}
+.onb-badge svg { width: 14px; height: 14px; }
+.onb-title { margin: 0; font-size: 20px; font-weight: 700; line-height: 1.3; letter-spacing: -0.01em; }
+.onb-subtitle { margin: 0; color: var(--text-2); font-size: 0.94em; line-height: 1.55; }
+
+.onb-cards { display: grid; gap: 10px; }
+.onb-option {
+  display: grid; grid-template-columns: 18px 36px minmax(0, 1fr); align-items: start; gap: 12px;
+  padding: 14px 16px; border: 1.5px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-2); cursor: pointer;
+  transition: border-color 140ms, background-color 140ms;
+}
+.onb-option:hover:not(.disabled) { border-color: var(--line-2); }
+.onb-option.on { border-color: var(--accent); background: var(--accent-soft); }
+.onb-option.disabled { opacity: 0.65; cursor: not-allowed; }
+.onb-option input[type="checkbox"] { margin-top: 3px; }
+.onb-option-icon {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  border-radius: var(--radius-sm); background: var(--panel); color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.onb-option-icon svg { width: 18px; height: 18px; }
+.onb-option-body { display: grid; gap: 4px; min-width: 0; }
+.onb-option-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.onb-option-head b { font-size: 0.98em; font-weight: 700; }
+.onb-option-desc { color: var(--text-2); font-size: 0.9em; line-height: 1.5; }
+.onb-path {
+  display: inline-block; max-width: 100%; padding: 2px 8px; margin-top: 2px;
+  border-radius: var(--radius-sm); background: var(--panel); border: 1px solid var(--line);
+  font: 11.5px/1.5 var(--mono); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.onb-safe { color: var(--muted); font-size: 0.83em; line-height: 1.45; }
+
+.onb-menu {
+  margin-top: 12px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--panel-2); overflow: hidden;
+}
+.onb-menu-toggle {
+  width: 100%; display: flex; align-items: center; gap: 9px;
+  padding: 11px 14px; border: 0; background: none; color: var(--text);
+  font-weight: 600; font-size: 0.92em; text-align: left; cursor: pointer;
+}
+.onb-menu-toggle:hover { background: var(--hover); }
+.onb-menu-ico { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+.onb-menu-title { flex: 1; }
+.onb-ready-tag { gap: 4px; border-radius: 999px; }
+.onb-ready-tag svg { width: 12px; height: 12px; }
+.onb-menu-chevron { width: 16px; height: 16px; color: var(--muted); transition: transform 150ms; }
+.onb-menu.open .onb-menu-chevron { transform: rotate(180deg); }
+.onb-menu-body { padding: 0 14px 12px; border-top: 1px solid var(--line); }
+.onb-menu-body p { margin: 10px 0 0; color: var(--text-2); font-size: 0.88em; line-height: 1.5; }
+.onb-menu-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+.onb-footer {
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px;
+  margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line);
+}

@@ -24,7 +24,7 @@ func TestWindowRoutesByDataDirectory(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		opts, err := windowOptions(api, 900, 600)
+		opts, err := windowOptions(api, nil, 900, 600, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestWindowRoutesByDataDirectory(t *testing.T) {
 	if err := os.Rename(a, a+"-moved"); err != nil {
 		t.Fatal(err)
 	}
-	if id, _ := open(a+"-moved"); id == idA {
+	if id, _ := open(a + "-moved"); id == idA {
 		t.Error("renamed ledger routed to the window still using the old path")
 	}
 	if id, _ := open(a); id != idA {

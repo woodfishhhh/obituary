@@ -13,8 +13,15 @@ import (
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
 
-func windowOptions(api *gui.API, width, height int) (*options.App, error) {
-	opts := platformOptions(api, width, height)
+func bindObjects(api *gui.API, onboarding *Onboarding) []interface{} {
+	if onboarding == nil {
+		return []interface{}{api}
+	}
+	return []interface{}{api, onboarding}
+}
+
+func windowOptions(api *gui.API, onboarding *Onboarding, width, height int, startTray bool) (*options.App, error) {
+	opts := platformOptions(api, onboarding, width, height, startTray)
 	const legacy = "c36c42b1-df66-43e4-b909-obituary-gui"
 	opts.SingleInstanceLock.UniqueId = legacy
 	home, err := userdirs.Data()

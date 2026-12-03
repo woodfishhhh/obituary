@@ -10,7 +10,7 @@
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 怎么装 | Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
+| 怎么装 | 双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
 | 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
 | 托盘、小窗口、开始菜单和桌面快捷方式 | 有 | macOS 通用 DMG 提供小窗口和菜单栏托盘 | Ubuntu 24.04 amd64 桌面包（`.deb`）提供小窗口和托盘；其他发行版用命令行 |
@@ -38,7 +38,11 @@ macOS 首次使用先运行 `obit --version` 和 `obitd --help`。若系统要�
 
 在 Docker 中，若容器的 overlayfs 无法提供持久文件身份，`obit mark` 会拒绝登记，文件留在原处。要让文件到期下葬后还能复活，请把文件和文件墓碑数据目录放在支持持久身份的卷或绑定挂载中，例如由 ext4 提供的目录。
 
-Windows 三种方式任选一种：
+Windows 四种方式任选一种：
+
+1. **双击图形安装向导（推荐普通用户）**：从 [GitHub Releases](https://github.com/woodfishhhh/obituary/releases) 下载 `FileTomb-Setup-<版本>-windows-amd64.exe`，双击按中英双语向导完成安装。默认免管理员权限装到 `%LOCALAPPDATA%\Programs\obituary`（与 `install.ps1` 及 1.x 完全兼容，覆盖升级零分裂），自动加入用户 `PATH`、创建开始菜单快捷方式、写入标准「应用和功能」卸载项；安装完成会自动启动托盘并打开首次 30 秒新手引导（已有配置、条目或文件夹策略的老用户自动跳过不打扰）。卸载时可在 Windows「设置 → 应用」操作，默认保留墓地里待复活的文件。
+
+2. **命令行包管理器或安装脚本**：
 
 ```powershell
 # Scoop（保持 obituary 包名兼容 1.x）
@@ -61,8 +65,8 @@ irm https://cn.obituary.woodfish.site/install.ps1 -OutFile install.ps1
 .\install.ps1 -Mirror cn
 ```
 
-- 三种方式装的是同一个压缩包（包含 `obit.exe`、`obitd.exe`、`obit-gui.exe` 与 Win11 原生右键菜单扩展 `filetomb-shell.dll`），安装前都会核对 SHA-256，对上了才解压。安装脚本把压缩包分 4 段同时下载，不行就自动改用一个连接。
-- 用浏览器手动下载压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。用 Scoop、WinGet 或安装脚本装不会弹出。
+- 以上方式都分发同一套 Windows 程序（包含 `obit.exe`、`obitd.exe`、`obit-gui.exe` 与 Win11 原生右键菜单扩展 `filetomb-shell.dll`），发布页的 `checksums.txt` 同时提供 `.exe` 安装包与 `.zip` 压缩包的 SHA-256 校验和。安装脚本把压缩包分 4 段同时下载，不行就自动改用一个连接。
+- 用浏览器手动下载 `.exe` 安装包或 `.zip` 压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」。用 Scoop、WinGet 或安装脚本装不会弹出。
 
 装完新开一个终端，确认 `obit --version` 能运行。
 
@@ -127,4 +131,4 @@ obit uninstall                # 撤掉文件墓碑装过的所有东西，确认
 
 墓地和账本默认保留，它会告诉你墓地里还有多少东西、放在哪里。确实不要了，再加 `--purge-data`，它会先列出墓地里的东西，再跟你确认一次。
 
-在别的项目里也装过项目级 hook 的，先到那些项目里各运行一次 `obit uninstall`，再删程序。用 Scoop 或 WinGet 装的，先运行 `obit uninstall`，再用它们各自的卸载命令。
+在别的项目里也装过项目级 hook 的，先到那些项目里各运行一次 `obit uninstall`，再删程序。用图形安装包（`.exe`）装的，可直接在 Windows「设置 → 应用 → 已安装的应用」里卸载 FileTomb（会自动清理右键菜单、自启项与 PATH，并默认保留墓地数据）。用 Scoop 或 WinGet 装的，先运行 `obit uninstall`，再用它们各自的卸载命令。

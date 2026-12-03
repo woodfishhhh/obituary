@@ -376,3 +376,39 @@ export interface Api {
   ApplyPlan(id: string): Promise<PlanReceipt>;
   Logs(q: { source: string; lines: number; text: string; from: string; to: string; level: string }): Promise<LogPage>;
 }
+
+export interface OnboardingState {
+  shouldShow: boolean;
+  forced: boolean;
+  completed: boolean;
+  downloadsPath?: string;
+  defaultAutostart: boolean;
+  defaultWatchDownloads: boolean;
+  autostartEnabled: boolean;
+  downloadsWatchExists: boolean;
+  contextMenuSupported: boolean;
+  contextMenuInstalled: boolean;
+  contextMenuMode?: WindowsMenuMode;
+  isWindows11: boolean;
+  developerMode: boolean;
+  shellExtPresent: boolean;
+}
+
+export interface OnboardingApplyRequest {
+  enableAutostart: boolean;
+  watchDownloads: boolean;
+}
+
+export interface OnboardingApplyResult {
+  completed: boolean;
+  autostartApplied: boolean;
+  downloadsWatchApplied: boolean;
+  downloadsNeedsApprove: boolean;
+  warnings?: string[];
+}
+
+export interface OnboardingApi {
+  Status(): Promise<OnboardingState>;
+  Complete(req: OnboardingApplyRequest): Promise<OnboardingApplyResult>;
+  Skip(): Promise<void>;
+}

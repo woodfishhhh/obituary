@@ -14,6 +14,7 @@ import (
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/woodfishhhh/obituary/internal/gui"
+	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
 
 //go:embed all:frontend/dist
@@ -29,6 +30,8 @@ func main() {
 func run(args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("obit-gui", flag.ContinueOnError)
 	smoke := flags.Bool("smoke", false, "print backend Summary as JSON without opening a window")
+	onboardingFlag := flags.Bool("onboarding", false, "show the 30-second first-run onboarding wizard")
+	startTray := flags.Bool("start-tray", false, "ensure the tray daemon is running on startup")
 	width := flags.Int("width", 1040, "window width")
 	height := flags.Int("height", 700, "window height")
 	if err := flags.Parse(args); err != nil {
@@ -51,7 +54,12 @@ func run(args []string, output io.Writer) error {
 		}
 		return json.NewEncoder(output).Encode(summary)
 	}
-	opts, err := windowOptions(api, *width, *height)
+	configDir, err := userdirs.Config()
+	if err != nil {
+		return err
+	}
+	onboarding := newOnboarding(api, configDir, *onboardingFlag)
+	opts, err := windowOptions(api, onboarding, *width, *height, *startTray)
 	if err != nil {
 		return err
 	}

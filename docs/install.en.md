@@ -10,7 +10,7 @@ FileTomb runs on Windows 10 / 11, macOS and Linux (x64 and ARM64). The Windows s
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Install with | Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), the `install.ps1` script | Homebrew (`woodfishhhh/tap/obituary`), the `install.sh` script | the `install.sh` script |
+| Install with | Graphical installer `FileTomb-Setup-<version>-windows-amd64.exe` (no admin needed), Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), the `install.ps1` script | Homebrew (`woodfishhhh/tap/obituary`), the `install.sh` script | the `install.sh` script |
 | Expiry checks | resident tray process, Task Scheduler as a fallback | user launchd agent | `systemd --user` timer; a user crontab without systemd |
 | CLI, graveyard and resurrection, automatic registration (optional), delete guard, agent integration (hooks, Skill, MCP), Docker / Podman / nerdctl containers, folder policies | yes | yes | yes |
 | Tray, small window, Start menu and desktop shortcuts | yes | Window and menu bar tray on macOS (universal DMG) | Window and tray on Ubuntu 24.04 amd64 (`.deb`); CLI on other distros |
@@ -38,7 +38,11 @@ In WSL, keep projects and agent configuration on the native Linux filesystem, fo
 
 In Docker, if the container’s overlayfs cannot provide persistent file identities, `obit mark` refuses to register the file and leaves it in place. For lifespans and restoration, keep the files and the FileTomb data directory on a volume or bind mount backed by a filesystem such as ext4 that provides persistent identities.
 
-On Windows, pick one of the three:
+On Windows, pick any of the four options:
+
+1. **Graphical `.exe` installer (easiest for desktop users)**: download `FileTomb-Setup-<version>-windows-amd64.exe` from [GitHub Releases](https://github.com/woodfishhhh/obituary/releases) and double-click to run the bilingual (Chinese / English) setup wizard. It installs per-user without administrator rights into `%LOCALAPPDATA%\Programs\obituary` (100% compatible with `install.ps1` and 1.x upgrades), adds the directory to your user `PATH`, creates a Start menu shortcut and registers a standard Windows Apps & Features uninstaller. When setup finishes, it launches the tray and opens a 30-second first-run setup wizard (existing users with data, config or folder policies are skipped automatically). Uninstalling from Windows Settings keeps your graveyard data by default.
+
+2. **Package managers or install script**:
 
 ```powershell
 # Scoop (keeps the obituary package name for 1.x compatibility)
@@ -61,8 +65,8 @@ irm https://cn.obituary.woodfish.site/install.ps1 -OutFile install.ps1
 .\install.ps1 -Mirror cn
 ```
 
-- All three install the same archive (including `obit.exe`, `obitd.exe`, `obit-gui.exe` and the native Win11 shell extension `filetomb-shell.dll`) and check its SHA-256 before unpacking it. The install script downloads the archive in four parts at once and falls back to one connection when that does not work.
-- If you download the archive with a browser, Windows may show "Windows protected your PC"; choose "More info → Run anyway". Scoop, WinGet and the install script go straight through.
+- All of them ship the same Windows programs (`obit.exe`, `obitd.exe`, `obit-gui.exe` and the native Win11 shell extension `filetomb-shell.dll`), and `checksums.txt` on the release page covers both the `.exe` installer and the `.zip` archives. The install script downloads the archive in four parts at once and falls back to one connection when that does not work.
+- If you download the `.exe` installer or `.zip` archive with a browser, Windows may show "Windows protected your PC"; choose "More info → Run anyway". Scoop, WinGet and the install script go straight through.
 
 Open a new terminal afterwards and check that `obit --version` runs.
 
@@ -127,4 +131,4 @@ obit uninstall                # remove everything FileTomb installed, after you 
 
 The graveyard and the ledger stay by default, and it tells you how much is still in the graveyard and where. If you really want them gone, add `--purge-data`; it lists what is in the graveyard and asks once more.
 
-If you installed project-level hooks in other projects, run `obit uninstall` in each of them before removing the programs. With Scoop or WinGet, run `obit uninstall` first, then their own uninstall command.
+If you installed project-level hooks in other projects, run `obit uninstall` in each of them before removing the programs. If you installed with the graphical `.exe` installer, uninstall FileTomb directly from Windows Settings → Apps → Installed apps (it removes context menus, autostart and PATH while keeping graveyard data by default). With Scoop or WinGet, run `obit uninstall` first, then their own uninstall command.
