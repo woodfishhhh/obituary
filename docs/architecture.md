@@ -335,7 +335,7 @@ agent ──stdio──► obit mcp ──► mcpPaths（只收绝对路径；�
 - 墓地列表在墓地锁（独占）下一次读出账本记录和待补记清单（`core.ReadGraveyard`，CLI 的 `obit graveyard` 同样用它），后台恢复不会让一项在两份视图之间消失；读账本时也持 `store.lock` 的共享锁（`Store.ReadSnapshot`，不迁移、不写，读完就放），否则 Windows 上不共享删除的读取会让同时进行的账本替换报 Access is denied。
 - 它还会顺手补记核实过的中断复活（见上文），并在回执的 `restored` 里给出实际路径（MCP 最多 200 条，另给 `restoredCount`），所以 `obit_graveyard` 不再标为只读工具。
 - MCP 和 `--json` 的 bury 回执里，附带的恢复回执最多 20 条，超出的只报数量并提示用 `obit log --lines <N>` 查看（这些恢复已经收尾，`obit graveyard` 里看不到了；N 也算上了本次一起补投递的旧事件）；MCP 最终的 JSON 再受 256 KiB 预算约束，二次压缩时保留原来的总数。回执里的长字符串和嵌套列表按 Serena `_limit_length` 的思路截断并标注，不改账本，旧账本里的超长备注也能列出来。
-- 工具不声明 OutputSchema：go-sdk v1.8.0 的 `applySchema` 会把结构化结果解成 `float64` 再编码，大编号会丢精度，不声明时服务器发出的 JSON 原样保留 int64（SDK 客户端自己解析时仍可能用 float64，读编号请用文本里的 JSON 或精确解析）。
+- 工具不声明 OutputSchema：go-sdk v1.8.0 的 `applySchema` 曾把结构化结果解成 `float64` 再编码（v1.9.0 已改用 `json.Number`），不声明仍可避免额外 schema 校验并原样保留 int64；同时 v1.9.0 在 `IsError=true` 时会跳过 `Out` 序列化，因此错误分支需显式写入 `Content` 与 `StructuredContent`，保证部分下葬回执与报错建议不丢失。
 
 ### 安装（`obit init`）
 
