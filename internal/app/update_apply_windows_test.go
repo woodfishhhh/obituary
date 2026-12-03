@@ -232,3 +232,123 @@ func TestRelaunchSkipsAWindowThatIsStillOpen(t *testing.T) {
 		t.Fatal("manual installs need the Retire hook")
 	}
 }
+
+func TestDetachFlagsAvoidConflictingConsoleModes(t *testing.T) {
+	cmd := exec.Command("obitd.exe")
+	detach(cmd)
+	flags := cmd.SysProcAttr.CreationFlags
+	if flags&windows.CREATE_NEW_PROCESS_GROUP == 0 || flags&windows.CREATE_NO_WINDOW == 0 {
+		t.Fatalf("missing required detach flags: %#x", flags)
+	}
+	if flags&windows.DETACHED_PROCESS != 0 {
+		t.Fatalf("DETACHED_PROCESS must not be combined with CREATE_NO_WINDOW: %#x", flags)
+	}
+}
+
+func TestStartAtClearsStaleStopAndRetriesOnHealthProbeFailure(t *testing.T) {
+	home := t.TempDir()
+	cfgDir := t.TempDir()
+	t.Setenv("OBIT_HOME", home)
+	t.Setenv("OBIT_CONFIG_DIR", cfgDir)
+	if err := os.WriteFile(stopPath(home), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldSchtasks, oldLaunch, oldProbe := schtasks, launchDetachedCommand, probeResidentHealth
+	oldTimeout, oldRetry, oldDwell := daemonStartTimeout, daemonRetryDelay, residentStabilityDwell
+	t.Cleanup(func() {
+		schtasks, launchDetachedCommand, probeResidentHealth = oldSchtasks, oldLaunch, oldProbe
+		daemonStartTimeout, daemonRetryDelay, residentStabilityDwell = oldTimeout, oldRetry, oldDwell
+	})
+	// Simulate login task query failure: startAt must fall back to direct --tray launch.
+	schtasks = func(...string) (string, error) { return "access denied", errors.New("schtasks failed") }
+	daemonStartTimeout = 250 * time.Millisecond
+	daemonRetryDelay = 20 * time.Millisecond
+	residentStabilityDwell = 20 * time.Millisecond
+
+	var attempts int
+	var gotArgs []string
+	healthy := false
+	launchDetachedCommand = func(exe string, args []string, _ func(*exec.Cmd)) (*exec.Cmd, error) {
+		attempts++
+		gotArgs = append([]string(nil), args...)
+		if attempts == 2 {
+			healthy = true
+		}
+		return &exec.Cmd{}, nil
+	}
+	probeResidentHealth = func(string) error {
+		if healthy {
+			return nil
+		}
+		return errors.New("not ready yet")
+	}
+	if err := startAt(home, filepath.Join(home, "obitd.exe")); err != nil {
+		t.Fatalf("expected fallback retry to succeed: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected 2 launch attempts (initial + 1 retry), got %d", attempts)
+	}
+	if _, err := os.Stat(stopPath(home)); !os.IsNotExist(err) {
+		t.Fatalf("stale stop request not cleared before launch: %v", err)
+	}
+	joined := strings.Join(gotArgs, " ")
+	if !strings.Contains(joined, "--tray") || !strings.Contains(joined, "--home "+home) || !strings.Contains(joined, "--config-dir "+cfgDir) {
+		t.Fatalf("unexpected direct tray args: %v", gotArgs)
+	}
+}
+
+func TestStartAtFailsWhenBothAttemptsFailHealthProbe(t *testing.T) {
+	home := t.TempDir()
+	cfgDir := t.TempDir()
+	t.Setenv("OBIT_HOME", home)
+	t.Setenv("OBIT_CONFIG_DIR", cfgDir)
+	oldSchtasks, oldLaunch, oldProbe := schtasks, launchDetachedCommand, probeResidentHealth
+	oldTimeout, oldRetry, oldDwell := daemonStartTimeout, daemonRetryDelay, residentStabilityDwell
+	t.Cleanup(func() {
+		schtasks, launchDetachedCommand, probeResidentHealth = oldSchtasks, oldLaunch, oldProbe
+		daemonStartTimeout, daemonRetryDelay, residentStabilityDwell = oldTimeout, oldRetry, oldDwell
+	})
+	schtasks = func(...string) (string, error) { return "", schedulerExit(0x80070002) }
+	daemonStartTimeout = 150 * time.Millisecond
+	daemonRetryDelay = 10 * time.Millisecond
+	residentStabilityDwell = 10 * time.Millisecond
+	attempts := 0
+	launchDetachedCommand = func(string, []string, func(*exec.Cmd)) (*exec.Cmd, error) {
+		attempts++
+		return &exec.Cmd{}, nil
+	}
+	probeResidentHealth = func(string) error { return errors.New("ipc unavailable") }
+	err := startAt(home, filepath.Join(home, "obitd.exe"))
+	if err == nil || !strings.Contains(err.Error(), "health probe") {
+		t.Fatalf("expected health probe failure, got %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("expected 2 launch attempts, got %d", attempts)
+	}
+	logData, readErr := os.ReadFile(filepath.Join(home, "obitd.log"))
+	if readErr != nil || !strings.Contains(string(logData), "tray launch attempt 2 failed") {
+		t.Fatalf("expected failure logged in obitd.log, got err=%v content=%q", readErr, string(logData))
+	}
+}
+
+func TestCheckResidentHealthRequiresLiveReceipt(t *testing.T) {
+	home := t.TempDir()
+	// Without a resident, health probe must fail.
+	if err := checkResidentHealth(home); err == nil {
+		t.Fatal("absent resident reported healthy")
+	}
+	// A closed process receipt must fail even if a stale mutex somehow existed.
+	if err := writeDaemonProcess(home, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := residentProcessAlive(home); err == nil {
+		t.Fatal("closed receipt reported alive")
+	}
+	// A live process receipt for this process passes liveness check.
+	if err := writeDaemonProcess(home, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := residentProcessAlive(home); err != nil {
+		t.Fatalf("live receipt rejected: %v", err)
+	}
+}

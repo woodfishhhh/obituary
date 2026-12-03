@@ -8,6 +8,7 @@ export interface Summary {
   graveMaxBytes?: number;
   quotaPendingCount?: number;
   pendingGraveCount: number;
+  recoveryCount?: number;
   decisionCount: number;
   paused: boolean;
   error?: string;
@@ -318,6 +319,55 @@ export interface Result { ref: string; action?: string; error?: string }
 export interface BatchReply<T> { results: T[]; error?: string; errorCode?: string }
 export interface BuryReply extends BatchReply<GraveResult> { buriedIds?: number[] }
 
+export interface GraveDiagnostic {
+  id: number;
+  path: string;
+  grave?: string;
+  manifest?: string;
+  isDir: boolean;
+  size: number;
+  status: string;
+  kind: "internal_hardlink" | "external_hardlink" | "purging_stuck" | "empty" | "pending" | "other" | string;
+  error?: string;
+  hardlinkFiles?: number;
+  externalLinks?: number;
+  externalSamples?: string[];
+  peerBurialIds?: number[];
+  peerPaths?: string[];
+  canForcePurge: boolean;
+  canResurrect: boolean;
+}
+
+export interface AffectedExplorerItem {
+  id: number;
+  path: string;
+  name: string;
+  source?: string;
+  watchId?: number;
+}
+
+export interface ExplorerPermissionConflict {
+  directory: string;
+  error: string;
+  failureCount: number;
+  hasOwnedLabel: boolean;
+  canDismiss: boolean;
+  items: AffectedExplorerItem[];
+}
+
+export interface ExplorerDismissResult {
+  directory: string;
+  cancelledIds: number[];
+  cancelledPaths: string[];
+  removedTarget: boolean;
+}
+
+export interface RecoveryDiagnostics {
+  graves: GraveDiagnostic[];
+  explorerConflicts: ExplorerPermissionConflict[];
+  error?: string;
+}
+
 export interface Api {
   Summary(): Promise<Summary>;
   Graveyard(q: { filter: string; limit: number; after: string }): Promise<GraveyardPage>;
@@ -375,6 +425,11 @@ export interface Api {
   UpdateProgress?(): Promise<ApplyProgress>;
   ApplyPlan(id: string): Promise<PlanReceipt>;
   Logs(q: { source: string; lines: number; text: string; from: string; to: string; level: string }): Promise<LogPage>;
+  // Background recovery diagnostics & one-click resolution; missing on older backends.
+  RecoveryDiagnostics?(): Promise<RecoveryDiagnostics>;
+  ForcePurgeInternalHardlink?(id: number): Promise<BatchReply<GraveResult>>;
+  ResurrectStuckBurial?(id: number): Promise<BatchReply<GraveResult>>;
+  DismissExplorerConflict?(dir: string): Promise<ExplorerDismissResult>;
 }
 
 export interface OnboardingState {

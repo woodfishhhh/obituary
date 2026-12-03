@@ -27,11 +27,16 @@ type Options struct {
 }
 
 type directory struct {
-	Tag         string          `json:"tag,omitempty"`
-	PreviousTag string          `json:"previousTag,omitempty"`
-	Path        string          `json:"path"`
-	Identity    corefs.Identity `json:"identity"`
-	Candidate   bool            `json:"-"` // No write has been attempted in this sync.
+	Tag             string          `json:"tag,omitempty"`
+	PreviousTag     string          `json:"previousTag,omitempty"`
+	Path            string          `json:"path"`
+	Identity        corefs.Identity `json:"identity"`
+	Candidate       bool            `json:"-"` // No write has been attempted in this sync.
+	PermissionError string          `json:"permissionError,omitempty"`
+	FailureCount    int             `json:"failureCount,omitempty"`
+	LastFailureAt   time.Time       `json:"lastFailureAt,omitempty"`
+	NextRetryAt     time.Time       `json:"nextRetryAt,omitempty"`
+	NoOwnedLabels   bool            `json:"noOwnedLabels,omitempty"`
 }
 
 type projection struct {
@@ -40,7 +45,10 @@ type projection struct {
 	auth  map[string]authorization
 }
 
-var findProject = project.FindContext
+var (
+	findProject = project.FindContext
+	nowFunc     = time.Now
+)
 
 // Sync reconciles the current ledger with directories previously labelled by
 // this home. The shared lock serializes CLI and daemon projections; it never
@@ -85,10 +93,14 @@ func projectDirectories(svc *lifecycle.Service, index string, state ledger.State
 
 func syncDirectories(svc *lifecycle.Service, index string, wanted projection, lang i18n.Language) error {
 	var failures []error
+	now := nowFunc()
 	for id, dir := range wanted.dirs {
 		path, err := svc.FS.Locate(dir.Identity)
 		if errors.Is(err, corefs.ErrNotFound) {
 			delete(wanted.dirs, id)
+			continue
+		}
+		if err == nil && dir.inPermissionBackoff(now) {
 			continue
 		}
 		if err == nil {
@@ -103,14 +115,60 @@ func syncDirectories(svc *lifecycle.Service, index string, wanted projection, la
 			})
 		}
 		if err != nil {
+			if isPermissionError(err) {
+				dir.recordPermissionFailure(path, err, now)
+				wanted.dirs[id] = dir
+			}
 			failures = append(failures, fmt.Errorf("%s: %w", dir.Path, err))
 			continue
 		}
+		dir.clearPermissionFailure()
+		wanted.dirs[id] = dir
 		if len(wanted.dates[path]) == 0 {
 			delete(wanted.dirs, id)
 		}
 	}
 	return errors.Join(append(failures, saveDirectories(index, wanted.dirs))...)
+}
+
+func (d directory) inPermissionBackoff(now time.Time) bool {
+	return d.PermissionError != "" && d.NoOwnedLabels && !d.NextRetryAt.IsZero() && now.Before(d.NextRetryAt)
+}
+
+func (d *directory) recordPermissionFailure(path string, err error, now time.Time) {
+	d.PermissionError = err.Error()
+	d.FailureCount++
+	d.LastFailureAt = now
+	if path != "" {
+		d.NoOwnedLabels = !hasOwnedLabels(path)
+	}
+	if d.NoOwnedLabels {
+		d.Candidate = false
+		d.NextRetryAt = now.Add(permissionBackoff(d.FailureCount))
+	}
+}
+
+func (d *directory) clearPermissionFailure() {
+	d.PermissionError = ""
+	d.FailureCount = 0
+	d.LastFailureAt = time.Time{}
+	d.NextRetryAt = time.Time{}
+	d.NoOwnedLabels = false
+}
+
+func permissionBackoff(attempts int) time.Duration {
+	switch {
+	case attempts <= 1:
+		return 10 * time.Minute
+	case attempts == 2:
+		return 30 * time.Minute
+	case attempts == 3:
+		return 2 * time.Hour
+	case attempts == 4:
+		return 6 * time.Hour
+	default:
+		return 24 * time.Hour
+	}
 }
 
 func desired(svc *lifecycle.Service, items []ledger.Item, options Options) (projection, error) {

@@ -792,4 +792,38 @@ export const en: Messages = {
   "onb.doneToast": "All set! You can adjust these anytime in Settings.",
   "onb.doneApproveToast": "All set! Approve the Downloads rule under For you whenever you are ready.",
   "onb.doneWarnToast": (detail) => `Setup saved with a note: ${detail}`,
+
+  // ── Background recovery diagnostics (hardlinks / Explorer permissions) ──
+  "rec.gravesTitle": "Graveyard cleanup paused",
+  "rec.gravesHint": "Automatic cremation paused for safety on these expired graves. Confirm cleanup once verified safe, or resurrect them back in place.",
+  "rec.tag.internalHardlink": "Graveyard-only links",
+  "rec.tag.externalHardlink": "External link protected",
+  "rec.tag.purgingStuck": "Cremation paused",
+  "rec.reason.internalPeers": (peers, files) => `${plural(files, "1 file is", `${files} files are`)} hard-linked with another expired grave (${peers}), pausing automatic cleanup. No copies exist outside the graveyard, so it is safe to clean up permanently.`,
+  "rec.reason.internalSelf": (files) => `${plural(files, "1 file is", `${files} files are`)} hard-linked inside this expired grave, pausing automatic cleanup. No copies exist outside the graveyard, so it is safe to clean up permanently.`,
+  "rec.reason.external": (count, sample) => `${plural(count, "1 hard link still exists", `${count} hard links still exist`)} outside the graveyard (for example ${sample}). Automatic cleanup stays blocked to protect external files.`,
+  "rec.reason.externalNoSample": (count) => `${plural(count, "1 hard link still exists", `${count} hard links still exist`)} outside the graveyard. Automatic cleanup stays blocked to protect external files.`,
+  "rec.reason.generic": (err) => (err ? `Automatic cleanup paused: ${err}` : "Automatic cleanup paused and needs your decision."),
+  "rec.btn.forcePurge": "Confirm permanent cleanup",
+  "rec.btn.resurrect": "Resurrect to original path",
+  "rec.ask.forcePurge": "Permanently clean up this expired grave?",
+  "rec.ask.forcePurgeBody": (path, size) => `FileTomb will re-verify in real time that 0 hard links exist outside the graveyard, then permanently delete “${path}” (${size}). This cannot be undone.`,
+  "rec.ask.resurrect": "Resurrect this grave back in place?",
+  "rec.ask.resurrectBody": (path) => `This cancels the paused cremation and restores “${path}” without overwriting existing files.`,
+  "rec.toast.purged": (path) => `Permanently cleaned: ${path}`,
+  "rec.toast.resurrected": (path) => `Resurrected to ${path}`,
+
+  "rec.explorerTitle": "Explorer label permission notice",
+  "rec.explorerHint": "FileTomb could not write Explorer expiry labels to these unmanaged folders because of permissions or ownership (such as an Administrator-owned desktop.ini).",
+  "rec.explorerTag": "Permission blocked",
+  "rec.explorerReason": (count) => `Writing desktop.ini failed ${plural(count, "1 time", `${count} times`)}, and it contains no FileTomb labels. This usually happens when tracked files from a watched folder are moved into a protected folder.`,
+  "rec.explorerOwnedNote": "This folder's desktop.ini still contains FileTomb labels and cannot be dropped automatically.",
+  "rec.explorerMovedFiles": (n) => `Affected tracked files (${plural(n, "1 item", `${n} items`)}; original files stay untouched):`,
+  "rec.explorerMovedTag": "Moved out of watched folder",
+  "rec.btn.dismissExplorer": "Stop writing labels to this folder (keep all original files)",
+  "rec.ask.dismissExplorer": "Stop writing Explorer labels here?",
+  "rec.ask.dismissExplorerBody": (dir, n) => (n > 0
+    ? `This stops tracking ${plural(n, "1 moved file", `${n} moved files`)} in “${dir}” and clears this warning. All original files remain completely untouched.`
+    : `This removes “${dir}” from the Explorer label index and clears this warning. All original files remain completely untouched.`),
+  "rec.toast.dismissed": (dir) => `Stopped writing labels to “${dir}”; all original files kept intact`,
 };

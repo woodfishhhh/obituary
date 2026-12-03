@@ -193,11 +193,12 @@ func updateHooks(home, original string, relaunch bool, pid int) update.ApplyHook
 				return nil
 			}
 			restart = false
-			if Running(home) {
+			if probeResidentHealth(home) == nil {
 				return nil
 			}
 			path := installedSibling(exe, original, daemonName)
 			if err := startAt(home, path); err != nil {
+				logSupervisionFailure(home, fmt.Errorf("updater restart resident failed: %w", err))
 				return fmt.Errorf("restart resident: %w", err)
 			}
 			return nil
@@ -210,9 +211,8 @@ func updateHooks(home, original string, relaunch bool, pid int) update.ApplyHook
 			if processRunning(pid) {
 				return nil
 			}
-			cmd := exec.Command(installedSibling(exe, original, "obit-gui.exe"))
-			detach(cmd)
-			if err := cmd.Start(); err != nil {
+			cmd, err := launchDetachedCommand(installedSibling(exe, original, "obit-gui.exe"), nil, nil)
+			if err != nil {
 				return fmt.Errorf("relaunch GUI: %w", err)
 			}
 			return cmd.Process.Release()

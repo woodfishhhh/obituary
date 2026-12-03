@@ -121,6 +121,11 @@ type PurgePlan struct {
 	Stage         string
 	Guard         func(func(ProtectedIDs) error) error
 	LegacyMembers map[string]bool
+	// AllowHardlinksIn, when non-empty, permits unlinking files with multiple
+	// hard links ONLY if every hard-link name on the volume is verified in real
+	// time to reside inside one of these verified grave directories. Any link
+	// outside this set or any incomplete enumeration fails closed with ErrUnsafe.
+	AllowHardlinksIn []string
 }
 
 func (p PurgePlan) WithObject(id string, weak bool, remove func() error) error {
@@ -159,4 +164,11 @@ type RestoreParentChainChecker interface {
 // directory when the platform provides one, such as Darwin F_GETPATH.
 type RestoreParentPathResolver interface {
 	RestoreParentPath(string) (string, error)
+}
+
+// HardlinkInspector is an optional backend capability for diagnosing and
+// verifying hard-link containment inside verified grave directories.
+type HardlinkInspector interface {
+	HardlinkNames(path string) ([]string, error)
+	InspectHardlinks(path string) (id Identity, mode fs.FileMode, links uint32, err error)
 }

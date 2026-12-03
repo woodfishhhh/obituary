@@ -4,6 +4,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/explorer"
 	"github.com/woodfishhhh/obituary/internal/rules"
 )
 
@@ -15,6 +16,7 @@ type Summary struct {
 	GraveMaxBytes     int64  `json:"graveMaxBytes,omitempty"`
 	QuotaPendingCount int    `json:"quotaPendingCount,omitempty"`
 	PendingGraveCount int    `json:"pendingGraveCount"`
+	RecoveryCount     int    `json:"recoveryCount,omitempty"`
 	DecisionCount     int    `json:"decisionCount"`
 	Paused            bool   `json:"paused"`
 	Error             string `json:"error,omitempty"`
@@ -71,6 +73,12 @@ func (a *API) Summary() (Summary, error) {
 	}
 	out.Error = errorText(err)
 	out.PendingGraveCount = len(view.Pending)
+	recovery := len(view.Pending)
+	if conflicts, expErr := explorer.DiagnosePermissions(a.deps.Service); expErr == nil {
+		recovery += len(conflicts)
+	}
+	out.RecoveryCount = recovery
+	out.DecisionCount += recovery
 	seen := map[int64]bool{}
 	for _, row := range graveRows(view, "") {
 		if row.Burial == nil || seen[row.ID] {

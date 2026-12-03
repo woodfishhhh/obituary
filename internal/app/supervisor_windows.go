@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"golang.org/x/sys/windows"
 )
 
@@ -81,7 +82,24 @@ func Supervise(home string) (result error) {
 	launch := func() error {
 		return runTrayProcess(exec.Command(exe, append([]string{"--tray"}, daemonArgs(home)...)...))
 	}
+	// Right after an update handoff, the previous supervisor may still be closing
+	// its attempt lock for a brief window. Wait shortly before entering the loop so
+	// we never misread a transient lock contention as "stopped normally".
+	waitAttemptLockRelease(home, 2*time.Second)
 	return superviseLoop(home, stop, launch)
+}
+
+func waitAttemptLockRelease(home string, limit time.Duration) {
+	lockPath := filepath.Join(home, "obitd.attempt.lock")
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		unlock, ok, err := ledger.TryLockExclusive(lockPath)
+		if err != nil || ok {
+			if ok {
+				unlock()
+			}
+			return
+		}
+	}
 }
 
 func superviseLoop(home string, stop windows.Handle, launch func() error) error {

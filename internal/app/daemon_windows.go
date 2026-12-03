@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log"
@@ -10,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/daemonipc"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 	"golang.org/x/sys/windows"
 )
@@ -17,6 +19,14 @@ import (
 const (
 	daemonName  = "obitd.exe"
 	quietPeriod = 10 * time.Minute // repeat an unchanged error at most this often
+)
+
+var (
+	daemonStartTimeout     = 5 * time.Second
+	daemonRetryDelay       = 500 * time.Millisecond
+	residentStabilityDwell = 150 * time.Millisecond
+	probeResidentHealth    = checkResidentHealth
+	launchDetachedCommand  = startDetached
 )
 
 func stopPath(home string) string { return filepath.Join(home, "obitd.stop") }
@@ -76,27 +86,167 @@ func Start(home string) error {
 }
 
 func startAt(home, path string) error {
+	if err := clearStopRequest(home); err != nil {
+		return fmt.Errorf("clear stale stop request: %w", err)
+	}
 	config, err := userdirs.Config()
 	if err != nil {
 		return err
 	}
+	if startSupervisedTask(home, path, config) {
+		return nil
+	}
+	return startTrayWithRetry(home, path)
+}
+
+func startSupervisedTask(home, path, config string) bool {
 	registration, err := installedLoginTask(home, path, config)
+	if err != nil {
+		logSupervisionFailure(home, fmt.Errorf("login task check failed; falling back to direct tray launch: %w", err))
+		return false
+	}
+	if registration == "" {
+		return false
+	}
+	if out, err := schtasks("/Run", "/TN", loginTaskName(home), "/HRESULT"); err != nil {
+		logSupervisionFailure(home, fmt.Errorf("supervised login task run failed; falling back to direct tray launch: %w: %s", err, out))
+		return false
+	}
+	if err := waitResidentHealthy(home, daemonStartTimeout, 0); err != nil {
+		logSupervisionFailure(home, fmt.Errorf("supervised login task did not pass health probe; falling back to direct tray launch: %w", err))
+		return false
+	}
+	return true
+}
+
+func startTrayWithRetry(home, path string) error {
+	var lastErr error
+	for attempt := range 2 {
+		if attempt > 0 {
+			time.Sleep(daemonRetryDelay)
+			_ = clearStopRequest(home)
+			if probeResidentHealth(home) == nil {
+				return nil
+			}
+		}
+		err := launchAndProbeTray(home, path)
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		logSupervisionFailure(home, fmt.Errorf("tray launch attempt %d failed: %w", attempt+1, err))
+	}
+	return lastErr
+}
+
+func launchAndProbeTray(home, path string) error {
+	args := append([]string{"--tray"}, daemonArgs(home)...)
+	cmd, err := launchDetachedCommand(path, args, nil)
+	if err != nil {
+		return fmt.Errorf("start %s: %w", path, err)
+	}
+	var pid int
+	if cmd != nil && cmd.Process != nil {
+		pid = cmd.Process.Pid
+		defer cmd.Process.Release()
+	}
+	return waitResidentHealthy(home, daemonStartTimeout, pid)
+}
+
+func waitResidentHealthy(home string, limit time.Duration, childPID int) error {
+	childHandle := openChildProbeHandle(childPID)
+	if childHandle != 0 {
+		defer windows.CloseHandle(childHandle)
+	}
+	deadline := time.Now().Add(limit)
+	var lastErr error
+	for {
+		if exitErr := childExitedError(childHandle); exitErr != nil {
+			if probeResidentHealth(home) == nil {
+				return nil
+			}
+			return fmt.Errorf("daemon exited before becoming healthy: %w", exitErr)
+		}
+		if err := probeResidentHealth(home); err == nil {
+			if err := confirmResidentStable(home, childHandle); err == nil {
+				return nil
+			} else {
+				lastErr = err
+			}
+		} else {
+			lastErr = err
+		}
+		if !time.Now().Before(deadline) {
+			return fmt.Errorf("daemon did not pass health probe within %s: %w", limit, lastErr)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func openChildProbeHandle(pid int) windows.Handle {
+	if pid <= 0 {
+		return 0
+	}
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return 0
+	}
+	return h
+}
+
+func childExitedError(h windows.Handle) error {
+	if h == 0 {
+		return nil
+	}
+	status, err := windows.WaitForSingleObject(h, 0)
+	if err != nil || status == uint32(windows.WAIT_TIMEOUT) {
+		return nil
+	}
+	var code uint32
+	if err := windows.GetExitCodeProcess(h, &code); err != nil {
+		return errors.New("process exited")
+	}
+	return fmt.Errorf("process exited with code %d", code)
+}
+
+func confirmResidentStable(home string, childHandle windows.Handle) error {
+	if residentStabilityDwell <= 0 {
+		return nil
+	}
+	time.Sleep(residentStabilityDwell)
+	if exitErr := childExitedError(childHandle); exitErr != nil {
+		if probeResidentHealth(home) == nil {
+			return nil
+		}
+		return fmt.Errorf("daemon exited right after startup: %w", exitErr)
+	}
+	return probeResidentHealth(home)
+}
+
+func checkResidentHealth(home string) error {
+	if !Running(home) {
+		return errors.New("resident mutex not found")
+	}
+	started, err := waitDaemonStartup(home, 250*time.Millisecond)
 	if err != nil {
 		return err
 	}
-	if registration != "" {
-		if out, err := schtasks("/Run", "/TN", loginTaskName(home), "/HRESULT"); err != nil {
-			return fmt.Errorf("start supervised login task: %w: %s", err, out)
-		}
-		return waitFor(func() bool { return Running(home) }, 5*time.Second, "supervised daemon did not start")
+	if !started {
+		return errors.New("resident startup not completed")
 	}
-	cmd := exec.Command(path, append([]string{"--tray"}, daemonArgs(home)...)...)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start %s: %w", path, err)
+	if _, err := residentProcessAlive(home); err != nil {
+		return err
 	}
-	_ = cmd.Process.Release()
-	return waitFor(func() bool { return Running(home) }, 5*time.Second, "daemon did not start")
+	if os.Getenv("OBIT_TEST_NO_RESIDENT_IPC") == "1" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, err = daemonipc.List(ctx, home, daemonipc.ListRequest{Language: "en", JSON: true})
+	if err != nil && !errors.Is(err, daemonipc.ErrUnavailable) {
+		return fmt.Errorf("resident IPC probe: %w", err)
+	}
+	return nil
 }
 
 // daemonArgs pins what obitd must serve: the data directory and the
@@ -110,11 +260,37 @@ func daemonArgs(home string) []string {
 	return args
 }
 
+// detach puts a child in its own process group without a console window.
+// Do not combine DETACHED_PROCESS with CREATE_NO_WINDOW (mutually exclusive in Win32).
 func detach(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow:    true,
-		CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW,
+		CreationFlags: windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW,
 	}
+}
+
+// startDetached starts exe detached from the parent process group and requests
+// CREATE_BREAKAWAY_FROM_JOB so exiting updaters/terminals inside a kill-on-close
+// Job Object do not terminate the restarted tray daemon. If the current Job
+// Object forbids breakaway (ERROR_ACCESS_DENIED), it retries cleanly without it.
+func startDetached(exe string, args []string, configure func(*exec.Cmd)) (*exec.Cmd, error) {
+	run := func(flags uint32) (*exec.Cmd, error) {
+		cmd := exec.Command(exe, args...)
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: flags}
+		if configure != nil {
+			configure(cmd)
+		}
+		return cmd, cmd.Start()
+	}
+	base := uint32(windows.CREATE_NEW_PROCESS_GROUP | windows.CREATE_NO_WINDOW)
+	cmd, err := run(base | windows.CREATE_BREAKAWAY_FROM_JOB)
+	if err == nil {
+		return cmd, nil
+	}
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return run(base)
+	}
+	return nil, err
 }
 
 // RunOnce starts a detached `obitd --once` that does one round of work for
@@ -128,9 +304,8 @@ func runDaemonFlag(home, flag string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(path, append([]string{flag}, daemonArgs(home)...)...)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	cmd, err := startDetached(path, append([]string{flag}, daemonArgs(home)...), nil)
+	if err != nil {
 		return fmt.Errorf("start %s: %w", path, err)
 	}
 	return cmd.Process.Release()
@@ -143,9 +318,8 @@ func SpawnSelf(args ...string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, args...)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
+	cmd, err := startDetached(exe, args, nil)
+	if err != nil {
 		return err
 	}
 	return cmd.Process.Release()

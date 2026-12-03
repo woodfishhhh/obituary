@@ -2,6 +2,7 @@ import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox,
 import { useState } from "react";
 import { errorText, useApi } from "../api";
 import { approvalReceipt } from "../approval";
+import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import { t } from "../i18n";
 import { bytes, extendedTo, lifespanText, ruleOrigin, rulePattern, underProject, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
@@ -23,7 +24,15 @@ export default function Decisions() {
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
-  const { data, error, loading } = useLoad(() => Promise.all([api.Proposals(), api.Rules(), api.Upcoming("24h")]), [api, version]);
+  const { data, error, loading } = useLoad(
+    () => Promise.all([
+      api.Proposals(),
+      api.Rules(),
+      api.Upcoming("24h"),
+      api.RecoveryDiagnostics ? api.RecoveryDiagnostics() : Promise.resolve({ graves: [], explorerConflicts: [] }),
+    ]),
+    [api, version],
+  );
   const [note, setNote] = useState<OutcomeNote | null>(null);
   if (loading && !data) return <><Head title={t("page.decisions")} /><div className="card"><Skeleton /></div></>;
   const proposals = data?.[0].proposals ?? [];
@@ -35,7 +44,9 @@ export default function Decisions() {
   const trusted = rules.filter((r) => r.status === "trusted");
   // A failed burial is due by definition, so the next 24 hours hold them all.
   const failed = (data?.[2].items ?? []).filter((it) => it.lastError && (stuck(it) || !waitingWatch(it.lastError)));
-  const waiting = proposals.length + pending.length + failed.filter(stuck).length;
+  const diagnostics = data?.[3] ?? { graves: [], explorerConflicts: [] };
+  const recoveryCount = (diagnostics.graves?.length ?? 0) + (diagnostics.explorerConflicts?.length ?? 0);
+  const waiting = proposals.length + pending.length + failed.filter(stuck).length + recoveryCount;
   // An expired folder or oversized quota item is never part of "approve all".
   const batchable = proposals.filter((p) => p.kind !== "watch-burial" && p.kind !== "graveyard-quota");
 
@@ -82,6 +93,7 @@ export default function Decisions() {
       {note ? <Outcome note={note} onClose={() => setNote(null)} /> : null}
       {mode && api.PlanProposalMode ? <ModeCard mode={mode} /> : null}
       {!waiting && !failed.length ? <div className="card"><Empty icon={Inbox} title={t("dec.none")} text={t("dec.noneText")} /></div> : null}
+      <RecoveryDiagnosticsCard diagnostics={diagnostics} />
       {failed.length ? <FailedList items={failed} /> : null}
       {proposals.length ? (
         <div className="section-title section-row">

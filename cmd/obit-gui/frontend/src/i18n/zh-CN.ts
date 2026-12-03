@@ -790,6 +790,40 @@ export const zh = {
   "onb.doneToast": "开箱设置已完成，随时可在「设置」里调整",
   "onb.doneApproveToast": "开箱设置已完成；下载目录策略可在「待你决定」一键确认生效",
   "onb.doneWarnToast": (detail: string) => `已进入文件墓碑，但部分选项未能应用：${detail}`,
+
+  // ── 后台异常一键处理（硬链接卡火化 / Explorer 权限冲突） ──
+  "rec.gravesTitle": "墓地清理暂停，等你确认",
+  "rec.gravesHint": "以下过期墓地项在自动清理时触发了安全保护。确认外部没有需要保留的副本后可直接清理，或复活回原位置。",
+  "rec.tag.internalHardlink": "墓地内互链",
+  "rec.tag.externalHardlink": "存在外部关联",
+  "rec.tag.purgingStuck": "火化暂停",
+  "rec.reason.internalPeers": (peers: string, files: number) => `与墓地里另一份已过期文件夹（${peers}）有 ${files} 个文件互相关联，导致自动清理暂停；墓地外部没有其他副本，可安全彻底清理。`,
+  "rec.reason.internalSelf": (files: number) => `该已过期墓地文件夹内部有 ${files} 个文件互相关联，导致自动清理暂停；墓地外部没有其他副本，可安全彻底清理。`,
+  "rec.reason.external": (count: number, sample: string) => `该文件夹内有 ${count} 处文件仍与墓地外部位置（如 ${sample}）共享数据，为防止误伤外部文件，已禁止自动清理。`,
+  "rec.reason.externalNoSample": (count: number) => `该文件夹内有 ${count} 处文件仍与墓地外部位置共享数据，为防止误伤外部文件，已禁止自动清理。`,
+  "rec.reason.generic": (err: string) => (err ? `自动清理暂未完成：${err}` : "自动清理暂停，等待你决定清理或复活。"),
+  "rec.btn.forcePurge": "确认彻底清理",
+  "rec.btn.resurrect": "复活回原位置",
+  "rec.ask.forcePurge": "确认彻底清理这个过期墓地项？",
+  "rec.ask.forcePurgeBody": (path: string, size: string) => `系统会在清理前再次实时确认墓地外没有其他硬链接，然后永久删除「${path}」（${size}），删除后无法恢复。`,
+  "rec.ask.resurrect": "将该墓地项复活回原位置？",
+  "rec.ask.resurrectBody": (path: string) => `将取消暂停中的火化并把「${path}」移回原处（原处已有同名文件时不会覆盖）。`,
+  "rec.toast.purged": (path: string) => `已彻底清理：${path}`,
+  "rec.toast.resurrected": (path: string) => `已复活回原位置：${path}`,
+
+  "rec.explorerTitle": "资源管理器标签提示",
+  "rec.explorerHint": "以下非托管文件夹因为权限或属主限制（例如 desktop.ini 属主为管理员），文件墓碑无法向其写入过期日期标签。",
+  "rec.explorerTag": "权限受限",
+  "rec.explorerReason": (count: number) => `写入该文件夹的 desktop.ini 已失败 ${count} 次，且其中不包含文件墓碑标签。通常是因为监视目录中的文件被移到了受保护文件夹。`,
+  "rec.explorerOwnedNote": "该文件夹的 desktop.ini 仍包含文件墓碑标签，暂不能直接移除追踪记录。",
+  "rec.explorerMovedFiles": (n: number) => `受牵连的追踪文件（${n} 项，原文件将完好保留）：`,
+  "rec.explorerMovedTag": "已移出监视目录",
+  "rec.btn.dismissExplorer": "停止对此文件夹写入标签（保留所有原文件）",
+  "rec.ask.dismissExplorer": "停止对此文件夹写入标签？",
+  "rec.ask.dismissExplorerBody": (dir: string, n: number) => (n > 0
+    ? `将取消「${dir}」中 ${n} 个已移出文件的过期追踪并清除该告警；文件夹里的所有原文件会完好保留、不会被移动或删除。`
+    : `将从资源管理器标签清理列表中移除「${dir}」并立即消除告警；文件夹里的所有原文件会完好保留。`),
+  "rec.toast.dismissed": (dir: string) => `已停止向「${dir}」写入标签，所有原文件保持不动`,
 };
 
 export type Messages = {

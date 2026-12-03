@@ -1,6 +1,7 @@
 import { Archive, Flame, Search, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useApi } from "../api";
+import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import { bytes, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
@@ -60,7 +61,8 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
         <GraveQuotaBar used={data?.graveBytes ?? size} max={data?.graveMaxBytes} />
       </Head>
       {error ? <div className="notice error">{t("grave.readError", error)}</div> : null}
-      {data?.pendingCount ? <div className="notice warn">{t("grave.pending", data.pendingCount)}</div> : null}
+      {data?.pendingCount ? <RecoveryDiagnosticsCard scope="graves" /> : null}
+      {data?.pendingCount && !api.RecoveryDiagnostics ? <div className="notice warn">{t("grave.pending", data.pendingCount)}</div> : null}
       <div className="card list">
         {loading && !data ? <Skeleton /> : rows.length === 0 ? (
           <Empty icon={Archive} title={filter ? t("grave.noMatch") : t("grave.empty")} text={filter ? t("notInPath", filter) : t("grave.emptyText")} />

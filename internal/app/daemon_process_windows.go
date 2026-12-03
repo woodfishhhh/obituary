@@ -155,3 +155,51 @@ func verifyDaemonExit(home string, p daemonProcess, h windows.Handle) error {
 	}
 	return nil
 }
+
+// residentProcessAlive verifies that obitd.process.json names a live resident
+// process whose creation time matches the receipt (preventing PID reuse false positives).
+func residentProcessAlive(home string) (daemonProcess, error) {
+	p, err := readDaemonProcess(home)
+	if err != nil {
+		return daemonProcess{}, err
+	}
+	if p.Closed {
+		if p.Error != "" {
+			return p, fmt.Errorf("resident exited during startup: %s", p.Error)
+		}
+		return p, errors.New("resident already closed")
+	}
+	if p.Error != "" {
+		return p, fmt.Errorf("resident startup error: %s", p.Error)
+	}
+	if err := verifyLiveProcess(p.PID, p.Created); err != nil {
+		return p, err
+	}
+	return p, nil
+}
+
+func verifyLiveProcess(pid uint32, wantCreated uint64) error {
+	if pid == 0 {
+		return errors.New("resident process receipt has empty PID")
+	}
+	h, err := windows.OpenProcess(windows.SYNCHRONIZE|windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return fmt.Errorf("open resident process %d: %w", pid, err)
+	}
+	defer windows.CloseHandle(h)
+	created, err := processCreated(h)
+	if err != nil {
+		return err
+	}
+	if created != wantCreated {
+		return errors.New("resident process identity changed")
+	}
+	status, err := windows.WaitForSingleObject(h, 0)
+	if err != nil {
+		return err
+	}
+	if status != uint32(windows.WAIT_TIMEOUT) {
+		return fmt.Errorf("resident process %d exited", pid)
+	}
+	return nil
+}

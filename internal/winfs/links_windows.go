@@ -1,12 +1,15 @@
 package winfs
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
+	iofs "io/fs"
 	"path/filepath"
 	"strings"
 	"unsafe"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"golang.org/x/sys/windows"
 )
 
@@ -15,11 +18,43 @@ var (
 	findNextFileName  = kernel32.NewProc("FindNextFileNameW")
 )
 
+var _ corefs.HardlinkInspector = FS{}
+
+func (FS) HardlinkNames(path string) ([]string, error) { return HardlinkNames(path) }
+
+// InspectHardlinks reads the literal object's identity, mode and link count
+// without rejecting multiply linked regular files.
+func (FS) InspectHardlinks(path string) (corefs.Identity, iofs.FileMode, uint32, error) {
+	h, err := open(longPath(path))
+	if err != nil {
+		return corefs.Identity{}, 0, 0, mapNotFound(err)
+	}
+	defer windows.CloseHandle(h)
+	return inspectHandleAllowHardlinks(h, volumeRoot(path))
+}
+
+func inspectHandleAllowHardlinks(h windows.Handle, volume string) (corefs.Identity, iofs.FileMode, uint32, error) {
+	var basic windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &basic); err != nil {
+		return corefs.Identity{}, 0, 0, err
+	}
+	mode, err := handleMode(h, basic.FileAttributes)
+	if err != nil {
+		return corefs.Identity{}, 0, 0, err
+	}
+	info, err := queryID(h)
+	if err != nil {
+		return corefs.Identity{}, 0, 0, err
+	}
+	id := (corefs.Identity{Volume: volume, Serial: info.VolumeSerialNumber, FileID: hex.EncodeToString(info.FileID[:])}).Normalized()
+	return id, mode, basic.NumberOfLinks, nil
+}
+
 // HardlinkNames enumerates every name on the file's volume. It accepts a fully
 // resolved path so a junction cannot substitute a different volume root.
 // https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-findfirstfilenamew
 func HardlinkNames(path string) ([]string, error) {
-	p, err := windows.UTF16PtrFromString(path)
+	p, err := windows.UTF16PtrFromString(longPath(path))
 	if err != nil {
 		return nil, err
 	}
@@ -27,7 +62,7 @@ func HardlinkNames(path string) ([]string, error) {
 	if err := windows.GetVolumePathName(p, &volume[0], uint32(len(volume))); err != nil {
 		return nil, err
 	}
-	root := windows.UTF16ToString(volume)
+	root := trimLongPrefix(windows.UTF16ToString(volume))
 	buf := make([]uint16, windows.MAX_PATH)
 	var handle windows.Handle
 	for {

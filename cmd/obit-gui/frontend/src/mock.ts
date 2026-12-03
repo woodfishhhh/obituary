@@ -406,5 +406,9 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       const lines = all.filter((l) => (!level || rank[l.level] >= rank[level]) && (!text || l.text.includes(text)));
       return wait({ lines, truncated: false, scannedLines: all.length });
     },
+    RecoveryDiagnostics: () => wait({ graves: [], explorerConflicts: [] }),
+    ForcePurgeInternalHardlink: (id) => wait({ results: [{ ref: `#${id}`, action: "purged" }] }),
+    ResurrectStuckBurial: (id) => wait({ results: [{ ref: `#${id}`, action: "resurrected" }] }),
+    DismissExplorerConflict: (dir) => wait({ directory: dir, cancelledIds: [], cancelledPaths: [], removedTarget: true }),
   };
 }
