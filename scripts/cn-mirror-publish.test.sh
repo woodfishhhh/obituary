@@ -50,6 +50,30 @@ run
   transport
   source "$script"; verify "$tag" .
 )
+(
+  setup=FileTomb-Setup-1.2.3-windows-amd64.exe
+  cp -a "$input" "$work/with-win-setup"
+  mkdir "$work/public-win-setup"
+  cd "$work/with-win-setup"
+  printf 'windows graphical installer\n' > "$setup"
+  sha256sum "$setup" >> checksums.txt
+  transport
+  source "$script"
+  publish "$tag" "$work/with-win-setup" "$work/public-win-setup"
+  cmp "$setup" "$work/public-win-setup/$tag/$setup"
+  (cd "$work/public-win-setup/$tag" && sha256sum --quiet --strict -c checksums.txt)
+  printf 'corrupt' >> "$setup"
+  if (verify "$tag" .) >/dev/null 2>&1; then exit 1; fi
+)
+(
+  cp -a "$input" "$work/with-bad-exe"
+  cd "$work/with-bad-exe"
+  printf 'unexpected exe\n' > FileTomb-Setup-evil.exe
+  sha256sum FileTomb-Setup-evil.exe >> checksums.txt
+  transport
+  source "$script"
+  if (verify "$tag" .) >/dev/null 2>&1; then exit 1; fi
+)
 reject 'Expected a stable tag' v1.2.3-rc.1
 touch .extra; reject 'Unexpected file count'; mv .extra "$work/extra"
 archive=obituary_1.2.3_linux_amd64.tar.gz

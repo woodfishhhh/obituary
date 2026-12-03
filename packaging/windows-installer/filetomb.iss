@@ -94,7 +94,7 @@ Name: "{userprograms}\{cm:StartMenuShortcut}"; Filename: "{app}\obit-gui.exe"; W
 Name: "{userdesktop}\{cm:StartMenuShortcut}"; Filename: "{app}\obit-gui.exe"; WorkingDir: "{app}"; IconFilename: "{app}\obit-gui.exe"; Comment: "FileTomb installer shortcut"; Tasks: desktopicon; Check: ShouldCreateShortcuts
 
 [Run]
-Filename: "{app}\obit-gui.exe"; Parameters: "--onboarding --start-tray"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\obit-gui.exe"; Parameters: "--start-tray"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
@@ -201,7 +201,12 @@ begin
   Target := NormalizeDir(Dir);
   if Target = '' then
     Exit;
-  if not RegQueryStringValue(HKCU, 'Environment', 'Path', CurrentPath) then
+  if RegValueExists(HKCU, 'Environment', 'Path') then
+  begin
+    if not RegQueryStringValue(HKCU, 'Environment', 'Path', CurrentPath) then
+      Exit;
+  end
+  else
     CurrentPath := '';
   if PathContainsDir(CurrentPath, Target) then
     Exit;
@@ -335,7 +340,7 @@ begin
     Json := Json + '    { "name": "' + JsonEscape(Names[I]) + '", "sha256": "' + Hash + '" }' + Comma + #13#10;
   end;
   Json := Json + '  ]' + #13#10 + '}' + #13#10;
-  SaveStringToFile(AddBackslash(CleanDir) + '.obituary-install.json', AnsiString(Json), False);
+  SaveStringToFile(AddBackslash(CleanDir) + '.obituary-install.json', Utf8Encode(Json), False);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;

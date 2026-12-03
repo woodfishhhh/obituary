@@ -59,6 +59,19 @@ function ConvertTo-NumericVersion {
     throw "Cannot extract numeric version from: $CleanVersion"
 }
 
+function Get-Sha256Hex {
+    param([string]$Path)
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try {
+            return ([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant()
+        }
+        finally { $stream.Dispose() }
+    }
+    finally { $sha.Dispose() }
+}
+
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = (Resolve-Path (Join-Path $scriptDir '..\..')).Path
 $issFile = Join-Path $scriptDir 'filetomb.iss'
@@ -142,17 +155,18 @@ try {
     if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
         throw "Expected installer was not produced: $exePath"
     }
-    $hash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $hash = Get-Sha256Hex -Path $exePath
     if ($AppendChecksum) {
         $checksumFile = Join-Path $resolvedOutputDir 'checksums.txt'
         if (Test-Path -LiteralPath $checksumFile -PathType Leaf) {
-            $existing = [IO.File]::ReadAllLines($checksumFile) | Where-Object { $_ -notmatch ([regex]::Escape($exeName) + '$') }
+            $existing = @([IO.File]::ReadAllLines($checksumFile) | Where-Object { $_ -and ($_ -notmatch ([regex]::Escape($exeName) + '$')) })
             $lines = @($existing) + @("$hash  $exeName")
-            [IO.File]::WriteAllLines($checksumFile, $lines, [Text.UTF8Encoding]::new($false))
         }
         else {
-            [IO.File]::WriteAllLines($checksumFile, @("$hash  $exeName"), [Text.UTF8Encoding]::new($false))
+            $lines = @("$hash  $exeName")
         }
+        $content = ($lines -join "`n") + "`n"
+        [IO.File]::WriteAllText($checksumFile, $content, [Text.UTF8Encoding]::new($false))
     }
     Write-Output "Built: $exePath"
     Write-Output "SHA-256: $hash  $exeName"

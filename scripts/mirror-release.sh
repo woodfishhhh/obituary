@@ -13,7 +13,7 @@ dest=/opt/blog-stack/sites/obituary/download
 
 work=$(obit mktemp 1d)
 if command -v cygpath >/dev/null; then work=$(cygpath -u "$work"); fi
-gh release download "v$version" -R woodfishhhh/obituary -D "$work" -p 'obituary_*' -p checksums.txt
+gh release download "v$version" -R woodfishhhh/obituary -D "$work" -p 'obituary_*' -p 'FileTomb-Setup-*.exe' -p checksums.txt
 (cd "$work" && sha256sum -c checksums.txt)
 
 # These must come from the release tag, never the mutable site root.
