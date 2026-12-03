@@ -40,7 +40,7 @@ export function LanguageMenu({ c }: { c: Copy }) {
     <details ref={box} onToggle={(e) => setOpen(e.currentTarget.open)} className="group relative">
       <summary
         aria-label={`${c.a11y.language}: ${here.name}`}
-        className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-full px-2.5 py-2 text-sm whitespace-nowrap text-ink-2 transition-colors select-none hover:bg-paper-3 hover:text-ink group-open:bg-paper-3 group-open:text-ink sm:px-3 [&::-webkit-details-marker]:hidden"
+        className="flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-full px-1.5 py-2 text-sm whitespace-nowrap text-ink-2 transition-colors select-none hover:bg-paper-3 hover:text-ink group-open:bg-paper-3 group-open:text-ink sm:gap-2 sm:px-3 [&::-webkit-details-marker]:hidden"
       >
         <Flag id={c.lang} />
         <span className="hidden sm:inline" lang={here.html}>{here.name}</span>

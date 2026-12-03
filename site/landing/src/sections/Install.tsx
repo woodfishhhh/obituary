@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BotIcon, CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
 import { BorderBeam } from "@/components/ui/border-beam";
-import { isMirror, mirrorFiles } from "@/config";
+import { isMirror, mirrorFiles, urls } from "@/config";
 import { installCode, type Copy, type Method, type Os } from "@/copy";
 import { brand } from "@/lib/brand";
 import { useOs } from "@/lib/os";
+import { resolveDownload, useRelease } from "@/lib/release";
 import { cn } from "@/lib/utils";
 
 const osNames: Record<Os, string> = { windows: "Windows", macos: "macOS", linux: "Linux" };
@@ -84,6 +85,49 @@ function Row({ head, children }: { head: string; children: ReactNode }) {
   );
 }
 
+function DirectDownloads({ c, os }: { c: Copy; os: Os }) {
+  const i = c.install;
+  const snap = useRelease();
+  const dl = resolveDownload(snap, os);
+  const hrefOf = (file: string) =>
+    isMirror
+      ? `${urls.machine}download/v${snap.version}/${file}`
+      : (snap.directUrls?.[file] ?? `${urls.repo}/releases/download/v${snap.version}/${file}`);
+  const items: { label: string; file: string; url: string }[] = [];
+  if (dl.hasWinInstaller && os === "windows") {
+    items.push({ label: c.hero.downloadMeta.winExe, file: dl.primary.name, url: dl.primary.url });
+  }
+  if (os === "macos" && dl.kind === "dmg") {
+    items.push({ label: c.hero.downloadMeta.macDmg, file: dl.primary.name, url: dl.primary.url });
+  }
+  if (os === "linux" && dl.kind === "deb") {
+    items.push({ label: c.hero.downloadMeta.linuxDeb, file: dl.primary.name, url: dl.primary.url });
+  }
+  for (const d of i.downloads[os]) {
+    const file = d.file.replace(/_\d+\.\d+\.\d+_/, `_${snap.version}_`);
+    if (snap.assets.includes(file) && !items.some((x) => x.file === file)) {
+      items.push({ label: d.label, file, url: hrefOf(file) });
+    }
+  }
+  return (
+    <Row head={i.downloadHead}>
+      <ul className="flex flex-wrap gap-2 pt-1.5">
+        {items.map((d) => (
+          <li key={d.file}>
+            <a
+              href={d.url}
+              className={cn("inline-flex min-h-11 items-center gap-2 rounded-full border border-line-2 bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-3", focusRing)}
+            >
+              <DownloadIcon className="size-4 text-cobalt" aria-hidden="true" />
+              {d.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Row>
+  );
+}
+
 function ByHand({ c, os }: { c: Copy; os: Os }) {
   const i = c.install;
   if (isMirror) {
@@ -93,30 +137,21 @@ function ByHand({ c, os }: { c: Copy; os: Os }) {
           <CodeBox lines={mirrorScript(os)} label={i.methods.script} c={i} />
           <p className="text-sm text-muted">{i.scriptNote[os]}</p>
         </Row>
-        <Row head={i.downloadHead}>
-          <ul className="flex flex-wrap gap-2 pt-1.5">
-            {i.downloads[os].map((d) => (
-              <li key={d.file}>
-                <a
-                  href={mirrorFiles.download(d.file)}
-                  className={cn("inline-flex min-h-11 items-center gap-2 rounded-full border border-line-2 bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-3", focusRing)}
-                >
-                  <DownloadIcon className="size-4 text-cobalt" aria-hidden="true" />
-                  {d.label}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </Row>
+        <DirectDownloads c={c} os={os} />
       </>
     );
   }
-  return (Object.entries(installCode[os]) as [Method, readonly string[]][]).map(([m, lines]) => (
-    <Row key={m} head={i.methods[m]}>
-      <CodeBox lines={lines} label={i.methods[m]} c={i} />
-      {m === "script" ? <p className="text-sm text-muted">{i.scriptNote[os]}</p> : null}
-    </Row>
-  ));
+  return (
+    <>
+      {(Object.entries(installCode[os]) as [Method, readonly string[]][]).map(([m, lines]) => (
+        <Row key={m} head={i.methods[m]}>
+          <CodeBox lines={lines} label={i.methods[m]} c={i} />
+          {m === "script" ? <p className="text-sm text-muted">{i.scriptNote[os]}</p> : null}
+        </Row>
+      ))}
+      <DirectDownloads c={c} os={os} />
+    </>
+  );
 }
 
 type Route = "ai" | "hand";

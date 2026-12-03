@@ -1,10 +1,9 @@
 import { forwardRef, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { animate, motion, useInView, useMotionValue, useReducedMotion } from "motion/react";
-import { ArchiveIcon, CheckIcon, FlameIcon, FolderIcon, SparkleIcon, TerminalSquareIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, FlameIcon, FolderIcon, TerminalSquareIcon } from "lucide-react";
 import CountUp from "@/components/reactbits/CountUp";
 import DecryptedText from "@/components/reactbits/DecryptedText";
 import ElectricBorder from "@/components/reactbits/ElectricBorder";
-import StarBorder from "@/components/reactbits/StarBorder";
 import type { Copy } from "@/copy";
 import mark from "@/assets/mark-full.webp";
 import { brand } from "@/lib/brand";
@@ -366,31 +365,13 @@ export function Flow({ c }: { c: Copy }) {
               </span>
             </Node>
             <div className="flex flex-col gap-4 sm:flex-row">
-              {/* StarBorder keeps its own root ref for the canvas, so the path anchor wraps it. */}
-              <div ref={back} className="relative z-10 flex">
-                <StarBorder
-                  as="div"
-                  theme="light"
-                  color={brand.gold}
-                  trailColor={brand.sky}
-                  hover="none"
-                  clickPulse={false}
-                  sparkle={resurrected || (running && phase === "branch" && ending === "back")}
-                  glow={resurrected ? 1.2 : 0.35}
-                  duration={resurrected ? 1.6 : 6}
-                  radius={16}
-                  backgroundColor="var(--color-paper)"
-                  textColor="var(--color-ink)"
-                  borderColor="var(--color-line)"
-                  className="w-full justify-start! gap-3! px-4! py-3! font-normal! shadow-node sm:w-auto"
-                >
-                  <SparkleIcon className="size-5 shrink-0 fill-gold text-gold-deep" aria-hidden="true" />
-                  <span className="flex flex-col text-left leading-tight">
-                    <span className="font-medium">{f.back}</span>
-                    <code className="font-mono text-xs whitespace-nowrap text-muted">{f.backNote}</code>
-                  </span>
-                </StarBorder>
-              </div>
+              <Node ref={back} className={cn(resurrected && "border-cobalt bg-soft/40 shadow-[0_0_0_3px_rgb(0_72_232/0.16)]")}>
+                <ArchiveRestoreIcon className={cn("size-5 shrink-0 transition-colors duration-300", resurrected ? "text-cobalt" : "text-ink-2")} aria-hidden="true" />
+                <span className="flex flex-col text-left leading-tight">
+                  <span className="font-medium">{f.back}</span>
+                  <code className="font-mono text-xs whitespace-nowrap text-muted">{f.backNote}</code>
+                </span>
+              </Node>
               <Node ref={end} className={cn(purged && "border-gold-deep shadow-[0_0_0_3px_rgb(224_184_0/0.18)]")}>
                 <FlameIcon className={cn("size-5 shrink-0 transition-colors duration-300", purged ? "text-gold-deep" : "text-ink-2")} aria-hidden="true" />
                 <span className="flex flex-col leading-tight">

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
-import { FileIcon, FolderIcon, SparkleIcon } from "lucide-react";
+import { ArchiveRestoreIcon, FileIcon, FolderIcon } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { File, Folder, Tree } from "@/components/ui/file-tree";
 import { AnimatedSpan, Terminal, TypingAnimation } from "@/components/ui/terminal";
@@ -54,7 +54,7 @@ function Notice({ call }: { call: string }) {
         <span className="font-sans text-xs text-muted">{call}</span> <span className="text-ink">debug.log</span>
       </p>
       <p className="flex gap-2 rounded-xl bg-paper p-3 text-ink-2 shadow-notice ring-1 ring-glint">
-        <SparkleIcon className="mt-0.5 size-4 shrink-0 fill-gold text-gold-deep" aria-hidden="true" />
+        <ArchiveRestoreIcon className="mt-0.5 size-4 shrink-0 text-cobalt" aria-hidden="true" />
         <span>
           {parts.map((p, i) =>
             p === "#5" || p === "`obit resurrect 5`" ? (
