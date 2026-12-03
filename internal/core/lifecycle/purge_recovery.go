@@ -7,9 +7,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 )
@@ -228,6 +228,10 @@ func (c *hardlinkScanCtx) walk(path string) {
 		c.out.incomplete = true
 		return
 	}
+	if mode&fs.ModeIrregular != 0 {
+		c.out.incomplete = true
+		return
+	}
 	if mode&fs.ModeSymlink != 0 {
 		return
 	}
@@ -257,7 +261,12 @@ func (s *Service) classifyFileHardlinks(
 	out *hardlinkAnalysis,
 ) {
 	out.hardlinkFiles++
-	names, err := inspector.HardlinkNames(path)
+	realPath, err := s.FS.RealPath(path)
+	if err != nil {
+		out.err = err
+		return
+	}
+	names, err := inspector.HardlinkNames(realPath)
 	if err != nil {
 		out.err = err
 		return
@@ -298,7 +307,7 @@ func (s *Service) matchVerifiedGraveDir(cleanPath string, dirs map[int64]verifie
 }
 
 func (s *Service) pathWithinDir(cleanPath, cleanRoot string) bool {
-	if same, err := s.FS.SameName(cleanPath, cleanRoot); err == nil && same {
+	if same, err := s.sameDirectory(cleanPath, cleanRoot); err == nil && same {
 		return true
 	}
 	rel, err := filepath.Rel(cleanRoot, cleanPath)
@@ -309,13 +318,23 @@ func (s *Service) pathWithinDir(cleanPath, cleanRoot string) bool {
 	if len(prefix) == 2 && prefix[1] == ':' {
 		prefix += `\`
 	}
-	same, err := s.FS.SameName(prefix, cleanRoot)
+	same, err := s.sameDirectory(prefix, cleanRoot)
 	return err == nil && same
 }
 
 // verifyGraveAllowHardlinks mirrors verifyGrave, allowing a single buried file
 // with multiple hard links ONLY when all links reside inside allowedDirs.
 func (s *Service) verifyGraveAllowHardlinks(b Burial, allowedDirs []string) (string, error) {
+	if b.IdentityMismatch != "" {
+		return "", fmt.Errorf("#%d: identity mismatch; never purge: %s: %w", b.ID, b.IdentityMismatch, ErrUnsafe)
+	}
+	for _, id := range []*Identity{b.Identity, b.GraveID} {
+		if id != nil {
+			if err := id.RequirePersistent(); err != nil {
+				return "", err
+			}
+		}
+	}
 	dir, err := s.verifyGrave(b)
 	if err == nil || b.IsDir || !errors.Is(err, ErrUnsafe) || len(allowedDirs) == 0 {
 		return dir, err
@@ -337,10 +356,14 @@ func (s *Service) verifyGraveAllowHardlinks(b Burial, allowedDirs []string) (str
 		return "", err
 	}
 	gotObj, mode, links, inspectErr := inspector.InspectHardlinks(b.Grave)
-	if inspectErr != nil || mode.IsDir() || gotObj != *b.Identity || links <= 1 {
+	if inspectErr != nil || mode.IsDir() || mode&(fs.ModeSymlink|fs.ModeIrregular) != 0 || gotObj != *b.Identity || links <= 1 {
 		return "", err
 	}
-	names, namesErr := inspector.HardlinkNames(b.Grave)
+	realGrave, realErr := s.FS.RealPath(b.Grave)
+	if realErr != nil {
+		return "", err
+	}
+	names, namesErr := inspector.HardlinkNames(realGrave)
 	if namesErr != nil || uint32(len(names)) < links {
 		return "", err
 	}
@@ -480,6 +503,9 @@ func collectGraveFileIDs(inspector corefs.HardlinkInspector, path string, serial
 		return ErrUnsafe
 	}
 	found[id.FileID] = true
+	if mode&fs.ModeIrregular != 0 {
+		return ErrUnsafe
+	}
 	if mode&fs.ModeSymlink != 0 || !mode.IsDir() {
 		return nil
 	}
@@ -566,31 +592,55 @@ func (s *Service) resurrectStuckLocked(id int64, result *GraveResult) error {
 		result.Error = fmt.Sprintf("#%d: external burial cannot clear purge intent", id)
 		return nil
 	}
-	if _, err := s.verifyGrave(b); err != nil {
+	done, err := s.recoverRecordedResurrection(result, b, state)
+	if done || err != nil {
+		return err
+	}
+	dir, err := s.verifyGrave(b)
+	if err != nil {
 		result.Error = err.Error()
 		return nil
 	}
 	if err := requireAuditSpace(&state); err != nil {
 		return err
 	}
-	if err := s.Store.UpdateGraveyard(func(st *State) error {
-		j := st.BurialIndex(id)
-		if j < 0 || !sameBurial(st.Burials[j], b) {
-			return ErrUnsafe
-		}
-		st.Burials[j].PurgeIntent = nil
-		st.Burials[j].PurgeAttempts = 0
-		st.Burials[j].NextPurgeAttempt = time.Time{}
-		st.Burials[j].LastPurgeError = ""
-		b = st.Burials[j]
+	if err := s.cleanEmptyPurgeStage(dir, b); err != nil {
+		result.Error = err.Error()
 		return nil
-	}); err != nil {
-		return err
 	}
-	state, err = s.Store.Read()
+	// Preserve PurgeIntent and retry backoff intact until commitResurrection
+	// atomically removes the burial, so a failed restore never drops backoff.
+	return s.restoreBurial(result, b, state)
+}
+
+func (s *Service) cleanEmptyPurgeStage(dir string, b Burial) error {
+	if runtime.GOOS == "windows" || b.PurgeIntent == nil {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
-	result.Burial = &b
-	return s.restoreBurial(result, b, state)
+	stage, _ := gravePurgeStage(b, entries)
+	if stage == "" {
+		return nil
+	}
+	stagePath := filepath.Join(dir, stage)
+	id, mode, err := s.FS.Inspect(stagePath)
+	if err != nil || !mode.IsDir() || mode&(fs.ModeSymlink|fs.ModeIrregular) != 0 || b.GraveID == nil || id.Serial != b.GraveID.Serial {
+		return fmt.Errorf("#%d: unsafe purge staging directory %s: %w", b.ID, stage, ErrUnsafe)
+	}
+	stageEntries, err := os.ReadDir(stagePath)
+	if err != nil {
+		return err
+	}
+	if len(stageEntries) != 0 {
+		return fmt.Errorf("#%d: purge staging directory %s is not empty: %w", b.ID, stage, ErrUnsafe)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.Remove(stage)
 }

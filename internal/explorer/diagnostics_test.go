@@ -3,12 +3,14 @@
 package explorer
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"golang.org/x/sys/windows"
 )
 
@@ -147,5 +149,111 @@ func TestDismissRefusesWhenDesktopIniHasOwnedLabels(t *testing.T) {
 	}
 	if _, err := DismissPermissionConflict(svc, dir); err == nil {
 		t.Fatal("dismissing directory with owned FileTomb labels must fail")
+	}
+}
+
+func TestDismissRefusesRenamedDirectoryWithOwnedLabels(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	oldDir := filepath.Join(root, "MusicA")
+	item := trackedFile(t, oldDir, "track.mp3")
+	storeItems(t, svc, item)
+	if err := Sync(svc, Options{Enabled: true, Everywhere: true}); err != nil {
+		t.Fatal(err)
+	}
+	dirID, err := svc.FS.Identify(oldDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(svc.Store.Home, "explorer.json")
+	if err := saveDirectories(index, map[string]directory{
+		directoryKey(dirID): {
+			Path:            oldDir,
+			Identity:        dirID,
+			PermissionError: "Access is denied.",
+			FailureCount:    3,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Rename MusicA -> MusicB; explorer.json still holds stale Path=MusicA, while
+	// MusicB\desktop.ini still contains FileTomb's owned labels.
+	newDir := filepath.Join(root, "MusicB")
+	if err := os.Rename(oldDir, newDir); err != nil {
+		t.Fatal(err)
+	}
+
+	conflicts, err := DiagnosePermissions(svc)
+	if err != nil || len(conflicts) != 1 {
+		t.Fatalf("expected 1 conflict for renamed dir, got %+v err=%v", conflicts, err)
+	}
+	if !conflicts[0].HasOwnedLabel || conflicts[0].CanDismiss {
+		t.Fatalf("renamed dir with owned labels must not be dismissible: %+v", conflicts[0])
+	}
+	if _, err := DismissPermissionConflict(svc, newDir); err == nil {
+		t.Fatal("dismissing renamed dir with owned FileTomb labels must fail")
+	}
+	targets, err := CleanupTargets(svc.Store.Home)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("explorer.json cleanup target must remain preserved: %+v err=%v", targets, err)
+	}
+}
+
+type failLocateFS struct {
+	corefs.FS
+	locateErr error
+}
+
+func (f failLocateFS) Locate(corefs.Identity) (string, error) { return "", f.locateErr }
+
+func TestDismissFailsClosedWhenLocateFails(t *testing.T) {
+	svc, dir := syncService(t), t.TempDir()
+	dirID, err := svc.FS.Identify(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := filepath.Join(svc.Store.Home, "explorer.json")
+	if err := saveDirectories(index, map[string]directory{
+		directoryKey(dirID): {
+			Path:            dir,
+			Identity:        dirID,
+			PermissionError: "Access is denied.",
+			FailureCount:    2,
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate transient Locate error (e.g., offline volume / permission denied).
+	svc.FS = failLocateFS{FS: svc.FS, locateErr: errors.New("volume offline")}
+	if owned, _ := directoryHasOwnedLabels(svc, directory{Path: dir, Identity: dirID}); !owned {
+		t.Fatal("Locate error must fail closed as owned=true")
+	}
+	if _, err := DismissPermissionConflict(svc, dir); err == nil {
+		t.Fatal("dismiss must fail closed when Locate fails")
+	}
+	targets, err := CleanupTargets(svc.Store.Home)
+	if err != nil || len(targets) != 1 {
+		t.Fatalf("explorer.json entry must stay intact on Locate failure: %+v err=%v", targets, err)
+	}
+}
+
+func TestPermissionBackoffResumesOnClockRollbackOrFarFuture(t *testing.T) {
+	base := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	d := directory{
+		PermissionError: "Access is denied.",
+		NoOwnedLabels:   true,
+		LastFailureAt:   base,
+		NextRetryAt:     base.Add(30 * time.Minute),
+	}
+	if !d.inPermissionBackoff(base.Add(5 * time.Minute)) {
+		t.Fatal("expected backoff active inside valid retry window")
+	}
+	if d.inPermissionBackoff(base.Add(-1 * time.Minute)) {
+		t.Fatal("clock rollback before LastFailureAt must exit backoff immediately")
+	}
+	farFuture := d
+	farFuture.NextRetryAt = base.Add(365 * 24 * time.Hour)
+	if farFuture.inPermissionBackoff(base.Add(5 * time.Minute)) {
+		t.Fatal("abnormal far-future NextRetryAt (>24h) must exit backoff immediately")
 	}
 }

@@ -42,6 +42,9 @@ func inspectHandleAllowHardlinks(h windows.Handle, volume string) (corefs.Identi
 	if err != nil {
 		return corefs.Identity{}, 0, 0, err
 	}
+	if basic.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && mode&iofs.ModeSymlink == 0 {
+		mode |= iofs.ModeIrregular
+	}
 	info, err := queryID(h)
 	if err != nil {
 		return corefs.Identity{}, 0, 0, err

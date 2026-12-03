@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 )
@@ -61,6 +62,26 @@ func hasOwnedLabels(dir string) bool {
 	return strings.Contains(text, marker)
 }
 
+// directoryHasOwnedLabels resolves target's live path by file identity when
+// available so renamed or moved folders cannot bypass owned-label protection.
+// Non-ErrNotFound Locate failures fail closed (true).
+func directoryHasOwnedLabels(svc *lifecycle.Service, target directory) (bool, string) {
+	if target.Identity.FileID != "" {
+		live, err := svc.FS.Locate(target.Identity)
+		if err == nil && live != "" {
+			return hasOwnedLabels(live), live
+		}
+		if errors.Is(err, corefs.ErrNotFound) {
+			return false, ""
+		}
+		return true, ""
+	}
+	if target.Path == "" {
+		return true, ""
+	}
+	return hasOwnedLabels(target.Path), target.Path
+}
+
 // DiagnosePermissions inspects explorer.json, explorer.log and store.json
 // read-only to surface folders blocked by desktop.ini permission/ownership errors.
 func DiagnosePermissions(svc *lifecycle.Service) ([]PermissionConflict, error) {
@@ -104,13 +125,17 @@ func buildPermissionConflict(
 	if errMsg == "" {
 		return PermissionConflict{}, false
 	}
-	owned := hasOwnedLabels(dir.Path)
+	owned, live := directoryHasOwnedLabels(svc, dir)
+	displayDir := dir.Path
+	if live != "" {
+		displayDir = live
+	}
 	var items []AffectedItem
 	if hasState {
 		items = itemsInDirectory(svc, state.Items, dir)
 	}
 	return PermissionConflict{
-		Directory:     dir.Path,
+		Directory:     displayDir,
 		Error:         errMsg,
 		FailureCount:  max(count, 1),
 		HasOwnedLabel: owned,
@@ -222,15 +247,20 @@ func dismissLocked(svc *lifecycle.Service, dirPath string) (DismissResult, error
 	if !found {
 		return DismissResult{Directory: dirPath}, nil
 	}
-	if hasOwnedLabels(target.Path) {
-		return DismissResult{}, fmt.Errorf("%s desktop.ini still contains FileTomb labels; refusing to drop cleanup target", target.Path)
+	owned, live := directoryHasOwnedLabels(svc, target)
+	displayDir := target.Path
+	if live != "" {
+		displayDir = live
+	}
+	if owned {
+		return DismissResult{}, fmt.Errorf("%s desktop.ini still contains FileTomb labels or cannot be verified; refusing to drop cleanup target", displayDir)
 	}
 	state, err := svc.Store.ReadSnapshot()
 	if err != nil {
 		return DismissResult{}, err
 	}
 	affected := itemsInDirectory(svc, state.Items, target)
-	out := DismissResult{Directory: target.Path}
+	out := DismissResult{Directory: displayDir}
 	if len(affected) > 0 {
 		refs := make([]string, len(affected))
 		for i, item := range affected {

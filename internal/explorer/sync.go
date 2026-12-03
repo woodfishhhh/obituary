@@ -132,7 +132,16 @@ func syncDirectories(svc *lifecycle.Service, index string, wanted projection, la
 }
 
 func (d directory) inPermissionBackoff(now time.Time) bool {
-	return d.PermissionError != "" && d.NoOwnedLabels && !d.NextRetryAt.IsZero() && now.Before(d.NextRetryAt)
+	if d.PermissionError == "" || !d.NoOwnedLabels || d.NextRetryAt.IsZero() {
+		return false
+	}
+	if !d.LastFailureAt.IsZero() && now.Before(d.LastFailureAt) {
+		return false
+	}
+	if d.NextRetryAt.Sub(now) > 24*time.Hour {
+		return false
+	}
+	return now.Before(d.NextRetryAt)
 }
 
 func (d *directory) recordPermissionFailure(path string, err error, now time.Time) {

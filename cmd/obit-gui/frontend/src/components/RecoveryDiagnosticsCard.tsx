@@ -3,7 +3,7 @@ import { useState } from "react";
 import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
 import { useLoad, useRefresh } from "../hooks";
-import { t } from "../i18n";
+import { lang, t } from "../i18n";
 import type { ExplorerPermissionConflict, GraveDiagnostic, RecoveryDiagnostics } from "../types";
 import { Button, NameCell, useConfirm, useToast } from "../ui";
 
@@ -27,7 +27,8 @@ function graveReason(g: GraveDiagnostic): string {
   if (g.kind === "internal_hardlink") {
     const files = g.hardlinkFiles || 1;
     if (g.peerPaths && g.peerPaths.length > 0) {
-      const peers = g.peerPaths.map((p) => splitPath(p).name || p).join("、");
+      const sep = lang() === "zh" ? "、" : ", ";
+      const peers = g.peerPaths.map((p) => splitPath(p).name || p).join(sep);
       return t("rec.reason.internalPeers", peers, files);
     }
     return t("rec.reason.internalSelf", files);
