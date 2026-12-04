@@ -57,12 +57,13 @@ export function NameCell({ path, isDir, note, kind }: { path: string; isDir?: bo
   );
 }
 
-export function Empty({ icon: Icon, title, text }: { icon: LucideIcon; title: string; text?: string }) {
+export function Empty({ icon: Icon, title, text, children }: { icon: LucideIcon; title: string; text?: string; children?: ReactNode }) {
   return (
     <div className="empty">
       <Icon aria-hidden />
       <b>{title}</b>
       {text ? <span>{text}</span> : null}
+      {children}
     </div>
   );
 }

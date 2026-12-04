@@ -5,6 +5,8 @@
 // pushes its stone deeper into the tunnel; resurrecting lifts it out.
 import { Check, EyeOff, Flame, RefreshCw, Search, TimerReset } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { EmptyIngestActions } from "../../components/DropIngestModal";
+import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { bytes, graveSize } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -13,7 +15,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { calm, DAY, extendSpans, folderOf, HOUR, nameOf, parts, pause, remaining, span, Star, STAR, useGraves, useItems } from "../shared";
+import { calm, countRecentGraves, DAY, extendSpans, folderOf, HOUR, isRecentBurial, nameOf, parts, pause, remaining, span, Star, STAR, useGraves, useItems, useUpcomingFilters, type GraveSort } from "../shared";
 import "./tunnel.css";
 
 const DEPTH = 2600;
@@ -178,30 +180,54 @@ function Dock({ open, children }: { open: boolean; children: ReactNode }) {
   return <div className="tn-dock" data-open={open} aria-hidden={!open} inert={!open}>{children}</div>;
 }
 
-function Quiet({ title, text }: { title: string; text: string }) {
-  return <div className="tn-quiet"><Star size={20} /><b>{title}</b><span>{text}</span></div>;
+function Quiet({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return <div className="tn-quiet"><Star size={20} /><b>{title}</b><span>{text}</span>{children}</div>;
 }
 
 // ── 墓地 ───────────────────────────────────────────────────────────────
 
 function Graves() {
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<GraveSort>("purge");
   const g = useGraves(filter);
   const { cam, setCam, box, bring, aim } = useCamera();
   const [fate, setFate] = useState<{ ids: number[]; kind: string } | null>(null);
   const play = (kind: string) => async () => { setFate({ ids: g.sel.chosen, kind }); await pause(820); setFate(null); };
+  const recentCount = useMemo(() => countRecentGraves(g.graves), [g.graves]);
+  const now = Date.now();
   const stones: Stone[] = g.graves.map((b) => {
     const { ms } = remaining(b.buriedAt, b.purgeAt);
-    return { id: b.id, ms, name: nameOf(b.path), folder: folderOf(b.path), note: b.note, caption: t("tn.graveCaption", ms > 0, graveSize(b)) };
+    const recentMs = Math.max(0, now - +new Date(b.buriedAt));
+    const recent = sort === "recent" && isRecentBurial(b.buriedAt, now);
+    return {
+      id: b.id,
+      ms: sort === "recent" ? recentMs : ms,
+      name: nameOf(b.path),
+      folder: folderOf(b.path),
+      note: b.note,
+      caption: recent ? `${t("grave.recent24hBadge")} · ${graveSize(b)}` : t("tn.graveCaption", ms > 0, graveSize(b)),
+    };
   });
   const k = g.sel.chosen.length;
   return (
     <div className="tn-stage" ref={box}>
       {!g.loading || g.data ? <Tunnel stones={stones} has={g.sel.has} toggle={g.sel.toggle} fate={fate} cam={cam} bring={bring} aim={aim} /> : <Scene cam={cam} />}
-      <Hud title={t("head.graveyard")} deck={g.graves.length ? t("tn.graveDeck", g.graves.length, bytes(g.bytes)) : t("tn.graveDeckEmpty")}
-        tools={<><GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} /><label className="tn-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("filterByPath")} aria-label={t("filterByPath")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label></>} />
+      <Hud title={t("head.graveyard")} deck={g.graves.length ? (sort === "recent" ? t("grave.recentDeck", g.graves.length, recentCount, bytes(g.bytes)) : t("tn.graveDeck", g.graves.length, bytes(g.bytes))) : t("tn.graveDeckEmpty")}
+        tools={<>
+          <SpaceAchievementBar graveBytes={g.graveBytes} compact />
+          <GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />
+          <div className="tn-sort" role="group" aria-label={t("grave.sortLabel")}>
+            <button type="button" className="tn-btn quiet" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>
+            <button type="button" className="tn-btn quiet" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>{t("grave.sortRecent")}</button>
+          </div>
+          <label className="tn-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("filterByPath")} aria-label={t("filterByPath")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
+        </>} />
       {g.error ? <p className="tn-alert">{t("grave.readError", g.error)}</p> : null}
-      {g.data && !g.graves.length ? <Quiet title={filter ? t("tn.noStone") : t("tn.empty")} text={filter ? t("notInPath", filter) : t("grave.emptyText")} /> : null}
+      {g.data && !g.graves.length ? (
+        <Quiet title={filter ? t("tn.noStone") : t("tn.empty")} text={filter ? t("notInPath", filter) : t("grave.emptyText")}>
+          {!filter ? <EmptyIngestActions compact /> : null}
+        </Quiet>
+      ) : null}
       <Scrubber cam={cam} setCam={setCam} />
       <Dock open={k > 0}>
         <span className="tn-dock-count">{t("tn.pickedGraves", k)}</span>
@@ -218,9 +244,10 @@ function Graves() {
 function Upcoming() {
   const emptyHint = useTrackingHint("up.quietAll");
   const it = useItems("");
+  const uf = useUpcomingFilters(it.items);
   const { cam, setCam, box, bring, aim } = useCamera();
   const [lifespan, setLifespan] = useState("1d");
-  const stones: Stone[] = it.items.map((x) => {
+  const stones: Stone[] = uf.filtered.map((x) => {
     const ms = +new Date(x.expiresAt) - Date.now();
     return { id: x.id, ms, name: nameOf(x.path), folder: folderOf(x.path), note: x.note, caption: t("tn.itemCaption", ms > 0) };
   });
@@ -228,9 +255,22 @@ function Upcoming() {
   return (
     <div className="tn-stage" ref={box}>
       {!it.loading || it.data ? <Tunnel stones={stones} has={it.sel.has} toggle={it.sel.toggle} fate={null} cam={cam} bring={bring} aim={aim} /> : <Scene cam={cam} />}
-      <Hud title={t("head.upcoming")} deck={it.items.length ? t("tn.upDeck", it.items.length) : t("tn.upDeckEmpty")} />
+      <Hud
+        title={t("head.upcoming")}
+        deck={it.items.length ? t("tn.upDeck", uf.filtered.length) : t("tn.upDeckEmpty")}
+        tools={<>
+          <label className="tn-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} /></label>
+          <select className="tn-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); it.sel.clear(); }}>
+            {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+          </select>
+        </>}
+      />
       {it.error ? <p className="tn-alert">{t("up.readError", it.error)}</p> : null}
-      {it.data && !it.items.length ? <Quiet title={t("tn.empty")} text={emptyHint} /> : null}
+      {it.data && !uf.filtered.length ? (
+        uf.hasActiveFilters
+          ? <Quiet title={t("up.noMatch")} text={t("up.noMatchText")}><button type="button" className="tn-btn quiet" onClick={uf.clearFilters}>{t("up.clearFilters")}</button></Quiet>
+          : <Quiet title={t("tn.empty")} text={emptyHint}><EmptyIngestActions compact /></Quiet>
+      ) : null}
       <Scrubber cam={cam} setCam={setCam} />
       <Dock open={k > 0}>
         <span className="tn-dock-count">{t("tn.pickedItems", k)}</span>

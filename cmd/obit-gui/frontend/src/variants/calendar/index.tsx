@@ -4,8 +4,10 @@
 // cobalt to gold, time passing left to right. Click any non-empty day header
 // to toggle selecting that entire day; drag a tracked file to a later day to
 // extend it to that day.
-import { Archive, CalendarDays, Check, EyeOff, Flame, Minus, RefreshCw, Search, TimerReset, X } from "lucide-react";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { Archive, CalendarDays, Check, EyeOff, FilePlus2, Flame, Minus, RefreshCw, Search, TimerReset, X } from "lucide-react";
+import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { EmptyIngestActions, useIngest } from "../../components/DropIngestModal";
+import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { bytes, graveSize, noteText } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -14,7 +16,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { DAY, extendSpans, hm, md, nameOf, remaining, sourceLabel, span, Star, useGraves, useItems, weekday } from "../shared";
+import { countRecentGraves, DAY, extendSpans, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, useUpcomingFilters, weekday, type Burial, type GraveSort } from "../shared";
 import { columnTemplate } from "./columns";
 import { columnSelectionState, evaluateBuryPolicy, resolveEffectiveBuryMode, toggleColumnSelection, UNDO_TOAST_MS } from "./selection";
 import "./calendar.css";
@@ -195,13 +197,79 @@ function buriedDay(iso: string) {
   return t("cal.day", d.getMonth() + 1, d.getDate());
 }
 
+function RecentGraveBoard({ graves, chosenSet, has, toggle, empty, capsule }: {
+  graves: Burial[];
+  chosenSet: ReadonlySet<number>;
+  has: (id: number) => boolean;
+  toggle: (id: number) => void;
+  empty: ReactNode;
+  capsule?: ReactNode;
+}) {
+  const ordered = useMemo(() => sortGraves(graves, "recent"), [graves]);
+  const recent = ordered.filter((b) => isRecentBurial(b.buriedAt));
+  const earlier = ordered.filter((b) => !isRecentBurial(b.buriedAt));
+
+  const renderChip = (b: Burial, highlight: boolean) => {
+    const { ms } = remaining(b.buriedAt, b.purgeAt);
+    return (
+      <button key={b.id} type="button" className="cal-chip cal-recent-chip" data-on={has(b.id)} data-soon={ms > 0 && ms < 6 * 3600e3} data-recent={highlight}
+        aria-pressed={has(b.id)} title={b.path} onClick={() => toggle(b.id)}>
+        <span className="cal-recent-top">
+          <span className="cal-time">{buriedDay(b.buriedAt)} {hm(b.buriedAt)}</span>
+          {highlight ? <span className="cal-recent-badge">{t("grave.recent24hBadge")}</span> : null}
+        </span>
+        <Name name={nameOf(b.path)} />
+        <span className="cal-meta">
+          <span>{b.isDir ? t("cal.folder") : ""}{graveSize(b)}</span>
+          <span>{ms > 0 ? t("life.canResurrect", span(ms)) : t("life.awaitPurge")}</span>
+        </span>
+        {b.note ? <span className="cal-note">{noteText(b.note)}</span> : null}
+      </button>
+    );
+  };
+
+  return (
+    <div className="cal-board cal-recent-board" data-selecting={chosenSet.size > 0}>
+      {ordered.length === 0 ? (
+        <div className="cal-empty">{empty}</div>
+      ) : (
+        <div className="cal-recent-scroll">
+          {recent.length > 0 ? (
+            <section className="cal-recent-group">
+              <header className="cal-recent-head recent">
+                <b>{t("grave.recent24h")}</b>
+                <span>{t("cal.count", recent.length)}</span>
+              </header>
+              <div className="cal-recent-grid">{recent.map((b) => renderChip(b, true))}</div>
+            </section>
+          ) : null}
+          {earlier.length > 0 ? (
+            <section className="cal-recent-group">
+              {recent.length > 0 ? (
+                <header className="cal-recent-head">
+                  <b>{t("grave.earlierGroup")}</b>
+                  <span>{t("cal.count", earlier.length)}</span>
+                </header>
+              ) : null}
+              <div className="cal-recent-grid">{earlier.map((b) => renderChip(b, false))}</div>
+            </section>
+          ) : null}
+        </div>
+      )}
+      {capsule}
+    </div>
+  );
+}
+
 // ── 墓地: the cremation calendar ──────────────────────────────────────
 
 function Graves() {
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<GraveSort>("purge");
   const [lifespan, setLifespan] = useState("1d");
   const g = useGraves(filter);
   const n = g.graves.length;
+  const recentCount = useMemo(() => countRecentGraves(g.graves), [g.graves]);
   const entries: Entry[] = g.graves.map((b) => {
     const { ms } = remaining(b.buriedAt, b.purgeAt);
     return { id: b.id, at: b.purgeAt, path: b.path, name: nameOf(b.path), meta: t("cal.graveMeta", buriedDay(b.buriedAt), `${b.isDir ? t("cal.folder") : ""}${graveSize(b)}`), soon: ms > 0 && ms < 6 * 3600e3, note: noteText(b.note) };
@@ -224,18 +292,36 @@ function Graves() {
     </CapsuleBar>
   );
 
+  const emptyNode = filter
+    ? <><b>{t("grave.noMatch")}</b><span>{t("notInPath", filter)}</span></>
+    : <><b>{t("cal.graveQuiet")}</b><span>{t("cal.graveQuietText")}</span><EmptyIngestActions compact /></>;
+
   return (
     <div className="cal-page">
-      <Head title={t("head.graveyard")} deck={n ? t("cal.graveDeck", n, bytes(g.bytes)) : t("cal.graveDeckEmpty")}
-        extra={<GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />}>
-        <span className="cal-hint" data-hidden={k > 0}>{t("cal.pickHint")}</span>
+      <Head
+        title={t("head.graveyard")}
+        deck={n
+          ? (sort === "recent" ? t("grave.recentDeck", n, recentCount, bytes(g.bytes)) : t("cal.graveDeck", n, bytes(g.bytes)))
+          : t("cal.graveDeckEmpty")}
+        extra={
+          <div className="cal-head-bars">
+            <SpaceAchievementBar graveBytes={g.graveBytes} compact />
+            <GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />
+          </div>
+        }
+      >
+        <div className="cal-sort" role="group" aria-label={t("grave.sortLabel")}>
+          <button type="button" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>
+          <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>{t("grave.sortRecent")}</button>
+        </div>
         <label className="cal-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("filterByPath")} aria-label={t("filterByPath")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
       </Head>
       {g.error ? <p className="cal-alert">{t("grave.readError", g.error)}</p> : null}
       {g.pending.length ? <p className="cal-alert">{t("grave.pending", g.pending.length)}</p> : null}
-      {g.loading && !g.data ? <Loading /> : (
-        <Board entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={capsule}
-          empty={filter ? <><b>{t("grave.noMatch")}</b><span>{t("notInPath", filter)}</span></> : <><b>{t("cal.graveQuiet")}</b><span>{t("cal.graveQuietText")}</span></>} />
+      {g.loading && !g.data ? <Loading /> : sort === "recent" ? (
+        <RecentGraveBoard graves={g.graves} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} capsule={capsule} empty={emptyNode} />
+      ) : (
+        <Board entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={capsule} empty={emptyNode} />
       )}
     </div>
   );
@@ -245,17 +331,20 @@ function Graves() {
 
 function Upcoming({ summaryMode }: { summaryMode?: string }) {
   const emptyHint = useTrackingHint("cal.upQuietText");
+  const ingest = useIngest();
   const it = useItems("");
+  const uf = useUpcomingFilters(it.items);
   const [lifespan, setLifespan] = useState("1d");
   const now = Date.now();
-  const entries: Entry[] = it.items.map((x) => {
+  const shown = uf.filtered;
+  const entries: Entry[] = shown.map((x) => {
     const ms = +new Date(x.expiresAt) - now;
     return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note) };
   });
   const k = it.sel.chosen.length;
   const n = it.items.length;
-  const today = it.items.filter((x) => dayIndex(x.expiresAt) === 0).length;
-  const laterIds = it.items.filter((x) => dayIndex(x.expiresAt) >= DAYS).map((x) => x.id);
+  const today = shown.filter((x) => dayIndex(x.expiresAt) === 0).length;
+  const laterIds = shown.filter((x) => dayIndex(x.expiresAt) >= DAYS).map((x) => x.id);
   const toggleCol = (colIds: number[]) => it.sel.update((cur) => toggleColumnSelection(cur, colIds));
   const effectiveMode = resolveEffectiveBuryMode(it.mode, summaryMode);
   const buryPolicy = evaluateBuryPolicy(it.items, it.sel.chosen, laterIds, effectiveMode);
@@ -291,13 +380,27 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
 
   return (
     <div className="cal-page">
-      <Head title={t("head.upcoming")} deck={n ? t("cal.upDeck", n, today) : t("cal.upDeckEmpty")}>
-        <span className="cal-hint" data-hidden={k > 0}>{t("cal.pickHint")}</span>
+      <Head title={t("head.upcoming")} deck={n ? t("cal.upDeck", shown.length, today) : t("cal.upDeckEmpty")}>
+        <label className="cal-search">
+          <Search size={14} aria-hidden />
+          <input type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} />
+        </label>
+        <select className="cal-filter-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => uf.setSource(e.target.value)}>
+          {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+        </select>
+        {ingest.canPickFiles ? (
+          <button type="button" className="cal-add-btn" onClick={() => void ingest.pickFiles()}>
+            <FilePlus2 size={14} aria-hidden />
+            {t("drop.addFiles")}
+          </button>
+        ) : null}
       </Head>
       {it.error ? <p className="cal-alert">{t("up.readError", it.error)}</p> : null}
       {it.loading && !it.data ? <Loading /> : (
         <Board entries={entries} chosenSet={it.sel.chosenSet} has={it.sel.has} toggle={it.sel.toggle} toggleColumn={toggleCol} onMove={move} capsule={capsule}
-          empty={<><b>{t("cal.upQuiet")}</b><span>{emptyHint}</span></>} />
+          empty={uf.hasActiveFilters
+            ? <><b>{t("up.noMatch")}</b><span>{t("up.noMatchText")}</span><button type="button" className="cal-cap-btn" onClick={uf.clearFilters}>{t("up.clearFilters")}</button></>
+            : <><b>{t("cal.upQuiet")}</b><span>{emptyHint}</span><EmptyIngestActions compact /></>} />
       )}
     </div>
   );

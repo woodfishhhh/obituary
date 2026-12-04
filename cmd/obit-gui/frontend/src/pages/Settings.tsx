@@ -1,13 +1,14 @@
-import { AppWindow, Archive, CalendarClock, ClipboardList, ExternalLink, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RefreshCw, Sparkles } from "lucide-react";
+import { AppWindow, Archive, CalendarClock, ChevronDown, ClipboardList, Compass, ExternalLink, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RefreshCw, Sparkles, Terminal } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
+import { useReopenOnboarding } from "../components/DropIngestModal";
+import FolderPolicySection from "../components/FolderPolicySection";
 import { bytes } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
 import { t, useLangChoice } from "../i18n";
 import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData } from "../types";
 import { Button, GraveQuotaBar, Head, Outcome, Seg, Skeleton, useConfirm, useToast, type OutcomeNote } from "../ui";
-import FolderPolicySection from "../components/FolderPolicySection";
 import About from "./About";
 import Appearance from "./Appearance";
 import NotificationSettingsSection from "../components/NotificationSettingsSection";
@@ -21,6 +22,7 @@ export default function Settings() {
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
+  const reopenOnboarding = useReopenOnboarding();
   const { data } = useLoad(() => Promise.all([api.Settings(), api.Watches()]), [api, version]);
   const [days, setDays] = useState<string | null>(null);
   const [note, setNote] = useState<OutcomeNote | null>(null);
@@ -69,10 +71,16 @@ export default function Settings() {
   // A newer release moves this card to the top, where the banner points.
   const about = <About apply={(plan, title) => apply(plan, title)} switchFor={(on, label, onToggle) => <Switch on={on} label={label} onToggle={onToggle} />} />;
 
+  const hasDevAiSettings = Boolean(
+    (s.proposalMode !== undefined && api.PlanProposalMode) ||
+    (s.sessionSummary !== undefined && api.PlanSessionSummary) ||
+    (s.sessionCleanup !== undefined && api.PlanSessionCleanup),
+  );
+
   return (
     <>
       <Head title={t("page.settings")} />
-      <Life lifetime={s.lifetime} days={s.retentionDays} />
+      <Life lifetime={s.lifetime} graveBytes={s.graveBytes ?? 0} days={s.retentionDays} />
       {release?.newer ? about : null}
       <div className="section-title">{t("set.general")}</div>
       {note ? <Outcome note={note} onClose={() => setNote(null)} /> : null}
@@ -90,35 +98,27 @@ export default function Settings() {
             {days !== null && days !== String(s.retentionDays) ? <Button kind="primary" onClick={async () => apply(await api.PlanSettings(s.mode, Number(days)), t("set.retentionDone", Number(days)))}>{t("set.save")}</Button> : null}
           </span>
         </Setting>
-        {s.proposalMode !== undefined && api.PlanProposalMode ? (
-          <Setting icon={Inbox} label={t("dec.mode")} desc={t(`dec.modeDesc.${(modes as string[]).includes(s.proposalMode) ? (s.proposalMode as ProposalMode) : "off"}`)}>
-            <select className="select" value={s.proposalMode} aria-label={t("dec.mode")} onChange={async (e) => {
-              const next = e.target.value as ProposalMode;
-              await apply(await api.PlanProposalMode!(next), t("dec.modeDone", t(`dec.mode.${next}`)), { ask: next === "auto", body: <p>{t("dec.askAutoBody")}</p> });
-            }}>
-              {modes.map((m) => <option key={m} value={m}>{t(`dec.mode.${m}`)}</option>)}
-            </select>
-          </Setting>
-        ) : null}
         <Setting icon={PauseCircle} label={t("set.auto")} desc={s.paused ? t("set.autoPaused") : t("set.autoOn")}>
           <Switch on={!s.paused} label={t("set.auto")} onToggle={async () => apply(await api.PlanPause(!s.paused), s.paused ? t("set.resumed") : t("set.paused"))} />
         </Setting>
         <Setting icon={Power} label={t("set.autostart")} desc={t("set.autostartDesc")}>
           <Switch on={s.autostart} label={t("set.autostart")} onToggle={async () => apply(await api.PlanAutostart(!s.autostart), s.autostart ? t("set.autostartOff") : t("set.autostartOn"))} />
         </Setting>
-        {s.sessionSummary !== undefined && api.PlanSessionSummary ? (
-          <Setting icon={ClipboardList} label={t("set.summary")} desc={t("set.summaryDesc")}>
-            <Switch on={s.sessionSummary} label={t("set.summary")} onToggle={async () => apply(await api.PlanSessionSummary!(!s.sessionSummary), s.sessionSummary ? t("set.summaryOff") : t("set.summaryOn"))} />
-          </Setting>
-        ) : null}
-        {s.sessionCleanup !== undefined && api.PlanSessionCleanup ? (
-          <Setting icon={Sparkles} label={t("set.cleanup")} desc={t("set.cleanupDesc")}>
-            <Switch on={s.sessionCleanup} label={t("set.cleanup")} onToggle={async () => apply(await api.PlanSessionCleanup!(!s.sessionCleanup), s.sessionCleanup ? t("set.cleanupOff") : t("set.cleanupOn"))} />
-          </Setting>
-        ) : null}
         <Setting icon={ListChecks} label={t("set.askDecisions")} desc={ask ? t("set.askDecisionsOn") : t("set.askDecisionsOff")}>
           <Switch on={ask} label={t("set.askDecisions")} onToggle={() => { setAskDecisions(!ask); setAsk(!ask); toast(!ask ? t("set.askDecisionsOnDone") : t("set.askDecisionsOffDone")); }} />
         </Setting>
+        {reopenOnboarding && api.ResetOnboarding ? (
+          <Setting icon={Compass} label={t("set.reopenOnboarding")} desc={t("set.reopenOnboardingDesc")}>
+            <Button onClick={async () => {
+              try {
+                await reopenOnboarding();
+                toast(t("set.reopenOnboardingToast"));
+              } catch (error) {
+                toast(errorText(error), "error");
+              }
+            }}>{t("set.reopenOnboardingBtn")}</Button>
+          </Setting>
+        ) : null}
       </div>
 
       {api.PlanGraveyardMaxSize ? <GraveyardQuotaCard s={s} /> : null}
@@ -204,6 +204,41 @@ export default function Settings() {
           {s.language === "auto" && s.effectiveLanguage ? <span className="hint">{t("lang.systemIs", s.effectiveLanguage === "en" ? t("lang.en") : t("lang.zh"))}</span> : null}
         </div>
       ) : null}
+      {hasDevAiSettings ? (
+        <details className="card dev-ai-details">
+          <summary className="dev-ai-summary">
+            <span className="setting-icon"><Terminal aria-hidden /></span>
+            <span className="dev-ai-head">
+              <b>{t("set.devAiTitle")}</b>
+              <span className="hint">{t("set.devAiDesc")}</span>
+            </span>
+            <ChevronDown className="dev-ai-chevron" size={16} aria-hidden />
+          </summary>
+          <div className="dev-ai-body">
+            {s.proposalMode !== undefined && api.PlanProposalMode ? (
+              <Setting icon={Inbox} label={t("dec.mode")} desc={t(`dec.modeDesc.${(modes as string[]).includes(s.proposalMode) ? (s.proposalMode as ProposalMode) : "off"}`)}>
+                <select className="select" value={s.proposalMode} aria-label={t("dec.mode")} onChange={async (e) => {
+                  const next = e.target.value as ProposalMode;
+                  await apply(await api.PlanProposalMode!(next), t("dec.modeDone", t(`dec.mode.${next}`)), { ask: next === "auto", body: <p>{t("dec.askAutoBody")}</p> });
+                }}>
+                  {modes.map((m) => <option key={m} value={m}>{t(`dec.mode.${m}`)}</option>)}
+                </select>
+              </Setting>
+            ) : null}
+            {s.sessionSummary !== undefined && api.PlanSessionSummary ? (
+              <Setting icon={ClipboardList} label={t("set.summary")} desc={t("set.summaryDesc")}>
+                <Switch on={s.sessionSummary} label={t("set.summary")} onToggle={async () => apply(await api.PlanSessionSummary!(!s.sessionSummary), s.sessionSummary ? t("set.summaryOff") : t("set.summaryOn"))} />
+              </Setting>
+            ) : null}
+            {s.sessionCleanup !== undefined && api.PlanSessionCleanup ? (
+              <Setting icon={Sparkles} label={t("set.cleanup")} desc={t("set.cleanupDesc")}>
+                <Switch on={s.sessionCleanup} label={t("set.cleanup")} onToggle={async () => apply(await api.PlanSessionCleanup!(!s.sessionCleanup), s.sessionCleanup ? t("set.cleanupOff") : t("set.cleanupOn"))} />
+              </Setting>
+            ) : null}
+          </div>
+        </details>
+      ) : null}
+
       {release?.newer ? null : <><div className="section-title">{t("upd.title")}</div>{about}</>}
       <p className="hint config-path">{t("set.deck", s.configPath)}</p>
     </>
@@ -465,17 +500,29 @@ function GraveyardQuotaCard({ s }: { s: SettingsData }) {
   );
 }
 
-// What FileTomb has cleared so far, and the three steps every item goes
-// through, so the words on the other pages mean something.
-function Life({ lifetime, days }: { lifetime?: Lifetime; days: number }) {
+// What FileTomb has truly freed, what rests recoverably in the graveyard, and
+// how many items were rescued — paired with the three lifecycle steps.
+function Life({ lifetime, graveBytes, days }: { lifetime?: Lifetime; graveBytes: number; days: number }) {
   const steps: [string, string][] = [[t("life.step1"), t("life.step1Text")], [t("life.step2"), t("life.step2Text")], [t("life.step3"), t("life.step3Text", days)]];
   return (
-    <section className="card life" aria-label={t("life.cleared")}>
+    <section className="card life" aria-label={t("space.label")}>
       {lifetime ? (
-        <div className="life-head">
-          <span className="life-label">{t("life.cleared")}</span>
-          <b className="life-num">{bytes(lifetime.buriedBytes)}</b>
-          <span className="hint life-text">{lifetime.buried ? t("life.text", lifetime.buried, bytes(lifetime.purgedBytes), lifetime.resurrected) : t("life.none")}</span>
+        <div className="life-metrics-wrap">
+          <div className="life-metrics">
+            <div className="life-metric primary">
+              <span className="life-metric-label">{t("space.freed")}</span>
+              <b className="life-num">{bytes(lifetime.purgedBytes)}</b>
+            </div>
+            <div className="life-metric">
+              <span className="life-metric-label">{t("space.recoverable")}</span>
+              <b className="life-sub-num">{bytes(graveBytes)}</b>
+            </div>
+            <div className="life-metric">
+              <span className="life-metric-label">{t("space.rescued")}</span>
+              <b className="life-sub-num">{t("space.rescuedCount", lifetime.resurrected)}</b>
+            </div>
+          </div>
+          <span className="hint life-text">{lifetime.buried ? t("space.lifeSubtitle", lifetime.buried, bytes(lifetime.buriedBytes)) : t("life.none")}</span>
         </div>
       ) : null}
       <ol className="life-steps">

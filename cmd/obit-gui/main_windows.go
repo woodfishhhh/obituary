@@ -39,18 +39,14 @@ func startTrayAsync() {
 func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, startTray bool) *options.App {
 	var mu sync.Mutex
 	var window context.Context
-	gui.SetFolderPicker(api, func() (string, error) {
-		mu.Lock()
-		ctx := window
-		mu.Unlock()
-		if ctx == nil {
-			return "", fmt.Errorf("window is not ready")
-		}
-		return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{})
-	})
+	wirePickers(api, &mu, &window)
 	gui.SetTaskbarSetter(api, desktop.SetTaskbar)
 	return &options.App{
 		Windows: &windowsoptions.Options{WindowClassName: desktop.WindowClass},
+		// Keep DisableWebViewDrop false on Windows: WebView2 resolves native file
+		// paths through DOM drop events, and Wails' JS drop handler prevents
+		// navigation while preserving internal Calendar card drag-and-drop.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 		OnDomReady: func(ctx context.Context) {
 			cfg, err := config.Load()
 			if err == nil {

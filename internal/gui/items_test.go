@@ -209,3 +209,201 @@ func TestBuryAndUpcomingStayAlignedInRecycleModeAfterDiskConfigEdit(t *testing.T
 		t.Fatalf("expected 1 recycled file, got %v", rfs.recycled)
 	}
 }
+
+func TestAddRegistersFilesAndFolders(t *testing.T) {
+	a, root := fixture(t)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
+
+	filePath := filepath.Join(root, "report.pdf")
+	dirPath := filepath.Join(root, "scratch-dir")
+	write(t, filePath, "hello")
+	write(t, filepath.Join(dirPath, "inner.txt"), "inside")
+
+	reply, err := a.Add([]string{filePath, dirPath}, "7d", "dropped from desktop")
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if reply.Error != "" || reply.AddedCount != 2 || reply.ProtectedCount != 0 || reply.FailedCount != 0 || len(reply.Results) != 2 {
+		t.Fatalf("unexpected AddReply: %+v", reply)
+	}
+	for _, r := range reply.Results {
+		if r.Item == nil || r.Error != "" || r.Protected {
+			t.Fatalf("unexpected item result: %+v", r)
+		}
+		if !r.Item.ExpiresAt.Equal(now.Add(7 * 24 * time.Hour)) {
+			t.Fatalf("expiry = %v, want %v", r.Item.ExpiresAt, now.Add(7*24*time.Hour))
+		}
+		if r.Item.Note != "dropped from desktop" {
+			t.Fatalf("note = %q, want %q", r.Item.Note, "dropped from desktop")
+		}
+	}
+	up, err := a.Upcoming("")
+	if err != nil || len(up.Items) != 2 {
+		t.Fatalf("Upcoming after Add: %+v %v", up, err)
+	}
+}
+
+func TestAddGuardRefusesProtectedAndKeepsValidBatch(t *testing.T) {
+	a, root := fixture(t)
+	protectedDir := filepath.Join(root, "protected-zone")
+	validFile := filepath.Join(root, "temp.log")
+	missingFile := filepath.Join(root, "missing.log")
+	write(t, filepath.Join(protectedDir, "keep.txt"), "important")
+	write(t, validFile, "ephemeral")
+	a.deps.Service.Guard.Keep = append(a.deps.Service.Guard.Keep, protectedDir)
+
+	reply, err := a.Add([]string{protectedDir, validFile, missingFile}, "3d", "")
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if reply.AddedCount != 1 || reply.ProtectedCount != 1 || reply.FailedCount != 1 || len(reply.Results) != 3 {
+		t.Fatalf("unexpected batch counts: %+v", reply)
+	}
+	if !reply.Results[0].Protected || reply.Results[0].Reason == "" || reply.Results[0].Error == "" {
+		t.Fatalf("expected protected refusal on slot 0: %+v", reply.Results[0])
+	}
+	if reply.Results[1].Error != "" || reply.Results[1].Protected || reply.Results[1].Item == nil {
+		t.Fatalf("valid file in same batch should succeed: %+v", reply.Results[1])
+	}
+	if reply.Results[2].Protected || reply.Results[2].Error == "" {
+		t.Fatalf("missing file should report non-protected failure: %+v", reply.Results[2])
+	}
+}
+
+func TestAddValidationErrors(t *testing.T) {
+	a, root := fixture(t)
+	if _, err := a.Add(nil, "1d", ""); err == nil {
+		t.Fatal("empty paths accepted")
+	}
+	if _, err := a.Add([]string{"  ", ""}, "1d", ""); err == nil {
+		t.Fatal("blank paths accepted")
+	}
+	filePath := filepath.Join(root, "file.txt")
+	write(t, filePath, "x")
+	if _, err := a.Add([]string{filePath}, "not-a-duration", ""); err == nil {
+		t.Fatal("invalid lifespan accepted")
+	}
+}
+
+func TestBuryPathsBatchPartialAndGuard(t *testing.T) {
+	a, root := fixture(t)
+	protectedDir := filepath.Join(root, "safe-dir")
+	buriableFile := filepath.Join(root, "throwaway.tmp")
+	write(t, filepath.Join(protectedDir, "doc.txt"), "keep")
+	write(t, buriableFile, "bye")
+	a.deps.Service.Guard.Keep = append(a.deps.Service.Guard.Keep, protectedDir)
+
+	if _, err := a.BuryPaths(nil, ""); err == nil {
+		t.Fatal("empty paths accepted")
+	}
+	reply, err := a.BuryPaths([]string{protectedDir, buriableFile}, "dropped bury")
+	if err != nil {
+		t.Fatalf("BuryPaths: %v", err)
+	}
+	if reply.BuriedCount != 1 || reply.ProtectedCount != 1 || reply.FailedCount != 0 || len(reply.BuriedIDs) != 1 {
+		t.Fatalf("unexpected BuryPathsReply: %+v", reply)
+	}
+	if _, err := os.Stat(protectedDir); err != nil {
+		t.Fatalf("protected dir was touched: %v", err)
+	}
+	if _, err := os.Stat(buriableFile); !os.IsNotExist(err) {
+		t.Fatalf("buriable file still at original location: %v", err)
+	}
+}
+
+func TestPickFilesWiring(t *testing.T) {
+	a, _ := fixture(t)
+	if _, err := a.PickFiles(); err == nil {
+		t.Fatal("expected error without file picker")
+	}
+	SetFilesPicker(a, func() ([]string, error) { return nil, nil })
+	got, err := a.PickFiles()
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("cancelled PickFiles = %#v, %v; want empty non-nil slice", got, err)
+	}
+	SetFilesPicker(a, func() ([]string, error) { return []string{"a.txt", "b.txt"}, nil })
+	got, err = a.PickFiles()
+	if err != nil || len(got) != 2 || got[0] != "a.txt" || got[1] != "b.txt" {
+		t.Fatalf("PickFiles = %#v, %v", got, err)
+	}
+}
+
+func TestResetOnboardingClearsOnlyMarker(t *testing.T) {
+	a, root := fixture(t)
+	marker := filepath.Join(a.deps.ConfigDir, "onboarding.json")
+	cfgPath := filepath.Join(a.deps.ConfigDir, "config.toml")
+	write(t, marker, `{"completed":true}`)
+	write(t, cfgPath, "[graveyard]\nretention_days = 14\n")
+	tracked := add(t, a, filepath.Join(root, "keep.log"), time.Now().Add(time.Hour))
+
+	if err := a.ResetOnboarding(); err != nil {
+		t.Fatalf("ResetOnboarding: %v", err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("onboarding.json still present: %v", err)
+	}
+	// Idempotent when called again after marker is already gone.
+	if err := a.ResetOnboarding(); err != nil {
+		t.Fatalf("second ResetOnboarding: %v", err)
+	}
+	// Config and tracked items remain untouched.
+	if _, err := os.Stat(cfgPath); err != nil {
+		t.Fatalf("config.toml missing: %v", err)
+	}
+	up, err := a.Upcoming("")
+	if err != nil || len(up.Items) != 1 || up.Items[0].ID != tracked.ID {
+		t.Fatalf("ledger disturbed by ResetOnboarding: %+v %v", up, err)
+	}
+	// Refuse if onboarding.json is a directory instead of a regular file.
+	if err := os.Mkdir(marker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ResetOnboarding(); err == nil {
+		t.Fatal("expected error when onboarding.json is a directory")
+	}
+}
+
+func TestSpaceStatsSeparatesPurgedFromGraveBytes(t *testing.T) {
+	a, root := fixture(t)
+	firstPath := filepath.Join(root, "purge-me.bin")
+	secondPath := filepath.Join(root, "stay-in-grave.bin")
+	thirdPath := filepath.Join(root, "rescue-me.bin")
+	write(t, firstPath, strings.Repeat("a", 400))
+	write(t, secondPath, strings.Repeat("b", 600))
+	write(t, thirdPath, strings.Repeat("c", 250))
+
+	b1, err := a.deps.Service.Bury([]string{firstPath}, false, "")
+	if err != nil || len(b1) != 1 || b1[0].Burial == nil {
+		t.Fatalf("bury 1: %+v %v", b1, err)
+	}
+	b2, err := a.deps.Service.Bury([]string{secondPath}, false, "")
+	if err != nil || len(b2) != 1 || b2[0].Burial == nil {
+		t.Fatalf("bury 2: %+v %v", b2, err)
+	}
+	b3, err := a.deps.Service.Bury([]string{thirdPath}, false, "")
+	if err != nil || len(b3) != 1 || b3[0].Burial == nil {
+		t.Fatalf("bury 3: %+v %v", b3, err)
+	}
+	if _, err := a.Purge([]string{"#" + ref(b1[0].Burial.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Resurrect([]string{"#" + ref(b3[0].Burial.ID)}); err != nil {
+		t.Fatal(err)
+	}
+
+	stats, err := a.SpaceStats()
+	if err != nil {
+		t.Fatalf("SpaceStats: %v", err)
+	}
+	if stats.PurgedBytes != 400 {
+		t.Fatalf("PurgedBytes = %d, want 400", stats.PurgedBytes)
+	}
+	if stats.GraveBytes != 600 || stats.GraveCount != 1 {
+		t.Fatalf("GraveBytes=%d GraveCount=%d, want 600 / 1", stats.GraveBytes, stats.GraveCount)
+	}
+	if stats.Resurrected != 1 {
+		t.Fatalf("Resurrected = %d, want 1", stats.Resurrected)
+	}
+}

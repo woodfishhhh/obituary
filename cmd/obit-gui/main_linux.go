@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"sync"
 
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -23,18 +22,13 @@ func windowPath(path string) (string, error) { return winfs.Resolve(path) }
 func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, _ bool) *options.App {
 	var mu sync.Mutex
 	var window context.Context
-	gui.SetFolderPicker(api, func() (string, error) {
-		mu.Lock()
-		ctx := window
-		mu.Unlock()
-		if ctx == nil {
-			return "", fmt.Errorf("window is not ready")
-		}
-		return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{})
-	})
+	wirePickers(api, &mu, &window)
 	return &options.App{
 		Linux: &linux.Options{ProgramName: "obituary"},
-		Title: config.UILanguage().Text(i18n.AppName), Width: width, Height: height, MinWidth: 600, MinHeight: 400,
+		// Keep DisableWebViewDrop false on Linux: GTK unsets drag destinations
+		// when disabled, which prevents native drag-data-received callbacks.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
+		Title:       config.UILanguage().Text(i18n.AppName), Width: width, Height: height, MinWidth: 600, MinHeight: 400,
 		AssetServer: &assetserver.Options{Assets: assets}, Bind: bindObjects(api, onboarding),
 		HideWindowOnClose: false,
 		OnStartup: func(ctx context.Context) {

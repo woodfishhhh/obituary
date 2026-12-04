@@ -4,6 +4,8 @@
 // names what Enter will do. Typing a page name or 刷新 offers it as a command.
 import { ArrowRight, CornerDownLeft, File, Folder, RefreshCw, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { EmptyIngestActions } from "../../components/DropIngestModal";
+import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { bytes, graveSize, noteText } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -12,7 +14,7 @@ import { useAppearance } from "../../appearance";
 import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type PageId, type ShellProps } from "../../shell";
-import { extendSpans, folderOf, nameOf, remaining, span, Star, useGraves, useItems, HOUR, DAY } from "../shared";
+import { extendSpans, folderOf, isRecentBurial, nameOf, remaining, sortGraves, span, Star, useGraves, useItems, useUpcomingFilters, HOUR, DAY, type GraveSort } from "../shared";
 import "./palette.css";
 
 const aliases: Record<string, string[]> = {
@@ -194,13 +196,17 @@ const matches = (path: string, q: string) => !q || path.toLowerCase().includes(q
 
 function GraveList({ query, commands, input }: { query: string; commands: Cmd[]; input: React.RefObject<HTMLInputElement | null> }) {
   const g = useGraves("");
+  const [sort, setSort] = useState<GraveSort>("purge");
   const [menu, setMenu] = useState(false);
-  const rows: Row[] = useMemo(() => [...g.graves].filter((b) => matches(b.path, query))
-    .sort((a, b) => +new Date(a.purgeAt) - +new Date(b.purgeAt))
+  const rows: Row[] = useMemo(() => sortGraves(g.graves.filter((b) => matches(b.path, query)), sort)
     .map((b) => {
       const { ms } = remaining(b.buriedAt, b.purgeAt);
-      return { id: b.id, path: b.path, isDir: b.isDir, note: b.note, urgent: ms < DAY, group: ms < DAY ? t("pl.g.day") : ms < 3 * DAY ? t("pl.g.three") : t("pl.g.later"), time: t("pl.graveTime", ms > 0 ? span(ms) : null, graveSize(b)) };
-    }), [g.graves, query]);
+      const recent = isRecentBurial(b.buriedAt);
+      const group = sort === "recent"
+        ? (recent ? t("grave.recent24h") : t("grave.earlierGroup"))
+        : (ms < DAY ? t("pl.g.day") : ms < 3 * DAY ? t("pl.g.three") : t("pl.g.later"));
+      return { id: b.id, path: b.path, isDir: b.isDir, note: b.note, urgent: ms < DAY || (sort === "recent" && recent), group, time: t("pl.graveTime", ms > 0 ? span(ms) : null, graveSize(b)) };
+    }), [g.graves, query, sort]);
   const targets = (id?: number) => (g.sel.chosen.length ? g.sel.chosen : id !== undefined ? [id] : []);
   const resurrect = (id?: number) => { void g.resurrect(targets(id)).then(() => input.current?.focus()); };
   const purge = (id?: number) => { void g.purge(targets(id)).then(() => input.current?.focus()); };
@@ -209,8 +215,15 @@ function GraveList({ query, commands, input }: { query: string; commands: Cmd[];
   const k = g.sel.chosen.length;
   return (
     <>
+      <div className="pl-subbar">
+        <SpaceAchievementBar graveBytes={g.graveBytes} compact />
+        <div className="pl-sort" role="group" aria-label={t("grave.sortLabel")}>
+          <button type="button" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>
+          <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>{t("grave.sortRecent")}</button>
+        </div>
+      </div>
       <List rows={rows} commands={commands} at={at} setActive={setActive} has={g.sel.has} toggle={g.sel.toggle} onOpen={resurrect} loading={g.loading && !g.data}
-        empty={query ? <><b>{t("pl.noGrave", query)}</b><span>{t("pl.noGraveText")}</span></> : <><b>{t("grave.empty")}</b><span>{t("pl.gravesEmptyText")}</span></>} />
+        empty={query ? <><b>{t("pl.noGrave", query)}</b><span>{t("pl.noGraveText")}</span></> : <><b>{t("grave.empty")}</b><span>{t("pl.gravesEmptyText")}</span><EmptyIngestActions compact /></>} />
       {g.error ? <div className="pl-error">{t("grave.readError", g.error)}</div> : null}
       <Bar context={k ? t("pl.pickedGraves", k) : t("pl.gravesCtx", g.graves.length, bytes(g.bytes))}>
         <Act kind="gold" keys={["Enter"]} disabled={!k && !active} onClick={() => resurrect(active?.id)}><Star size={12} />{k > 1 ? t("pl.resurrectN", k) : t("resurrect")}</Act>
@@ -231,11 +244,12 @@ function GraveList({ query, commands, input }: { query: string; commands: Cmd[];
 function ItemList({ query, commands, input }: { query: string; commands: Cmd[]; input: React.RefObject<HTMLInputElement | null> }) {
   const emptyHint = useTrackingHint("up.quietAll");
   const it = useItems("");
+  const uf = useUpcomingFilters(it.items);
   const [menu, setMenu] = useState(false);
-  const rows: Row[] = useMemo(() => it.items.filter((x) => matches(x.path, query)).map((x) => {
+  const rows: Row[] = useMemo(() => uf.filtered.filter((x) => matches(x.path, query)).map((x) => {
     const ms = +new Date(x.expiresAt) - Date.now();
     return { id: x.id, path: x.path, isDir: x.isDir, note: x.note, urgent: ms < HOUR, group: ms < HOUR ? t("pl.i.hour") : ms < DAY ? t("pl.i.today") : ms < 7 * DAY ? t("pl.i.week") : t("pl.i.later"), time: t("pl.itemTime", ms > 0 ? span(ms) : null) };
-  }), [it.items, query]);
+  }), [uf.filtered, query]);
   const targets = (id?: number) => (it.sel.chosen.length ? it.sel.chosen : id !== undefined ? [id] : []);
   const extend = (v: string, id?: number) => { void it.extend(v, targets(id)).then(() => input.current?.focus()); };
   const cancel = (id?: number) => { void it.cancel(targets(id)).then(() => input.current?.focus()); };
@@ -244,8 +258,17 @@ function ItemList({ query, commands, input }: { query: string; commands: Cmd[]; 
   const k = it.sel.chosen.length;
   return (
     <>
+      {uf.options.length > 2 ? (
+        <div className="pl-subbar">
+          <div className="pl-sort" role="group" aria-label={t("up.filterSource")}>
+            {uf.options.map((o) => (
+              <button key={o.value} type="button" aria-pressed={uf.source === o.value} title={o.title} onClick={() => uf.setSource(o.value)}>{o.label}</button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <List rows={rows} commands={commands} at={at} setActive={setActive} has={it.sel.has} toggle={it.sel.toggle} onOpen={(id) => extend("1d", id)} loading={it.loading && !it.data}
-        empty={query ? <><b>{t("pl.noItem", query)}</b><span>{t("pl.noItemText")}</span></> : <><b>{t("pl.itemsEmpty")}</b><span>{emptyHint}</span></>} />
+        empty={query || uf.source !== "all" ? <><b>{query ? t("pl.noItem", query) : t("up.noMatch")}</b><span>{query ? t("pl.noItemText") : t("up.noMatchText")}</span></> : <><b>{t("pl.itemsEmpty")}</b><span>{emptyHint}</span><EmptyIngestActions compact /></>} />
       {it.error ? <div className="pl-error">{t("up.readError", it.error)}</div> : null}
       <Bar context={k ? t("pl.pickedItems", k) : t("pl.itemsCtx", it.items.length)}>
         <Act kind="cobalt" keys={["Enter"]} disabled={!k && !active} onClick={() => extend("1d", active?.id)}>{t("pl.extendDay", k)}</Act>

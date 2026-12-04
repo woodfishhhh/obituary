@@ -1,11 +1,12 @@
-import { EyeOff, Hourglass, RotateCcw, TimerReset } from "lucide-react";
+import { EyeOff, FilePlus2, Hourglass, RotateCcw, Search, TimerReset } from "lucide-react";
 import { useState } from "react";
 import { useApi } from "../api";
+import { EmptyIngestActions, useIngest } from "../components/DropIngestModal";
 import { when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t, useTrackingHint } from "../i18n";
 import { Button, Empty, Head, LifeLine, NameCell, Seg, SelectionBar, Skeleton, useBatch, useConfirm } from "../ui";
-import { extendList, extendSpans, sourceLabel, spanLabel } from "../variants/shared";
+import { extendList, extendSpans, sourceLabel, spanLabel, useUpcomingFilters } from "../variants/shared";
 
 type Range = "" | "24h" | "7d";
 
@@ -15,12 +16,15 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const report = useBatch();
+  const ingest = useIngest();
   const [range, setRange] = useState<Range>(embedded ? "" : "24h");
   const [span, setSpan] = useState("1d");
   const [chosen, setChosen] = useState<Set<number>>(new Set());
   const { data, error, loading } = useLoad(() => api.Upcoming(range), [api, range, version]);
   const items = data?.items ?? [];
-  const allOn = items.length > 0 && items.every((it) => chosen.has(it.id));
+  const uf = useUpcomingFilters(items);
+  const shown = uf.filtered;
+  const allOn = shown.length > 0 && shown.every((it) => chosen.has(it.id));
   const toggle = (id: number) => setChosen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
   async function act(extending: boolean) {
@@ -53,11 +57,21 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <>
-      <Head title={embedded ? undefined : t("head.upcoming")}>
+      <Head
+        title={embedded ? undefined : t("head.upcoming")}
+        actions={ingest.canPickFiles ? <Button kind="primary" icon={FilePlus2} onClick={() => void ingest.pickFiles()}>{t("drop.addFiles")}</Button> : undefined}
+      >
         {items.length ? t("up.deck", range, items.length) : t("up.deckEmpty", range)}
       </Head>
       <div className="toolbar">
         <Seg<Range> label={t("range.label")} value={range} onChange={(v) => { setRange(v); setChosen(new Set()); }} options={[["24h", t("range.24h")], ["7d", t("range.7d")], ["", t("range.all")]]} />
+        <label className="search">
+          <Search aria-hidden />
+          <input className="input" type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} />
+        </label>
+        <select className="select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); setChosen(new Set()); }}>
+          {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+        </select>
         <span className="grow" />
         <select className="select" aria-label={t("howLong")} value={span} onChange={(e) => setSpan(e.target.value)} disabled={!chosen.size}>
           {extendSpans().map(([v, label]) => <option key={v} value={v}>{t("extendBy", label)}</option>)}
@@ -67,15 +81,23 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
       </div>
       {error ? <div className="notice error">{t("up.readError", error)}</div> : null}
       <div className="card list">
-        {loading && !data ? <Skeleton /> : items.length === 0 ? (
-          <Empty icon={Hourglass} title={t("up.quiet")} text={range ? t("up.quietRange") : emptyHint} />
+        {loading && !data ? <Skeleton /> : shown.length === 0 ? (
+          uf.hasActiveFilters ? (
+            <Empty icon={Search} title={t("up.noMatch")} text={t("up.noMatchText")}>
+              <Button onClick={uf.clearFilters}>{t("up.clearFilters")}</Button>
+            </Empty>
+          ) : (
+            <Empty icon={Hourglass} title={t("up.quiet")} text={range ? t("up.quietRange") : emptyHint}>
+              <EmptyIngestActions />
+            </Empty>
+          )
         ) : (
           <>
             <div className="row head-row cols-item">
-              <input type="checkbox" aria-label={t("selectAll")} checked={allOn} onChange={() => setChosen(allOn ? new Set() : new Set(items.map((it) => it.id)))} />
+              <input type="checkbox" aria-label={t("selectAll")} checked={allOn} onChange={() => setChosen(allOn ? new Set() : new Set(shown.map((it) => it.id)))} />
               <span>{t("col.path")}</span><span>{t("col.lifespan")}</span><span>{t("col.expires")}</span><span>{t("col.source")}</span>
             </div>
-            {items.map((it) => (
+            {shown.map((it) => (
               <div key={it.id} className={`row cols-item${chosen.has(it.id) ? " chosen" : ""}`}>
                 <input type="checkbox" aria-label={t("select", `#${it.id}`)} checked={chosen.has(it.id)} onChange={() => toggle(it.id)} />
                 <div>

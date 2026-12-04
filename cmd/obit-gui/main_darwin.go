@@ -9,7 +9,6 @@ import "C"
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"os"
 	"sync"
@@ -42,18 +41,12 @@ func windowPath(path string) (string, error) {
 func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, _ bool) *options.App {
 	var mu sync.Mutex
 	var window context.Context
-	gui.SetFolderPicker(api, func() (string, error) {
-		mu.Lock()
-		ctx := window
-		mu.Unlock()
-		if ctx == nil {
-			return "", fmt.Errorf("window is not ready")
-		}
-		return runtime.OpenDirectoryDialog(ctx, runtime.OpenDialogOptions{})
-	})
+	wirePickers(api, &mu, &window)
 	return &options.App{
-		Mac:   &mac.Options{TitleBar: mac.TitleBarDefault()},
-		Title: config.UILanguage().Text(i18n.AppName), Width: width, Height: height, MinWidth: 600, MinHeight: 400,
+		Mac: &mac.Options{TitleBar: mac.TitleBarDefault()},
+		// Enable native file drops while keeping internal HTML5 Calendar drag-and-drop active.
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
+		Title:       config.UILanguage().Text(i18n.AppName), Width: width, Height: height, MinWidth: 600, MinHeight: 400,
 		AssetServer: &assetserver.Options{Assets: assets}, Bind: bindObjects(api, onboarding),
 		HideWindowOnClose: false,
 		OnStartup: func(ctx context.Context) {

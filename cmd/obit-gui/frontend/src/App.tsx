@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useApi } from "./api";
+import { onboardingApi, useApi } from "./api";
+import { DropIngestProvider, ReopenOnboardingProvider } from "./components/DropIngestModal";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang } from "./i18n";
@@ -41,9 +42,15 @@ export default function App({ variant, page: forced, style }: { variant: Variant
     };
   }, [api]);
   const [version, setVersion] = useState(0);
+  const [onbKey, setOnbKey] = useState(0);
   const bump = useCallback(() => setVersion((n) => n + 1), []);
   const refresh = useMemo(() => ({ version, bump }), [version, bump]);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
+  const reopenOnboarding = useCallback(async () => {
+    await api.ResetOnboarding?.();
+    await onboardingApi()?.Reset?.();
+    setOnbKey((k) => k + 1);
+  }, [api]);
   const { data: s } = useLoad(() => api.Summary(), [api, version]);
   const page = chosen && nav.includes(chosen) ? chosen : forced && nav.includes(forced) ? forced : nav[0];
   const { Shell } = variant;
@@ -58,10 +65,14 @@ export default function App({ variant, page: forced, style }: { variant: Variant
             <ConfirmProvider>
               {/* Keyed by language: the shell's memoised labels are rebuilt on a switch. */}
               <NavProvider value={setPage}>
-                <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
-                  <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
-                </PageBoundary>
-                <OnboardingWizard container={frame} onDone={bump} />
+                <ReopenOnboardingProvider value={reopenOnboarding}>
+                  <DropIngestProvider container={frame}>
+                    <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
+                      <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
+                    </PageBoundary>
+                    <OnboardingWizard key={onbKey} container={frame} onDone={bump} />
+                  </DropIngestProvider>
+                </ReopenOnboardingProvider>
               </NavProvider>
             </ConfirmProvider>
           </ToastProvider>

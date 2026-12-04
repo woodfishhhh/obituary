@@ -3,12 +3,16 @@
 package gui
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/auto"
 	"github.com/woodfishhhh/obituary/internal/contextmenu"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/i18n"
 	"github.com/woodfishhhh/obituary/internal/runkey"
@@ -38,8 +42,9 @@ type API struct {
 	nextPlan     uint64
 	plan         *pendingPlan
 	configLoaded bool
-	// pickFolder opens the window's folder dialog (SetFolderPicker).
+	// pickFolder and pickFiles open the window's native dialogs.
 	pickFolder  func() (string, error)
+	pickFiles   func() ([]string, error)
 	setTaskbar  func(bool) error
 	initialPage string
 }
@@ -86,6 +91,88 @@ type BuryReply struct {
 type ItemReply struct {
 	Results []lifecycle.Result `json:"results"`
 	Error   string             `json:"error,omitempty"`
+}
+
+// AddItemResult reports the per-path outcome of Add, preserving Guard refusal
+// reasons without discarding other valid paths in the same batch.
+type AddItemResult struct {
+	Ref       string       `json:"ref"`
+	Action    string       `json:"action,omitempty"`
+	Item      *ledger.Item `json:"item,omitempty"`
+	Protected bool         `json:"protected,omitempty"`
+	Reason    string       `json:"reason,omitempty"`
+	Error     string       `json:"error,omitempty"`
+}
+
+type AddReply struct {
+	Results        []AddItemResult `json:"results"`
+	AddedCount     int             `json:"addedCount"`
+	ProtectedCount int             `json:"protectedCount"`
+	FailedCount    int             `json:"failedCount"`
+	Error          string          `json:"error,omitempty"`
+}
+
+type BuryPathsReply struct {
+	Results        []lifecycle.GraveResult `json:"results"`
+	BuriedIDs      []int64                 `json:"buriedIds"`
+	BuriedCount    int                     `json:"buriedCount"`
+	RecycledCount  int                     `json:"recycledCount"`
+	ProtectedCount int                     `json:"protectedCount"`
+	FailedCount    int                     `json:"failedCount"`
+	Error          string                  `json:"error,omitempty"`
+}
+
+// SpaceStats separates truly reclaimed disk space (PurgedBytes) from currently
+// recoverable graveyard storage (GraveBytes) and rescued items (Resurrected).
+type SpaceStats struct {
+	PurgedBytes int64 `json:"purgedBytes"`
+	GraveBytes  int64 `json:"graveBytes"`
+	GraveCount  int   `json:"graveCount"`
+	Buried      int64 `json:"buried"`
+	BuriedBytes int64 `json:"buriedBytes"`
+	Resurrected int64 `json:"resurrected"`
+}
+
+// SetFilesPicker connects the window's native multi-file dialog. It is a
+// function, not a method, so Wails does not bind it for the page.
+func SetFilesPicker(a *API, pick func() ([]string, error)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pickFiles = pick
+}
+
+// PickFiles asks the user for one or more files; an empty slice means they cancelled.
+func (a *API) PickFiles() ([]string, error) {
+	a.mu.Lock()
+	pick := a.pickFiles
+	a.mu.Unlock()
+	if pick == nil {
+		return []string{}, errors.New("no file dialog in this window")
+	}
+	paths, err := pick()
+	return list(paths), err
+}
+
+// ResetOnboarding clears the local onboarding.json completion/skip marker
+// without touching any folder policies, configuration, or ledger state.
+func (a *API) ResetOnboarding() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	path := filepath.Join(a.deps.ConfigDir, "onboarding.json")
+	info, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("onboarding state path is not a regular file")
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // list keeps an empty answer an empty JSON array. A nil slice marshals as

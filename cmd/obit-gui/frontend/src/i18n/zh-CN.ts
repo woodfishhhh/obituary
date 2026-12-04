@@ -876,6 +876,72 @@ export const zh = {
   "set.watchCancelEdit": "取消",
   "set.watchUpdated": (span: string) => `策略已更新为 ${span}`,
   "set.watchDesktopNote": "快捷方式已自动保护",
+
+  // ── 拖拽投喂与原生选择 ──────────────────────────────────
+  "drop.overlayTitle": "松手投喂给文件墓碑",
+  "drop.overlaySub": "松开后选择保质期（1 天 / 7 天 / 30 天）或立即移入墓地",
+  "drop.title": (n: number) => `给这 ${n} 项设定保质期`,
+  "drop.sub": "到期后先移入墓地保留，火化前随时可一键复活。受保护的系统目录或 Git 仓库会自动安全跳过。",
+  "drop.preset1d": "1 天",
+  "drop.preset7d": "7 天",
+  "drop.preset30d": "30 天",
+  "drop.presetCustom": "自定义",
+  "drop.presetBury": "立即移入墓地",
+  "drop.customDays": "自定义天数",
+  "drop.notePlaceholder": "可选备注（比如：临时安装包、录屏草稿）",
+  "drop.noteLabel": "备注",
+  "drop.buryHint": "所选文件将直接移入墓地（回收站模式下普通文件进回收站），火化前可随时复活。",
+  "drop.confirmAdd": (span: string) => `设保质期（${span}）`,
+  "drop.confirmBury": "立即移入墓地",
+  "drop.submitting": "正在处理…",
+  "drop.morePaths": (n: number) => `以及另外 ${n} 项`,
+  "drop.addedToast": (n: number, span: string) => `已为 ${n} 项设定 ${span} 保质期`,
+  "drop.addedPartialToast": (added: number, skipped: number) => `已登记 ${added} 项，跳过 ${skipped} 项`,
+  "drop.protectedTitle": (n: number) => `${n} 项因受安全保护已自动跳过`,
+  "drop.failedTitle": (n: number) => `${n} 项未能处理`,
+  "drop.protectedTag": "已保护跳过",
+  "drop.done": "完成",
+  "drop.invalidDays": "请输入 1 到 3650 之间的有效天数",
+  "drop.addFiles": "添加文件设保质期",
+  "drop.addFolder": "选择文件夹设保质期",
+  "drop.dragTip": "也可以直接把文件或文件夹拖进这个窗口",
+
+  // ── 即将下葬搜索与来源筛选 ──────────────────────────────
+  "up.searchPlaceholder": "按文件名或路径搜索",
+  "up.filterSource": "按来源筛选",
+  "up.sourceAll": "全部来源",
+  "up.sourceManual": "手动标记",
+  "up.sourceAuto": "规则与自动",
+  "up.sourceWatchPrefix": (folder: string) => `策略：${folder}`,
+  "up.noMatch": "没有匹配的跟踪项",
+  "up.noMatchText": "试试清空关键词或切换来源筛选",
+  "up.clearFilters": "清空筛选",
+
+  // ── 墓地排序与最近 24 小时视角 ──────────────────────────
+  "grave.sortLabel": "排序视角",
+  "grave.sortPurge": "按火化日期",
+  "grave.sortRecent": "按最近下葬",
+  "grave.recent24h": "最近 24 小时刚移入",
+  "grave.recent24hBadge": "24h 新入墓",
+  "grave.earlierGroup": "更早下葬",
+  "grave.recentDeck": (n: number, recent: number, size: string) => `${n} 座坟墓，共 ${size}${recent ? `（最近 24 小时 ${recent} 项）` : ""}，按最近下葬时间排列。`,
+
+  // ── 空间释放成就看板 ────────────────────────────────────
+  "space.label": "空间释放统计",
+  "space.freed": "已真实释放",
+  "space.recoverable": "墓地可找回",
+  "space.rescued": "已救回",
+  "space.rescuedCount": (n: number) => `${n} 项`,
+  "space.lifeSubtitle": (buried: number, buriedBytes: string) => `累计经过墓地 ${buried} 项（${buriedBytes}）；已火化部分已真实腾出磁盘空间，墓地暂存项火化前随时可一键复活。`,
+
+  // ── 设置页分层与开箱引导重开 ────────────────────────────
+  "set.devAiTitle": "开发者与 AI Agent 高级设置",
+  "set.devAiDesc": "仅在使用 Claude Code / Codex / OpenCode 等 AI Agent 钩子时才需要调整",
+  "set.watchPendingGo": "待批准 · 点此去批准",
+  "set.reopenOnboarding": "重新打开开箱引导",
+  "set.reopenOnboardingDesc": "重新查看开机启动、下载目录 30 天保质期与右键菜单引导，不影响已有策略和账本",
+  "set.reopenOnboardingBtn": "重新引导",
+  "set.reopenOnboardingToast": "已重置开箱引导状态",
 };
 
 export type Messages = {

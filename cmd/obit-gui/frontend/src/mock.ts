@@ -37,9 +37,9 @@ function seed(scenario: Scenario) {
   const items: Item[] = [
     { id: 21, path: `${SHOP}\\screenshot-checkout.png`, isDir: false, createdAt: at(-23), expiresAt: at(0.4), source: "rule" },
     { id: 22, path: `${SHOP}\\notes-draft.md`, isDir: false, createdAt: at(-4), expiresAt: at(20), source: "cli", note: "周五前整理进文档" },
-    { id: 23, path: `${DL}\\report-q3.csv`, isDir: false, createdAt: at(-200), expiresAt: at(136), source: "watch" },
+    { id: 23, path: `${DL}\\report-q3.csv`, isDir: false, createdAt: at(-200), expiresAt: at(136), source: "watch", watchId: 3, project: DL },
     { id: 24, path: `${SHOP}\\coverage`, isDir: true, createdAt: at(-2), expiresAt: at(70), source: "rule", note: "rule coverage" },
-    { id: 25, path: `${DL}\\obs-recording-1102.mkv`, isDir: false, createdAt: at(-10), expiresAt: at(3), source: "watch" },
+    { id: 25, path: `${DL}\\obs-recording-1102.mkv`, isDir: false, createdAt: at(-10), expiresAt: at(3), source: "watch", watchId: 3, project: DL },
     { id: 30, path: `${SHOP}\\old-build-cache`, isDir: true, createdAt: at(-60), expiresAt: at(-26), source: "cli", lastError: "the process cannot access the file because it is being used by another process", nextAttempt: "9999-01-01T00:00:00Z" },
     { id: 26, path: "docker:shop-db-test (3f9c2a1b7e04)", isDir: false, kind: "container", createdAt: at(-20), expiresAt: at(12), source: "cli" },
     { id: 27, path: `${SHOP}\\dist`, isDir: true, createdAt: at(-30), expiresAt: at(42), source: "proposal", note: "auto-approved #29 (regenerable)" },
@@ -223,6 +223,63 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       const limit = within === "24h" ? 24 * hour : within === "7d" ? 168 * hour : Infinity;
       return wait({ items: s.items.filter((it) => +new Date(it.expiresAt) - Date.now() < limit).sort((a, b) => +new Date(a.expiresAt) - +new Date(b.expiresAt)), mode: settings.mode });
     },
+    Add: (paths, lifespan, note) => {
+      const addHours = hoursOf(lifespan) || 24;
+      const results = paths.map((p) => {
+        if (/\\Windows\\|\/System\/|\.git($|[\\/])/i.test(p)) {
+          return { ref: p, protected: true, reason: "protected system or repository path", error: `refusing ${p}: protected path` };
+        }
+        const item: Item = {
+          id: ++nextItem,
+          path: p,
+          isDir: !/\.\w+$/.test(p),
+          createdAt: new Date().toISOString(),
+          expiresAt: at(addHours),
+          source: "cli",
+          note: note || undefined,
+        };
+        s.items.push(item);
+        return { ref: p, action: "added", item };
+      });
+      const addedCount = results.filter((r) => !r.error).length;
+      const protectedCount = results.filter((r) => r.protected).length;
+      const failedCount = results.filter((r) => r.error && !r.protected).length;
+      return wait({ results, addedCount, protectedCount, failedCount });
+    },
+    BuryPaths: (paths, note) => {
+      const buriedIds: number[] = [];
+      let buriedCount = 0;
+      let protectedCount = 0;
+      const results = paths.map((p) => {
+        if (/\\Windows\\|\/System\/|\.git($|[\\/])/i.test(p)) {
+          protectedCount++;
+          return { ref: p, action: "refused", error: `refusing ${p}: protected path` };
+        }
+        const nowIso = new Date().toISOString();
+        const burial: Burial = {
+          id: ++nextItem,
+          path: p,
+          isDir: !/\.\w+$/.test(p),
+          size: 4_194_304,
+          buriedAt: nowIso,
+          purgeAt: new Date(Date.now() + settings.retentionDays * 24 * hour).toISOString(),
+          note: note || undefined,
+        };
+        s.burials.unshift(burial);
+        buriedIds.push(burial.id);
+        buriedCount++;
+        return { ref: p, action: "buried", burial: { ...burial }, path: p };
+      });
+      return wait({ results, buriedIds, buriedCount, recycledCount: 0, protectedCount, failedCount: 0 });
+    },
+    SpaceStats: () => wait({
+      purgedBytes: settings.lifetime?.purgedBytes ?? 0,
+      graveBytes: diskBytes(),
+      graveCount: diskBurials().length,
+      buried: settings.lifetime?.buried ?? 0,
+      buriedBytes: settings.lifetime?.buriedBytes ?? 0,
+      resurrected: settings.lifetime?.resurrected ?? 0,
+    }),
     Extend: (refs, lifespan) => {
       const add = hoursOf(lifespan) || 24;
       const results = refs.map((ref) => {
@@ -316,6 +373,8 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       return wait({ policy: { ...old } });
     },
     PickFolder: () => wait(DL.replace("Downloads", "Videos\\Captures")),
+    PickFiles: () => wait([`${DL}\\demo-installer.exe`, `${DL}\\scratch-screenshot.png`]),
+    ResetOnboarding: () => wait(undefined),
     ShowInFolder: () => wait(undefined),
     RemoveWatch: (path) => { const i = watches.findIndex((w) => w.path === path); if (i >= 0) watches.splice(i, 1); return wait({ action: "removed", changed: i >= 0 }); },
     Settings: () => wait({ ...settings, graveCount: diskBurials().length, graveBytes: diskBytes(), proposalMode }),

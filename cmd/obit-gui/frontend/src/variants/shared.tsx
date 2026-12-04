@@ -6,7 +6,7 @@ import { errorText, useApi } from "../api";
 import { bytes, extendedTo, splitPath, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { Burial, BuryReply, Item } from "../types";
+import type { Burial, BuryReply, Item, WatchPolicy } from "../types";
 import { useBatch, useConfirm, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections, resolveEffectiveBuryMode, selectedGraveTotals, summarizeBuryReply, type EffectiveBuryMode } from "./calendar/selection";
 
@@ -292,4 +292,107 @@ export function Star({ size = 16, className }: { size?: number; className?: stri
 
 // Reduced motion skips the pauses that only exist to let an animation play.
 export const calm = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-export const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, calm() ? 0 : ms));
+export const pause = (ms: number) => new Promise<void>((r) => setTimeout(() => r(undefined), calm() ? 0 : ms));
+
+// ── Upcoming search & source filter ────────────────────────────────────
+
+export interface SourceOption {
+  value: string;
+  label: string;
+  title?: string;
+}
+
+const normPath = (p: string) => p.replace(/[\\/]+$/, "").toLowerCase();
+
+export function buildUpcomingSourceOptions(items: Item[], policies: WatchPolicy[]): SourceOption[] {
+  const opts: SourceOption[] = [
+    { value: "all", label: t("up.sourceAll") },
+    { value: "manual", label: t("up.sourceManual") },
+  ];
+  const hasAuto = items.some((it) => it.source === "rule" || it.source === "proposal" || it.source === "mktemp");
+  if (hasAuto) opts.push({ value: "auto", label: t("up.sourceAuto") });
+
+  const seenWatch = new Set<string>();
+  for (const p of policies) {
+    const key = `watch:${p.id}`;
+    seenWatch.add(key);
+    opts.push({ value: key, label: t("up.sourceWatchPrefix", nameOf(p.path) || p.path), title: p.path });
+  }
+  for (const it of items) {
+    if (it.source !== "watch") continue;
+    if (it.watchId && seenWatch.has(`watch:${it.watchId}`)) continue;
+    const folder = it.project || folderOf(it.path);
+    const key = it.watchId ? `watch:${it.watchId}` : `watch-dir:${normPath(folder)}`;
+    if (seenWatch.has(key)) continue;
+    seenWatch.add(key);
+    opts.push({ value: key, label: t("up.sourceWatchPrefix", nameOf(folder) || folder || t("source.watch")), title: folder });
+  }
+  return opts;
+}
+
+export function filterUpcomingItems(items: Item[], query: string, source: string, policies: WatchPolicy[]): Item[] {
+  const q = query.trim().toLowerCase();
+  const policyById = new Map(policies.map((p) => [p.id, normPath(p.path)]));
+  return items.filter((it) => {
+    if (q) {
+      const hay = `${it.path}\n${it.note ?? ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (!source || source === "all") return true;
+    if (source === "manual") return !it.source || it.source === "cli";
+    if (source === "auto") return it.source === "rule" || it.source === "proposal" || it.source === "mktemp";
+    if (source.startsWith("watch:")) {
+      const id = Number(source.slice(6));
+      if (it.watchId === id) return true;
+      const watchDir = policyById.get(id);
+      if (watchDir && it.source === "watch") {
+        const itemDir = normPath(it.project || folderOf(it.path));
+        return itemDir === watchDir || itemDir.startsWith(`${watchDir}\\`) || itemDir.startsWith(`${watchDir}/`);
+      }
+      return false;
+    }
+    if (source.startsWith("watch-dir:")) {
+      const dir = source.slice(10);
+      return it.source === "watch" && normPath(it.project || folderOf(it.path)) === dir;
+    }
+    return true;
+  });
+}
+
+export function useUpcomingFilters(items: Item[]) {
+  const api = useApi();
+  const { version } = useRefresh();
+  const [query, setQuery] = useState("");
+  const [source, setSource] = useState("all");
+  const w = useLoad(() => api.Watches().catch(() => ({ policies: [] as WatchPolicy[] })), [api, version]);
+  const policies = useMemo(() => w.data?.policies ?? [], [w.data]);
+  const options = useMemo(() => buildUpcomingSourceOptions(items, policies), [items, policies]);
+  const effectiveSource = options.some((o) => o.value === source) ? source : "all";
+  const filtered = useMemo(() => filterUpcomingItems(items, query, effectiveSource, policies), [items, query, effectiveSource, policies]);
+  const hasActiveFilters = query.trim().length > 0 || effectiveSource !== "all";
+  const clearFilters = useCallback(() => { setQuery(""); setSource("all"); }, []);
+  return { query, setQuery, source: effectiveSource, setSource, options, filtered, hasActiveFilters, clearFilters };
+}
+
+// ── Graveyard sort & recent 24h view ───────────────────────────────────
+
+export type GraveSort = "purge" | "recent";
+
+export const isRecentBurial = (buriedAt: string, now = Date.now()) => {
+  const elapsed = now - +new Date(buriedAt);
+  return elapsed >= -60e3 && elapsed <= DAY;
+};
+
+export function sortGraves(graves: Burial[], sort: GraveSort): Burial[] {
+  return [...graves].sort((a, b) => {
+    if (sort === "recent") {
+      const diff = +new Date(b.buriedAt) - +new Date(a.buriedAt);
+      return diff !== 0 ? diff : b.id - a.id;
+    }
+    const diff = +new Date(a.purgeAt) - +new Date(b.purgeAt);
+    return diff !== 0 ? diff : a.id - b.id;
+  });
+}
+
+export const countRecentGraves = (graves: Burial[], now = Date.now()) =>
+  graves.reduce((n, b) => n + (isRecentBurial(b.buriedAt, now) ? 1 : 0), 0);

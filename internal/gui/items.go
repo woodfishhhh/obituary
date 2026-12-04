@@ -2,10 +2,13 @@ package gui
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	corelifespan "github.com/woodfishhhh/obituary/internal/core/lifespan"
@@ -110,4 +113,127 @@ func buriedIDs(results []lifecycle.GraveResult) []int64 {
 		}
 	}
 	return ids
+}
+
+func cleanPaths(paths []string) []string {
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+// Add registers local file or folder paths with a lifespan, reusing Service.Add
+// and Guard checks. Refused or failing paths stay in their slots without
+// discarding other valid paths in the same batch.
+func (a *API) Add(paths []string, lifespan string, note string) (AddReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cleaned := cleanPaths(paths)
+	if err := requireRefs(cleaned); err != nil {
+		return AddReply{Results: []AddItemResult{}}, err
+	}
+	duration, err := corelifespan.ParseDuration(lifespan)
+	if err != nil {
+		return AddReply{Results: []AddItemResult{}}, err
+	}
+	svc, err := a.service()
+	if err != nil {
+		return AddReply{Results: []AddItemResult{}, Error: errorText(err)}, nil
+	}
+	opts := lifecycle.AddOptions{
+		ExpiresAt: a.deps.Now().Add(duration),
+		Note:      strings.TrimSpace(note),
+		Source:    "cli",
+	}
+	results, addErr := svc.Add(cleaned, opts)
+	return summarizeAdd(results, addErr), nil
+}
+
+func summarizeAdd(results []lifecycle.Result, err error) AddReply {
+	reply := AddReply{
+		Results: make([]AddItemResult, 0, len(results)),
+		Error:   errorText(err),
+	}
+	for _, r := range results {
+		item := AddItemResult{Ref: r.Ref, Action: r.Action, Item: r.Item, Error: r.Error}
+		var refused *guard.RefusedError
+		switch {
+		case errors.As(r.Err, &refused):
+			item.Protected = true
+			item.Reason = refused.Reason
+			reply.ProtectedCount++
+		case errors.Is(r.Err, lifecycle.ErrProtected):
+			item.Protected = true
+			item.Reason = r.Error
+			reply.ProtectedCount++
+		case r.Error != "":
+			reply.FailedCount++
+		default:
+			reply.AddedCount++
+		}
+		reply.Results = append(reply.Results, item)
+	}
+	return reply
+}
+
+// BuryPaths moves local paths directly into the graveyard (or Recycle Bin in
+// recycle mode) without bypassing Guard safety checks.
+func (a *API) BuryPaths(paths []string, note string) (BuryPathsReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cleaned := cleanPaths(paths)
+	if err := requireRefs(cleaned); err != nil {
+		return BuryPathsReply{Results: []lifecycle.GraveResult{}, BuriedIDs: []int64{}}, err
+	}
+	svc, err := a.service()
+	if err != nil {
+		return BuryPathsReply{Results: []lifecycle.GraveResult{}, BuriedIDs: []int64{}, Error: errorText(err)}, nil
+	}
+	results, buryErr := svc.Bury(cleaned, false, strings.TrimSpace(note))
+	return summarizeBuryPaths(results, buryErr), nil
+}
+
+func summarizeBuryPaths(results []lifecycle.GraveResult, err error) BuryPathsReply {
+	reply := BuryPathsReply{
+		Results:   list(results),
+		BuriedIDs: buriedIDs(results),
+		Error:     errorText(err),
+	}
+	for _, r := range results {
+		var refused *guard.RefusedError
+		switch {
+		case r.Action == ledger.ActionBuried:
+			reply.BuriedCount++
+		case r.Action == ledger.ActionRecycled:
+			reply.RecycledCount++
+		case r.Action == ledger.ActionRefused || errors.As(r.Err, &refused):
+			reply.ProtectedCount++
+		case r.Error != "":
+			reply.FailedCount++
+		}
+	}
+	return reply
+}
+
+// SpaceStats returns reclaimed disk space, current graveyard occupancy, and
+// resurrection counts directly from the ledger without touching system registries.
+func (a *API) SpaceStats() (SpaceStats, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	st, err := a.deps.Service.Store.Inspect()
+	if err != nil {
+		return SpaceStats{}, err
+	}
+	graveCount, graveBytes, _ := a.deps.Service.GraveyardDiskUsage()
+	return SpaceStats{
+		PurgedBytes: st.Stats.PurgedBytes,
+		GraveBytes:  graveBytes,
+		GraveCount:  graveCount,
+		Buried:      st.Stats.Buried,
+		BuriedBytes: st.Stats.BuriedBytes,
+		Resurrected: st.Stats.Resurrected,
+	}, nil
 }

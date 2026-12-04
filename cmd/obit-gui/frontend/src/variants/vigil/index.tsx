@@ -3,7 +3,9 @@
 // right side holds one of them up close, its time set large in a light serif.
 // Extending a life brightens the lamp; resurrecting flares it.
 import { RefreshCw, Search } from "lucide-react";
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { EmptyIngestActions } from "../../components/DropIngestModal";
+import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { bytes, graveSize } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -12,7 +14,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { extendSpans, folderOf, hm, md, nameOf, parts, pause, remaining, sourceLabel, span, Star, useGraves, useItems, type Burial, type Item } from "../shared";
+import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, pause, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, useUpcomingFilters, type Burial, type GraveSort, type Item } from "../shared";
 import "./vigil.css";
 
 export default function VigilShell({ page, nav, setPage, summary: s, refresh }: ShellProps) {
@@ -83,12 +85,13 @@ function ListHead({ title, deck, children }: { title: string; deck: ReactNode; c
   );
 }
 
-function Quiet({ title, text }: { title: string; text: string }) {
+function Quiet({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return (
     <div className="vg-quiet">
       <Lamp life={0} />
       <h2>{title}</h2>
       <p>{text}</p>
+      {children}
     </div>
   );
 }
@@ -117,8 +120,10 @@ function useActive<T extends { id: number }>(list: T[]) {
 
 function Graves() {
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<GraveSort>("purge");
   const g = useGraves(filter);
-  const graves = [...g.graves].sort((a, b) => +new Date(a.purgeAt) - +new Date(b.purgeAt));
+  const graves = useMemo(() => sortGraves(g.graves, sort), [g.graves, sort]);
+  const recentCount = useMemo(() => countRecentGraves(g.graves), [g.graves]);
   const [active, setActive] = useActive(graves);
   const [flare, setFlare] = useState(false);
   const chosen = graves.filter((b) => g.sel.has(b.id));
@@ -127,8 +132,13 @@ function Graves() {
   return (
     <div className="vg-split">
       <section className="vg-list" aria-label={t("page.graveyard")}>
-        <ListHead title={t("head.graveyard")} deck={g.graves.length ? t("vg.deck", g.graves.length, bytes(g.bytes)) : t("vg.deckEmpty")}>
+        <ListHead title={t("head.graveyard")} deck={g.graves.length ? (sort === "recent" ? t("grave.recentDeck", g.graves.length, recentCount, bytes(g.bytes)) : t("vg.deck", g.graves.length, bytes(g.bytes))) : t("vg.deckEmpty")}>
+          <SpaceAchievementBar graveBytes={g.graveBytes} compact />
           <GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />
+          <div className="vg-tabs" role="group" aria-label={t("grave.sortLabel")}>
+            <button type="button" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>
+            <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>{t("grave.sortRecent")}</button>
+          </div>
           <label className="vg-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("filterByPath")} aria-label={t("filterByPath")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
         </ListHead>
         {g.error ? <p className="vg-alert">{t("grave.readError", g.error)}</p> : null}
@@ -138,8 +148,9 @@ function Graves() {
             {graves.map((b) => {
               const { ms, left } = remaining(b.buriedAt, b.purgeAt);
               const p = parts(ms);
+              const recent = sort === "recent" && isRecentBurial(b.buriedAt);
               return (
-                <Row key={b.id} name={nameOf(b.path)} folder={folderOf(b.path)} life={left} soon={ms < 86400e3}
+                <Row key={b.id} name={nameOf(b.path)} folder={recent ? `${t("grave.recent24hBadge")} · ${folderOf(b.path)}` : folderOf(b.path)} life={left} soon={ms < 86400e3}
                   active={active?.id === b.id && !chosen.length} on={g.sel.has(b.id)} onPick={() => setActive(b.id)} onToggle={() => g.sel.toggle(b.id)}
                   time={ms > 0 ? <><b>{p.n}</b>{p.unit}</> : t("vg.due")} />
               );
@@ -156,7 +167,7 @@ function Graves() {
           </Batch>
         ) : (chosen[0] ?? active) ? (
           <GraveDetail b={chosen[0] ?? active!} flare={flare} onResurrect={() => g.resurrect([(chosen[0] ?? active!).id], glow)} onPurge={() => g.purge([(chosen[0] ?? active!).id])} />
-        ) : g.loading ? null : filter ? <Quiet title={t("vg.noLamp")} text={t("notInPath", filter)} /> : <Quiet title={t("vg.noLamps")} text={t("vg.noLampsText")} />}
+        ) : g.loading ? null : filter ? <Quiet title={t("vg.noLamp")} text={t("notInPath", filter)} /> : <Quiet title={t("vg.noLamps")} text={t("vg.noLampsText")}><EmptyIngestActions compact /></Quiet>}
       </section>
     </div>
   );
@@ -207,19 +218,24 @@ function Upcoming() {
   const emptyHint = useTrackingHint("vg.noLitAll");
   const [range, setRange] = useState<Range>("");
   const it = useItems(range);
-  const items = it.items;
+  const uf = useUpcomingFilters(it.items);
+  const items = uf.filtered;
   const [active, setActive] = useActive(items);
   const chosen = items.filter((x) => it.sel.has(x.id));
   const n = items.length;
   return (
     <div className="vg-split">
       <section className="vg-list" aria-label={t("page.upcoming")}>
-        <ListHead title={t("head.upcoming")} deck={n ? t("vg.upDeck", n) : t("vg.upDeckEmpty")}>
+        <ListHead title={t("head.upcoming")} deck={it.items.length ? t("vg.upDeck", n) : t("vg.upDeckEmpty")}>
           <div className="vg-tabs" role="group" aria-label={t("range.label")}>
             {([["24h", t("range.24h")], ["7d", t("range.7d")], ["", t("range.all")]] as [Range, string][]).map(([v, label]) => (
               <button key={v} type="button" aria-pressed={range === v} onClick={() => { setRange(v); it.sel.clear(); }}>{label}</button>
             ))}
           </div>
+          <label className="vg-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} /></label>
+          <select className="select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); it.sel.clear(); }} style={{ width: "100%", marginTop: 6 }}>
+            {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+          </select>
         </ListHead>
         {it.error ? <p className="vg-alert">{t("up.readError", it.error)}</p> : null}
         {it.loading && !it.data ? <Loading /> : (
@@ -245,7 +261,15 @@ function Upcoming() {
           </Batch>
         ) : (chosen[0] ?? active) ? (
           <ItemDetail x={chosen[0] ?? active!} onExtend={(v) => it.extend(v, [(chosen[0] ?? active!).id])} onCancel={() => it.cancel([(chosen[0] ?? active!).id])} />
-        ) : it.loading ? null : <Quiet title={t("vg.noLit")} text={range ? t("up.quietRange") : emptyHint} />}
+        ) : it.loading ? null : uf.hasActiveFilters ? (
+          <Quiet title={t("up.noMatch")} text={t("up.noMatchText")}>
+            <button type="button" className="vg-btn quiet" onClick={uf.clearFilters}>{t("up.clearFilters")}</button>
+          </Quiet>
+        ) : (
+          <Quiet title={t("vg.noLit")} text={range ? t("up.quietRange") : emptyHint}>
+            <EmptyIngestActions compact />
+          </Quiet>
+        )}
       </section>
     </div>
   );

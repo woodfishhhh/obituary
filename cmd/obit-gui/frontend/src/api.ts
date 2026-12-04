@@ -11,6 +11,8 @@ declare global {
       Quit?: () => void;
       EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
       EventsOff?: (eventName: string, ...additionalEventNames: string[]) => void;
+      OnFileDrop?: (callback: (x: number, y: number, paths: string[]) => void, useDropTarget?: boolean) => void;
+      OnFileDropOff?: () => void;
     };
   }
 }
@@ -66,6 +68,9 @@ export function onboardingApi(): OnboardingApi | null {
       },
       async Skip() {
         done = true;
+      },
+      async Reset() {
+        done = false;
       },
     };
   }

@@ -3,7 +3,9 @@
 // table of lifespans. Ink, paper, cobalt for the masthead and selection,
 // gold only for the resurrection stamp.
 import { RefreshCw, Search } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { EmptyIngestActions } from "../../components/DropIngestModal";
+import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { bytes, graveSize, noteText } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -12,7 +14,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { extendSpans, folderOf, hm, md, nameOf, parts, remaining, sourceLabel, span, Star, pause, useGraves, useItems } from "../shared";
+import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, remaining, sortGraves, sourceLabel, span, Star, pause, useGraves, useItems, useUpcomingFilters, type GraveSort } from "../shared";
 import "./notice.css";
 
 // The dateline as a paper prints it: 二〇二六年十一月十日 / November 10, 2026.
@@ -76,8 +78,8 @@ function PressBar({ open, children }: { open: boolean; children: ReactNode }) {
   return <div className="nt-press" data-open={open} aria-hidden={!open} inert={!open}>{children}</div>;
 }
 
-function Empty({ title, text }: { title: string; text: string }) {
-  return <div className="nt-empty"><Star size={22} /><h3>{title}</h3><p>{text}</p></div>;
+function Empty({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return <div className="nt-empty"><Star size={22} /><h3>{title}</h3><p>{text}</p>{children}</div>;
 }
 
 const Loading = () => <div className="nt-loading" aria-busy="true" aria-label={t("loading")}>{Array.from({ length: 6 }, (_, i) => <i key={i} />)}</div>;
@@ -86,20 +88,27 @@ const Loading = () => <div className="nt-loading" aria-busy="true" aria-label={t
 
 function Graves() {
   const [filter, setFilter] = useState("");
+  const [sort, setSort] = useState<GraveSort>("purge");
   const g = useGraves(filter);
   const [stamp, setStamp] = useState<{ ids: number[]; kind: "rise" | "ash" } | null>(null);
   const mark = (kind: "rise" | "ash") => async () => { setStamp({ ids: g.sel.chosen, kind }); await pause(560); setStamp(null); };
   const n = g.graves.length;
-  // The lead notice is the grave closest to cremation, set across the page.
-  const ordered = [...g.graves].sort((a, b) => +new Date(a.purgeAt) - +new Date(b.purgeAt));
+  const recentCount = useMemo(() => countRecentGraves(g.graves), [g.graves]);
+  const ordered = useMemo(() => sortGraves(g.graves, sort), [g.graves, sort]);
 
   return (
     <>
       <PageHead
         title={t("head.graveyard")}
-        deck={n ? t("nt.deck", n, bytes(g.bytes)) : t("nt.deckEmpty")}
-        extra={<GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />}
+        deck={n
+          ? (sort === "recent" ? t("grave.recentDeck", n, recentCount, bytes(g.bytes)) : t("nt.deck", n, bytes(g.bytes)))
+          : t("nt.deckEmpty")}
+        extra={<><SpaceAchievementBar graveBytes={g.graveBytes} compact /><GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} /></>}
         tools={<>
+          <div className="nt-ranges" role="group" aria-label={t("grave.sortLabel")}>
+            <button type="button" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>
+            <button type="button" aria-pressed={sort === "recent"} onClick={() => setSort("recent")}>{t("grave.sortRecent")}</button>
+          </div>
           <label className="nt-search"><Search aria-hidden /><input type="search" placeholder={t("nt.search")} aria-label={t("nt.search")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
           <button type="button" className="nt-link" disabled={!n} onClick={g.sel.toggleAll}>{g.sel.all ? t("selectNone") : t("selectAll")}</button>
         </>}
@@ -107,7 +116,7 @@ function Graves() {
       {g.error ? <p className="nt-error">{t("grave.readError", g.error)}</p> : null}
       {g.pending.length ? <p className="nt-error">{t("grave.pending", g.pending.length)}</p> : null}
       {g.loading && !g.data ? <Loading /> : n === 0 ? (
-        filter ? <Empty title={t("nt.notFound")} text={t("nt.notFoundText", filter)} /> : <Empty title={t("nt.none")} text={t("nt.noneText")} />
+        filter ? <Empty title={t("nt.notFound")} text={t("nt.notFoundText", filter)} /> : <Empty title={t("nt.none")} text={t("nt.noneText")}><EmptyIngestActions compact /></Empty>
       ) : (
         <div className="nt-columns">
           {ordered.map((b, i) => {
@@ -116,12 +125,13 @@ function Graves() {
             const on = g.sel.has(b.id);
             const stamped = stamp?.ids.includes(b.id) ? stamp.kind : undefined;
             const lead = i === 0 && ordered.length > 2;
+            const recent = sort === "recent" && isRecentBurial(b.buriedAt);
             return (
               <article key={b.id} className={`nt-notice${lead ? " lead" : ""}`} data-on={on} data-stamp={stamped} onClick={() => g.sel.toggle(b.id)}>
                 <input type="checkbox" className="nt-check" aria-label={t("select", nameOf(b.path))} checked={on} onChange={() => g.sel.toggle(b.id)} onClick={(e) => e.stopPropagation()} />
                 <span className="nt-box" aria-hidden />
                 <div className="nt-copy">
-                  <h3 title={b.path}>{nameOf(b.path)}</h3>
+                  <h3 title={b.path}>{nameOf(b.path)}{recent ? <span className="tag ok" style={{ marginLeft: 8 }}>{t("grave.recent24hBadge")}</span> : null}</h3>
                   <p className="nt-home">{t("nt.home")}<span>{folderOf(b.path) || t("nt.root")}</span></p>
                   <p className="nt-body">{t("nt.body", md(b.buriedAt), hm(b.buriedAt), b.isDir, graveSize(b), md(b.purgeAt), hm(b.purgeAt))}</p>
                   {b.note ? <p className="nt-note">{t("nt.note", noteText(b.note))}</p> : null}
@@ -157,20 +167,30 @@ function Upcoming() {
   const [range, setRange] = useState<Range>("24h");
   const [lifespan, setLifespan] = useState("1d");
   const it = useItems(range);
-  const n = it.items.length;
+  const uf = useUpcomingFilters(it.items);
+  const shown = uf.filtered;
+  const n = shown.length;
 
   return (
     <>
       <PageHead
         title={t("head.upcoming")}
-        deck={n ? t("nt.upDeck", range, n) : t("nt.upDeckEmpty", range)}
-        tools={<div className="nt-ranges" role="group" aria-label={t("range.label")}>
-          {ranges().map(([v, label]) => <button key={v} type="button" aria-pressed={range === v} onClick={() => { setRange(v); it.sel.clear(); }}>{label}</button>)}
-        </div>}
+        deck={it.items.length ? t("nt.upDeck", range, n) : t("nt.upDeckEmpty", range)}
+        tools={<>
+          <label className="nt-search"><Search aria-hidden /><input type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} /></label>
+          <select className="nt-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); it.sel.clear(); }}>
+            {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
+          </select>
+          <div className="nt-ranges" role="group" aria-label={t("range.label")}>
+            {ranges().map(([v, label]) => <button key={v} type="button" aria-pressed={range === v} onClick={() => { setRange(v); it.sel.clear(); }}>{label}</button>)}
+          </div>
+        </>}
       />
       {it.error ? <p className="nt-error">{t("up.readError", it.error)}</p> : null}
       {it.loading && !it.data ? <Loading /> : n === 0 ? (
-        <Empty title={t("nt.quiet")} text={range ? t("nt.quietRange") : emptyHint} />
+        uf.hasActiveFilters
+          ? <Empty title={t("up.noMatch")} text={t("up.noMatchText")}><button type="button" className="nt-link" onClick={uf.clearFilters}>{t("up.clearFilters")}</button></Empty>
+          : <Empty title={t("nt.quiet")} text={range ? t("nt.quietRange") : emptyHint}><EmptyIngestActions compact /></Empty>
       ) : (
         <table className="nt-table">
           <thead>
@@ -180,7 +200,7 @@ function Upcoming() {
             </tr>
           </thead>
           <tbody>
-            {it.items.map((x) => {
+            {shown.map((x) => {
               const { ms, left } = remaining(x.createdAt, x.expiresAt);
               const p = parts(ms);
               const on = it.sel.has(x.id);

@@ -75,6 +75,8 @@ export interface Item {
   expiresAt: string;
   note?: string;
   source?: string;
+  project?: string;
+  watchId?: number;
   lastError?: string;
   // When a failed burial is tried again; year 9999 once retries stopped.
   nextAttempt?: string;
@@ -332,6 +334,39 @@ export interface Result { ref: string; action?: string; error?: string }
 export interface BatchReply<T> { results: T[]; error?: string; errorCode?: string }
 export interface BuryReply extends BatchReply<GraveResult> { buriedIds?: number[] }
 
+export interface AddItemResult {
+  ref: string;
+  action?: string;
+  item?: Item;
+  protected?: boolean;
+  reason?: string;
+  error?: string;
+}
+
+export interface AddReply {
+  results: AddItemResult[];
+  addedCount: number;
+  protectedCount: number;
+  failedCount: number;
+  error?: string;
+}
+
+export interface BuryPathsReply extends BuryReply {
+  buriedCount: number;
+  recycledCount: number;
+  protectedCount: number;
+  failedCount: number;
+}
+
+export interface SpaceStats {
+  purgedBytes: number;
+  graveBytes: number;
+  graveCount: number;
+  buried: number;
+  buriedBytes: number;
+  resurrected: number;
+}
+
 export interface GraveDiagnostic {
   id: number;
   path: string;
@@ -389,6 +424,9 @@ export interface Api {
   // Missing on an older backend.
   ExtendGraves?(refs: string[], lifespan: string): Promise<BatchReply<GraveResult>>;
   Upcoming(within: "" | "24h" | "7d"): Promise<{ items: Item[]; mode?: "graveyard" | "recycle" | string }>;
+  Add?(paths: string[], lifespan: string, note: string): Promise<AddReply>;
+  BuryPaths?(paths: string[], note: string): Promise<BuryPathsReply>;
+  SpaceStats?(): Promise<SpaceStats>;
   Extend(refs: string[], lifespan: string): Promise<BatchReply<Result>>;
   Cancel(refs: string[]): Promise<BatchReply<Result>>;
   // Missing on an older backend.
@@ -408,8 +446,10 @@ export interface Api {
   SetWatch(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
-  // The native folder dialog; "" when cancelled. Missing on older backends.
+  // The native folder/file dialogs; empty when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
+  PickFiles?(): Promise<string[]>;
+  ResetOnboarding?(): Promise<void>;
   // Opens Explorer at the item's folder with it selected. Missing on older backends.
   ShowInFolder?(path: string): Promise<void>;
   RemoveWatch(path: string): Promise<{ action: string; changed: boolean }>;
@@ -492,4 +532,5 @@ export interface OnboardingApi {
   Status(): Promise<OnboardingState>;
   Complete(req: OnboardingApplyRequest): Promise<OnboardingApplyResult>;
   Skip(): Promise<void>;
+  Reset?(): Promise<void>;
 }

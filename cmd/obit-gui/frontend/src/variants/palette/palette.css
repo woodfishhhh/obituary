@@ -127,6 +127,18 @@
 [data-variant="palette"] .toasts { bottom: 74px; right: 34px; }
 [data-variant="palette"] .toast.error { box-shadow: inset 4px 0 0 var(--gold), var(--shadow-pop); }
 
+.pl-subbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 14px; border-bottom: 1px solid var(--line);
+}
+.pl-subbar .space-bar { margin-top: 0; }
+.pl-sort { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.pl-sort button {
+  height: 24px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px;
+  background: none; color: var(--muted); font-size: 12px; cursor: pointer;
+}
+.pl-sort button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+
 .pl-shared .tag { justify-self: start; }
 @media (prefers-reduced-motion: reduce) {
   .pl-menu { animation: none; }
