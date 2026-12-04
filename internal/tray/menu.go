@@ -46,6 +46,8 @@ func makeMenu(r *app.Resident, gui guiAction, ui menuUI, language func() i18n.La
 	}
 	m.status = ui.addItem("", "")
 	m.status.Disable()
+	m.decisions = ui.addItem("", "")
+	m.decisions.Hide()
 	ui.addSeparator()
 	m.recent = ui.addItem("", "")
 	m.upcoming = ui.addItem("", "")

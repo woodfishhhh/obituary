@@ -47,6 +47,7 @@ type Settings struct {
 	SessionSummary            bool                        `json:"sessionSummary"`
 	SessionCleanup            bool                        `json:"sessionCleanup"`
 	ProposalMode              string                      `json:"proposalMode"` // [proposals] mode: automatic registration
+	Notifications             NotificationSettings        `json:"notifications"`
 	// Lifetime counts from the ledger; nil when it cannot be read.
 	Lifetime *Lifetime `json:"lifetime,omitempty"`
 	// Downloads is the user's Downloads folder, offered for folder policies.
@@ -155,7 +156,8 @@ func (a *API) Settings() (Settings, error) {
 		IsWindows11: menu.IsWindows11, DeveloperMode: menu.DeveloperMode,
 		ShellExtPresent: menu.ShellExtPresent, LegacyMenuDetected: menu.LegacyMenuDetected,
 		Autostart: startup.Before != "", Paused: paused,
-		SessionSummary: cfg.Hooks.SessionSummary, SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode}, err
+		SessionSummary: cfg.Hooks.SessionSummary, SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,
+		Notifications: notificationSettingsFromConfig(cfg.Notifications)}, err
 }
 
 type ChangePreview struct {

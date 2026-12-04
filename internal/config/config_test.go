@@ -243,3 +243,32 @@ func TestSessionCleanupConfig(t *testing.T) {
 		t.Fatalf("disabled: %+v %v", cfg.Hooks, err)
 	}
 }
+
+func TestNotificationsConfig(t *testing.T) {
+	wantDefault := Notifications{Enabled: true, UpcomingDigest: true, AttentionAlerts: true, SpaceMilestones: true, SpaceMilestoneMB: 500}
+	for _, text := range []string{"", Template, "[notifications]\n"} {
+		cfg, err := Parse([]byte(text), "fixture.toml")
+		if err != nil || cfg.Notifications != wantDefault {
+			t.Fatalf("default %q: %+v %v", text, cfg.Notifications, err)
+		}
+	}
+	cfg, err := Parse([]byte("[notifications]\nenabled=false\nupcoming_digest=false\nattention_alerts=true\nspace_milestones=false\nspace_milestone_mb=250\n"), "fixture.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCustom := Notifications{Enabled: false, UpcomingDigest: false, AttentionAlerts: true, SpaceMilestones: false, SpaceMilestoneMB: 250}
+	if cfg.Notifications != wantCustom {
+		t.Fatalf("custom: %+v, want %+v", cfg.Notifications, wantCustom)
+	}
+	for _, bad := range []string{
+		"[notifications]\nspace_milestone_mb=0\n",
+		"[notifications]\nspace_milestone_mb=-10\n",
+		"[notifications]\nspace_milestone_mb='500'\n",
+		"[notifications]\nenabled='true'\n",
+		"[notifications]\nenable=false\n",
+	} {
+		if _, err := Parse([]byte(bad), "fixture.toml"); err == nil {
+			t.Fatalf("invalid notifications config accepted: %q", bad)
+		}
+	}
+}

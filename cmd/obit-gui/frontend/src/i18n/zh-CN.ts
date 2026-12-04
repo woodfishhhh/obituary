@@ -824,6 +824,23 @@ export const zh = {
     ? `将取消「${dir}」中 ${n} 个已移出文件的过期追踪并清除该告警；文件夹里的所有原文件会完好保留、不会被移动或删除。`
     : `将从资源管理器标签清理列表中移除「${dir}」并立即消除告警；文件夹里的所有原文件会完好保留。`),
   "rec.toast.dismissed": (dir: string) => `已停止向「${dir}」写入标签，所有原文件保持不动`,
+
+  // ── 温和提醒设置 ────────────────────────────────────────
+  "notif.title": "温和提醒",
+  "notif.deck": "全程静音、低打扰且绝不逐条轰炸；单次检查最多汇总 1 条通知，绝不暴露文件名或路径。",
+  "notif.enabled": "开启温和提醒",
+  "notif.enabledDesc": "静音通知；关闭后所有主动提醒保持静默，仅在托盘和窗口内展示状态。",
+  "notif.upcoming": "到期前 24 小时聚合提醒",
+  "notif.upcomingDesc": "有文件将在 24 小时内移入墓地时，每 24 小时最多汇总提示 1 次，方便提前查看或续命。",
+  "notif.attention": "待你决定与异常提醒",
+  "notif.attentionDesc": "仅在出现新的待审批策略、超大文件拦截或恢复异常时提示 1 次，不重复弹窗。",
+  "notif.milestones": "空间释放温和汇报",
+  "notif.milestonesDesc": "每累计新释放达到设定体积且距上次汇报满 24 小时时，温和汇报 1 次成果。",
+  "notif.threshold": "里程碑阈值",
+  "notif.thresholdUnit": "MB",
+  "notif.saveThreshold": "保存",
+  "notif.saved": "温和提醒设置已保存",
+  "notif.invalidThreshold": "请输入大于 0 的整数（MB）",
 };
 
 export type Messages = {

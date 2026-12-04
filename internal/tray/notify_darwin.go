@@ -16,11 +16,12 @@ static void obitNotify(const char *title, const char *text) {
         UNMutableNotificationContent *content = [UNMutableNotificationContent new];
         content.title = titleString;
         content.body = textString;
+        content.sound = nil;
         UNTimeIntervalNotificationTrigger *trigger = [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:0.1 repeats:NO];
         NSString *identifier = [[NSUUID UUID] UUIDString];
         UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:trigger];
         UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-        [center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound) completionHandler:^(BOOL granted, NSError *error) {
+        [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted, NSError *error) {
             if (error) {
                 os_log_error(OS_LOG_DEFAULT, "obituary notification authorization: %{public}@ %ld %{public}@", error.domain, (long)error.code, error.localizedDescription);
             } else if (granted) {
@@ -34,7 +35,11 @@ static void obitNotify(const char *title, const char *text) {
 */
 import "C"
 
-import "unsafe"
+import (
+	"unsafe"
+
+	"github.com/woodfishhhh/obituary/internal/app"
+)
 
 func showBalloon(title, text string) error {
 	titlePtr := C.CString(title)
@@ -43,4 +48,8 @@ func showBalloon(title, text string) error {
 	defer C.free(unsafe.Pointer(textPtr))
 	C.obitNotify(titlePtr, textPtr)
 	return nil
+}
+
+func deliverNotification(n app.Notification) error {
+	return showBalloon(n.Title, n.Body)
 }

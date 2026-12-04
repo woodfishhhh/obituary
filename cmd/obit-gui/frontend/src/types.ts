@@ -225,6 +225,16 @@ export interface Settings {
   desktopShortcut?: boolean;
   // [proposals] mode; missing on an older backend.
   proposalMode?: ProposalMode | string;
+  // [notifications] gentle reminder settings; missing on an older backend.
+  notifications?: NotificationSettings;
+}
+
+export interface NotificationSettings {
+  enabled: boolean;
+  upcomingDigest: boolean;
+  attentionAlerts: boolean;
+  spaceMilestones: boolean;
+  spaceMilestoneMb: number;
 }
 
 export interface Plan {
@@ -430,6 +440,8 @@ export interface Api {
   ForcePurgeInternalHardlink?(id: number): Promise<BatchReply<GraveResult>>;
   ResurrectStuckBurial?(id: number): Promise<BatchReply<GraveResult>>;
   DismissExplorerConflict?(dir: string): Promise<ExplorerDismissResult>;
+  InitialPage?(): Promise<string>;
+  UpdateNotifications?(next: NotificationSettings): Promise<NotificationSettings>;
 }
 
 export interface OnboardingState {

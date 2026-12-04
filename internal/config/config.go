@@ -34,6 +34,7 @@ type Config struct {
 	Proposals         Proposals         `toml:"proposals"`
 	Update            Update            `toml:"update"`
 	Telemetry         Telemetry         `toml:"telemetry"`
+	Notifications     Notifications     `toml:"notifications"`
 	CodexWindowsShell string            `toml:"codex_windows_shell,omitempty"`
 	AgentShells       map[string]string `toml:"agent_shells,omitempty"`
 }
@@ -99,6 +100,15 @@ type Telemetry struct {
 	Enabled bool `toml:"enabled"`
 }
 
+// Notifications controls gentle, rate-limited background reminders.
+type Notifications struct {
+	Enabled          bool `toml:"enabled"`
+	UpcomingDigest   bool `toml:"upcoming_digest"`
+	AttentionAlerts  bool `toml:"attention_alerts"`
+	SpaceMilestones  bool `toml:"space_milestones"`
+	SpaceMilestoneMB int  `toml:"space_milestone_mb"`
+}
+
 // UI controls the language shared by CLI, native desktop and the window.
 type UI struct {
 	Language string `toml:"language"`
@@ -126,7 +136,17 @@ func (g Graveyard) MaxBytes() int64 {
 
 // Default returns the built-in configuration.
 func Default() Config {
-	return Config{Graveyard: Graveyard{Mode: ModeGraveyard, RetentionDays: 7}, Explorer: Explorer{Enabled: true}, Watch: Watch{StableWindow: "10m", FileExpiry: "quiet"}, UI: UI{Language: i18n.Auto, Tray: true, Taskbar: true}, Update: Update{Check: true}, Telemetry: Telemetry{Enabled: true}, Hooks: Hooks{SessionCleanup: true}, Proposals: Proposals{Mode: ProposalsOff}}
+	return Config{
+		Graveyard:     Graveyard{Mode: ModeGraveyard, RetentionDays: 7},
+		Explorer:      Explorer{Enabled: true},
+		Watch:         Watch{StableWindow: "10m", FileExpiry: "quiet"},
+		UI:            UI{Language: i18n.Auto, Tray: true, Taskbar: true},
+		Update:        Update{Check: true},
+		Telemetry:     Telemetry{Enabled: true},
+		Hooks:         Hooks{SessionCleanup: true},
+		Proposals:     Proposals{Mode: ProposalsOff},
+		Notifications: Notifications{Enabled: true, UpcomingDigest: true, AttentionAlerts: true, SpaceMilestones: true, SpaceMilestoneMB: 500},
+	}
 }
 
 // Template is what `obit config --create` writes.
@@ -219,6 +239,17 @@ language = "auto"
 tray = true
 # Show the management window in the taskbar.
 taskbar = true
+
+[notifications]
+# Master switch for gentle, silent background notifications.
+enabled = true
+# At most once every 24h: summary of items due within the next 24 hours.
+upcoming_digest = true
+# Deduplicated summary when pending decisions or recovery alerts appear.
+attention_alerts = true
+# Celebrate newly reclaimed graveyard space every N MB (at most once per 24h).
+space_milestones = true
+space_milestone_mb = 500
 `
 
 // Path is the location of config.toml.
@@ -367,6 +398,9 @@ func (c Config) validate(path string) error {
 	}
 	if _, err := ParseByteSize(c.Graveyard.MaxSize); err != nil {
 		return fmt.Errorf("%s: graveyard.max_size: %w", path, err)
+	}
+	if c.Notifications.SpaceMilestoneMB < 1 {
+		return fmt.Errorf("%s: notifications.space_milestone_mb must be at least 1", path)
 	}
 	return nil
 }

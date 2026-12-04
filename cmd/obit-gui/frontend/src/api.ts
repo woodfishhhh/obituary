@@ -5,7 +5,13 @@ import { createMockApi } from "./mock";
 declare global {
   interface Window {
     go?: { gui?: { API?: Api }; main?: { Onboarding?: OnboardingApi } };
-    runtime?: { ClipboardSetText?: (text: string) => Promise<boolean>; BrowserOpenURL?: (url: string) => void; Quit?: () => void };
+    runtime?: {
+      ClipboardSetText?: (text: string) => Promise<boolean>;
+      BrowserOpenURL?: (url: string) => void;
+      Quit?: () => void;
+      EventsOn?: (eventName: string, callback: (...data: unknown[]) => void) => () => void;
+      EventsOff?: (eventName: string, ...additionalEventNames: string[]) => void;
+    };
   }
 }
 

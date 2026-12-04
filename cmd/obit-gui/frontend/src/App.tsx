@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useApi } from "./api";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { RefreshContext, useLoad } from "./hooks";
@@ -17,8 +17,29 @@ export const navFor = (v: Variant): PageId[] =>
 // chosen survives a change of variant when the new one has it too.
 export default function App({ variant, page: forced, style }: { variant: Variant; page?: PageId; style?: CSSProperties }) {
   const api = useApi();
-  const nav = navFor(variant);
+  const nav = useMemo(() => navFor(variant), [variant]);
+  const navRef = useRef(nav);
+  navRef.current = nav;
   const [chosen, setPage] = useState<PageId | null>(null);
+  useEffect(() => {
+    let active = true;
+    const applyPage = (raw: unknown) => {
+      if (!active || typeof raw !== "string") return;
+      const currentNav = navRef.current;
+      const target = raw as PageId;
+      if (currentNav.includes(target)) {
+        setPage(target);
+      } else if ((target === "upcoming" || target === "graveyard") && currentNav.includes("horizon")) {
+        setPage("horizon");
+      }
+    };
+    api.InitialPage?.().then(applyPage, () => {});
+    const off = window.runtime?.EventsOn?.("obit:navigate", applyPage);
+    return () => {
+      active = false;
+      off?.();
+    };
+  }, [api]);
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((n) => n + 1), []);
   const refresh = useMemo(() => ({ version, bump }), [version, bump]);

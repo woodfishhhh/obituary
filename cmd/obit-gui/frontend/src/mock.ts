@@ -125,7 +125,8 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   const windowsLanguage = () => (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en");
   const menuVariant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("menu") ?? "";
   const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
-    lifetime: scenario === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 } };
+    lifetime: scenario === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
+    notifications: { enabled: true, upcomingDigest: true, attentionAlerts: true, spaceMilestones: true, spaceMilestoneMb: 500 } };
   const watches: WatchPolicy[] = scenario === "empty" ? [] : [{ id: 3, path: DL, lifespan: "2w", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1 }];
   const plans = new Map<string, () => PlanReceipt>();
   // The playground can show each kind of update card: ?update=manual (a hand-unpacked
@@ -410,5 +411,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     ForcePurgeInternalHardlink: (id) => wait({ results: [{ ref: `#${id}`, action: "purged" }] }),
     ResurrectStuckBurial: (id) => wait({ results: [{ ref: `#${id}`, action: "resurrected" }] }),
     DismissExplorerConflict: (dir) => wait({ directory: dir, cancelledIds: [], cancelledPaths: [], removedTarget: true }),
+    InitialPage: () => wait(""),
+    UpdateNotifications: (next) => { settings.notifications = { ...next }; return wait({ ...next }); },
   };
 }

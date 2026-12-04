@@ -826,4 +826,21 @@ export const en: Messages = {
     ? `This stops tracking ${plural(n, "1 moved file", `${n} moved files`)} in “${dir}” and clears this warning. All original files remain completely untouched.`
     : `This removes “${dir}” from the Explorer label index and clears this warning. All original files remain completely untouched.`),
   "rec.toast.dismissed": (dir) => `Stopped writing labels to “${dir}”; all original files kept intact`,
+
+  // ── Gentle notifications ────────────────────────────────
+  "notif.title": "Gentle reminders",
+  "notif.deck": "Always silent, restrained, and never noisy—at most one grouped summary per check, with zero filenames or paths.",
+  "notif.enabled": "Enable gentle reminders",
+  "notif.enabledDesc": "Silent and low-profile. Turn off to silence all background alerts while keeping tray and window badges.",
+  "notif.upcoming": "24-hour expiring digest",
+  "notif.upcomingDesc": "At most once every 24 hours when items are due within 24 hours, so you can review or extend them.",
+  "notif.attention": "Needs-attention & recovery alerts",
+  "notif.attentionDesc": "Alerts once when a new approval, oversized file, or recovery notice appears—never repeats on restart.",
+  "notif.milestones": "Reclaimed space milestones",
+  "notif.milestonesDesc": "A quiet summary once newly freed graveyard space crosses your threshold (at most once per 24 hours).",
+  "notif.threshold": "Milestone threshold",
+  "notif.thresholdUnit": "MB",
+  "notif.saveThreshold": "Save",
+  "notif.saved": "Reminder preferences saved",
+  "notif.invalidThreshold": "Enter a positive whole number in MB",
 };

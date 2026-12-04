@@ -34,6 +34,7 @@ func run(args []string, output io.Writer) error {
 	startTray := flags.Bool("start-tray", false, "ensure the tray daemon is running on startup")
 	width := flags.Int("width", 1040, "window width")
 	height := flags.Int("height", 700, "window height")
+	pageFlag := registerPageFlag(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -47,6 +48,7 @@ func run(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+	api.SetInitialPage(normalizePageFlag(*pageFlag))
 	if *smoke {
 		summary, err := api.Summary()
 		if err != nil {

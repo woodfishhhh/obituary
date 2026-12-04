@@ -34,6 +34,7 @@ type menu struct {
 	resident                        *app.Resident
 	gui                             menuItem
 	update                          menuItem
+	decisions                       menuItem
 	openGUI                         guiAction
 	status, recent, upcoming, pause menuItem
 	open, quit                      menuItem
@@ -56,6 +57,8 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 		return err
 	}
 	defer r.Close()
+	app.SetNotifier(newTrayNotifier(deliverNotification))
+	defer app.SetNotifier(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	changed := make(chan struct{}, 1)
@@ -116,6 +119,8 @@ func (m *menu) run(ctx context.Context, changed <-chan struct{}, logger *log.Log
 			err = m.openGUI.open()
 		case <-m.update.clicks():
 			err = m.openGUI.open()
+		case <-m.decisions.clicks():
+			err = m.openGUI.openPage("decisions")
 		case <-m.pause.clicks():
 			err = m.togglePause()
 			m.refresh(ctx)
@@ -146,6 +151,7 @@ func (m *menu) togglePause() error {
 func (m *menu) refresh(ctx context.Context) {
 	m.localize()
 	m.refreshUpdate()
+	m.refreshDecisions()
 	if m.rowCancel != nil {
 		m.rowCancel()
 	}
@@ -212,6 +218,7 @@ func (m *menu) recentRows(ctx context.Context) error {
 			return err
 		})
 	}
+	m.addOpenPageSubItem(ctx, m.recent, openGraveyardLabel(m.language), "graveyard")
 	return nil
 }
 
@@ -239,8 +246,9 @@ func (m *menu) upcomingRows(ctx context.Context) error {
 			row.Disable()
 			continue
 		}
-		go m.listen(ctx, row, m.openGUI.open)
+		go m.listen(ctx, row, func() error { return m.openGUI.openPage("upcoming") })
 	}
+	m.addOpenPageSubItem(ctx, m.upcoming, openUpcomingLabel(m.language), "upcoming")
 	return nil
 }
 

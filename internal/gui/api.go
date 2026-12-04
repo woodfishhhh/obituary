@@ -39,8 +39,9 @@ type API struct {
 	plan         *pendingPlan
 	configLoaded bool
 	// pickFolder opens the window's folder dialog (SetFolderPicker).
-	pickFolder func() (string, error)
-	setTaskbar func(bool) error
+	pickFolder  func() (string, error)
+	setTaskbar  func(bool) error
+	initialPage string
 }
 
 func New(deps Dependencies) (*API, error) {

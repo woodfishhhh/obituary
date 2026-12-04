@@ -4,16 +4,20 @@ package tray
 
 import (
 	"context"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/i18n"
 )
 
 type fakeItem struct {
@@ -81,11 +85,11 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 				t.Fatal("stale row retained")
 			}
 		}
-		// Without a newer release the release item stays hidden under the window item.
-		if !items.children[1].hidden || !items.children[1].disabled {
-			t.Fatal("release item shown without a release, or enabled without a window")
+		// Without a newer release or pending attention, both items stay hidden.
+		if !items.children[1].hidden || !items.children[1].disabled || !m.decisions.(*fakeItem).hidden {
+			t.Fatal("release or decisions item shown unexpectedly")
 		}
-		if items.children[0].disabled || !strings.Contains(items.children[0].tooltip, "obit-gui.exe") || items.children[3].tooltip == "" || items.children[5].tooltip == "" || items.children[7].tooltip == "" {
+		if m.gui.(*fakeItem).disabled || !strings.Contains(m.gui.(*fakeItem).tooltip, "obit-gui.exe") || m.recent.(*fakeItem).tooltip == "" || m.pause.(*fakeItem).tooltip == "" || m.quit.(*fakeItem).tooltip == "" {
 			t.Fatal("missing action state or hints")
 		}
 		if err := app.SetPaused(r.Service.Store.Home, true); err != nil {
@@ -99,4 +103,132 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestTrayDecisionsBadgeAndPageDeepLinks(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	root := t.TempDir()
+	home := filepath.Join(root, "home")
+	expDir := filepath.Join(root, "locked")
+	itemFile := filepath.Join(root, "soon.tmp")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(expDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(itemFile, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := &lifecycle.Service{Store: ledger.Store{Home: home}}
+	now := time.Now()
+	if err := svc.Store.Update(func(st *ledger.State) error {
+		st.Items = []ledger.Item{{ID: 1, Path: itemFile, ExpiresAt: now.Add(2 * time.Hour)}}
+		st.Proposals = []ledger.Proposal{{ID: 2, Kind: ledger.ProposalOnboard, Candidates: []ledger.Candidate{{Path: itemFile, Lifespan: "1d"}}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "explorer.json"), []byte(`{"d1":{"path":`+"\""+strings.ReplaceAll(expDir, `\`, `\\`)+"\""+`,"permissionError":"denied","failureCount":1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	var launched [][]string
+	opened := make(chan []string, 4)
+	gui := guiAction{
+		enabled: true,
+		path:    "fixture-gui",
+		start: func(path string) error {
+			launched = append(launched, []string{path})
+			opened <- []string{path}
+			return nil
+		},
+		startWithArgs: func(path string, args ...string) error {
+			call := append([]string{path}, args...)
+			launched = append(launched, call)
+			opened <- call
+			return nil
+		},
+	}
+	items := &fakeItem{}
+	lang := i18n.Chinese
+	r := &app.Resident{Service: svc}
+	m := makeMenu(r, gui, menuUI{addItem: items.AddSubMenuItem, addSeparator: func() {}, tooltip: func(string) {}, notify: func(string, string) error { return nil }}, func() i18n.Language { return lang })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); m.run(ctx, cancel, make(chan struct{}), log.New(io.Discard, "", 0)) }()
+	defer func() { cancel(); <-done }()
+
+	waitOpen := func(wantPage string) {
+		t.Helper()
+		select {
+		case got := <-opened:
+			if len(got) != 3 || got[0] != "fixture-gui" || got[1] != "--page" || got[2] != wantPage {
+				t.Fatalf("launched %v, want --page %s", got, wantPage)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for --page %s", wantPage)
+		}
+	}
+
+	// Wait for initial refresh in m.run via barrier action.
+	initDone := make(chan struct{})
+	m.actions <- func() error { close(initDone); return nil }
+	select {
+	case <-initDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial refresh")
+	}
+	if m.decisions.(*fakeItem).hidden || !strings.Contains(m.decisions.(*fakeItem).title, "待你决定 (2") || !strings.Contains(m.decisions.(*fakeItem).title, "1 项异常") {
+		t.Fatalf("zh-CN decisions badge = %+v", m.decisions.(*fakeItem))
+	}
+
+	m.decisions.(*fakeItem).clicked <- struct{}{}
+	waitOpen("decisions")
+
+	// Switch to English inside the menu loop and wait until refresh finishes.
+	refreshed := make(chan struct{})
+	m.actions <- func() error { lang = i18n.English; return nil }
+	m.actions <- func() error { close(refreshed); return nil }
+	select {
+	case <-refreshed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for menu refresh")
+	}
+	if !strings.Contains(m.decisions.(*fakeItem).title, "Needs attention (2") || !strings.Contains(m.decisions.(*fakeItem).title, "1 recovery") {
+		t.Fatalf("en decisions badge = %+v", m.decisions.(*fakeItem))
+	}
+
+	// Pick live (non-removed) submenu items from the latest refresh.
+	liveChildren := func(parent *fakeItem) []*fakeItem {
+		var out []*fakeItem
+		for _, c := range parent.children {
+			if !c.removed {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	recentChildren := liveChildren(m.recent.(*fakeItem))
+	if len(recentChildren) == 0 {
+		t.Fatalf("expected graveyard submenu row")
+	}
+	recentChildren[len(recentChildren)-1].clicked <- struct{}{}
+	waitOpen("graveyard")
+
+	// Wait for the post-click m.refresh(ctx) to rebuild upcoming rows before clicking one.
+	rebuilt := make(chan struct{})
+	m.actions <- func() error { close(rebuilt); return nil }
+	select {
+	case <-rebuilt:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for rebuild")
+	}
+	upcomingChildren := liveChildren(m.upcoming.(*fakeItem))
+	if len(upcomingChildren) == 0 {
+		t.Fatalf("expected upcoming submenu rows")
+	}
+	upcomingChildren[0].clicked <- struct{}{}
+	waitOpen("upcoming")
 }

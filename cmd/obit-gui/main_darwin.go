@@ -72,17 +72,8 @@ func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, _ 
 			app.ObserveUsage()
 		},
 		SingleInstanceLock: &options.SingleInstanceLock{
-			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
-				mu.Lock()
-				defer mu.Unlock()
-				if window == nil {
-					return
-				}
-				runtime.WindowShow(window)
-				go app.ObserveUsage()
-				runtime.WindowUnminimise(window)
-				runtime.WindowSetAlwaysOnTop(window, true)
-				runtime.WindowSetAlwaysOnTop(window, false)
+			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
+				onSecondInstance(&mu, &window, api, data)
 			},
 		},
 	}

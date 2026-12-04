@@ -139,5 +139,6 @@ func Tick(svc *lifecycle.Service) ([]lifecycle.Outcome, []lifecycle.GraveResult,
 	diagnosticErr = errors.Join(diagnosticErr, svc.Store.Record(diagnostics...))
 	// Obituary's own backups in the data directory, which nothing can bury.
 	backupErr := errors.Join(svc.Store.PruneMigrationBackups(time.Now()), integrate.PruneBackups(svc.Store.Home, time.Now()))
+	notifyTick(svc, cfg)
 	return outcomes, purged, joinTickErrors(proposalErr, migrateErr, queuedErr, watchErr, err, vanishedErr, diagnosticErr, backupErr)
 }

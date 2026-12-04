@@ -9,6 +9,7 @@ import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsDat
 import { Button, GraveQuotaBar, Head, Outcome, Seg, Skeleton, useConfirm, useToast, type OutcomeNote } from "../ui";
 import About from "./About";
 import Appearance from "./Appearance";
+import NotificationSettingsSection from "../components/NotificationSettingsSection";
 import { modes } from "./Decisions";
 
 const watchActive = (p: WatchPolicy) => p.consent === undefined || (p.consent === "approved" && (p.approvedRev ?? 0) === (p.rev ?? 0));
@@ -122,6 +123,7 @@ export default function Settings() {
       </div>
 
       {api.PlanGraveyardMaxSize ? <GraveyardQuotaCard s={s} /> : null}
+      <NotificationSettingsSection notifications={s.notifications} onSaved={bump} />
 
       {(!s.capabilities || Object.values(s.capabilities).some(Boolean)) && <><div className="section-title">{t("set.entry")}</div>
       <div className="card">

@@ -32,6 +32,17 @@ func TestGUIMenuUsesSiblingExecutableAndInjectedLauncher(t *testing.T) {
 	if !errors.Is(action.open(), want) {
 		t.Fatal("launcher failure hidden")
 	}
+	var gotArgs []string
+	action.startWithArgs = func(path string, args ...string) error {
+		gotArgs = append([]string{path}, args...)
+		return nil
+	}
+	if err := action.openPage("decisions"); err != nil {
+		t.Fatal(err)
+	}
+	if len(gotArgs) != 3 || gotArgs[0] != gui || gotArgs[1] != "--page" || gotArgs[2] != "decisions" {
+		t.Fatalf("openPage args = %v", gotArgs)
+	}
 }
 
 func TestGUIActionReportsMissingExecutable(t *testing.T) {
