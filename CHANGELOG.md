@@ -1,5 +1,18 @@
 # Changelog / 更新日志
 
+## 2.1.0 - 2026-12-04
+
+- 新增：Windows 图形安装向导（`FileTomb-Setup-*-windows-amd64.exe`）。基于 Inno Setup 6 提供免管理员 UAC 的每用户安装（默认装至 `%LOCALAPPDATA%\Programs\obituary`，与 `install.ps1` 及 1.x 完全兼容），内置简中/英文向导、安全的当前用户 `PATH` 读写、UTF-8 安装回执（`.obituary-install.json`）、卸载时安全保留墓地与账本数据，以及 LF 规范 `checksums.txt` 与国内镜像分发支持。
+- New: Windows graphical installer (`FileTomb-Setup-*-windows-amd64.exe`). Built with Inno Setup 6 for per-user installation without UAC elevation (defaulting to `%LOCALAPPDATA%\Programs\obituary`, 100% compatible with `install.ps1` and 1.x), featuring Simplified Chinese / English wizard UI, safe user `PATH` management, UTF-8 install receipt (`.obituary-install.json`), graveyard/ledger preservation on uninstall, LF-only `checksums.txt`, and mainland China mirror distribution.
+- 新增：首次启动 30 秒新手引导向导（`obit-gui --onboarding` / `--start-tray`）。全新安装首次进入桌面小窗口时自动打开向导，默认勾选开机启动与「下载」文件夹 30 天自动过期策略，并直观展示 Windows 11 开发者模式/右键菜单状态与引导；已有配置、账本、策略或自启项的老用户自动跳过不打扰。
+- New: 30-second first-run onboarding wizard (`obit-gui --onboarding` / `--start-tray`). Automatically opens on first launch for fresh installs with pre-checked autostart and 30-day Downloads folder policy defaults, plus Windows 11 Developer Mode / context menu readiness guidance; existing users with prior config, ledger entries, watches, or autostart are skipped quietly.
+- 改进：官网（`filetomb.woodfish.site`）面向普通用户全面改版。首屏按系统自适应推荐下载方式（Windows 优先指向图形安装器并支持国内镜像加速）、新增可折叠 10 秒未签名首次运行安全提示指引（覆盖 Windows SmartScreen 与 macOS 隐私与安全性），并将开发者与 30+ AI Agent 接入介绍整合至 `#developers` 专区。
+- Improvement: consumer-focused landing page revamp (`filetomb.woodfish.site`). Reframed around 3-second comprehension with OS auto-detection, adaptive `FileTomb-Setup-*.exe` downloads and mainland China mirror acceleration, a collapsible 10-second first-run security prompt guide (Windows SmartScreen and macOS Privacy & Security), and a consolidated `#developers` section for AI Agent integrations.
+- 加固与修复：升级后托盘自拉起加固与小窗口异常一键处理。升级重启后台时优先经由受监督登录任务与健康探针（互斥锁、进程存续、IPC 与短时稳定驻留）恢复，失败时自动降级并重试独立 `--tray` 拉起；在「待你决定」与「墓地」新增异常诊断卡片，支持对仅剩墓地内部硬链接的阻塞条目安全一键清理或捞回、对无 FileTomb 标签的 Explorer `desktop.ini` 权限冲突指数退避并一键忽略，并进一步收口 `internal/winfs` 句柄固定与重解析点安全校验。
+- Reliability & fixes: hardened post-update tray restart and added one-click GUI recovery. Post-update tray startup clears stale stop markers, prefers the supervised login task with active health probing (mutex, live process receipt, IPC, and stability dwell), and falls back cleanly with retry to detached `--tray` launch; added Recovery Diagnostics cards in For you and Graveyard for one-click safe purge/restore of internal-only hardlinked burials and exponential-backoff dismissal of Explorer `desktop.ini` permission conflicts, alongside tighter `internal/winfs` handle-pinned security and reparse checks.
+- 依赖与修复：升级 `github.com/modelcontextprotocol/go-sdk` 至 v1.9.0 并补齐 MCP 错误内容与 `structuredContent` 填充；同步更新前端依赖（`lucide-react`、`vite`、`postcss`、`@types/node`、`@types/react`、`@lobehub/icons-static-svg`）并重编 GUI 静态资源。
+- Dependencies & fixes: upgraded `github.com/modelcontextprotocol/go-sdk` to v1.9.0 and populated MCP error content and `structuredContent`; updated frontend dependencies (`lucide-react`, `vite`, `postcss`, `@types/node`, `@types/react`, `@lobehub/icons-static-svg`) and rebuilt GUI static assets.
+
 ## 2.0.0 - 2026-12-01
 
 > **FileTomb（文件墓碑，原 Obituary）**— CLI 命令仍为 `obit`，完全兼容 1.x。  

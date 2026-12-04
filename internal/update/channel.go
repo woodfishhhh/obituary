@@ -53,10 +53,14 @@ func installation(executable string) (string, string) {
 	}
 	packages, _ := userdirs.WinGetPackages()
 	info, err := os.Stat(filepath.Join(filepath.Dir(executable), ".obituary-install.json"))
-	return executable, Channel(executable, packages, err == nil && info.Mode().IsRegular())
+	channel := Channel(executable, packages, err == nil && info.Mode().IsRegular())
+	if channel == "script" && readReceipt(executable).Installer == "inno-setup" {
+		return executable, "installer"
+	}
+	return executable, channel
 }
 
-type receipt struct{ Owner, Source string }
+type receipt struct{ Owner, Source, Installer string }
 
 // readReceipt returns the zero receipt when it is missing or unreadable.
 func readReceipt(executable string) receipt {
@@ -101,6 +105,8 @@ func Command(channel, latest, executable string) string {
 		return "winget upgrade " + wingetPackageID(executable)
 	case "homebrew":
 		return "brew upgrade --cask obituary"
+	case "installer":
+		return "obit update --apply"
 	case "script":
 		dir := path.Dir(strings.ReplaceAll(executable, `\`, "/"))
 		r := readReceipt(executable)

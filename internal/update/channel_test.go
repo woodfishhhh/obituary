@@ -111,6 +111,33 @@ func TestHomebrewCommand(t *testing.T) {
 	}
 }
 
+func TestInnoSetupChannelAndCommand(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "FileTomb")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "obit.exe")
+	receipt := `{"owner":"obituary-install-v1","installer":"inno-setup","source":"mirror"}` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, ".obituary-install.json"), []byte(receipt), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectChannel(exe); got != "installer" {
+		t.Fatalf("channel=%q want installer", got)
+	}
+	if got := DetectSource(exe); got != "mirror" {
+		t.Fatalf("source=%q want mirror", got)
+	}
+	if ap := Inspect(exe, "2.1.0"); ap.Channel != "installer" || !ap.Can {
+		t.Fatalf("Inspect=%+v", ap)
+	}
+	if got := Command("installer", "v2.2.0", exe); got != "obit update --apply" {
+		t.Fatalf("command=%q", got)
+	}
+	if got := Command("installer", "2.2.0-rc.1", exe); got != "" {
+		t.Fatalf("prerelease command=%q", got)
+	}
+}
+
 // The cask links bin/obit to its Caskroom copy; os.Executable reports the link.
 func TestDetectChannelFollowsHomebrewLink(t *testing.T) {
 	if runtime.GOOS == "windows" {

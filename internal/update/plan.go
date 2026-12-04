@@ -21,7 +21,7 @@ type plan struct {
 // meets every condition of manualBlocker.
 func CanApply(channel string) bool {
 	switch channel {
-	case "scoop", "winget", "homebrew", "script", "manual":
+	case "scoop", "winget", "homebrew", "script", "installer", "manual":
 		return true
 	}
 	return false

@@ -138,6 +138,9 @@ func (p plan) install(ctx context.Context, s session) (installed string, err err
 	if p.channel == "manual" {
 		return p.installManual(ctx, s)
 	}
+	if p.channel == "installer" {
+		return p.installInstaller(ctx, s)
+	}
 	s.progress.phase(PhaseReady)
 	if err := s.wait(); err != nil {
 		return "", err

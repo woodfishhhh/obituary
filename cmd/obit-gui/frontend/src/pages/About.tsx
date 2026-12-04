@@ -10,7 +10,7 @@ import { Button, useConfirm, useToast } from "../ui";
 
 const REPO = "https://github.com/woodfishhhh/obituary";
 const WEBSITE = "https://filetomb.woodfish.site";
-const channels = ["scoop", "winget", "script", "other"] as const;
+const channels = ["scoop", "winget", "homebrew", "script", "installer", "other"] as const;
 const channelText = (c: string) => t(`upd.channel.${(channels as readonly string[]).includes(c) ? (c as (typeof channels)[number]) : "other"}`);
 
 export function openURL(url: string) {
@@ -127,18 +127,22 @@ async function follow(api: Api, show: (progress: ApplyProgress) => void) {
       return;
     }
     if (Date.now() > giveUp) throw new Error(t("upd.stalled"));
-    await new Promise((resolve) => setTimeout(resolve, 400));
+    await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
 
 function ApplyStatus({ progress }: { progress: ApplyProgress }) {
   const total = progress.total && progress.total > 0 ? progress.total : 0;
   const downloading = progress.phase === "downloading";
-  const text = downloading ? t("upd.phase.downloading", bytes(progress.done ?? 0), total ? bytes(total) : "")
+  const pct = downloading && total ? Math.round(((progress.done ?? 0) / total) * 100) : undefined;
+  const text = downloading
+    ? `${t("upd.phase.downloading", bytes(progress.done ?? 0), total ? bytes(total) : "")}${pct !== undefined ? ` (${pct}%)` : ""}`
     : progress.phase === "verifying" ? t("upd.phase.verifying")
-    : progress.phase === "ready" || progress.phase === "installing" ? t("upd.phase.ready") : t("upd.phase.starting");
+    : progress.phase === "installing" ? t("upd.phase.installing")
+    : progress.phase === "ready" ? t("upd.phase.ready")
+    : t("upd.phase.starting");
   // No value is an indeterminate bar: a download of unknown size, or a first moment.
-  const value = downloading ? (total ? Math.round(((progress.done ?? 0) / total) * 100) : undefined) : progress.phase === "starting" ? undefined : 100;
+  const value = downloading ? pct : progress.phase === "starting" ? undefined : 100;
   return (
     <div className="about-progress" role="status">
       <span>{text}</span>
@@ -202,7 +206,7 @@ function NewRelease({ info }: { info: UpdateInfo }) {
         <div><Button kind="primary" icon={Download} onClick={update} disabled={starting} aria-busy={starting}>{starting ? t("upd.applying") : manual ? t("upd.applyManual") : t("upd.apply")}</Button></div>
       ) : null}
       {manual ? <p className="hint">{t("upd.manualNote")}</p> : null}
-      {starting && progress && progress.phase !== "starting" ? <ApplyStatus progress={progress} /> : null}
+      {starting ? <ApplyStatus progress={progress ?? { phase: "starting" }} /> : null}
       {info.command ? (
         <>
           <p>{canApply ? t("upd.orTerminal") : t("upd.howTo")}</p>

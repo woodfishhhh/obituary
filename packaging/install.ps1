@@ -395,6 +395,39 @@ function Read-InstallReceipt([IO.FileStream]$Stream) {
     return $receipt
 }
 
+function Update-InnoSetupDisplayVersion([string]$NewVersion, [bool]$IsInnoInstall) {
+    $subKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7A9B3F2E-4C1D-4E8A-9F5B-2D6C8A1E4B70}_is1'
+    if ($env:OBIT_TEST_REGISTRY_ROOT) {
+        if ($env:OBIT_TEST_REGISTRY_ROOT -cnotmatch '^Software\\obituary-test-[A-Za-z0-9_-]+(\\[A-Za-z0-9_-]+)*$') {
+            throw "OBIT_TEST_REGISTRY_ROOT must be a disposable Software\obituary-test- key: $($env:OBIT_TEST_REGISTRY_ROOT)"
+        }
+        $subKey = "$($env:OBIT_TEST_REGISTRY_ROOT)\Uninstall\{7A9B3F2E-4C1D-4E8A-9F5B-2D6C8A1E4B70}_is1"
+    } elseif ($env:OBIT_TEST_REGISTRY -eq '1') {
+        return
+    }
+    $readKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($subKey, $false)
+    if (-not $readKey) { return }
+    $shouldUpdate = $false
+    try {
+        $normInstall = $InstallDir.TrimEnd('\')
+        $loc = ([string]$readKey.GetValue('InstallLocation', '')).TrimEnd('\')
+        $appPath = ([string]$readKey.GetValue('Inno Setup: App Path', '')).TrimEnd('\')
+        $shouldUpdate = ($loc -ieq $normInstall) -or ($appPath -ieq $normInstall) -or ($IsInnoInstall -and -not $loc -and -not $appPath)
+    }
+    finally {
+        $readKey.Dispose()
+    }
+    if (-not $shouldUpdate) { return }
+    $writeKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($subKey, $true)
+    if (-not $writeKey) { return }
+    try {
+        $writeKey.SetValue('DisplayVersion', $NewVersion, [Microsoft.Win32.RegistryValueKind]::String)
+    }
+    finally {
+        $writeKey.Dispose()
+    }
+}
+
 function Remove-InstallPath($Receipt, $OwnedNames) {
     # Old receipts cannot prove who added PATH. Changed spelling, duplicates,
     # and other programs left in the directory also require preserving it.
@@ -670,7 +703,8 @@ try {
         $files += 'filetomb-shell.dll'
     }
     $pathAdded = $false
-    # Upgrades retain a previous proven addition; a legacy receipt claims none.
+    $existingInstaller = $null
+    # Upgrades retain a previous proven addition and existing installer metadata; a legacy receipt claims none.
     if (Test-Path -LiteralPath $receiptPath) {
         $previousFile = [ObituaryInstall]::PinFile($receiptPath)
         try {
@@ -678,13 +712,23 @@ try {
             $pathAdded = $previous.PSObject.Properties.Name -contains 'pathAdded' -and
                 $previous.pathAdded -is [bool] -and $previous.pathAdded -and
                 $previous.PSObject.Properties.Name -contains 'pathEntry' -and $previous.pathEntry -ceq $InstallDir
+            if ($previous.PSObject.Properties.Name -contains 'installer' -and
+                $previous.installer -is [string] -and -not [string]::IsNullOrWhiteSpace($previous.installer)) {
+                $existingInstaller = $previous.installer
+            }
         } finally { if ($previousFile) { $previousFile.Dispose() } }
     }
-    $receipt = [ordered]@{ owner = 'obituary-install-v1'; source = $downloadSource; directory = $InstallDir; pathAdded = $pathAdded; pathEntry = $InstallDir; files = @(
+    $receipt = [ordered]@{ owner = 'obituary-install-v1' }
+    if ($existingInstaller) { $receipt.installer = $existingInstaller }
+    $receipt.source = $downloadSource
+    $receipt.directory = $InstallDir
+    $receipt.pathAdded = $pathAdded
+    $receipt.pathEntry = $InstallDir
+    $receipt.files = @(
         foreach ($name in $files) {
             @{ name = $name; sha256 = [ObituaryInstall]::Hash([IO.Path]::Combine($expanded, $name)) }
         }
-    ) }
+    )
     # The receipt participates in the same pinned-directory transaction as the
     # binaries, including rollback; never rewrite it through a released path.
     [IO.File]::WriteAllText((Join-Path $expanded '.obituary-install.json'), ($receipt | ConvertTo-Json -Depth 4), [Text.UTF8Encoding]::new($false))
@@ -708,6 +752,7 @@ try {
         if (($env:PATH -split ';') -inotcontains $InstallDir) { $env:PATH += ";$InstallDir" }
         Write-Output 'User PATH is ready. Open a new terminal to use obit.'
     }
+    Update-InnoSetupDisplayVersion $Version ($existingInstaller -ceq 'inno-setup')
     Write-Output "Installed FileTomb $Version ($Architecture) in $InstallDir"
     Write-Output $updateNotice
 }

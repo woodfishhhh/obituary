@@ -41,6 +41,22 @@ func TestApplyArgv(t *testing.T) {
 	if got := p.scriptArgs("install.ps1", true); !reflect.DeepEqual(got, []string{"powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "install.ps1", "-Version", "1.4.0", "-InstallDir", dir, "-Mirror", "cn"}) {
 		t.Fatal(got)
 	}
+	instPlan, err := newPlan("installer", filepath.Join(dir, "obit.exe"), "2.1.0", "v2.2.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantArgs := []string{
+		`C:\tmp\FileTomb-Setup-2.2.0-windows-amd64.exe`,
+		"/VERYSILENT",
+		"/SUPPRESSMSGBOXES",
+		"/NORESTART",
+		"/CLOSEAPPLICATIONS",
+		"/RESTARTAPPLICATIONS",
+		"/DIR=" + dir,
+	}
+	if got := instPlan.installerArgs(`C:\tmp\FileTomb-Setup-2.2.0-windows-amd64.exe`); !reflect.DeepEqual(got, wantArgs) {
+		t.Fatalf("installerArgs=%q want %q", got, wantArgs)
+	}
 }
 
 func TestApplyRejectsNonUpdates(t *testing.T) {
