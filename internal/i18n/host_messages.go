@@ -10,6 +10,11 @@ func init() { maps.Copy(defaultMessages, hostMessages) }
 var hostMessages = map[string]*goi18n.Message{
 	"cli.host.registry.chinese_labels":                                                             {ID: "cli.host.registry.chinese_labels", Other: "Menu labels are in Chinese; the interface is in English. The menu works normally. To switch its labels to English, run obit init --context-menu --yes."},
 	"cli.host.registry.english_labels":                                                             {ID: "cli.host.registry.english_labels", Other: "Menu labels are in English; the interface is in Chinese. The menu works normally. To switch its labels to Chinese, run obit init --context-menu --yes."},
+	"cli.host.registry.language_mismatch":                                                          {ID: "cli.host.registry.language_mismatch", Other: "Menu labels are in {{.MenuLanguage}}; the interface is in {{.InterfaceLanguage}}. The menu works normally. To switch its labels to {{.InterfaceLanguage}}, run obit init --context-menu --yes."},
+	"cli.host.registry.lang.en":                                                                    {ID: "cli.host.registry.lang.en", Other: "English"},
+	"cli.host.registry.lang.zh_cn":                                                                 {ID: "cli.host.registry.lang.zh_cn", Other: "Simplified Chinese"},
+	"cli.host.registry.lang.zh_tw":                                                                 {ID: "cli.host.registry.lang.zh_tw", Other: "Traditional Chinese"},
+	"cli.host.registry.lang.ja":                                                                    {ID: "cli.host.registry.lang.ja", Other: "Japanese"},
 	"cli.target.host":                                                                              &goi18n.Message{ID: "cli.target.host", Other: "Host"},
 	"cli.target.distribution":                                                                      &goi18n.Message{ID: "cli.target.distribution", Other: "Distribution"},
 	"cli.target.version":                                                                           &goi18n.Message{ID: "cli.target.version", Other: "Version"},

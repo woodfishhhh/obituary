@@ -137,3 +137,75 @@ func TestUnixLegacy1xMenuMigration(t *testing.T) {
 		}
 	})
 }
+
+func TestUnixMenuFourLanguageSwitchAndUninstall(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "user")
+	darwinMenus := func(lang i18n.Language) (map[string]Tree, error) {
+		label := lang.Text(i18n.Mark) + " · " + lang.Text(i18n.OneDay)
+		dir := filepath.Join(home, "Library", "Services", label+".workflow", "Contents")
+		return map[string]Tree{
+			filepath.Join(dir, "Info.plist"):     {"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><plist>"+string(lang)+"</plist>", 0600), "mode": "600"}},
+			filepath.Join(dir, "document.wflow"): {"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow>"+string(lang)+"</wflow>", 0600), "mode": "600"}},
+		}, nil
+	}
+	linuxMenus := func(lang i18n.Language) (map[string]Tree, error) {
+		label := lang.Text(i18n.Mark) + " · " + lang.Text(i18n.OneDay)
+		return map[string]Tree{
+			filepath.Join(home, "nautilus", "scripts", "FileTomb", label):     {"": {"data": stampedUnixMenu("#!/bin/sh\n# "+string(lang), 0700), "mode": "700"}},
+			filepath.Join(home, "kio", "servicemenus", "obituary-1d.desktop"): {"": {"data": stampedUnixMenu("[Desktop Entry]\nName="+label, 0700), "mode": "700"}},
+		}, nil
+	}
+	for _, tc := range []struct {
+		name     string
+		goos     string
+		menusFor func(i18n.Language) (map[string]Tree, error)
+	}{
+		{"darwin", "darwin", darwinMenus},
+		{"linux", "linux", linuxMenus},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := &memoryMenuRegistry{trees: map[string]Tree{}}
+			sequence := []i18n.Language{i18n.English, i18n.TraditionalChinese, i18n.Japanese, i18n.Chinese, i18n.TraditionalChinese}
+			for i, target := range sequence {
+				if i > 0 {
+					st, err := inspectUnixMenuLanguage(reg, target, tc.menusFor, nil)
+					if err != nil || !st.Installed || st.Current {
+						t.Fatalf("inspect before switching %s -> %s: %+v %v", sequence[i-1], target, st, err)
+					}
+				}
+				changes, err := planUnixMenuLanguage(tc.goos, reg, false, target, tc.menusFor, nil)
+				if err != nil || len(changes) == 0 {
+					t.Fatalf("plan switch to %s: %d %v", target, len(changes), err)
+				}
+				if _, err := ApplyWithReceipt(reg, changes); err != nil {
+					t.Fatalf("apply switch to %s: %v", target, err)
+				}
+				want, _ := tc.menusFor(target)
+				if len(reg.trees) != len(want) {
+					t.Fatalf("after switching to %s, expected %d files, got %d: %v", target, len(want), len(reg.trees), reg.trees)
+				}
+				st, err := inspectUnixMenuLanguage(reg, target, tc.menusFor, nil)
+				if err != nil || !st.Installed || !st.Current {
+					t.Fatalf("inspect after switching to %s: %+v %v", target, st, err)
+				}
+			}
+			// Uninstall while UI language differs (ja installed in zh-TW, uninstall with en) leaves zero leftovers.
+			uninstall, err := planUnixMenuLanguage(tc.goos, reg, true, i18n.English, tc.menusFor, nil)
+			if err != nil || len(uninstall) == 0 {
+				t.Fatalf("plan uninstall: %d %v", len(uninstall), err)
+			}
+			if _, err := ApplyWithReceipt(reg, uninstall); err != nil {
+				t.Fatalf("apply uninstall: %v", err)
+			}
+			if len(reg.trees) != 0 {
+				t.Fatalf("leftover files after uninstall: %v", reg.trees)
+			}
+			for _, lang := range i18n.SupportedLanguages() {
+				st, err := inspectUnixMenuLanguage(reg, lang, tc.menusFor, nil)
+				if err != nil || st.Installed {
+					t.Fatalf("expected uninstalled for %s: %+v %v", lang, st, err)
+				}
+			}
+		})
+	}
+}

@@ -685,6 +685,53 @@ func TestWin11AUMIDLanguageMismatchIsInfoNotRepair(t *testing.T) {
 	}
 }
 
+func TestWin11AUMIDFourLanguageMismatch(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "obit.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name      string
+		installed i18n.Language
+		current   i18n.Language
+		wantSub   string
+	}{
+		{"en_to_zhTW", i18n.English, i18n.TraditionalChinese, "右鍵選單標籤為英文，目前介面為繁體中文"},
+		{"ja_to_zhTW", i18n.Japanese, i18n.TraditionalChinese, "右鍵選單標籤為英文，目前介面為繁體中文"},
+		{"zhCN_to_ja", i18n.Chinese, i18n.Japanese, "右クリックメニューのラベルは簡体字中国語、現在の表示言語は日本語"},
+		{"zhTW_to_ja", i18n.TraditionalChinese, i18n.Japanese, "右クリックメニューのラベルは簡体字中国語、現在の表示言語は日本語"},
+		{"zhTW_to_en", i18n.TraditionalChinese, i18n.English, "Menu labels are in Chinese; the interface is in English."},
+		{"ja_to_zhCN", i18n.Japanese, i18n.Chinese, "右键菜单的标签是英文，当前界面是中文"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := &lockedRegistry{trees: map[string]Tree{}}
+			be, sl := newFakeSparseBackend(), &fakeShellLang{}
+			p, _ := newTestPlatform(t, true, true, true, be, sl)
+			installPlan, err := planWindowsMenuWith(reg, exe, false, tc.installed, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := installPlan.Apply(); err != nil {
+				t.Fatal(err)
+			}
+			sl.value = string(tc.current)
+			l := i18n.NewLocalizer(tc.current)
+			st, err := inspectWindowsMenuWith(reg, exe, tc.current, l, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Mode != MenuModeWin11TopLevel || !st.Installed || st.Current || !st.LabelLanguageMismatch {
+				t.Fatalf("expected LabelLanguageMismatch=true, got %+v", st)
+			}
+			if !strings.Contains(st.Detail, tc.wantSub) {
+				t.Fatalf("detail %q does not contain %q", st.Detail, tc.wantSub)
+			}
+		})
+	}
+}
+
 func TestWinRTFindPackagesReadOnlySmoke(t *testing.T) {
 	// Pure read-only WinRT PackageManager ABI verification on real Windows.
 	pkgs, err := (winrtSparseBackend{}).Find(SparsePackageName, SparsePackagePublisher)

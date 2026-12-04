@@ -115,16 +115,19 @@ func TestContextMenuLanguageLabels(t *testing.T) {
 	var originalCommand string
 	for _, tc := range []struct {
 		language                           i18n.Language
+		wantChanges                        int
 		mark, spare, restore, policy, name string
 		durations                          []string
 	}{
-		{i18n.Chinese, "放进文件墓碑", "饶命（永久保留）", "复活最近下葬的", "设置文件夹策略", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
-		{i18n.English, "Add to FileTomb", "Spare (Keep forever)", "Resurrect the most recent burial", "Set folder policy", "FileTomb", []string{"1 day", "7 days", "30 days"}},
+		{i18n.Chinese, 16, "放进文件墓碑", "饶命（永久保留）", "复活最近下葬的", "设置文件夹策略", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
+		{i18n.TraditionalChinese, 9, "放進文件墓碑", "饒命（永久保留）", "復活最近下葬的項目", "設定資料夾政策", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
+		{i18n.Japanese, 16, "FileTomb に追加", "保護（永久保持）", "直前の埋葬を復活", "フォルダーポリシーを設定", "FileTomb", []string{"1 日", "7 日", "30 日"}},
+		{i18n.English, 10, "Add to FileTomb", "Spare (Keep forever)", "Resurrect the most recent burial", "Set folder policy", "FileTomb", []string{"1 day", "7 days", "30 days"}},
 	} {
 		before := reg.calls
 		plan, err := PlanLanguage(reg, exe, false, tc.language)
-		if err != nil || len(plan) != 16 || reg.calls != before {
-			t.Fatalf("preview: %+v %v", plan, err)
+		if err != nil || len(plan) != tc.wantChanges || reg.calls != before {
+			t.Fatalf("preview %s: got %d want %d err=%v", tc.language, len(plan), tc.wantChanges, err)
 		}
 		if err := Apply(reg, plan); err != nil {
 			t.Fatal(err)
@@ -150,6 +153,40 @@ func TestContextMenuLanguageLabels(t *testing.T) {
 		status, err := InspectLanguage(reg, exe, tc.language)
 		if err != nil || !status.Current || !status.Installed {
 			t.Fatalf("inspect: %+v %v", status, err)
+		}
+	}
+}
+
+func TestContextMenuInspectDisplayFourLanguageMismatch(t *testing.T) {
+	const exe = `C:\obit\obit.exe`
+	for _, installed := range i18n.SupportedLanguages() {
+		reg := &lockedRegistry{trees: map[string]Tree{}}
+		plan, err := PlanLanguage(reg, exe, false, installed)
+		if err != nil {
+			t.Fatalf("plan %s: %v", installed, err)
+		}
+		if err := Apply(reg, plan); err != nil {
+			t.Fatalf("apply %s: %v", installed, err)
+		}
+		for _, current := range i18n.SupportedLanguages() {
+			if current == installed {
+				continue
+			}
+			l := i18n.NewLocalizer(current)
+			st, err := InspectDisplay(reg, exe, current, l)
+			if err != nil {
+				t.Fatalf("inspect installed=%s current=%s: %v", installed, current, err)
+			}
+			if !st.Installed || st.Current || !st.LabelLanguageMismatch {
+				t.Fatalf("installed=%s current=%s: expected mismatch, got %+v", installed, current, st)
+			}
+			wantNote := labelLanguageMismatchNote(l, installed, current)
+			if !strings.Contains(st.Detail, wantNote) {
+				t.Fatalf("installed=%s current=%s: detail %q missing %q", installed, current, st.Detail, wantNote)
+			}
+			if strings.Contains(st.Detail, l.Label("WARN")) {
+				t.Fatalf("installed=%s current=%s: unexpected WARN in detail %q", installed, current, st.Detail)
+			}
 		}
 	}
 }

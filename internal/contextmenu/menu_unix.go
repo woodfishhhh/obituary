@@ -5,7 +5,6 @@ package contextmenu
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -184,84 +183,21 @@ func Inspect(reg Registry, exe string) (Status, error) {
 	return InspectLanguage(reg, exe, config.UILanguage())
 }
 func InspectLanguage(reg Registry, exe string, lang i18n.Language) (Status, error) {
-	want, err := nativeMenus(exe, lang)
-	if err != nil {
-		return Status{}, err
-	}
-	var s Status
-	matches := 0
-	for path, expected := range want {
-		before, err := reg.ReadTree(path)
-		if err != nil {
-			return s, err
-		}
-		s.Installed = s.Installed || before != nil
-		if reflect.DeepEqual(before, expected) {
-			matches++
-		}
-	}
-	s.Current = matches == len(want)
-	s.Detail = fmt.Sprintf("%d/%d", matches, len(want))
-	if !s.Installed {
-		other := i18n.English
-		if lang == other {
-			other = i18n.Chinese
-		}
-		old, err := nativeMenus(exe, other)
-		if err != nil {
-			return s, err
-		}
-		for path := range old {
-			v, err := reg.ReadTree(path)
-			if err != nil {
-				return s, err
-			}
-			s.Installed = s.Installed || v != nil
-		}
-	}
-	if !s.Installed {
-		legacy, err := legacyMenus()
-		if err != nil {
-			return s, err
-		}
-		for _, path := range legacy {
-			v, err := reg.ReadTree(path)
-			if err != nil {
-				return s, err
-			}
-			s.Installed = s.Installed || v != nil
-		}
-	}
-	return s, nil
+	return inspectUnixMenuLanguage(reg, lang, func(l i18n.Language) (map[string]Tree, error) {
+		return nativeMenus(exe, l)
+	}, legacyMenus)
 }
 func PlanLanguage(reg Registry, exe string, remove bool, lang i18n.Language) ([]Change, error) {
 	if !filepath.IsAbs(exe) || strings.ContainsAny(exe, "\x00\r\n") {
 		return nil, errors.New("menu requires an absolute, single-line executable path")
 	}
-	want, err := nativeMenus(exe, lang)
-	if err != nil {
-		return nil, err
-	}
-	other := i18n.English
-	if lang == other {
-		other = i18n.Chinese
-	}
-	alt, err := nativeMenus(exe, other)
-	if err != nil {
-		return nil, err
-	}
-	all := maps.Clone(alt)
-	maps.Copy(all, want)
 	legacy, err := legacyMenus()
 	if err != nil {
 		return nil, err
 	}
-	for _, path := range legacy {
-		if _, exists := all[path]; !exists {
-			all[path] = nil
-		}
-	}
-	return planUnixMenuChanges(runtime.GOOS, reg, all, want, remove)
+	return planUnixMenuLanguage(runtime.GOOS, reg, remove, lang, func(l i18n.Language) (map[string]Tree, error) {
+		return nativeMenus(exe, l)
+	}, legacy)
 }
 
 type menuAction struct {

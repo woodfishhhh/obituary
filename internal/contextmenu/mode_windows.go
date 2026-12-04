@@ -255,20 +255,19 @@ func inspectWin11Active(st WindowsMenuStatus, reg Registry, executable string, l
 }
 
 func win11AUMIDLanguageMismatch(reg Registry, language i18n.Language, l *i18n.Localizer) (string, bool, error) {
-	other := i18n.Chinese
-	note := "cli.host.registry.chinese_labels"
-	if language == i18n.Chinese {
-		other = i18n.English
-		note = "cli.host.registry.english_labels"
+	for _, other := range i18n.SupportedLanguages() {
+		if other == language {
+			continue
+		}
+		altOK, err := appUserModelMatches(reg, other)
+		if err != nil {
+			return "", false, err
+		}
+		if altOK {
+			return labelLanguageMismatchNote(l, other, language), true, nil
+		}
 	}
-	altOK, err := appUserModelMatches(reg, other)
-	if err != nil || !altOK {
-		return "", false, err
-	}
-	if l == nil {
-		l = i18n.NewLocalizer(i18n.English)
-	}
-	return l.Text(note, nil), true, nil
+	return "", false, nil
 }
 
 func win11Problems(st WindowsMenuStatus, wantExt string, aumidOK bool) []string {

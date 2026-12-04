@@ -338,22 +338,28 @@ void TestI18nResolutionLogic() {
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-SG") == Language::kChinese);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh") == Language::kChinese);
 
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-TW") == Language::kEnglish);
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-HK") == Language::kEnglish);
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-MO") == Language::kEnglish);
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-Hant") == Language::kEnglish);
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-Hant-TW") == Language::kEnglish);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-TW") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-HK") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-MO") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-Hant") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"zh-Hant-TW") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"ja") == Language::kJapanese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"ja-JP") == Language::kJapanese);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"en-US") == Language::kEnglish);
-    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"ja-JP") == Language::kEnglish);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"ko-KR") == Language::kEnglish);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"POSIX") == Language::kEnglish);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"auto", L"") == Language::kEnglish);
 
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"zh-CN", L"en-US") == Language::kChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"zh-TW", L"en-US") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"", L"ja", L"en-US") == Language::kJapanese);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"en", L"zh-CN") == Language::kEnglish);
     EXPECT_TRUE(ResolveLanguageFrom(L"", L"invalid-value", L"zh-CN") == Language::kEnglish);
 
     EXPECT_TRUE(ResolveLanguageFrom(L"en", L"zh-CN", L"zh-CN") == Language::kEnglish);
     EXPECT_TRUE(ResolveLanguageFrom(L"zh-CN", L"en", L"en-US") == Language::kChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"zh-TW", L"en", L"en-US") == Language::kTraditionalChinese);
+    EXPECT_TRUE(ResolveLanguageFrom(L"ja-JP", L"zh-CN", L"en-US") == Language::kJapanese);
 
     EXPECT_TRUE(i18n::ReadRegistryLanguageValue(
                     HKEY_CURRENT_USER, L"Software\\FileTomb\\__ContractTestNonExistent__", L"Language")
@@ -495,6 +501,46 @@ void TestDynamicBilingualMenusAndIcon(const std::wstring& dll_path) {
         }
         EXPECT_EQ_WSTR(QueryTitle(bg_subs[0].Get()), L"Set folder policy");
         EXPECT_EQ_WSTR(QueryTitle(bg_subs[1].Get()), L"Resurrect the most recent burial");
+
+        lang_env.Set(L"zh-TW");
+        EXPECT_EQ_WSTR(QueryTitle(sel_root.Get()), L"\u6587\u4EF6\u5893\u7891");
+        EXPECT_EQ_WSTR(QueryTitle(bg_root.Get()), L"\u6587\u4EF6\u5893\u7891");
+        const std::wstring expected_sel_zhtw[7] = {
+            L"\u8A2D\u58FD\u547D \u00B7 1 \u5929",
+            L"\u8A2D\u58FD\u547D \u00B7 7 \u5929",
+            L"\u8A2D\u58FD\u547D \u00B7 30 \u5929",
+            L"",
+            L"\u9952\u547D\uFF08\u6C38\u4E45\u4FDD\u7559\uFF09",
+            L"\u7ACB\u5373\u4E0B\u846C\uFF08\u53EF\u9084\u539F\uFF09",
+            L"\u5FA9\u6D3B\u6700\u8FD1\u4E0B\u846C\u7684\u9805\u76EE",
+        };
+        for (size_t i = 0; i < sel_subs.size(); ++i) {
+            if (i != 3u) {
+                EXPECT_EQ_WSTR(QueryTitle(sel_subs[i].Get()), expected_sel_zhtw[i]);
+            }
+        }
+        EXPECT_EQ_WSTR(QueryTitle(bg_subs[0].Get()), L"\u8A2D\u5B9A\u8CC7\u6599\u593E\u653F\u7B56");
+        EXPECT_EQ_WSTR(QueryTitle(bg_subs[1].Get()), L"\u5FA9\u6D3B\u6700\u8FD1\u4E0B\u846C\u7684\u9805\u76EE");
+
+        lang_env.Set(L"ja");
+        EXPECT_EQ_WSTR(QueryTitle(sel_root.Get()), L"FileTomb");
+        EXPECT_EQ_WSTR(QueryTitle(bg_root.Get()), L"FileTomb");
+        const std::wstring expected_sel_ja[7] = {
+            L"\u5BFF\u547D\u3092\u8A2D\u5B9A \u00B7 1 \u65E5",
+            L"\u5BFF\u547D\u3092\u8A2D\u5B9A \u00B7 7 \u65E5",
+            L"\u5BFF\u547D\u3092\u8A2D\u5B9A \u00B7 30 \u65E5",
+            L"",
+            L"\u4FDD\u8B77\uFF08\u6C38\u4E45\u4FDD\u6301\uFF09",
+            L"\u4ECA\u3059\u3050\u57CB\u846C\uFF08\u5FA9\u5143\u53EF\u80FD\uFF09",
+            L"\u76F4\u524D\u306E\u57CB\u846C\u3092\u5FA9\u6D3B",
+        };
+        for (size_t i = 0; i < sel_subs.size(); ++i) {
+            if (i != 3u) {
+                EXPECT_EQ_WSTR(QueryTitle(sel_subs[i].Get()), expected_sel_ja[i]);
+            }
+        }
+        EXPECT_EQ_WSTR(QueryTitle(bg_subs[0].Get()), L"\u30D5\u30A9\u30EB\u30C0\u30FC\u30DD\u30EA\u30B7\u30FC\u3092\u8A2D\u5B9A");
+        EXPECT_EQ_WSTR(QueryTitle(bg_subs[1].Get()), L"\u76F4\u524D\u306E\u57CB\u846C\u3092\u5FA9\u6D3B");
     }
 
     EXPECT_TRUE(dll.can_unload_now() == S_OK);

@@ -92,7 +92,7 @@ Die Plattformen im Überblick:
 | Ablaufprüfung | residenter Tray-Prozess, Aufgabenplanung als Fallback | Benutzer-Agent von launchd | `systemd --user`-Timer; Benutzer-crontab ohne systemd |
 | CLI, Friedhof und Wiederbelebung, optionale automatische Registrierung, Löschschutz, Agent-Integration (Skill, MCP, CLI), Docker- / Podman- / nerdctl-Container, Ordner-Richtlinien | ja | ja | ja |
 | Tray, kleines Fenster, Kontextmenüs, Begräbnisdaten im Dateimanager | ja (Win11-Hauptmenü im Entwicklermodus ohne UAC; klassischer Fallback) | Fenster und Menüleisten-Tray (universelles DMG) · Finder: Schnellaktionen, Datums-Tags | Fenster und Tray unter Ubuntu 24.04 amd64 (deb) · Nautilus: Skripte · Dolphin: Menü, Datums-Tags |
-| Papierkorbmodus | ja | nur Friedhof | ja |
+| Papierkorbmodus | ja | ja (macOS-Papierkorb) | ja |
 
 Bei aktiver Desktop-Überwachung verarbeitet der Tray-Prozess fällige Einträge sofort; ein unabhängiger Auftrag prüft stündlich nach. Ausgaben ohne Tray prüfen weiterhin alle fünf Minuten.
 

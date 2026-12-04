@@ -19,6 +19,11 @@ const (
 	English            Language = "en"
 )
 
+// SupportedLanguages returns all concrete supported UI languages in canonical order.
+func SupportedLanguages() []Language {
+	return []Language{English, Chinese, TraditionalChinese, Japanese}
+}
+
 // IsSupported reports whether lang is a concrete supported UI language.
 func IsSupported(lang Language) bool {
 	switch lang {

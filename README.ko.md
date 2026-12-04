@@ -92,7 +92,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 | 만료 확인 | 상주 트레이 프로세스, 작업 스케줄러를 예비로 사용 | 사용자 launchd 에이전트 | `systemd --user` 타이머; systemd가 없으면 사용자 crontab |
 | CLI, 묘지와 부활, 선택적 자동 등록, 삭제 가드, 에이전트 통합(Skill, MCP, CLI 연계), Docker / Podman / nerdctl 컨테이너, 폴더 정책 | 있음 | 있음 | 있음 |
 | 트레이, 작은 창, 컨텍스트 메뉴, 파일 관리자의 매장 날짜 | 있음(Win11 개발자 모드 시 UAC 없는 최상위 메뉴, 미사용 시 클래식 자동 폴백) | 유니버설 DMG에서 작은 창과 메뉴 막대 트레이 지원 · Finder: 빠른 동작, 날짜 태그 | Ubuntu 24.04 amd64용 deb에서 작은 창과 트레이 지원 · Nautilus: 스크립트 · Dolphin: 메뉴, 날짜 태그 |
-| 휴지통 모드 | 있음 | 묘지만 사용 | 있음 |
+| 휴지통 모드 | 있음 | 있음 (macOS 휴지통) | 있음 |
 
 데스크톱에서 감독 기능을 켜면 트레이 프로세스가 만료 시점에 처리하고 별도 작업이 한 시간마다 누락된 항목을 확인합니다. 트레이가 없는 버전은 기존처럼 5분마다 확인합니다.
 

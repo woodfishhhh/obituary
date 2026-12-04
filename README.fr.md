@@ -92,7 +92,7 @@ Chaque plateforme en bref :
 | Vérification des échéances | processus résident dans la barre système, Planificateur des tâches en secours | agent launchd utilisateur | minuteur `systemd --user` ; crontab utilisateur sans systemd |
 | CLI, cimetière et résurrection, enregistrement automatique optionnel, garde de suppression, intégration agent (Skill, MCP, CLI), conteneurs Docker / Podman / nerdctl, politiques de dossiers | oui | oui | oui |
 | Barre système, petite fenêtre, menus contextuels, dates d’enterrement dans le gestionnaire de fichiers | oui (menu de premier niveau sous Win11 en mode développeur, sans UAC ; repli classique) | Fenêtre et icône barre des menus (DMG universel) · Finder : Actions rapides, Étiquettes de date | Fenêtre et barre système sur Ubuntu 24.04 amd64 (deb) · Nautilus : Scripts · Dolphin : menu, Étiquettes de date |
-| Mode Corbeille | oui | cimetière uniquement | oui |
+| Mode Corbeille | oui | oui (Corbeille macOS) | oui |
 
 Avec la supervision du bureau activée, le processus résident traite les échéances à temps et une tâche indépendante vérifie les retards toutes les heures. Sans icône de zone de notification, les éditions en ligne de commande gardent une vérification toutes les cinq minutes.
 

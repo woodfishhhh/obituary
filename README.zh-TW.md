@@ -92,7 +92,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 | 到期檢查 | 常駐系統匣程序，工作排程器作為備援 | 使用者 launchd agent | `systemd --user` 計時器；沒有 systemd 時使用使用者 crontab |
 | CLI、墓地與復活、選用的自動登記、刪除護欄、agent 整合（Skill、MCP、CLI 協作）、Docker / Podman / nerdctl 容器、資料夾政策 | 有 | 有 | 有 |
 | 系統匣、小視窗、右鍵選單、檔案管理員下葬日期 | 有（Win11 開發人員模式免管理員一級頂層選單；未開自動降級經典選單） | 通用 DMG 提供小視窗與選單列圖示 · Finder: 快速動作、日期標籤 | Ubuntu 24.04 amd64 桌面套件（deb）提供小視窗與系統匣 · Nautilus: 指令稿 · Dolphin: 選單、日期標籤 |
-| 資源回收筒模式 | 有 | 僅墓地 | 有 |
+| 資源回收筒模式 | 有 | 有（系統垃圾桶） | 有 |
 
 桌面版啟用監督後，由常駐系統匣在到期時處理，另有獨立工作每小時檢查一次。無系統匣版本仍每 5 分鐘檢查一次。
 

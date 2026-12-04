@@ -160,16 +160,18 @@ function drawAchievementCard(canvas: HTMLCanvasElement, stats: AchievementStats)
 
   ctx.fillStyle = "#8BC2FF";
   ctx.font = `600 13.5px ${font}`;
-  ctx.fillText(t("space.freed"), 60, panelY + 34);
+  ctx.fillText(t("space.freed"), 60, panelY + 34, primaryW - 44);
 
   ctx.fillStyle = "#FFFFFF";
   ctx.font = `800 44px ${font}`;
-  ctx.fillText(bytes(purged), 60, panelY + 94);
+  ctx.fillText(bytes(purged), 60, panelY + 94, primaryW - 44);
 
   // Two secondary metric panels on the right
   const rightX = 38 + primaryW + 16;
   const rightW = CARD_W - 38 - rightX;
   const subH = (panelH - 12) / 2;
+  const subLabelMaxW = Math.max(80, rightW - 166);
+  const subValueMaxW = 104;
 
   const drawSubCard = (y: number, label: string, value: string, accent: string) => {
     roundRectPath(ctx, rightX, y, rightW, subH, 14);
@@ -187,12 +189,12 @@ function drawAchievementCard(canvas: HTMLCanvasElement, stats: AchievementStats)
     ctx.fillStyle = "rgba(210, 224, 255, 0.78)";
     ctx.font = `500 13px ${font}`;
     ctx.textBaseline = "middle";
-    ctx.fillText(label, rightX + 32, y + subH / 2);
+    ctx.fillText(label, rightX + 32, y + subH / 2, subLabelMaxW);
 
     ctx.fillStyle = "#F5F8FF";
     ctx.font = `700 20px ${font}`;
     ctx.textAlign = "right";
-    ctx.fillText(value, rightX + rightW - 18, y + subH / 2);
+    ctx.fillText(value, rightX + rightW - 18, y + subH / 2, subValueMaxW);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   };
@@ -223,6 +225,14 @@ function drawAchievementCard(canvas: HTMLCanvasElement, stats: AchievementStats)
 }
 
 async function copyTextSafe(text: string): Promise<boolean> {
+  if (typeof window !== "undefined" && window.runtime?.ClipboardSetText) {
+    try {
+      const ok = await window.runtime.ClipboardSetText(text);
+      if (ok !== false) return true;
+    } catch {
+      // Fall back to navigator.clipboard below.
+    }
+  }
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

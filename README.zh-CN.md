@@ -93,7 +93,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
 | 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（Skill、MCP、CLI 协作）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
 | 托盘、小窗口、右键菜单、文件管理器下葬日期 | 有（Win11 开发者模式免管理员一级顶层菜单；未开自动降级经典菜单） | 通用 DMG 提供小窗口和菜单栏托盘 · Finder: 快速操作、日期标签 | Ubuntu 24.04 amd64 桌面包（deb）提供小窗口和托盘 · Nautilus: 脚本 · Dolphin: 菜单、日期标签 |
-| 回收站模式 | 有 | 只用墓地 | 有 |
+| 回收站模式 | 有 | 有（系统废纸篓） | 有 |
 
 桌面版启用监督后，托盘常驻进程在到期时处理，另有独立任务每小时兜底一次。无托盘版本仍每 5 分钟检查一次。
 

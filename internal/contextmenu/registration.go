@@ -108,7 +108,7 @@ func Apply(reg Registry, changes []Change) error {
 
 type Status struct {
 	Installed, Current    bool
-	LabelLanguageMismatch bool // The complete registration matches the other supported UI language.
+	LabelLanguageMismatch bool // The complete registration matches another supported UI language.
 	Detail                string
 }
 
@@ -149,24 +149,18 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 	case st.Current:
 		st.Detail = l.HostText("classic context menu installed; commands use current executable: ") + executable
 	default:
-		other := i18n.Chinese
-		note := "cli.host.registry.chinese_labels"
-		if language == i18n.Chinese {
-			other = i18n.English
-			note = "cli.host.registry.english_labels"
-		}
-		alternate, err := registration(executable, other)
-		if err != nil {
-			return st, err
-		}
-		st.LabelLanguageMismatch = len(legacyFound) == 0 && reflect.DeepEqual(actual, alternate)
-		if st.LabelLanguageMismatch {
-			wanted = alternate
-			if l == nil {
-				l = i18n.NewLocalizer(i18n.English)
+		if len(legacyFound) == 0 {
+			other, alternate, matched, err := matchAlternateRegistration(executable, language, actual)
+			if err != nil {
+				return st, err
 			}
-			st.Detail = l.Text(note, nil)
-		} else {
+			if matched {
+				st.LabelLanguageMismatch = true
+				wanted = alternate
+				st.Detail = labelLanguageMismatchNote(l, other, language)
+			}
+		}
+		if !st.LabelLanguageMismatch {
 			st.Detail = l.HostText("incomplete, modified or commands do not use current executable (") + executable + "): "
 		}
 	}
@@ -182,6 +176,51 @@ func InspectDisplay(reg Registry, executable string, language i18n.Language, l *
 	}
 	st.Detail += "\n" + strings.Join(entries, "\n")
 	return st, nil
+}
+
+func matchAlternateRegistration(executable string, current i18n.Language, actual map[string]Tree) (i18n.Language, map[string]Tree, bool, error) {
+	for _, other := range i18n.SupportedLanguages() {
+		if other == current {
+			continue
+		}
+		alternate, err := registration(executable, other)
+		if err != nil {
+			return "", nil, false, err
+		}
+		if reflect.DeepEqual(actual, alternate) {
+			return other, alternate, true, nil
+		}
+	}
+	return "", nil, false, nil
+}
+
+func labelLanguageMismatchNote(l *i18n.Localizer, installed, current i18n.Language) string {
+	if l == nil {
+		l = i18n.NewLocalizer(i18n.English)
+	}
+	if installed == i18n.Chinese && current == i18n.English {
+		return l.Text("cli.host.registry.chinese_labels", nil)
+	}
+	if installed == i18n.English && current == i18n.Chinese {
+		return l.Text("cli.host.registry.english_labels", nil)
+	}
+	return l.Text("cli.host.registry.language_mismatch", map[string]any{
+		"MenuLanguage":      registryLanguageName(l, installed),
+		"InterfaceLanguage": registryLanguageName(l, current),
+	})
+}
+
+func registryLanguageName(l *i18n.Localizer, lang i18n.Language) string {
+	switch lang {
+	case i18n.Chinese:
+		return l.Text("cli.host.registry.lang.zh_cn", nil)
+	case i18n.TraditionalChinese:
+		return l.Text("cli.host.registry.lang.zh_tw", nil)
+	case i18n.Japanese:
+		return l.Text("cli.host.registry.lang.ja", nil)
+	default:
+		return l.Text("cli.host.registry.lang.en", nil)
+	}
 }
 
 func existingPaths(reg Registry, paths []string) ([]string, error) {

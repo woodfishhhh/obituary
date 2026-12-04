@@ -92,7 +92,7 @@ Cada plataforma de relance:
 | Verificação de vencimentos | processo residente na bandeja, Agendador de Tarefas como alternativa | agente launchd do usuário | timer `systemd --user`; crontab do usuário sem systemd |
 | CLI, cemitério e ressurreição, registro automático opcional, guardião de exclusão, integração com agentes (Skill, MCP, CLI), contêineres Docker / Podman / nerdctl, políticas de pastas | sim | sim | sim |
 | Bandeja, janela pequena, menus de contexto, datas de enterro no gerenciador de arquivos | sim (menu de primeiro nível no Win11 em Modo Desenvolvedor, sem UAC; fallback clássico) | Janela pequena e ícone da barra de menus (DMG universal) · Finder: Ações Rápidas, Etiquetas de data | Janela e bandeja no Ubuntu 24.04 amd64 (deb) · Nautilus: Scripts · Dolphin: menu, Etiquetas de data |
-| Modo Lixeira | sim | somente cemitério | sim |
+| Modo Lixeira | sim | sim (Lixo do macOS) | sim |
 
 Com a supervisão de desktop ativa, a bandeja trata os vencimentos e uma tarefa independente verifica pendências a cada hora. Edições sem bandeja continuam verificando a cada cinco minutos.
 

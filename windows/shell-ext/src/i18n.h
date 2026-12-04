@@ -13,6 +13,8 @@ inline constexpr wchar_t kShellRegLanguageValue[] = L"Language";
 enum class Language {
     kEnglish,
     kChinese,
+    kTraditionalChinese,
+    kJapanese,
 };
 
 enum class TextId {
@@ -26,6 +28,7 @@ enum class TextId {
     kFolderPolicy,
 };
 
+Language ParseLanguageTag(std::wstring_view raw) noexcept;
 bool IsSimplifiedChineseTag(std::wstring_view raw) noexcept;
 
 Language ResolveLanguageFrom(

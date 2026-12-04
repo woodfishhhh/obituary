@@ -160,3 +160,102 @@ func planUnixMenuChanges(goos string, reg Registry, all, want map[string]Tree, r
 	}
 	return changes, nil
 }
+
+// inspectUnixMenuLanguage checks the requested language's native menus and
+// scans every other supported language plus 1.x legacy paths so language
+// switches never miss installed menus or duplicate leftover files.
+func inspectUnixMenuLanguage(reg Registry, lang i18n.Language, menusFor func(i18n.Language) (map[string]Tree, error), legacyFn func() ([]string, error)) (Status, error) {
+	want, err := menusFor(lang)
+	if err != nil {
+		return Status{}, err
+	}
+	var s Status
+	matches := 0
+	for path, expected := range want {
+		before, err := reg.ReadTree(path)
+		if err != nil {
+			return s, err
+		}
+		s.Installed = s.Installed || before != nil
+		if reflect.DeepEqual(before, expected) {
+			matches++
+		}
+	}
+	s.Current = matches == len(want)
+	s.Detail = fmt.Sprintf("%d/%d", matches, len(want))
+	otherPresent, err := hasOtherLanguageUnixMenus(reg, lang, want, menusFor)
+	if err != nil {
+		return s, err
+	}
+	if otherPresent {
+		s.Installed = true
+		s.Current = false
+	}
+	if !s.Installed && legacyFn != nil {
+		legacy, err := legacyFn()
+		if err != nil {
+			return s, err
+		}
+		for _, path := range legacy {
+			v, err := reg.ReadTree(path)
+			if err != nil {
+				return s, err
+			}
+			s.Installed = s.Installed || v != nil
+		}
+	}
+	return s, nil
+}
+
+func hasOtherLanguageUnixMenus(reg Registry, lang i18n.Language, want map[string]Tree, menusFor func(i18n.Language) (map[string]Tree, error)) (bool, error) {
+	for _, other := range i18n.SupportedLanguages() {
+		if other == lang {
+			continue
+		}
+		old, err := menusFor(other)
+		if err != nil {
+			return false, err
+		}
+		for path := range old {
+			if _, shared := want[path]; shared {
+				continue
+			}
+			v, err := reg.ReadTree(path)
+			if err != nil {
+				return false, err
+			}
+			if v != nil {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// planUnixMenuLanguage unions every supported language's native menu paths
+// alongside 1.x legacy paths so switching languages or uninstalling removes
+// every owned old workflow or Nautilus script without leftovers.
+func planUnixMenuLanguage(goos string, reg Registry, remove bool, lang i18n.Language, menusFor func(i18n.Language) (map[string]Tree, error), legacy []string) ([]Change, error) {
+	want, err := menusFor(lang)
+	if err != nil {
+		return nil, err
+	}
+	all := map[string]Tree{}
+	for _, other := range i18n.SupportedLanguages() {
+		if other == lang {
+			continue
+		}
+		alt, err := menusFor(other)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(all, alt)
+	}
+	maps.Copy(all, want)
+	for _, path := range legacy {
+		if _, exists := all[path]; !exists {
+			all[path] = nil
+		}
+	}
+	return planUnixMenuChanges(goos, reg, all, want, remove)
+}

@@ -92,7 +92,7 @@ Cada plataforma de un vistazo:
 | Comprobación de caducidad | proceso residente en la bandeja, Programador de tareas como respaldo | agente launchd de usuario | temporizador `systemd --user`; crontab de usuario sin systemd |
 | CLI, cementerio y resurrección, registro automático opcional, guardia de eliminación, integración con agentes (Skill, MCP, CLI), contenedores Docker / Podman / nerdctl, políticas de carpetas | sí | sí | sí |
 | Bandeja, ventana pequeña, menús contextuales, fechas de entierro en el gestor de archivos | sí (menú de primer nivel en Win11 con Modo desarrollador, sin UAC; respaldo clásico) | Ventana y bandeja en macOS (DMG universal) · Finder: Acciones rápidas, Etiquetas de fecha | Ventana y bandeja en Ubuntu 24.04 amd64 (deb) · Nautilus: Scripts · Dolphin: menú, Etiquetas de fecha |
-| Modo Papelera de reciclaje | sí | solo cementerio | sí |
+| Modo Papelera de reciclaje | sí | sí (Papelera de macOS) | sí |
 
 Con la supervisión de escritorio activada, el proceso de la bandeja atiende los vencimientos y una tarea independiente comprueba los pendientes cada hora. Las ediciones sin bandeja mantienen el intervalo de cinco minutos.
 
