@@ -18,44 +18,53 @@ func TestLanguageSettingsAndPlan(t *testing.T) {
 	a, _ := fixture(t)
 	a.deps.SystemLanguage = func() string { return "zh-TW" }
 	settings, err := a.Settings()
-	if err != nil || settings.Language != "auto" || settings.EffectiveLanguage != "en" {
-		t.Fatalf("defaults: %+v %v", settings, err)
+	if err != nil || settings.Language != "auto" || settings.EffectiveLanguage != "zh-TW" {
+		t.Fatalf("zh-TW default: %+v %v", settings, err)
 	}
 	data, err := json.Marshal(settings)
-	if err != nil || !strings.Contains(string(data), `"language":"auto"`) || !strings.Contains(string(data), `"effectiveLanguage":"en"`) {
+	if err != nil || !strings.Contains(string(data), `"language":"auto"`) || !strings.Contains(string(data), `"effectiveLanguage":"zh-TW"`) {
 		t.Fatalf("frontend contract: %s %v", data, err)
 	}
-	plan, err := a.PlanLanguage("en")
-	if err != nil || plan.Action != "language" || len(plan.Changes) != 1 || plan.Changes[0].Before != "language=auto" || plan.Changes[0].After != "language=en effectiveLanguage=en" {
-		t.Fatalf("plan: %+v %v", plan, err)
+	a.deps.SystemLanguage = func() string { return "ja-JP" }
+	settings, err = a.Settings()
+	if err != nil || settings.Language != "auto" || settings.EffectiveLanguage != "ja" {
+		t.Fatalf("ja-JP default: %+v %v", settings, err)
 	}
-	before, err := a.Settings()
-	if err != nil || before.Language != "auto" || before.ContextMenuInstalled {
-		t.Fatalf("preview changed state: %+v %v", before, err)
-	}
-	receipt, err := a.ApplyPlan(plan.ID)
-	if err != nil || receipt.Error != "" || !receipt.Changed || !reflect.DeepEqual(receipt.Applied, []string{settings.ConfigPath}) || len(receipt.Remaining) != 0 {
-		t.Fatalf("apply: %+v %v", receipt, err)
-	}
-	after, err := a.Settings()
-	if err != nil || after.Language != "en" || after.EffectiveLanguage != "en" || after.ContextMenuInstalled {
-		t.Fatalf("applied: %+v %v", after, err)
-	}
-	if _, err := a.ApplyPlan(plan.ID); err == nil {
-		t.Fatal("plan replayed")
+	for _, lang := range []string{"zh-TW", "ja", "en"} {
+		plan, err := a.PlanLanguage(lang)
+		if err != nil || plan.Action != "language" || len(plan.Changes) != 1 || plan.Changes[0].After != "language="+lang+" effectiveLanguage="+lang {
+			t.Fatalf("plan %s: %+v %v", lang, plan, err)
+		}
+		if lang == "en" {
+			before, err := a.Settings()
+			if err != nil || before.Language != "ja" || before.ContextMenuInstalled {
+				t.Fatalf("preview changed state: %+v %v", before, err)
+			}
+		}
+		receipt, err := a.ApplyPlan(plan.ID)
+		if err != nil || receipt.Error != "" || !receipt.Changed || !reflect.DeepEqual(receipt.Applied, []string{settings.ConfigPath}) || len(receipt.Remaining) != 0 {
+			t.Fatalf("apply %s: %+v %v", lang, receipt, err)
+		}
+		after, err := a.Settings()
+		if err != nil || after.Language != lang || string(after.EffectiveLanguage) != lang || after.ContextMenuInstalled {
+			t.Fatalf("applied %s: %+v %v", lang, after, err)
+		}
+		if _, err := a.ApplyPlan(plan.ID); err == nil {
+			t.Fatalf("plan %s replayed", lang)
+		}
 	}
 	if _, err := a.PlanLanguage("fr"); err == nil {
 		t.Fatal("invalid language accepted")
 	}
 	a.deps.SystemLanguage = func() string { return "de-DE" }
-	plan, err = a.PlanLanguage("auto")
+	plan, err := a.PlanLanguage("auto")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.ApplyPlan(plan.ID); err != nil {
 		t.Fatal(err)
 	}
-	after, err = a.Settings()
+	after, err := a.Settings()
 	if err != nil || after.Language != "auto" || after.EffectiveLanguage != "en" {
 		t.Fatalf("auto: %+v %v", after, err)
 	}

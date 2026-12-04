@@ -530,7 +530,9 @@ export const zh = {
   "lang.title": "语言",
   "lang.system": "跟随系统",
   "lang.systemIs": (name: string) => `系统现在是${name}`,
-  "lang.zh": "中文",
+  "lang.zh": "简体中文",
+  "lang.zhTW": "繁體中文",
+  "lang.ja": "日本語",
   "lang.en": "English",
 
   // ── 经典外壳和地平线（A、B、E）────────────────────────────
@@ -939,6 +941,22 @@ export const zh = {
   "space.rescued": "已救回",
   "space.rescuedCount": (n: number) => `${n} 项`,
   "space.lifeSubtitle": (buried: number, buriedBytes: string) => `累计经过墓地 ${buried} 项（${buriedBytes}）；已火化部分已真实腾出磁盘空间，墓地暂存项火化前随时可一键复活。`,
+  "space.shareBtn": "分享战绩卡",
+  "space.cardTitle": "空间释放战绩卡",
+  "space.cardSubtitle": "纯本地生成 · 不含任何文件名、路径或设备信息",
+  "space.cardZeroHeadline": "已开始守护你的临时文件",
+  "space.cardZeroSub": "到期文件会先进入墓地留足 7 天，之后再为你自动释放空间",
+  "space.cardHeadline": "给临时文件设好保质期",
+  "space.cardTagline": "到期自动入墓地 · 七天内随时一键复活",
+  "space.cardSavePng": "保存 PNG 图片",
+  "space.cardSavedPng": "已保存战绩卡 PNG 图片",
+  "space.cardSaveFailed": "保存图片失败，请重试",
+  "space.cardCopyText": "复制战绩文字",
+  "space.cardCopiedText": "已复制脱敏战绩文字",
+  "space.cardCopyFallback": "剪贴板不可用，请手动复制下方文字",
+  "space.cardShareText": (freed: string, recoverable: string, rescued: number) => `我用文件墓碑 FileTomb 给临时文件设保质期：已真实释放 ${freed}，墓地暂存可找回 ${recoverable}，累计救回 ${rescued} 项文件。到期先进墓地留 7 天，随时一键复活。 https://filetomb.woodfish.site`,
+  "space.cardShareTextZero": "我开始用文件墓碑 FileTomb 给临时文件设保质期：到期先放进墓地留 7 天，随时一键复活，不担心误删。 https://filetomb.woodfish.site",
+  "space.cardPreviewAlt": "脱敏空间释放战绩卡预览",
 
   // ── 设置页分层与开箱引导重开 ────────────────────────────
   "set.devAiTitle": "开发者与 AI Agent 高级设置",

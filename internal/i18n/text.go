@@ -71,7 +71,12 @@ const (
 	keyCount
 )
 
-var catalogs = map[Language]map[Key]string{Chinese: chinese, English: english}
+var catalogs = map[Language]map[Key]string{
+	Chinese:            chinese,
+	TraditionalChinese: traditionalChinese,
+	Japanese:           japanese,
+	English:            english,
+}
 
 var nativeMessageIDs = map[Key]string{
 	AppName:            "tray.app_name",

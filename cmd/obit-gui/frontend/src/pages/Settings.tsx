@@ -7,6 +7,7 @@ import { bytes } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
 import { t, useLangChoice } from "../i18n";
+import { LangFlag } from "../i18n/flags";
 import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData } from "../types";
 import { Button, GraveQuotaBar, Head, Outcome, Seg, Skeleton, useConfirm, useToast, type OutcomeNote } from "../ui";
 import About from "./About";
@@ -201,8 +202,16 @@ export default function Settings() {
             } catch (error) {
               toast(errorText(error), "error");
             }
-          }} options={[["auto", t("lang.system")], ["zh-CN", t("lang.zh")], ["en", t("lang.en")]]} />
-          {s.language === "auto" && s.effectiveLanguage ? <span className="hint">{t("lang.systemIs", s.effectiveLanguage === "en" ? t("lang.en") : t("lang.zh"))}</span> : null}
+          }} options={[
+            ["auto", t("lang.system")],
+            ["zh-CN", <span className="lang-opt"><LangFlag flag="cn" /><span>{t("lang.zh")}</span></span>],
+            ["zh-TW", <span className="lang-opt"><LangFlag flag="cn" /><span>{t("lang.zhTW")}</span></span>],
+            ["ja", <span className="lang-opt"><LangFlag flag="jp" /><span>{t("lang.ja")}</span></span>],
+            ["en", <span className="lang-opt"><LangFlag flag="us" /><span>{t("lang.en")}</span></span>],
+          ]} />
+          {s.language === "auto" && s.effectiveLanguage ? (
+            <span className="hint">{t("lang.systemIs", s.effectiveLanguage === "zh-CN" ? t("lang.zh") : s.effectiveLanguage === "zh-TW" ? t("lang.zhTW") : s.effectiveLanguage === "ja" ? t("lang.ja") : t("lang.en"))}</span>
+          ) : null}
         </div>
       ) : null}
       {hasDevAiSettings ? (

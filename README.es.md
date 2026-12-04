@@ -8,16 +8,18 @@
     </picture>
   </h1>
   <p>
-    <strong>FileTomb — La papelera y guardia de vida útil para agentes de programación de IA</strong><br>
-    Lo que tu IA deja atrás se va solo cuando caduca; lo que tu IA elimina vuelve durante siete días.<br>
-    <sub>FileTomb (antes Obituary) — la CLI sigue siendo <code>obit</code>, 100 % compatible con 1.x · <a href="https://filetomb.woodfish.site">filetomb.woodfish.site</a></sub>
+    <strong>FileTomb — Pon fecha de caducidad a tus archivos temporales</strong><br>
+    Descargas, capturas y archivos temporales pasan a un cementerio local al caducar y se restauran en un clic durante 7 días: sin miedo a borrar por error ni limpiezas manuales.<br>
+    <sub>Gratis, código abierto y 100 % local · FileTomb (antes Obituary) — la CLI sigue siendo <code>obit</code>, 100 % compatible con 1.x · <a href="https://filetomb.woodfish.site">filetomb.woodfish.site</a></sub>
   </p>
   <p>
-    <a href="#por-qué-filetomb">Por qué FileTomb</a> ·
+    <a href="https://github.com/woodfishhhh/obituary/releases/latest"><strong>Descargar (Windows .exe / macOS .dmg / Linux)</strong></a> ·
+    <a href="https://filetomb.woodfish.site">Sitio web</a> ·
+    <a href="#para-el-día-a-día">Uso diario</a> ·
+    <a href="#para-desarrolladores-y-agentes-de-ia">Desarrolladores e IA</a> ·
     <a href="#instalación">Instalación</a> ·
     <a href="#inicio-rápido">Inicio rápido</a> ·
-    <a href="docs/usage.en.md">Guía de usuario</a> ·
-    <a href="docs/README.md">Documentación</a>
+    <a href="docs/usage.en.md">Guía de usuario</a>
   </p>
 </div>
 
@@ -37,38 +39,38 @@
   </picture>
 </p>
 
-FileTomb es la papelera y guardia de vida útil para agentes de programación de IA: el agente y tú decidís qué entra. El agente da una vida útil a los scripts de depuración, registros y capturas que escribe, y tú añades tus propios archivos desde el menú contextual; todo lo que entra se entierra al caducar y puede restaurarse tal como estaba durante siete días. Nadie tiene que acordarse de limpiar y el `rm -rf` de un agente ya no destruye nada para siempre. Consulta [docs/architecture.md](docs/architecture.md) para conocer su funcionamiento interno (en chino).
+FileTomb asigna una fecha de caducidad a archivos y carpetas temporales. Haz clic derecho en un instalador o captura, arrastra archivos a la ventana pequeña o activa una regla automática para Descargas, Escritorio y Capturas: al vencer el plazo se mueven a un cementerio local en la misma unidad durante 7 días, listos para restaurarse en un clic sin sobrescribir archivos nuevos. Debajo de la app de escritorio funciona la CLI de código abierto `obit`, con control de vida útil, guardia de eliminación y limpieza de contenedores para desarrolladores y más de 30 agentes de IA. Funcionamiento interno en [docs/architecture.md](docs/architecture.md) (en chino).
 
-## Por qué FileTomb
+## Para el día a día
 
-Los agentes nos llevaron a escribirlo. En cuanto la versión 0.0.1 funcionó, la instalamos en nuestros propios equipos, y desde entonces cada versión ha sido escrita por agentes en los repositorios que vigilaba.
+- **Clic derecho en un segundo y perdón instantáneo para archivos importantes.** Haz clic derecho en el Explorador de Windows (menú **FileTomb** de primer nivel en Windows 11 con Modo desarrollador activo, sin privilegios de administrador; respaldo clásico si está desactivado), Acciones rápidas de Finder (macOS) o Nautilus / Dolphin (Linux) para elegir 1, 7 o 30 días, enterrar ahora o marcar **Perdonar** para conservarlo siempre. Las fechas de entierro se muestran en Explorador, Finder y Dolphin sin alterar el nombre real.
+- **Caducidad automática para Descargas, Escritorio y Capturas.** Activa políticas de carpeta en el asistente inicial de 30 segundos o en Ajustes. Antes de la primera limpieza automática verás una lista para confirmar; las subcarpetas caducadas también esperan tu aprobación.
+- **Ventana pequeña con arrastrar y soltar y avisos discretos.** Arrastra archivos o carpetas a la ventana para darles vida útil, busca y filtra elementos, arrastra tarjetas en el calendario para ampliar plazos, selecciona un día completo en lote o guarda una tarjeta de espacio liberado generada 100 % en local y sin datos personales. Disponible en inglés, chino simplificado, chino tradicional y japonés, con ocho aspectos.
+- **Entierra primero, elimina después (7 días para deshacer por defecto).** Lo caducado permanece 7 días en la misma unidad y vuelve a su sitio con un clic o `obit resurrect` sin sobrescribir archivos nuevos. Con el límite opcional `[graveyard] max_size` (`obit config --max-size` o Ajustes), al superar la capacidad se eliminan primero las tumbas más antiguas, mientras un elemento individual mayor que el límite queda seguro para tu revisión.
+- **Seguimiento por identidad, no por nombre.** Cada registro guarda el número de serie del volumen y el ID de archivo de 128 bits, de modo que un archivo renombrado o movido sigue encontrándose y otro archivo en la ruta anterior queda intacto.
+- **Bandeja silenciosa y almacenamiento 100 % local.** Vive en la bandeja sin molestar (doble clic en Windows o Activate en KDE para abrir la ventana; clic derecho para restaurar entierros recientes o pausar la limpieza). Tus archivos nunca salen de tu equipo.
 
-- **Los agentes ensucian más rápido de lo que las personas limpian.** Alternar entre Claude Code, Codex, DeepSeek y WorkBuddy llena pronto un proyecto de scripts de depuración, registros, capturas y `test-results/`. Nadie sabe qué sigue siendo útil, así que nadie se atreve a borrarlo. FileTomb deja la decisión en manos de quien mejor lo sabe: el agente reconoce sus scripts y registros y les da una vida útil con `obit mark` al escribirlos; tú añades tus archivos desde el menú contextual. Una vez dentro, se entierran al caducar y nadie tiene que recordar la limpieza.
-- **¿No sabes si todavía hace falta? Entiérralo.** `obit bury` lo mueve al cementerio, donde puede restaurarse tal como estaba durante siete días antes de eliminarse de verdad. Si un agente lo necesita durante esos siete días, FileTomb le avisa al instante de que está en el cementerio y le da su número; `obit resurrect` lo devuelve. El resto del tiempo no molesta: el agente puede empezar sabiendo solo que FileTomb está allí, sin leer primero una lista.
-- **Miedo a un solo `rm -rf`.** Que un agente borre un directorio personal o una unidad completa ya no es una hipótesis. Con el guardia de eliminación activado, `rm -rf`, `git clean` y `Remove-Item` se detienen y se sustituyen por el comando `obit` equivalente: las cosas van al cementerio en lugar de desaparecer. También se detienen rodeos como `find -delete` y `xargs rm`, además de `wsl --unregister` y comandos destructivos de datos en Podman / Docker / Compose.
-- **Miedo a que el comando cambie por el camino.** Entre el comando que pretende el agente y el que se ejecuta están las comillas y escapes del shell, y a veces un proxy que reescribe comandos. Si se pierde un carácter, `rm -rf "$OUT"/` se convierte en `rm -rf /`. FileTomb no confía solo en el texto: antes de que `obit rm` toque nada comprueba la ruta real del disco, rechaza raíces de unidad, directorios del sistema y el propio perfil del usuario, y entierra todo lo demás de forma recuperable. En Windows, Codex pasa el comando por otro shell, así que también se detiene una eliminación dentro de backticks o sustituciones de shell aunque esté entre comillas.
+## Para desarrolladores y agentes de IA
 
-## Qué hace FileTomb
+FileTomb nació cuando los agentes de programación de IA llenaban nuestros repositorios de scripts de depuración, registros, capturas y `test-results/` más rápido de lo que podíamos limpiar. Desde la versión 0.0.1, todas las entregas se han construido en repositorios vigilados por el propio FileTomb.
 
-- **Da una vida útil a archivos y carpetas.** `obit add debug.log 2h` lo entierra cuando se acaba el tiempo. Elige un momento con `--at`, amplíalo con `extend` o perdónalo con `spare`.
-- **El agente decide qué entra.** `obit init` añade FileTomb a las instrucciones del agente (`OBIT.md`, Agent Skill y MCP son opcionales). El agente da una vida útil con `obit mark` a sus scripts, registros y capturas, obtiene espacio temporal con `obit mktemp`, entierra lo dudoso con `obit bury` y registra los archivos `*.bak` que deja al editar.
-- **Tú también puedes añadir archivos.** Haz clic derecho en archivos o carpetas en el Explorador de Windows (menú **FileTomb** de primer nivel en Windows 11 con el Modo de desarrollador activo, sin privilegios de administrador), Acciones rápidas en Finder (macOS) o Scripts / menús en Nautilus y Dolphin (Linux) para darles 1, 7 o 30 días o enterrarlos ahora; también puedes dar una política a una carpeta como Downloads.
-- **Registro automático cuando lo quieras.** Está desactivado por defecto. Al activarlo en Settings, registra por reglas (`.playwright-mcp/`, `test-results/`, `*.log`, copias `*.bak`, `*.orig` o `*~`) y por las escrituras que ven los hooks. Hay tres modos: escalonado, totalmente automático o preguntar por todo. Las dependencias, salidas de compilación y cachés nunca se registran automáticamente y los archivos seguidos por Git nunca se tocan. El proceso residente registra los archivos después de la escritura, por lo que un archivo nuevo puede tardar un momento en aparecer en `obit list`.
-- **Orden al terminar la sesión.** Cuando un agente está a punto de detenerse, FileTomb enumera los archivos que creó en esa sesión y aún no se han clasificado, y le pide que dé una vida útil o entierre scripts, registros y capturas, conservando los entregables. Como máximo una vez por sesión.
-- **Lo que elimina un agente puede volver.** Con el guardia activado, `rm -rf`, `git clean`, `Remove-Item`, `wsl --unregister` y los comandos de borrado de datos de Podman / Docker / Compose (`podman volume rm`, `podman system reset`, `docker compose down -v`, `docker rm -v`) se detienen: los borrados de archivos reciben el `obit` equivalente para ir al cementerio, y los de WSL / Podman indican primero cómo hacer copia de seguridad.
-- **Entierra primero, elimina después.** El cementerio conserva todo durante siete días por defecto; `obit resurrect` lo devuelve a su lugar y nunca sobrescribe lo que hay allí. Con un límite opcional `[graveyard] max_size` (`obit config --max-size`), al superar la capacidad se eliminan primero las tumbas más antiguas, mientras que un elemento individual mayor que el límite permanece a salvo en su sitio para tu revisión.
-- **Los archivos se siguen por identidad, no por nombre.** Cada registro conserva el número de serie del volumen y el ID de archivo de 128 bits, así que un archivo renombrado o movido sigue encontrándose; si otro archivo ocupa la ruta anterior, se deja intacto.
-- **Claude Code y Codex.** `obit init` registra hooks y un Agent Skill; el servidor MCP es opcional y `--uninstall` solo elimina lo que añadió FileTomb.
-- **Vive en la bandeja, como Everything (Windows).** `obit init` inicia un icono en la bandeja al entrar. Haz doble clic en el icono de bandeja en Windows (o Activate en escritorios Linux como KDE) para abrir la ventana pequeña directamente; el menú contextual muestra entierros recientes, permite resucitarlos, pausar la limpieza automática y abrir ajustes. El Programador de tareas de Windows queda como respaldo.
-- **Una ventana pequeña (Windows / macOS / Ubuntu 24.04 amd64).** Expiring, Graveyard, For you, Settings y Logs permiten resucitar archivos, aprobar propuestas, seleccionar un día entero en el calendario para acciones en lote y cambiar ajustes sin la línea de comandos. Incluye chino e inglés, con ocho aspectos.
-- **Menú contextual y fechas de entierro.** En Windows 11 con Modo de desarrollador activo, FileTomb registra una extensión nativa para un menú **FileTomb** de primer nivel (en archivos seleccionados y fondo de carpeta, sin UAC y evitando duplicados con el menú clásico); sin Modo de desarrollador vuelve automáticamente al menú clásico en “Mostrar más opciones” con acceso a Configuración. También disponible en Acciones rápidas de Finder (macOS) y Scripts de Nautilus / Dolphin (Linux). Los elementos seguidos muestran fechas en el Explorador (actualizadas en el idioma de la interfaz) y como etiquetas nativas en Finder y Dolphin sin cambiar el nombre real.
-- **Contenedores Docker, Podman y nerdctl.** Da vida útil a contenedores con `obit docker add <container> 3d`, `obit podman add <container> 3d` o `obit nerdctl add <container> 3d` (containerd / Rancher Desktop); al caducar se detienen (`obit resurrect` los inicia de nuevo) y solo se eliminan después de la retención. Con el registro automático, también se registran contenedores independientes iniciados por una sesión del agente para el proyecto.
-- **Volúmenes locales de Docker.** Con `obit mark --docker-volume cache 3d` (también `add`), `cache` se enterrará dentro de tres días. Para enterrarlo ahora, usa `obit bury --docker-volume -- cache`. Los volúmenes nunca se registran automáticamente. FileTomb solo trata los que registres o entierres expresamente y no elimina imágenes ni redes.
-- **Políticas de carpetas.** `obit watch Downloads 2w` entierra cada archivo que llega allí dos semanas después. Una subcarpeta caducada solo crea una propuesta y se entierra cuando la apruebas; la política también necesita tu aprobación.
+- **El agente etiqueta su propio trabajo temporal.** `obit init` conecta FileTomb con más de 30 agentes de IA (`OBIT.md`, Agent Skill y MCP opcional). El agente da vida útil con `obit mark` a scripts, registros y capturas, pide espacio temporal con `obit mktemp`, entierra lo dudoso con `obit bury` y registra `*.bak`. Si vuelve a leer un archivo enterrado en esos 7 días, FileTomb le da su número al instante para restaurarlo con `obit resurrect`.
+- **Guardia de eliminación frente a un mal `rm -rf`.** Con el guardia activo, `rm -rf`, `git clean`, `Remove-Item`, `find -delete` y `xargs rm` se detienen y se reemplazan por el comando `obit` equivalente rumbo al cementerio. También bloquea `wsl --unregister` y borrados destructivos de Podman / Docker / Compose (`podman volume rm`, `podman system reset`, `docker compose down -v`, `docker rm -v`), indicando antes cómo respaldar.
+- **Verificación de ruta real aunque el shell altere el comando.** Un error de comillas o un proxy puede convertir `rm -rf "$OUT"/` en `rm -rf /`. Antes de actuar, `obit rm` comprueba la ruta real en disco, rechaza raíces de unidad, carpetas del sistema y el perfil de usuario, y entierra el resto de forma recuperable. En Windows, las eliminaciones de Codex en backticks o `$(…)` se detienen incluso entre comillas.
+- **Registro automático opcional y orden al cerrar sesión.** Desactivado por defecto; al activarlo en Ajustes admite modo escalonado, automático o preguntar por todo según reglas (`.playwright-mcp/`, `test-results/`, `*.log`, `*.bak`, `*.orig`, `*~`). Nunca registra dependencias, artefactos ni cachés, y jamás toca archivos seguidos por Git. Al cierre de sesión puede pedir al agente una vez que clasifique los archivos nuevos conservando los entregables.
+- **Contenedores Docker, Podman, nerdctl y volúmenes locales de Docker.** Usa `obit docker add <container> 3d`, `obit podman add <container> 3d` o `obit nerdctl add <container> 3d` para dar vida útil a contenedores temporales (se detienen al caducar, `obit resurrect` los reinicia y solo se borran tras la retención). Gestiona volúmenes locales explícitos con `obit mark --docker-volume cache 3d` o `obit bury --docker-volume -- cache` (sin registro automático ni borrado de imágenes o redes).
+- **100 % compatible con 1.x.** La CLI sigue siendo `obit` / `obitd`, conservando configuración, registros, `.obitrules`, variables de entorno y herramientas MCP de 1.x; actualiza sin cortes con `obit update`.
 
 ## Instalación
 
-Windows 10 / 11, macOS y Linux (x64 y ARM64). Envía esta frase al agente que uses: instalará FileTomb, se conectará a sí mismo y se detendrá cuando la decisión sea tuya.
+Windows 10 / 11, macOS y Linux (x64 y ARM64).
+
+- **Usuarios de escritorio (recomendado):** descarga el instalador desde [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) o en [filetomb.woodfish.site](https://filetomb.woodfish.site):
+  - **Windows:** instalador gráfico `FileTomb-Setup-<version>-windows-amd64.exe` (sin permisos de administrador, asistente inicial de 30 segundos).
+  - **macOS:** `.dmg` universal (ventana pequeña, bandeja en la barra de menús, Acciones rápidas de Finder y etiquetas de fecha).
+  - **Linux:** paquete `.deb` para Ubuntu 24.04 amd64 (ventana, bandeja, acciones de Nautilus / Dolphin), o el script `install.sh` en otras distribuciones.
+- **Gestores de paquetes y scripts:** WinGet (`winget install woodfishhhh.FileTomb`), Scoop (`obituary`), Homebrew (`woodfishhhh/tap/obituary`), `install.ps1` / `install.sh` — instalación manual, actualización y desinstalación en la [guía de instalación](docs/install.en.md).
+- **Deja que tu agente de IA lo instale y conecte:** envíale esta frase; instalará FileTomb, se conectará y se detendrá cuando la decisión sea tuya:
 
 ```text
 Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
@@ -86,23 +88,21 @@ Cada plataforma de un vistazo:
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Instalación | Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), el script `install.ps1` | Homebrew (`woodfishhhh/tap/obituary`), el script `install.sh` | el script `install.sh` |
+| Instalación | Instalador gráfico `FileTomb-Setup-<version>-windows-amd64.exe` (sin admin, guía de 30 s), WinGet (`winget install woodfishhhh.FileTomb`), Scoop (`obituary`), `install.ps1` | `.dmg` universal, Homebrew (`woodfishhhh/tap/obituary`), `install.sh` | `.deb` Ubuntu 24.04 amd64, `install.sh` |
 | Comprobación de caducidad | proceso residente en la bandeja, Programador de tareas como respaldo | agente launchd de usuario | temporizador `systemd --user`; crontab de usuario sin systemd |
-| CLI, cementerio y resurrección, registro automático opcional, guardia de eliminación, integración con agentes (hooks, Skill, MCP), contenedores Docker / Podman / nerdctl, políticas de carpetas | sí | sí | sí |
-| Bandeja, ventana pequeña, menús contextuales, fechas de entierro en el Explorador, accesos del menú Inicio y del escritorio | sí (menú de primer nivel en Win11 con Modo desarrollador, sin UAC; respaldo clásico) | Ventana y bandeja en macOS mediante DMG universal · Finder: Acciones rápidas, Etiquetas de fecha | Ventana y bandeja en Ubuntu 24.04 amd64 (deb) · Nautilus: Scripts · Dolphin: menú, Etiquetas de fecha |
+| CLI, cementerio y resurrección, registro automático opcional, guardia de eliminación, integración con agentes (Skill, MCP, CLI), contenedores Docker / Podman / nerdctl, políticas de carpetas | sí | sí | sí |
+| Bandeja, ventana pequeña, menús contextuales, fechas de entierro en el gestor de archivos | sí (menú de primer nivel en Win11 con Modo desarrollador, sin UAC; respaldo clásico) | Ventana y bandeja en macOS (DMG universal) · Finder: Acciones rápidas, Etiquetas de fecha | Ventana y bandeja en Ubuntu 24.04 amd64 (deb) · Nautilus: Scripts · Dolphin: menú, Etiquetas de fecha |
 | Modo Papelera de reciclaje | sí | solo cementerio | sí |
 
 Con la supervisión de escritorio activada, el proceso de la bandeja atiende los vencimientos y una tarea independiente comprueba los pendientes cada hora. Las ediciones sin bandeja mantienen el intervalo de cinco minutos.
 
-Para instalar manualmente, actualizar y desinstalar, consulta la [guía de instalación](docs/install.en.md).
-
 ## Cambiar el idioma
 
-FileTomb admite actualmente English y chino simplificado. La CLI, la bandeja, la ventana pequeña y el menú del Explorador comparten una sola configuración.
+FileTomb admite English (`en`), chino simplificado (`zh-CN`), chino tradicional (`zh-TW`) y japonés (`ja`) en la CLI, la bandeja, la ventana pequeña y los menús del gestor de archivos.
 
-- Cambio temporal: establece OBIT_LANG=en o OBIT_LANG=zh-CN antes de ejecutar un comando.
-- Guardar la opción: ejecuta obit config --language en, obit config --language zh-CN u obit config --language auto.
-- Selección automática: elimina OBIT_LANG y deja ui.language = auto; FileTomb revisa la configuración, LC_ALL, LC_MESSAGES, LANG y el idioma de la interfaz del sistema.
+- Cambio temporal: establece `OBIT_LANG=en`, `OBIT_LANG=zh-CN`, `OBIT_LANG=zh-TW` o `OBIT_LANG=ja` antes de un comando.
+- Guardar la opción: ejecuta `obit config --language en` / `zh-CN` / `zh-TW` / `ja` / `auto`, o cámbialo en Ajustes.
+- Selección automática: elimina `OBIT_LANG` y deja `ui.language = auto`; FileTomb revisa la configuración, `LC_ALL`, `LC_MESSAGES`, `LANG` y el idioma de la interfaz del sistema.
 - Alcance: la salida de la CLI para personas, la bandeja, la ventana pequeña y el menú del Explorador siguen este idioma. El texto de protocolo de Hook y MCP permanece en inglés y estable.
 
 ## Inicio rápido

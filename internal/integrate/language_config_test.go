@@ -62,7 +62,7 @@ func TestLanguageConfigCreationAndStaleSource(t *testing.T) {
 	if err := Apply([]Change{change}); err != nil {
 		t.Fatal(err)
 	}
-	for _, language := range []string{"en", "zh-CN", "auto"} {
+	for _, language := range []string{"en", "zh-CN", "zh-TW", "ja", "auto"} {
 		change, err := PlanLanguageConfig(path, language)
 		if err != nil {
 			t.Fatal(err)

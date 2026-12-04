@@ -52,7 +52,7 @@ func NewCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&create, "create", false, "write a config file with the defaults")
-	cmd.Flags().StringVar(&language, "language", "", "set the language: auto, en or zh-CN")
+	cmd.Flags().StringVar(&language, "language", "", "set the language: auto, en, zh-CN, zh-TW or ja")
 	cmd.Flags().StringVar(&maxSize, "max-size", "", "set graveyard capacity limit (e.g. 5GB, 500MB, 0 or unlimited to disable)")
 	cmd.Flags().BoolVar(&yes, "yes", false, "apply a lower --max-size and purge oldest graves without prompting (agents: ask the user first)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "preview what --max-size would change and purge without modifying files")

@@ -13,7 +13,7 @@ func TestUILanguageUsesAutoOnUnreadableConfiguration(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("OBIT_CONFIG_DIR", root)
 	path := filepath.Join(root, "config.toml")
-	for _, contents := range []string{"[ui]\nlanguage='en'", "[ui]\nlanguage='zh-CN'", "broken = [", "[ui]\nlanguage='unsupported'"} {
+	for _, contents := range []string{"[ui]\nlanguage='en'", "[ui]\nlanguage='zh-CN'", "[ui]\nlanguage='zh-TW'", "[ui]\nlanguage='ja'", "broken = [", "[ui]\nlanguage='unsupported'"} {
 		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 			t.Fatal(err)
 		}

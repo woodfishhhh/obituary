@@ -12,17 +12,33 @@ import (
 type Language string
 
 const (
-	Auto             = "auto"
-	Chinese Language = "zh-CN"
-	English Language = "en"
+	Auto                        = "auto"
+	Chinese            Language = "zh-CN"
+	TraditionalChinese Language = "zh-TW"
+	Japanese           Language = "ja"
+	English            Language = "en"
 )
 
-func Valid(language string) bool {
-	return language == Auto || language == string(Chinese) || language == string(English)
+// IsSupported reports whether lang is a concrete supported UI language.
+func IsSupported(lang Language) bool {
+	switch lang {
+	case Chinese, TraditionalChinese, Japanese, English:
+		return true
+	default:
+		return false
+	}
 }
 
-var supportedTags = []language.Tag{language.English, language.MustParse("zh-CN")}
-var supportedMatcher = language.NewMatcher(supportedTags)
+func Valid(language string) bool {
+	return language == Auto || IsSupported(Language(language))
+}
+
+var supportedTags = []language.Tag{
+	language.English,
+	language.MustParse("zh-CN"),
+	language.MustParse("zh-TW"),
+	language.Japanese,
+}
 
 // Resolve applies the shared language precedence used by CLI and native UI.
 // The system callback is only consulted after explicit and locale settings.
@@ -75,18 +91,24 @@ func match(raw string) (Language, bool) {
 		return "", false
 	}
 	base, _ := tag.Base()
-	if strings.EqualFold(base.String(), "zh") {
+	switch strings.ToLower(base.String()) {
+	case "zh":
 		script, _ := tag.Script()
+		if script.String() == "Hans" {
+			return Chinese, true
+		}
 		region, _ := tag.Region()
 		if script.String() == "Hant" || slicesContains([]string{"TW", "HK", "MO"}, region.String()) {
-			return "", false
+			return TraditionalChinese, true
 		}
-	}
-	_, index, confidence := supportedMatcher.Match(tag)
-	if confidence == language.No {
+		return Chinese, true
+	case "ja":
+		return Japanese, true
+	case "en":
+		return English, true
+	default:
 		return "", false
 	}
-	return []Language{English, Chinese}[index], true
 }
 
 func isPOSIXLocale(raw string) bool {

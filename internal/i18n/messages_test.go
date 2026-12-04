@@ -55,6 +55,10 @@ func TestEveryCLILanguageHasNonemptyMessages(t *testing.T) {
 				t.Errorf("%s: missing or blank message %s", lang, id)
 			}
 		}
+		l := NewLocalizer(Language(lang))
+		if got := l.Text("cli.warning", map[string]any{"Text": "ok"}); strings.TrimSpace(got) == "" {
+			t.Errorf("%s: empty localized warning", lang)
+		}
 	}
 }
 

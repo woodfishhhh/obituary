@@ -62,7 +62,7 @@ export default function Playground() {
       <header className="pg-bar">
         <div className="pg-title"><img src="icon.png" alt="" /> 文件墓碑 · 界面试验场</div>
         <label>页面<select value={page} onChange={(e) => setPage(e.target.value as PageId)}>{pageOptions.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
-        <label>语言<select value={language} onChange={(e) => setLanguage(e.target.value as Lang)}><option value="zh">中文</option><option value="en">English</option></select></label>
+        <label>语言<select value={language} onChange={(e) => setLanguage(e.target.value as Lang)}><option value="zh">简体中文</option><option value="zh-TW">繁體中文</option><option value="ja">日本語</option><option value="en">English</option></select></label>
         <label>数据<select value={scenario} onChange={(e) => setScenario(e.target.value as Scenario)}><option value="normal">正常</option><option value="busy">很多</option><option value="empty">空</option></select></label>
         <label>强调色<select value={accent} onChange={(e) => setAccent(e.target.value)}>{accents.map(([v, t]) => <option key={t} value={v}>{t}</option>)}</select></label>
         <label>圆角<input type="range" min={0} max={16} value={radius ?? 8} onChange={(e) => setRadius(Number(e.target.value))} /><span>{radius ?? "默认"}</span></label>

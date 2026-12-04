@@ -92,9 +92,14 @@ func windowsMenuPreviews(plan *contextmenu.WindowsMenuPlan, ui i18n.Language) []
 }
 
 func sparseActionPreview(plan *contextmenu.WindowsMenuPlan, ui i18n.Language) (ChangePreview, bool) {
-	target, label := "Win11 一级右键菜单", "文件墓碑 FileTomb（顶层菜单）"
-	if ui == i18n.English {
-		target, label = "Win11 top-level right-click menu", "FileTomb (top-level menu)"
+	target, label := "Win11 top-level right-click menu", "FileTomb (top-level menu)"
+	switch ui {
+	case i18n.Chinese:
+		target, label = "Win11 一级右键菜单", "文件墓碑 FileTomb（顶层菜单）"
+	case i18n.TraditionalChinese:
+		target, label = "Win11 一級右鍵選單", "文件墓碑 FileTomb（頂層選單）"
+	case i18n.Japanese:
+		target, label = "Win11 トップレベル右クリックメニュー", "FileTomb（トップレベルメニュー）"
 	}
 	switch plan.SparseAction {
 	case "register":
@@ -107,9 +112,14 @@ func sparseActionPreview(plan *contextmenu.WindowsMenuPlan, ui i18n.Language) (C
 }
 
 func shellLanguagePreview(plan *contextmenu.WindowsMenuPlan, ui i18n.Language) (ChangePreview, bool) {
-	target := "右键菜单语言"
-	if ui == i18n.English {
-		target = "Context menu language"
+	target := "Context menu language"
+	switch ui {
+	case i18n.Chinese:
+		target = "右键菜单语言"
+	case i18n.TraditionalChinese:
+		target = "右鍵選單語言"
+	case i18n.Japanese:
+		target = "右クリックメニューの言語"
 	}
 	if plan.ShellLanguage != "" {
 		before, _ := contextmenu.ReadShellLanguage()

@@ -3,9 +3,9 @@ import { onboardingApi, useApi } from "./api";
 import { DropIngestProvider, ReopenOnboardingProvider } from "./components/DropIngestModal";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { RefreshContext, useLoad } from "./hooks";
-import { lang } from "./i18n";
+import { lang, toTag } from "./i18n";
 import type { PageId } from "./shell";
-import type { Variant } from "./theme";
+import { cjkJa, cjkZhTW, serifJa, serifZhTW, type Variant } from "./theme";
 import { ConfirmProvider, FrameProvider, NavProvider, PageBoundary, ToastProvider } from "./ui";
 
 export type { PageId } from "./shell";
@@ -55,10 +55,16 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const page = chosen && nav.includes(chosen) ? chosen : forced && nav.includes(forced) ? forced : nav[0];
   const { Shell } = variant;
   const language = lang();
-  const tokens = language === "en" && variant.tokensEn ? { ...variant.tokens, ...variant.tokensEn } : variant.tokens;
+  const baseTokens = language === "en" && variant.tokensEn ? { ...variant.tokens, ...variant.tokensEn } : variant.tokens;
+  const usesSerif = typeof baseTokens["--display"] === "string" && baseTokens["--display"].includes("Obit Serif");
+  const tokens = language === "zh-TW"
+    ? { ...baseTokens, "--font": cjkZhTW, ...(usesSerif ? { "--display": serifZhTW } : {}) }
+    : language === "ja"
+      ? { ...baseTokens, "--font": cjkJa, ...(usesSerif ? { "--display": serifJa } : {}) }
+      : baseTokens;
 
   return (
-    <div className="obit" ref={setFrame} data-nav={variant.nav} data-variant={variant.id} data-dark={variant.dark} data-lang={language} lang={language === "zh" ? "zh-CN" : "en"} style={{ ...(tokens as CSSProperties), ...style, position: "relative" }}>
+    <div className="obit" ref={setFrame} data-nav={variant.nav} data-variant={variant.id} data-dark={variant.dark} data-lang={language} lang={toTag(language)} style={{ ...(tokens as CSSProperties), ...style, position: "relative" }}>
       <FrameProvider value={frame}>
         <RefreshContext.Provider value={refresh}>
           <ToastProvider>

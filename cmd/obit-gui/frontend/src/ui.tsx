@@ -18,7 +18,7 @@ export function Button({ kind = "", icon: Icon, children, ...rest }: { kind?: Ki
   );
 }
 
-export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="seg" role="group" aria-label={label}>
       {options.map(([v, text]) => (
@@ -107,6 +107,7 @@ export function Outcome({ note, onClose }: { note: OutcomeNote; onClose: () => v
 
 const FrameContext = createContext<HTMLElement | null>(null);
 export const FrameProvider = FrameContext.Provider;
+export const useFrame = () => useContext(FrameContext);
 
 const NavContext = createContext<((page: PageId) => void) | null>(null);
 export const NavProvider = NavContext.Provider;

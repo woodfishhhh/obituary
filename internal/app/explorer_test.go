@@ -181,8 +181,11 @@ func TestExplorerLabelLanguages(t *testing.T) {
 			svc, dir := explorerService(t)
 			addLabel(t, svc, filepath.Join(dir, "report.log"))
 			want := "report.log=report (11-13 burial)\r\n"
-			if locale == "zh-CN" {
+			switch locale {
+			case "zh-CN", "zh-TW":
 				want = "report.log=report（11-13 下葬）\r\n"
+			case "ja":
+				want = "report.log=report（11-13 埋葬）\r\n"
 			}
 			if !strings.Contains(labelText(t, dir), want) {
 				t.Errorf("missing %q in desktop.ini", want)

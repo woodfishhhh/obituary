@@ -27,7 +27,7 @@ function graveReason(g: GraveDiagnostic): string {
   if (g.kind === "internal_hardlink") {
     const files = g.hardlinkFiles || 1;
     if (g.peerPaths && g.peerPaths.length > 0) {
-      const sep = lang() === "zh" ? "、" : ", ";
+      const sep = lang() === "en" ? ", " : "、";
       const peers = g.peerPaths.map((p) => splitPath(p).name || p).join(sep);
       return t("rec.reason.internalPeers", peers, files);
     }

@@ -245,6 +245,10 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .look b small { color: var(--accent); font-size: 0.78em; font-weight: 600; }
 .look > span { color: var(--muted); font-size: 0.8em; line-height: 1.45; }
 .lang-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+.lang-row .seg { flex-wrap: wrap; }
+.lang-opt { display: inline-flex; align-items: center; gap: 6px; }
+.lang-flag-slot { display: inline-grid; place-items: center; width: 28px; height: 14px; flex-shrink: 0; }
+.lang-flag-svg { display: block; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 18%, transparent); }
 .lang-label { font-weight: 600; }
 
 /* ── Dialog and toasts ─────────────────────────────────── */
@@ -611,6 +615,36 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .space-bar.compact .space-stat-val { font-size: 13px; }
 .space-bar.compact .space-stat.primary .space-stat-val { font-size: 14.5px; }
 .space-sep { width: 1px; height: 14px; background: var(--line); }
+.space-share-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px;
+  border: 1px solid var(--line-2); border-radius: 8px;
+  background: transparent; color: var(--muted);
+  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  transition: background-color 120ms, color 120ms, border-color 120ms;
+}
+.space-share-btn:hover { background: var(--hover); color: var(--text); border-color: var(--accent); }
+.space-bar.compact .space-share-btn { height: 22px; padding: 0 7px; font-size: 11.5px; }
+
+/* ── Redacted local achievement card modal ────────────── */
+.achieve-dialog { width: min(600px, calc(100% - 32px)); max-width: none; }
+.achieve-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 18px 20px 10px;
+}
+.achieve-title-wrap { display: grid; gap: 4px; min-width: 0; }
+.achieve-title-wrap h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.achieve-privacy {
+  display: inline-flex; align-items: center; gap: 5px;
+  color: var(--muted); font-size: 12px;
+}
+.achieve-preview { padding: 4px 20px 16px; }
+.achieve-canvas {
+  display: block; width: 100%; height: auto; aspect-ratio: 720 / 420;
+  border-radius: 16px; box-shadow: var(--shadow-pop);
+}
+.achieve-fallback { display: grid; gap: 6px; padding: 0 20px 14px; }
+.achieve-fallback-input { width: 100%; height: auto; padding: 8px 10px; resize: vertical; font-size: 12.5px; line-height: 1.45; }
 
 /* ── Graveyard recent-24h grouping & tags ─────────────── */
 .row.group-row {

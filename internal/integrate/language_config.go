@@ -12,7 +12,7 @@ import (
 // original-check/backup/atomic publication provided by Apply.
 func PlanLanguageConfig(path, language string) (Change, error) {
 	if !i18n.Valid(language) {
-		return Change{}, fmt.Errorf("ui.language must be %q, %q or %q", i18n.Auto, i18n.Chinese, i18n.English)
+		return Change{}, fmt.Errorf("ui.language must be %q, %q, %q, %q or %q", i18n.Auto, i18n.Chinese, i18n.TraditionalChinese, i18n.Japanese, i18n.English)
 	}
 	return planConfigValue(path, "ui", "language", strconv.Quote(language))
 }

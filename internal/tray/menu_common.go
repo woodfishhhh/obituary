@@ -32,30 +32,56 @@ func (m *menu) addOpenPageSubItem(ctx context.Context, parent menuItem, title, p
 
 func decisionsBadgeTitle(language i18n.Language, decisions, diagnostics int) (title, tooltip string) {
 	total := decisions + diagnostics
-	if language == i18n.Chinese {
+	switch language {
+	case i18n.Chinese:
 		tooltip = "打开「待你决定」处理审批、超大文件或恢复异常"
 		if diagnostics > 0 {
 			return fmt.Sprintf("⚠ 待你决定 (%d · 含 %d 项异常)", total, diagnostics), tooltip
 		}
 		return fmt.Sprintf("待你决定 (%d)", total), tooltip
+	case i18n.TraditionalChinese:
+		tooltip = "開啟「待你決定」處理核准、大型檔案或復原異常"
+		if diagnostics > 0 {
+			return fmt.Sprintf("⚠ 待你決定 (%d · 含 %d 項異常)", total, diagnostics), tooltip
+		}
+		return fmt.Sprintf("待你決定 (%d)", total), tooltip
+	case i18n.Japanese:
+		tooltip = "「確認待ち」を開いて承認・大容量ファイル・復元異常を確認"
+		if diagnostics > 0 {
+			return fmt.Sprintf("⚠ 確認待ち (%d · 異常 %d 件)", total, diagnostics), tooltip
+		}
+		return fmt.Sprintf("確認待ち (%d)", total), tooltip
+	default:
+		tooltip = "Open Decisions to review pending items and recovery alerts"
+		if diagnostics > 0 {
+			return fmt.Sprintf("⚠ Needs attention (%d · %d recovery)", total, diagnostics), tooltip
+		}
+		return fmt.Sprintf("Needs attention (%d)", total), tooltip
 	}
-	tooltip = "Open Decisions to review pending items and recovery alerts"
-	if diagnostics > 0 {
-		return fmt.Sprintf("⚠ Needs attention (%d · %d recovery)", total, diagnostics), tooltip
-	}
-	return fmt.Sprintf("Needs attention (%d)", total), tooltip
 }
 
 func openGraveyardLabel(language i18n.Language) string {
-	if language == i18n.Chinese {
+	switch language {
+	case i18n.Chinese:
 		return "在窗口中打开墓地 →"
+	case i18n.TraditionalChinese:
+		return "在視窗中開啟墓地 →"
+	case i18n.Japanese:
+		return "ウィンドウで墓地を開く →"
+	default:
+		return "Open graveyard in window…"
 	}
-	return "Open graveyard in window…"
 }
 
 func openUpcomingLabel(language i18n.Language) string {
-	if language == i18n.Chinese {
+	switch language {
+	case i18n.Chinese:
 		return "在窗口中查看即将下葬 →"
+	case i18n.TraditionalChinese:
+		return "在視窗中檢視即將下葬 →"
+	case i18n.Japanese:
+		return "ウィンドウで期限間近を見る →"
+	default:
+		return "Open upcoming in window…"
 	}
-	return "Open upcoming in window…"
 }

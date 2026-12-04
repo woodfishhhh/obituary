@@ -236,7 +236,7 @@ everywhere = false
 in_git = false
 
 [ui]
-# Language shared by CLI, native desktop and the window: "auto", "zh-CN" or "en".
+# Language shared by CLI, native desktop and the window: "auto", "zh-CN", "zh-TW", "ja" or "en".
 # auto follows OBIT_LANG, locale environment variables and the OS UI language.
 language = "auto"
 # Show the tray icon; background cleanup and update checks continue when hidden.
@@ -368,7 +368,7 @@ func editDistance(a, b string) int {
 
 func (c Config) validate(path string) error {
 	if !i18n.Valid(c.UI.Language) {
-		return fmt.Errorf("%s: ui.language must be %q, %q or %q", path, i18n.Auto, i18n.Chinese, i18n.English)
+		return fmt.Errorf("%s: ui.language must be %q, %q, %q, %q or %q", path, i18n.Auto, i18n.Chinese, i18n.TraditionalChinese, i18n.Japanese, i18n.English)
 	}
 	if c.CodexWindowsShell != "" && c.CodexWindowsShell != "bash" && c.CodexWindowsShell != "powershell" {
 		return fmt.Errorf("%s: codex_windows_shell must be %q or %q, or unset", path, "bash", "powershell")

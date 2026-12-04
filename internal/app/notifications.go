@@ -544,11 +544,26 @@ func saveNotificationState(home string, ns notificationState) error {
 }
 
 func buildAttentionNotification(lang i18n.Language, count int) Notification {
-	if lang == i18n.Chinese {
+	switch lang {
+	case i18n.Chinese:
 		return Notification{
 			Kind:  NotifyAttention,
 			Title: "文件墓碑 · 需要确认",
 			Body:  fmt.Sprintf("有 %d 项需要你确认或处理", count),
+			Page:  "decisions",
+		}
+	case i18n.TraditionalChinese:
+		return Notification{
+			Kind:  NotifyAttention,
+			Title: "文件墓碑 · 需要確認",
+			Body:  fmt.Sprintf("有 %d 項需要你確認或處理", count),
+			Page:  "decisions",
+		}
+	case i18n.Japanese:
+		return Notification{
+			Kind:  NotifyAttention,
+			Title: "FileTomb · 確認が必要です",
+			Body:  fmt.Sprintf("確認・対応が必要な項目が %d 件あります", count),
 			Page:  "decisions",
 		}
 	}
@@ -566,7 +581,8 @@ func buildAttentionNotification(lang i18n.Language, count int) Notification {
 
 func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) Notification {
 	size := textutil.Bytes(totalBytes)
-	if lang == i18n.Chinese {
+	switch lang {
+	case i18n.Chinese:
 		action := "可在托盘打开文件墓碑查看或续命"
 		if supportsNotificationClick {
 			action = "点击查看或续命"
@@ -575,6 +591,28 @@ func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) 
 			Kind:  NotifyUpcoming,
 			Title: "文件墓碑 · 即将移入墓地",
 			Body:  fmt.Sprintf("未来 24 小时有 %d 项（共 %s）将移入墓地，%s", count, size, action),
+			Page:  "upcoming",
+		}
+	case i18n.TraditionalChinese:
+		action := "可在系統匣開啟文件墓碑檢視或續命"
+		if supportsNotificationClick {
+			action = "點擊檢視或續命"
+		}
+		return Notification{
+			Kind:  NotifyUpcoming,
+			Title: "文件墓碑 · 即將移入墓地",
+			Body:  fmt.Sprintf("未來 24 小時有 %d 項（共 %s）將移入墓地，%s", count, size, action),
+			Page:  "upcoming",
+		}
+	case i18n.Japanese:
+		action := "トレイから FileTomb を開いて確認・延長できます"
+		if supportsNotificationClick {
+			action = "クリックして確認または延長"
+		}
+		return Notification{
+			Kind:  NotifyUpcoming,
+			Title: "FileTomb · まもなく墓地へ移動",
+			Body:  fmt.Sprintf("24 時間以内に %d 件（合計 %s）が墓地へ移動します。%s", count, size, action),
 			Page:  "upcoming",
 		}
 	}
@@ -596,11 +634,26 @@ func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) 
 
 func buildMilestoneNotification(lang i18n.Language, freedBytes int64) Notification {
 	size := textutil.Bytes(freedBytes)
-	if lang == i18n.Chinese {
+	switch lang {
+	case i18n.Chinese:
 		return Notification{
 			Kind:  NotifyMilestone,
 			Title: "文件墓碑 · 空间已释放",
 			Body:  fmt.Sprintf("近期已帮你自动释放 %s（可在墓地找回最近文件）", size),
+			Page:  "graveyard",
+		}
+	case i18n.TraditionalChinese:
+		return Notification{
+			Kind:  NotifyMilestone,
+			Title: "文件墓碑 · 空間已釋放",
+			Body:  fmt.Sprintf("近期已自動幫你釋放 %s（可在墓地找回最近檔案）", size),
+			Page:  "graveyard",
+		}
+	case i18n.Japanese:
+		return Notification{
+			Kind:  NotifyMilestone,
+			Title: "FileTomb · 容量を解放しました",
+			Body:  fmt.Sprintf("最近 %s の容量を自動解放しました（直近のファイルは墓地から復元できます）", size),
 			Page:  "graveyard",
 		}
 	}

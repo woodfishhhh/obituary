@@ -14,16 +14,20 @@ import (
 // Message files are embedded so installed binaries do not depend on the
 // working directory or a separately deployed locale directory.
 //
-//go:embed messages/active.en.json messages/active.zh-CN.json
+//go:embed messages/active.en.json messages/active.zh-CN.json messages/active.zh-TW.json messages/active.ja.json
 var messageFS embed.FS
 
 var messageBundle = sync.OnceValue(func() *goi18n.Bundle {
 	bundle := goi18n.NewBundle(language.English)
-	if _, err := bundle.LoadMessageFileFS(messageFS, "messages/active.en.json"); err != nil {
-		panic(err)
-	}
-	if _, err := bundle.LoadMessageFileFS(messageFS, "messages/active.zh-CN.json"); err != nil {
-		panic(err)
+	for _, file := range []string{
+		"messages/active.en.json",
+		"messages/active.zh-CN.json",
+		"messages/active.zh-TW.json",
+		"messages/active.ja.json",
+	} {
+		if _, err := bundle.LoadMessageFileFS(messageFS, file); err != nil {
+			panic(err)
+		}
 	}
 	return bundle
 })
@@ -650,7 +654,7 @@ type Localizer struct {
 }
 
 func NewLocalizer(language Language) *Localizer {
-	if language != English && language != Chinese {
+	if !IsSupported(language) {
 		panic("invalid localizer language: " + string(language))
 	}
 	return &Localizer{language: language, localizer: goi18n.NewLocalizer(messageBundle(), string(language))}

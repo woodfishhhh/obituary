@@ -35,7 +35,7 @@ func serveHookEndpoint(svc *lifecycle.Service, logger *log.Logger) func() error 
 // read as the command reads it (committed, never waiting for a writer), but the
 // decoded copy is kept until store.json changes.
 func printList(svc *lifecycle.Service, req daemonipc.ListRequest) ([]byte, error) {
-	if language := i18n.Language(req.Language); language != i18n.English && language != i18n.Chinese {
+	if language := i18n.Language(req.Language); !i18n.IsSupported(language) {
 		return nil, fmt.Errorf("unsupported language %q", req.Language)
 	}
 	state, err := svc.Store.ReadActiveView()

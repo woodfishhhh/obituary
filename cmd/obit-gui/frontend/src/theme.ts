@@ -24,15 +24,19 @@ export interface Variant {
   Shell: ComponentType<ShellProps>;
 }
 
-export const cjk = '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
+export const cjk = '"Microsoft YaHei UI", "Microsoft YaHei", "Microsoft JhengHei UI", "Microsoft JhengHei", "Yu Gothic UI", "Yu Gothic", "PingFang SC", "PingFang TC", "Hiragino Sans", "Noto Sans CJK SC", "Noto Sans CJK TC", "Noto Sans CJK JP", sans-serif';
 export const segoe = `"Segoe UI Variable Text", "Segoe UI", ${cjk}`;
 export const manrope = `"Manrope", ${cjk}`;
 export const mono = '"JetBrains Mono", "Cascadia Mono", Consolas, monospace';
 // The bundled serif covers the GUI's own copy; user text falls back to an
-// installed Song face, so a mixed line still reads as one serif.
+// installed Song / Mincho face, so a mixed line still reads as one serif.
 // Bahnschrift is the Windows DIN; DengXian sets the Chinese beside it.
-export const din = '"Bahnschrift", "DengXian", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
-export const serif = '"Obit Serif", "Noto Serif SC", "Source Han Serif SC", "SimSun", serif';
+export const din = '"Bahnschrift", "DengXian", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Yu Gothic UI", sans-serif';
+export const serif = '"Obit Serif", "Noto Serif SC", "Source Han Serif SC", "PMingLiU", "Yu Mincho", "Hiragino Mincho ProN", "SimSun", serif';
+export const cjkZhTW = '"Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", sans-serif';
+export const cjkJa = '"Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+export const serifZhTW = '"PMingLiU", "Noto Serif TC", "Source Han Serif TC", "Songti TC", "Obit Serif", serif';
+export const serifJa = '"Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", "Obit Serif", serif';
 // Georgia (every Windows) for English in the serif looks; Chinese in user
 // text still falls back to the Song faces.
 export const georgia = `Georgia, ${serif}`;

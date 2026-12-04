@@ -73,9 +73,13 @@ func collectWanted(svc *lifecycle.Service, state ledger.State, receipts map[stri
 		r.Path = it.Path
 		r.Identity = *it.Identity
 		receipts[key] = r
-		tag := it.ExpiresAt.In(time.Local).Format("01-02") + " burial"
-		if options.Language == i18n.Chinese {
-			tag = it.ExpiresAt.In(time.Local).Format("01-02") + " 下葬"
+		datePart := it.ExpiresAt.In(time.Local).Format("01-02")
+		tag := datePart + " burial"
+		switch options.Language {
+		case i18n.Chinese, i18n.TraditionalChinese:
+			tag = datePart + " 下葬"
+		case i18n.Japanese:
+			tag = datePart + " 埋葬"
 		}
 		wanted[key] = tag
 	}

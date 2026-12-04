@@ -122,7 +122,13 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   };
   // "auto" resolves the way the backend does from the Windows display
   // language; the browser's language stands in for it here.
-  const windowsLanguage = () => (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en");
+  const windowsLanguage = () => {
+    const raw = (typeof navigator === "undefined" ? "" : navigator.language ?? "").toLowerCase();
+    if (raw.startsWith("zh-tw") || raw.startsWith("zh-hk") || raw.startsWith("zh-mo") || raw.startsWith("zh-hant")) return "zh-TW";
+    if (raw.startsWith("zh")) return "zh-CN";
+    if (raw.startsWith("ja")) return "ja";
+    return "en";
+  };
   const menuVariant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("menu") ?? "";
   const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, desktop: DL.replace("Downloads", "Desktop"), screenshots: DL.replace("Downloads", "Pictures\\Screenshots"), trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
     lifetime: scenario === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
@@ -432,9 +438,9 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     OpenDeveloperSettings: () => wait(undefined),
     PlanAutostart: (on) => plan("autostart", on === settings.autostart ? [] : [{ target: "HKCU\\…\\Run\\Obituary", before: on ? "" : "obitd.exe -tray", after: on ? "obitd.exe -tray" : "" }], () => { settings.autostart = on; }),
     PlanLanguage: (language) => {
-      const next = language === "zh-CN" || language === "en" ? language : "auto";
+      const next = language === "zh-CN" || language === "zh-TW" || language === "ja" || language === "en" ? language : "auto";
       const effective = next === "auto" ? windowsLanguage() : next;
-      const menuName = (l: string) => (l === "en" ? "FileTomb" : "文件墓碑");
+      const menuName = (l: string) => (l === "zh-CN" || l === "zh-TW" ? "文件墓碑" : "FileTomb");
       return plan("language", next === settings.language ? [] : [
         { target: "[ui] language", before: settings.language ?? "auto", after: next },
         ...(settings.contextMenuInstalled && effective !== settings.effectiveLanguage

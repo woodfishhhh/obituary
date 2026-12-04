@@ -524,7 +524,9 @@ export const en: Messages = {
   "lang.title": "Language",
   "lang.system": "Follow system",
   "lang.systemIs": (name) => `The system is in ${name} now`,
-  "lang.zh": "中文",
+  "lang.zh": "简体中文",
+  "lang.zhTW": "繁體中文",
+  "lang.ja": "日本語",
   "lang.en": "English",
 
 
@@ -941,6 +943,22 @@ export const en: Messages = {
   "space.rescued": "Rescued",
   "space.rescuedCount": (n) => plural(n, "1 item", `${n} items`),
   "space.lifeSubtitle": (buried, buriedBytes) => `${plural(buried, "1 item", `${buried} items`)} (${buriedBytes}) processed in total. Cremated items freed real disk space; items resting in the graveyard can be resurrected anytime.`,
+  "space.shareBtn": "Share card",
+  "space.cardTitle": "Space Freed Card",
+  "space.cardSubtitle": "Generated locally · No file names, paths or device info",
+  "space.cardZeroHeadline": "Watching over your temporary files",
+  "space.cardZeroSub": "Expired files wait 7 days in the graveyard before freeing disk space",
+  "space.cardHeadline": "Every temporary file has a deadline",
+  "space.cardTagline": "Auto-buried when due · 7-day one-click restore",
+  "space.cardSavePng": "Save PNG",
+  "space.cardSavedPng": "Saved achievement card PNG",
+  "space.cardSaveFailed": "Could not save image, please try again",
+  "space.cardCopyText": "Copy summary text",
+  "space.cardCopiedText": "Copied summary text",
+  "space.cardCopyFallback": "Clipboard unavailable — copy the text below",
+  "space.cardShareText": (freed, recoverable, rescued) => `Using FileTomb to give temporary files an expiry date: ${freed} freed, ${recoverable} recoverable in the graveyard, and ${plural(rescued, "1 file", `${rescued} files`)} rescued. https://filetomb.woodfish.site`,
+  "space.cardShareTextZero": "Just started using FileTomb to give temporary files an expiry date: auto-buried when due, 7 days to restore in one click. https://filetomb.woodfish.site",
+  "space.cardPreviewAlt": "Redacted space freed achievement card preview",
 
   // ── Settings layering & onboarding re-run ───────────────
   "set.devAiTitle": "Developer & AI Agent settings",

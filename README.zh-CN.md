@@ -9,16 +9,18 @@
     </picture>
   </h1>
   <p>
-    <strong>文件墓碑 FileTomb · AI Agent 的文件回收站与寿命护栏</strong><br>
-    AI 写下的垃圾到期自己走，AI 删掉的东西七天内都能找回。<br>
-    <sub>FileTomb（文件墓碑，原 Obituary）— CLI 命令仍为 <code>obit</code>，完全兼容 1.x · <a href="https://filetomb.woodfish.site">filetomb.woodfish.site</a></sub>
+    <strong>文件墓碑 FileTomb · 给电脑里的临时文件加上保质期</strong><br>
+    下载包、截图、临时文档到期自动进墓地，七天内随时一键找回——不担心误删，也不用手动大扫除。<br>
+    <sub>开源免费、纯本地运行 · FileTomb（原 Obituary）CLI 仍为 <code>obit</code>，完全兼容 1.x · <a href="https://filetomb.woodfish.site">filetomb.woodfish.site</a></sub>
   </p>
   <p>
-    <a href="#为什么有文件墓碑">为什么有文件墓碑</a> ·
+    <a href="https://github.com/woodfishhhh/obituary/releases/latest"><strong>直接下载（Windows .exe / macOS .dmg / Linux）</strong></a> ·
+    <a href="https://filetomb.woodfish.site">官网直达</a> ·
+    <a href="#日常文件整理">日常整理</a> ·
+    <a href="#开发者与-ai-agent-专区">开发者与 AI</a> ·
     <a href="#安装">安装</a> ·
     <a href="#快速上手">快速上手</a> ·
-    <a href="docs/usage.md">使用手册</a> ·
-    <a href="docs/README.md">文档</a>
+    <a href="docs/usage.md">使用手册</a>
   </p>
 </div>
 
@@ -38,38 +40,38 @@
   </picture>
 </p>
 
-文件墓碑（FileTomb）是 AI Agent 的文件回收站与寿命护栏：什么进文件墓碑，由 AI 和你自己决定。agent 写下调试脚本、日志、截图时顺手给它一个寿命，你在资源管理器里右键也能放进来；进来的东西到期自动下葬，7 天内都能原样恢复，用不着谁「记得清理」，也不会被 `rm -rf` 误删。内部怎么运作见 [docs/architecture.md](docs/architecture.md)。
+文件墓碑（FileTomb）给文件和文件夹设一个保质期。右键选中安装包或截图、直接拖进小窗口，或者给下载、桌面、截图文件夹定好自动清理周期：到期后文件先挪进同一块盘上的本地墓地留足 7 天，期间随时一键原样找回，绝不覆盖同名新文件。在桌面体验之下，它同样是面向开发者与 30+ AI Agent 的开源命令行工具 `obit`，提供寿命追踪、删除护栏与容器清理。内部怎么运作见 [docs/architecture.md](docs/architecture.md)。
 
-## 为什么有文件墓碑
+## 日常文件整理
 
-文件墓碑是被 agent 逼出来的。版本 0.0.1 一能跑，我们就装在自己的机器上，之后的每个版本都是 agent 在它看着的仓库里写出来的。
+- **右键 1 秒设保质期，重要文件一键「饶命」**：在 Windows 资源管理器（Windows 11 开启开发者模式时免管理员权限直接显示一级顶层「文件墓碑」菜单，未开时自动降级经典菜单）、macOS Finder「快速操作」或 Linux Nautilus / Dolphin 中右键文件或文件夹（支持多选），选 1 天、7 天、30 天、立即下葬，或直接点「饶命」永久保留。已登记文件在资源管理器、Finder 和 Dolphin 中显示下葬日期标签，不改真实文件名。
+- **下载、桌面、截图自动设保质期**：首次启动 30 秒引导或设置页即可开启常用文件夹保质期规则，让临时下载包、桌面杂物和截图按期自动整理。首次自动清理前先列清单等你确认，到期子文件夹也会等你点头后再下葬。
+- **拖拽进小窗口，温和低打扰提醒**：直接把文件或文件夹拖进小窗口设寿命；支持搜索与筛选、日历按天多选批量操作、拖拽续命，以及只统计脱敏汇总数据的空间释放战绩卡。提醒克制低打扰，不弹窗打断工作。支持简体中文、繁體中文、English 与日本語，提供八种外观。
+- **先下葬、再火化，默认留 7 天后悔药**：到期文件先移入同一块盘上的墓地保留 7 天，小窗口、托盘或 `obit resurrect` 一键原样放回，绝不覆盖同名新文件。可在设置或通过 `obit config --max-size` 可选配置 `[graveyard] max_size` 墓地容量上限：超限时按最早下葬顺序自动火化最旧墓地，单个超限条目安全留在原处等你决定。
+- **认文件，不认文件名**：每条记录存着卷序列号和 128 位文件 ID，文件改名或移动了照样找得到；原路径上换成了别的文件，就不碰它。
+- **安静常驻、纯本地运行**：安静待在系统托盘（Windows 双击、Linux KDE 单击 Activate 打开小窗口，右键可复活最近下葬或暂停清理），所有文件与记录均留在本地。
 
-- **agent 产垃圾的速度，比人清理的速度快。** Claude Code、Codex、DeepSeek、WorkBuddy 轮着用，项目里很快堆满调试脚本、日志、截图和 `test-results/`。哪些还有用，谁也说不清，所以谁都不敢删。文件墓碑把判断交给最清楚的人：agent 知道哪些是自己写的调试脚本和日志，写下时就 `obit mark` 给它寿命；你自己的文件，右键放进文件墓碑。进来以后到期自动埋，谁都不用再记着清理。
-- **拿不准有没有用？先下葬。** `obit bury` 把它挪进墓地，七天之内原样放得回来，过了保留期才真正删除。七天里 agent 要是又用到它，文件墓碑会当场告诉它：这个东西在墓地里，编号多少，`obit resurrect` 一条命令放回原处。平时不打扰：agent 开工时只知道有文件墓碑在，不用先读一遍清单。
-- **怕 agent 一句 `rm -rf`。** agent 删光用户目录、删空整块盘，这样的事故已经有人贴出来过不止一次。打开删除护栏后，agent 的 `rm -rf`、`git clean`、`Remove-Item` 会被拦下，换成等价的 `obit` 命令：东西进墓地，不会消失。`find -delete`、`xargs rm` 这类绕路的删除，以及不可逆销毁数据的 `wsl --unregister` 和 Podman / Docker / Compose 删数据命令，也一样会被拦下。
-- **怕命令在路上变了样。** agent 想的命令和真正执行的命令之间，隔着 shell 的引号和转义，还可能隔着一层改写命令的代理。一个符号被吃掉，`rm -rf "$OUT"/` 就成了 `rm -rf /`。所以文件墓碑不只看命令文本：`obit rm` 动手前按磁盘上的真实路径再核对一遍，盘符根、系统目录、用户目录本身一律拒绝，其余的都是可以复活的下葬。Windows 上的 Codex 会把命令再交给另一层 shell，引号可能在那里失效，所以它的命令里反引号和 `$(…)` 中的删除，写在引号里也一样拦下。
+## 开发者与 AI Agent 专区
 
-## 它能做什么
+文件墓碑最初是被 AI coding agent 逼出来的：多个 agent 轮着用，项目里很快堆满调试脚本、日志、截图和 `test-results/`。从 0.0.1 起，之后的每个版本都是 agent 在文件墓碑看着的仓库里写出来的。
 
-- **给文件和文件夹设寿命**：`obit add debug.log 2h`，寿命一到就下葬进墓地；也可以指定时刻（`--at`），随时续命（`extend`）或饶它一命（`spare`）。
-- **AI 自己决定什么进文件墓碑**：`obit init` 把文件墓碑写进 agent 的说明（`OBIT.md`、Agent Skill，MCP 可选）。agent 写调试脚本、日志、截图时自己 `obit mark` 给它寿命，要临时目录用 `obit mktemp`，拿不准的东西 `obit bury`；编辑时留下的 `*.bak` 也由它顺手登记。
-- **你自己放进来**：在 Windows 资源管理器（Windows 11 开启开发者模式时免管理员权限直接显示一级顶层「文件墓碑」菜单）、macOS Finder「快速操作」或 Linux Nautilus / Dolphin 里右键文件或文件夹（可以多选），设 1 天、7 天、30 天或「现在埋掉（可恢复）」；也可以给下载这类文件夹设策略。
-- **自动登记按需打开**：默认关闭，什么都不会自己进文件墓碑。在设置里打开后，按规则（`.playwright-mcp/`、`test-results/`、`*.log`、编辑时留下的 `*.bak`、`*.orig`、`*~` 等）和 hook 看到的写入自动登记，可选分级（agent 这次会话新建的直接进，会话前就在的先问你）、全自动或全部都问。依赖、构建产物和缓存在任何模式下都不自动登记；被 Git 跟踪的文件永远不碰。常驻进程会在写入后处理自动登记，刚写的文件可能要稍等片刻才会出现在 `obit list` 中。
-- **收工整理**：会话快结束时，文件墓碑把 agent 这次新建、还没归类的文件列给它，请它自己把调试脚本、日志、截图登记寿命或下葬，正式成果留下。每个会话最多一次。
-- **agent 删掉的东西都能复活**：开启删除护栏后，agent 的 `rm -rf`、`git clean`、`Remove-Item`、`wsl --unregister` 以及 Podman / Docker / Compose 删数据命令（`podman volume rm`、`podman system reset`、`docker compose down -v`、`docker rm -v`）都会被拦下：文件删除会给出等价的 `obit` 命令让东西进墓地而不是消失，WSL 与 Podman 删数据命令会提示先安全备份。
-- **先下葬，再火化**：墓地默认保留 7 天，期间随时 `obit resurrect` 放回原处，绝不覆盖已有文件。可选设置 `[graveyard] max_size`（`obit config --max-size`）限制墓地容量：超限时按最早下葬顺序自动火化最旧墓地，单个超限条目则安全留在原处等你决定。
-- **认文件，不认文件名**：每条记录都存着卷序列号和 128 位文件 ID，文件改名或移动了照样找得到；原路径上换成了别的文件，就不碰它。
-- **接入 Claude Code 和 Codex**：`obit init` 注册 hook 和 Agent Skill，MCP 服务可选；`--uninstall` 只删文件墓碑加的东西。
-- **托盘常驻，像 Everything**（Windows）：`obit init` 让托盘图标随登录启动。Windows 上双击托盘图标（Linux 如 KDE 上单击 Activate）可直接打开小窗口，右键菜单能看最近下葬的、点一下复活、暂停自动清理或打开设置；Windows 任务计划留作兜底。
-- **一个小窗口**（Windows / macOS / Ubuntu 24.04 amd64）：即将下葬、即将火化（墓地）、待你决定、设置、日志五页，不用命令行也能复活文件、批准提议、在日历里按天多选批量操作和改设置。中英文界面，八种外观。
-- **右键菜单和下葬日期**：Windows 11 开启开发者模式时通过原生扩展直接显示一级顶层「文件墓碑」菜单（同时支持选中项与文件夹空白处、免 UAC 且自动去重经典菜单）；未开开发者模式时自动降级到「显示更多选项」并提供设置引导。同样支持 macOS Finder「快速操作」和 Linux Nautilus 脚本 / Dolphin 菜单；资源管理器（随界面语言刷新）以及 Finder、Dolphin 均支持显示下葬日期标签，不改真实文件名。
-- **Docker、Podman 与 nerdctl 容器**：`obit docker add <容器> 3d`、`obit podman add <容器> 3d`、`obit nerdctl add <容器> 3d`（containerd / Rancher Desktop）给容器设寿命；到期先停下（`obit resurrect` 重新启动），保留期过后才删除。打开自动登记后，agent 会话里为这个项目新起的独立 Docker、Podman 与 nerdctl 容器也会登记，事后告诉你。
-- **Docker 本地卷**：运行 `obit mark --docker-volume cache 3d`（也可用 `add`）让 `cache` 三天后下葬；要立即下葬，运行 `obit bury --docker-volume -- cache`。卷不会自动登记。文件墓碑只处理你明确登记或下葬的卷，不删除镜像和网络。
-- **文件夹策略**：`obit watch 下载目录 2w`，放进来的文件各自两周后进墓地；子文件夹到期时只生成提议，等你批准才下葬（策略本身也要你批准）。
+- **让 AI 自己给临时产出设寿命**：`obit init` 支持接入 30+ 家 AI Agent（写入 `OBIT.md`、Agent Skill，MCP 可选）。agent 写下调试脚本、日志、截图时顺手用 `obit mark` 给它寿命，用 `obit mktemp` 要临时目录，拿不准的东西先 `obit bury`，编辑留下的 `*.bak` 也顺手登记。7 天内 agent 若再次访问已下葬文件，文件墓碑会当场告知墓地编号，一条 `obit resurrect` 放回原处。
+- **删除护栏，拦住一句高危 `rm -rf`**：打开删除护栏后，agent 的 `rm -rf`、`git clean`、`Remove-Item`、`find -delete`、`xargs rm` 会被拦下并换成等价的 `obit` 命令，东西进墓地而不是永久消失；不可逆销毁数据的 `wsl --unregister` 以及 Podman / Docker / Compose 删卷命令（`podman volume rm`、`podman system reset`、`docker compose down -v`、`docker rm -v`）也会被拦下，提示先安全备份。
+- **按真实路径核对，不怕命令在路上变样**：shell 引号、转义或命令代理吃掉一个符号，就可能把 `rm -rf "$OUT"/` 变成 `rm -rf /`。`obit rm` 动手前按磁盘上的真实路径再核对一遍，盘符根、系统目录和用户目录本身一律拒绝，其余均为可复活的下葬；Windows 上 Codex 命令里反引号和 `$(…)` 中的删除，写在引号里也一样拦下。
+- **自动登记按需打开与收工整理**：默认关闭，什么都不会自己进来。在设置中打开后，可按规则（`.playwright-mcp/`、`test-results/`、`*.log`、`*.bak`、`*.orig`、`*~` 等）分级、全自动或全部询问登记；依赖、构建产物与缓存永不自动登记，Git 跟踪的文件永远不碰。会话快结束时可提醒 agent 整理本次新建的未归类文件，留下正式成果（每会话最多一次）。
+- **Docker、Podman、nerdctl 容器与 Docker 本地卷**：用 `obit docker add <容器> 3d`、`obit podman add <容器> 3d` 或 `obit nerdctl add <容器> 3d` 给临时容器设寿命（到期先停止，可 `obit resurrect` 重启，保留期后才删除）。用 `obit mark --docker-volume cache 3d` 或 `obit bury --docker-volume -- cache` 显式管理 Docker 本地卷（不自动登记，不碰镜像和网络）。
+- **1.x 完全兼容**：命令行仍为 `obit` / `obitd`，完整兼容 1.x 配置、账本、`.obitrules`、环境变量与 MCP 工具，老用户可直接 `obit update` 零断链升级。
 
 ## 安装
 
-支持 Windows 10 / 11、macOS 和 Linux（x64 和 ARM64）。把这句话发给你正在用的 agent，它会装好文件墓碑、接到自己身上，要你拍板的地方会停下来问你：
+支持 Windows 10 / 11、macOS 和 Linux（x64 和 ARM64）。
+
+- **桌面用户（推荐）**：直接前往 [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) 或官网 [filetomb.woodfish.site](https://filetomb.woodfish.site)（提供国内镜像加速）下载对应安装包：
+  - **Windows**：双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员权限，附带 30 秒新手引导）。
+  - **macOS**：下载通用 `.dmg`（含小窗口、菜单栏托盘、Finder 快速操作与日期标签）。
+  - **Linux**：Ubuntu 24.04 amd64 可直接安装 `.deb`（含小窗口、托盘与 Nautilus / Dolphin 菜单），其他发行版使用 `install.sh` 脚本。
+- **包管理器与脚本**：支持 WinGet（`winget install woodfishhhh.FileTomb`）、Scoop（`obituary`）、Homebrew（`woodfishhhh/tap/obituary`）、`install.ps1` / `install.sh`——详细命令、手动安装、更新和卸载见[安装文档](docs/install.md)。
+- **让 AI Agent 帮你装并接入**：把这句话发给你正在用的 agent，它会装好文件墓碑、接到自己身上，需要你拍板的地方会停下来问你：
 
 ```text
 Read https://filetomb.woodfish.site/agent-install.md and follow it to install FileTomb and connect it to yourself.
@@ -87,23 +89,21 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 怎么装 | 双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员、含首次 30 秒新手引导）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
+| 怎么装 | 图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员、30 秒引导）、WinGet（`winget install woodfishhhh.FileTomb`）、Scoop（`obituary`）、`install.ps1` | 通用 `.dmg`、Homebrew（`woodfishhhh/tap/obituary`）、`install.sh` | Ubuntu 24.04 amd64 `.deb`、`install.sh` |
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
-| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
-| 托盘、小窗口、右键菜单、资源管理器里的下葬日期、开始菜单和桌面快捷方式 | 有（Win11 开发者模式免管理员一级顶层菜单；未开自动降级经典菜单） | macOS 通用 DMG 提供小窗口和菜单栏托盘 · Finder: 快速操作, 日期标签 | Ubuntu 24.04 amd64 桌面包（deb）提供小窗口和托盘 · Nautilus: 脚本 · Dolphin: 菜单、日期标签 |
+| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（Skill、MCP、CLI 协作）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
+| 托盘、小窗口、右键菜单、文件管理器下葬日期 | 有（Win11 开发者模式免管理员一级顶层菜单；未开自动降级经典菜单） | 通用 DMG 提供小窗口和菜单栏托盘 · Finder: 快速操作、日期标签 | Ubuntu 24.04 amd64 桌面包（deb）提供小窗口和托盘 · Nautilus: 脚本 · Dolphin: 菜单、日期标签 |
 | 回收站模式 | 有 | 只用墓地 | 有 |
 
 桌面版启用监督后，托盘常驻进程在到期时处理，另有独立任务每小时兜底一次。无托盘版本仍每 5 分钟检查一次。
 
-自己装、更新和卸载见[安装文档](docs/install.md)。
-
 ## 切换语言
 
-文件墓碑目前支持 English 和简体中文，命令行、托盘、小窗口和资源管理器菜单共用一个语言设置。
+文件墓碑支持 English（`en`）、简体中文（`zh-CN`）、繁體中文（`zh-TW`）与日本語（`ja`），命令行、托盘、小窗口和文件管理器菜单共用一个语言设置。
 
-- 临时切换：在运行命令前设置 OBIT_LANG=en 或 OBIT_LANG=zh-CN。
-- 保存设置：运行 obit config --language en、obit config --language zh-CN 或 obit config --language auto。
-- 自动选择：删除 OBIT_LANG，并保持 ui.language = auto；文件墓碑会依次检查配置、LC_ALL、LC_MESSAGES、LANG 和操作系统界面语言。
+- 临时切换：在运行命令前设置 `OBIT_LANG=en`、`OBIT_LANG=zh-CN`、`OBIT_LANG=zh-TW` 或 `OBIT_LANG=ja`。
+- 保存设置：运行 `obit config --language en` / `zh-CN` / `zh-TW` / `ja` / `auto`，或直接在设置页切换。
+- 自动选择：删除 `OBIT_LANG` 并保持 `ui.language = auto`；文件墓碑会依次检查配置、`LC_ALL`、`LC_MESSAGES`、`LANG` 和操作系统界面语言。
 - 适用范围：给人看的命令行输出、托盘、小窗口和资源管理器菜单均跟随该语言设置；Hook 和 MCP 协议文字保持英文且稳定。
 
 ## 快速上手

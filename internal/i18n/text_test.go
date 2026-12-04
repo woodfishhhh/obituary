@@ -8,7 +8,7 @@ import (
 
 func TestCatalogsComplete(t *testing.T) {
 	verbs := regexp.MustCompile(`%[ds]`)
-	for _, language := range []Language{Chinese, English} {
+	for _, language := range []Language{Chinese, TraditionalChinese, Japanese, English} {
 		catalog := catalogs[language]
 		if len(catalog) != int(keyCount) {
 			t.Fatalf("%s: %d keys, want %d", language, len(catalog), keyCount)
@@ -25,7 +25,7 @@ func TestCatalogsComplete(t *testing.T) {
 }
 
 func TestMissingTextDoesNotFallBack(t *testing.T) {
-	for _, language := range []Language{Chinese, English, "invalid"} {
+	for _, language := range []Language{Chinese, TraditionalChinese, Japanese, English, "invalid"} {
 		t.Run(string(language), func(t *testing.T) {
 			defer func() {
 				if recover() == nil {

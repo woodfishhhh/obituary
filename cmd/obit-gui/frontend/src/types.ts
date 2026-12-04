@@ -210,8 +210,8 @@ export interface Settings {
   // menu follow it too. language is the user's choice; effectiveLanguage is
   // what "auto" resolves to from the Windows display language. Both are
   // missing on an older backend.
-  language?: "auto" | "zh-CN" | "en" | string;
-  effectiveLanguage?: "zh-CN" | "en" | string;
+  language?: "auto" | "zh-CN" | "zh-TW" | "ja" | "en" | string;
+  effectiveLanguage?: "zh-CN" | "zh-TW" | "ja" | "en" | string;
   // The user's common folders, offered for folder policies when present.
   downloads?: string;
   desktop?: string;
