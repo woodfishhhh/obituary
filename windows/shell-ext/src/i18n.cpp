@@ -193,6 +193,8 @@ std::wstring_view TextFor(TextId id, Language lang) noexcept {
                 return L"\u8BBE\u5BFF\u547D \u00B7 7 \u5929";                            // 设寿命 · 7 天
             case TextId::kExpire30d:
                 return L"\u8BBE\u5BFF\u547D \u00B7 30 \u5929";                           // 设寿命 · 30 天
+            case TextId::kSpareForever:
+                return L"\u9976\u547D\uFF08\u6C38\u4E45\u4FDD\u7559\uFF09";              // 饶命（永久保留）
             case TextId::kBuryNow:
                 return L"\u73B0\u5728\u57CB\u6389\uFF08\u53EF\u6062\u590D\uFF09";        // 现在埋掉（可恢复）
             case TextId::kResurrectLatest:
@@ -210,6 +212,8 @@ std::wstring_view TextFor(TextId id, Language lang) noexcept {
             return L"Expire in 7 days";
         case TextId::kExpire30d:
             return L"Expire in 30 days";
+        case TextId::kSpareForever:
+            return L"Spare (Keep forever)";
         case TextId::kBuryNow:
             return L"Bury now (recoverable)";
         case TextId::kResurrectLatest:

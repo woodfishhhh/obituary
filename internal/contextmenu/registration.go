@@ -264,14 +264,16 @@ func classicVerbPaths() []string {
 	paths := []string{
 		AppID,
 		`*\shell\FileTomb.Mark`,
+		`*\shell\FileTomb.Spare`,
 		`*\shell\FileTomb.Bury`,
 		`*\shell\FileTomb.Resurrect`,
 		`Directory\shell\FileTomb.Mark`,
+		`Directory\shell\FileTomb.Spare`,
 		`Directory\shell\FileTomb.Bury`,
 		`Directory\shell\FileTomb.Resurrect`,
 		`Directory\Background\shell\FileTomb.Policy`,
 	}
-	for _, action := range []string{"1d", "7d", "30d", "bury"} {
+	for _, action := range []string{"1d", "7d", "30d", "bury", "spare"} {
 		paths = append(paths, `CLSID\`+dropClasses[action])
 	}
 	return paths
@@ -317,6 +319,10 @@ func registration(executable string, language i18n.Language) (map[string]Tree, e
 		wanted[association+`\shell\FileTomb.Mark`] = Tree{"": {
 			"MUIVerb": language.Text(i18n.Mark), "Icon": icon, "ExtendedSubCommandsKey": AppID, "MultiSelectModel": "Player",
 		}}
+		wanted[association+`\shell\FileTomb.Spare`] = Tree{
+			"":           {"MUIVerb": language.Text(i18n.SpareForever), "Icon": icon, "MultiSelectModel": "Player"},
+			"DropTarget": {"CLSID": dropClasses["spare"]},
+		}
 		wanted[association+`\shell\FileTomb.Bury`] = Tree{
 			"":           {"MUIVerb": language.Text(i18n.BuryNow), "Icon": icon, "MultiSelectModel": "Player"},
 			"DropTarget": {"CLSID": dropClasses["bury"]},

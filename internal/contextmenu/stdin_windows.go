@@ -18,6 +18,7 @@ var stdinActions = map[string]bool{
 	"1d":        true,
 	"7d":        true,
 	"30d":       true,
+	"spare":     true,
 	"bury":      true,
 	"resurrect": true,
 	"policy":    true,

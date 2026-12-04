@@ -20,6 +20,7 @@ enum class TextId {
     kExpire1d,
     kExpire7d,
     kExpire30d,
+    kSpareForever,
     kBuryNow,
     kResurrectLatest,
     kFolderPolicy,

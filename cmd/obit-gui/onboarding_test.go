@@ -13,18 +13,24 @@ import (
 	"github.com/woodfishhhh/obituary/internal/gui"
 )
 
+type fakeWatchCall struct {
+	path     string
+	lifespan string
+	age      string
+	approved bool
+}
+
 type fakeOnboardingAPI struct {
-	summary          gui.Summary
-	settings         gui.Settings
-	watches          gui.WatchList
-	autostartPlanErr error
-	autostartApply   bool
-	watchCalled      bool
-	watchPath        string
-	watchLifespan    string
-	watchAge         string
-	watchErr         error
-	watchReplyErr    string
+	summary            gui.Summary
+	settings           gui.Settings
+	watches            gui.WatchList
+	autostartPlanErr   error
+	autostartApply     bool
+	contextMenuPlanErr error
+	contextMenuApply   bool
+	watchCalls         []fakeWatchCall
+	watchErr           error
+	watchReplyErr      string
 }
 
 func (f *fakeOnboardingAPI) Summary() (gui.Summary, error)   { return f.summary, nil }
@@ -39,24 +45,51 @@ func (f *fakeOnboardingAPI) PlanAutostart(enabled bool) (gui.Plan, error) {
 	}
 	return gui.Plan{ID: "auto-1", Action: "autostart", Changes: []gui.ChangePreview{{Target: "Run", After: "obitd"}}}, nil
 }
+func (f *fakeOnboardingAPI) PlanContextMenu(enabled bool) (gui.Plan, error) {
+	if f.contextMenuPlanErr != nil {
+		return gui.Plan{}, f.contextMenuPlanErr
+	}
+	if !enabled {
+		return gui.Plan{ID: "menu-off"}, nil
+	}
+	return gui.Plan{ID: "menu-1", Action: "contextMenu", Changes: []gui.ChangePreview{{Target: "Menu", After: "FileTomb"}}}, nil
+}
 func (f *fakeOnboardingAPI) ApplyPlan(id string) (gui.PlanReceipt, error) {
-	if id == "auto-1" {
+	switch id {
+	case "auto-1":
 		f.autostartApply = true
 		f.settings.Autostart = true
 		return gui.PlanReceipt{Receipt: gui.Receipt{Action: "autostart", Changed: true}}, nil
+	case "menu-1":
+		f.contextMenuApply = true
+		f.settings.ContextMenuInstalled = true
+		f.settings.ContextMenuCurrent = true
+		return gui.PlanReceipt{Receipt: gui.Receipt{Action: "contextMenu", Changed: true}}, nil
+	default:
+		return gui.PlanReceipt{}, errors.New("unexpected plan")
 	}
-	return gui.PlanReceipt{}, errors.New("unexpected plan")
 }
 func (f *fakeOnboardingAPI) SetWatch(path, lifespan, age string) (gui.WatchReply, error) {
-	f.watchCalled = true
-	f.watchPath, f.watchLifespan, f.watchAge = path, lifespan, age
+	return f.recordWatch(path, lifespan, age, false)
+}
+func (f *fakeOnboardingAPI) SetWatchApproved(path, lifespan, age string) (gui.WatchReply, error) {
+	return f.recordWatch(path, lifespan, age, true)
+}
+func (f *fakeOnboardingAPI) recordWatch(path, lifespan, age string, approved bool) (gui.WatchReply, error) {
+	f.watchCalls = append(f.watchCalls, fakeWatchCall{path: path, lifespan: lifespan, age: age, approved: approved})
 	if f.watchErr != nil {
 		return gui.WatchReply{}, f.watchErr
 	}
 	if f.watchReplyErr != "" {
 		return gui.WatchReply{Error: f.watchReplyErr}, nil
 	}
-	policy := ledger.WatchPolicy{ID: 1, Path: path, Lifespan: lifespan, Age: age, Consent: "pending"}
+	consent := "pending"
+	var approvedRev int64
+	if approved {
+		consent = ledger.ConsentApproved
+		approvedRev = 1
+	}
+	policy := ledger.WatchPolicy{ID: int64(len(f.watchCalls)), Rev: 1, ApprovedRev: approvedRev, Path: path, Lifespan: lifespan, Age: age, Consent: consent}
 	f.watches.Policies = append(f.watches.Policies, policy)
 	return gui.WatchReply{Policy: policy}, nil
 }
@@ -64,10 +97,12 @@ func (f *fakeOnboardingAPI) SetWatch(path, lifespan, age string) (gui.WatchReply
 func TestOnboardingShowsForFreshUserAndAppliesDefaults(t *testing.T) {
 	cfgDir := t.TempDir()
 	downloads := filepath.Join(t.TempDir(), "Downloads")
+	desktop := filepath.Join(t.TempDir(), "Desktop")
 	fake := &fakeOnboardingAPI{
 		settings: gui.Settings{
 			Capabilities: gui.Capabilities{ContextMenu: true},
 			Downloads:    downloads,
+			Desktop:      desktop,
 			IsWindows11:  true,
 		},
 	}
@@ -78,19 +113,30 @@ func TestOnboardingShowsForFreshUserAndAppliesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !st.ShouldShow || !st.DefaultAutostart || !st.DefaultWatchDownloads || st.DownloadsPath != downloads {
+	if !st.ShouldShow || !st.DefaultAutostart || !st.DefaultContextMenu || !st.DefaultWatchDownloads || st.DefaultWatchDesktop || st.DownloadsPath != downloads || st.DesktopPath != desktop {
 		t.Fatalf("unexpected fresh state: %+v", st)
 	}
 
-	res, err := o.Complete(OnboardingApplyRequest{EnableAutostart: true, WatchDownloads: true})
+	res, err := o.Complete(OnboardingApplyRequest{
+		EnableAutostart:   true,
+		EnableContextMenu: true,
+		WatchDownloads:    true,
+		WatchDesktop:      true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Completed || !res.AutostartApplied || !res.DownloadsWatchApplied || !res.DownloadsNeedsApprove || len(res.Warnings) != 0 {
+	if !res.Completed || !res.AutostartApplied || !res.ContextMenuApplied ||
+		!res.DownloadsWatchApplied || res.DownloadsNeedsApprove ||
+		!res.DesktopWatchApplied || res.DesktopNeedsApprove || len(res.Warnings) != 0 {
 		t.Fatalf("unexpected complete result: %+v", res)
 	}
-	if !fake.autostartApply || !fake.watchCalled || fake.watchPath != downloads || fake.watchLifespan != "30d" || fake.watchAge != ledger.WatchFirstSeen {
-		t.Fatalf("unexpected backend calls: autostart=%t watch=%t path=%q span=%q age=%q", fake.autostartApply, fake.watchCalled, fake.watchPath, fake.watchLifespan, fake.watchAge)
+	if !fake.autostartApply || !fake.contextMenuApply || len(fake.watchCalls) != 2 {
+		t.Fatalf("unexpected backend calls: autostart=%t menu=%t watches=%+v", fake.autostartApply, fake.contextMenuApply, fake.watchCalls)
+	}
+	if fake.watchCalls[0] != (fakeWatchCall{path: downloads, lifespan: "30d", age: ledger.WatchFirstSeen, approved: true}) ||
+		fake.watchCalls[1] != (fakeWatchCall{path: desktop, lifespan: "14d", age: ledger.WatchFirstSeen, approved: true}) {
+		t.Fatalf("unexpected watch calls: %+v", fake.watchCalls)
 	}
 
 	after, err := o.Status()
@@ -176,8 +222,8 @@ func TestOnboardingSkipLeavesSettingsUntouchedAndPersists(t *testing.T) {
 	if err := o.Skip(); err != nil {
 		t.Fatal(err)
 	}
-	if fake.autostartApply || fake.watchCalled {
-		t.Fatal("Skip must not modify autostart or folder policies")
+	if fake.autostartApply || fake.contextMenuApply || len(fake.watchCalls) != 0 {
+		t.Fatal("Skip must not modify autostart, context menu or folder policies")
 	}
 	st, err := o.Status()
 	if err != nil {
@@ -191,16 +237,20 @@ func TestOnboardingSkipLeavesSettingsUntouchedAndPersists(t *testing.T) {
 func TestOnboardingCompleteRecordsWarningsWithoutBlockingCompletion(t *testing.T) {
 	cfgDir := t.TempDir()
 	fake := &fakeOnboardingAPI{
-		settings:         gui.Settings{Downloads: `C:\Users\demo\Downloads`},
-		autostartPlanErr: errors.New("registry unavailable"),
-		watchReplyErr:    "cannot watch folder",
+		settings: gui.Settings{
+			Capabilities: gui.Capabilities{ContextMenu: true},
+			Downloads:    `C:\Users\demo\Downloads`,
+		},
+		autostartPlanErr:   errors.New("registry unavailable"),
+		contextMenuPlanErr: errors.New("shell menu unavailable"),
+		watchReplyErr:      "cannot watch folder",
 	}
 	o := newOnboarding(fake, cfgDir, false)
-	res, err := o.Complete(OnboardingApplyRequest{EnableAutostart: true, WatchDownloads: true})
+	res, err := o.Complete(OnboardingApplyRequest{EnableAutostart: true, EnableContextMenu: true, WatchDownloads: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !res.Completed || res.AutostartApplied || res.DownloadsWatchApplied || len(res.Warnings) != 2 {
+	if !res.Completed || res.AutostartApplied || res.ContextMenuApplied || res.DownloadsWatchApplied || len(res.Warnings) != 3 {
 		t.Fatalf("unexpected partial warning result: %+v", res)
 	}
 }

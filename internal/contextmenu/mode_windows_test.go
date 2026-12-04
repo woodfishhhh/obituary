@@ -137,7 +137,8 @@ func seedLegacy1xRegistration(t *testing.T, reg *lockedRegistry, exe string, lan
 		legacyAppID:                     mark,
 		`AppUserModelId\` + legacyAppID: {"": {"DisplayName": "Obituary"}},
 	}
-	for action, clsid := range dropClasses {
+	for _, action := range []string{"1d", "7d", "30d", "bury"} {
+		clsid := dropClasses[action]
 		trees[`CLSID\`+clsid] = Tree{
 			"":              {"DisplayName": "Obituary"},
 			"LocalServer32": {"": windows.ComposeCommandLine([]string{daemon, "--context-menu-server", exe, action})},
@@ -181,7 +182,7 @@ func TestWindowsMenuDecisionMatrix(t *testing.T) {
 		if _, err := plan.Apply(); err != nil {
 			t.Fatal(err)
 		}
-		if be.regCalls != 0 || len(reg.trees) != 13 {
+		if be.regCalls != 0 || len(reg.trees) != 16 {
 			t.Fatalf("win10 apply: regCalls=%d trees=%d", be.regCalls, len(reg.trees))
 		}
 		st, err := inspectWindowsMenuWith(reg, exe, i18n.English, nil, p)
@@ -253,7 +254,7 @@ func TestWindowsMenuDecisionMatrix(t *testing.T) {
 		if _, err := plan.Apply(); err != nil {
 			t.Fatal(err)
 		}
-		if be.regCalls != 0 || len(reg.trees) != 13 {
+		if be.regCalls != 0 || len(reg.trees) != 16 {
 			t.Fatalf("dev-off apply: regCalls=%d trees=%d", be.regCalls, len(reg.trees))
 		}
 		st, err := inspectWindowsMenuWith(reg, exe, i18n.English, nil, p)
@@ -352,8 +353,8 @@ func TestLegacy1xAll13TreesMigrationAndUserEditProtection(t *testing.T) {
 		if _, err := plan.Apply(); err != nil {
 			t.Fatal(err)
 		}
-		if len(reg.trees) != 13 {
-			t.Fatalf("expected exactly 13 FileTomb classic trees, got %d: %v", len(reg.trees), sortedKeys(reg.trees))
+		if len(reg.trees) != 16 {
+			t.Fatalf("expected exactly 16 FileTomb classic trees, got %d: %v", len(reg.trees), sortedKeys(reg.trees))
 		}
 		for path := range reg.trees {
 			if strings.Contains(strings.ToLower(path), "obituary") {

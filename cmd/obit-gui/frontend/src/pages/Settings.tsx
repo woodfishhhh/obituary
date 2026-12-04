@@ -1,19 +1,18 @@
-import { AppWindow, Archive, CalendarClock, ClipboardList, ExternalLink, FolderInput, FolderOpen, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Plus, Power, RefreshCw, Sparkles, Trash2 } from "lucide-react";
+import { AppWindow, Archive, CalendarClock, ClipboardList, ExternalLink, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RefreshCw, Sparkles } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
-import { bytes, lifespanText, when } from "../format";
+import { bytes } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
 import { t, useLangChoice } from "../i18n";
-import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData, WatchPolicy } from "../types";
+import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData } from "../types";
 import { Button, GraveQuotaBar, Head, Outcome, Seg, Skeleton, useConfirm, useToast, type OutcomeNote } from "../ui";
+import FolderPolicySection from "../components/FolderPolicySection";
 import About from "./About";
 import Appearance from "./Appearance";
 import NotificationSettingsSection from "../components/NotificationSettingsSection";
 import { modes } from "./Decisions";
 
-const watchActive = (p: WatchPolicy) => p.consent === undefined || (p.consent === "approved" && (p.approvedRev ?? 0) === (p.rev ?? 0));
-const ages = (): [string, string][] => [["first-seen", t("set.age.firstSeen")], ["modified", t("set.age.modified")]];
 const actions = ["settings", "graveyardMaxSize", "contextMenu", "autostart", "pause", "language", "sessionSummary", "sessionCleanup", "proposalMode", "updateCheck", "trayIcon", "taskbar", "startMenu", "desktopShortcut"] as const;
 const actionText = (action: string) => ((actions as readonly string[]).includes(action) ? t(`set.action.${action as (typeof actions)[number]}`) : action);
 
@@ -186,25 +185,7 @@ export default function Settings() {
         ) : null}
       </div></>}
 
-      <div className="section-title">{t("set.watches")}</div>
-      <p className="hint section-deck">{t("set.watchesDeck")}</p>
-      <div className="card list">
-        {policies.length === 0 ? <div className="row watch-none"><FolderInput aria-hidden /><span className="hint">{t("set.noWatchesText")}</span></div> : policies.map((p) => (
-          <div key={p.id} className="row cols-policy">
-            <span className="name-sub" title={p.path}>{p.path}</span>
-            <span className="tag">{lifespanText(p.lifespan)}</span>
-            <span className={`tag ${watchActive(p) ? "ok" : "warn"}`}>{watchActive(p) ? t("set.watchOn") : t("set.watchPending")}</span>
-            <span className="hint">{ages().find(([v]) => v === p.age)?.[1] ?? p.age}</span>
-            <span className="when">{when(p.createdAt)}</span>
-            <Button kind="ghost" icon={Trash2} aria-label={t("set.removeWatch")} onClick={async () => {
-              if (!await confirm({ title: t("set.askRemoveWatch"), body: <><p>{t("set.removeWatchBody")}</p><ul><li>{p.path}</li></ul></>, ok: t("set.remove"), danger: true })) return;
-              await api.RemoveWatch(p.path);
-              bump();
-            }} />
-          </div>
-        ))}
-      </div>
-      <AddWatch downloads={s.downloads} />
+      <FolderPolicySection s={s} policies={policies} />
 
       <Appearance />
       {s.language !== undefined && api.PlanLanguage ? (
@@ -481,59 +462,6 @@ function GraveyardQuotaCard({ s }: { s: SettingsData }) {
         )}
       </section>
     </>
-  );
-}
-
-// A folder, a number and a unit: no paths or "2w" to type unless wanted.
-function AddWatch({ downloads }: { downloads?: string }) {
-  const api = useApi();
-  const { bump } = useRefresh();
-  const toast = useToast();
-  const [path, setPath] = useState("");
-  const [count, setCount] = useState("2");
-  const [unit, setUnit] = useState<"h" | "d" | "w">("w");
-  const [age, setAge] = useState("first-seen");
-  const n = Math.max(1, Math.floor(Number(count) || 0));
-  const lifespan = `${n}${unit}`;
-  async function pick() {
-    try {
-      const chosen = await api.PickFolder!();
-      if (chosen) setPath(chosen);
-    } catch (error) {
-      toast(errorText(error), "error");
-    }
-  }
-  return (
-    <div className="card watch-add">
-      <div className="toolbar" style={{ margin: 0 }}>
-        <input className="input grow" placeholder={t("set.watchPath")} aria-label={t("set.watchPathLabel")} value={path} onChange={(e) => setPath(e.target.value)} />
-        {api.PickFolder ? <Button icon={FolderOpen} onClick={pick}>{t("set.pickFolder")}</Button> : null}
-        {downloads ? <Button kind="ghost" onClick={() => setPath(downloads)}>{t("set.useDownloads")}</Button> : null}
-      </div>
-      <div className="toolbar watch-rule">
-        <span>{t("set.watchEach")}</span>
-        <input className="input" type="number" min={1} max={999} style={{ width: 64 }} aria-label={t("col.lifespan")} value={count} onChange={(e) => setCount(e.target.value)} />
-        <select className="select" aria-label={t("set.unitLabel")} value={unit} onChange={(e) => setUnit(e.target.value as "h" | "d" | "w")}>
-          <option value="h">{t("unit.hour", n)}</option>
-          <option value="d">{t("unit.day", n)}</option>
-          <option value="w">{t("unit.week", n)}</option>
-        </select>
-        <span>{t("set.watchAfter")}</span>
-        <select className="select" aria-label={t("set.ageLabel")} value={age} onChange={(e) => setAge(e.target.value)}>
-          {ages().map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-        </select>
-        <span className="grow" />
-        <Button kind="primary" icon={Plus} onClick={async () => {
-          if (!path.trim()) { toast(t("set.needPath"), "error"); return; }
-          const reply = await api.SetWatch(path.trim(), lifespan, age);
-          if (reply.error) { toast(reply.error, "error"); return; }
-          toast(t("set.watchAdded"));
-          setPath("");
-          bump();
-        }}>{t("set.addWatch")}</Button>
-      </div>
-      <p className="hint watch-preview">{path.trim() ? t("set.watchPreview", path.trim(), lifespanText(lifespan), age === "modified") : t("set.watchHint")}</p>
-    </div>
   );
 }
 

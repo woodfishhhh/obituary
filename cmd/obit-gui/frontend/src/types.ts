@@ -171,6 +171,7 @@ export interface WatchPolicy {
   consent?: string;
   rev?: number;
   approvedRev?: number;
+  aliases?: string[];
 }
 
 export type WindowsMenuMode = "none" | "classic" | "win11_top_level" | string;
@@ -209,8 +210,10 @@ export interface Settings {
   // missing on an older backend.
   language?: "auto" | "zh-CN" | "en" | string;
   effectiveLanguage?: "zh-CN" | "en" | string;
-  // The user's Downloads folder, offered for folder policies.
+  // The user's common folders, offered for folder policies when present.
   downloads?: string;
+  desktop?: string;
+  screenshots?: string;
   // [hooks] session_summary; missing on an older backend.
   sessionSummary?: boolean;
   // [hooks] session_cleanup; missing on an older backend.
@@ -403,6 +406,8 @@ export interface Api {
   Untrust(path: string): Promise<{ action: string; path?: string; changed: boolean }>;
   Watches(): Promise<{ policies: WatchPolicy[] }>;
   SetWatch(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
+  SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
+  UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   // The native folder dialog; "" when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
   // Opens Explorer at the item's folder with it selected. Missing on older backends.
@@ -449,10 +454,14 @@ export interface OnboardingState {
   forced: boolean;
   completed: boolean;
   downloadsPath?: string;
+  desktopPath?: string;
   defaultAutostart: boolean;
+  defaultContextMenu?: boolean;
   defaultWatchDownloads: boolean;
+  defaultWatchDesktop?: boolean;
   autostartEnabled: boolean;
   downloadsWatchExists: boolean;
+  desktopWatchExists?: boolean;
   contextMenuSupported: boolean;
   contextMenuInstalled: boolean;
   contextMenuMode?: WindowsMenuMode;
@@ -463,14 +472,19 @@ export interface OnboardingState {
 
 export interface OnboardingApplyRequest {
   enableAutostart: boolean;
+  enableContextMenu: boolean;
   watchDownloads: boolean;
+  watchDesktop: boolean;
 }
 
 export interface OnboardingApplyResult {
   completed: boolean;
   autostartApplied: boolean;
+  contextMenuApplied?: boolean;
   downloadsWatchApplied: boolean;
   downloadsNeedsApprove: boolean;
+  desktopWatchApplied?: boolean;
+  desktopNeedsApprove?: boolean;
   warnings?: string[];
 }
 

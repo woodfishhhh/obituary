@@ -76,7 +76,7 @@ func TestLanguagePlanIncludesInstalledMenu(t *testing.T) {
 	reg := a.deps.ContextMenu.(*fakeMenu)
 	const markPath = `*\shell\FileTomb.Mark`
 	plan, err := a.PlanLanguage("en")
-	if err != nil || len(plan.Changes) != 14 || reg.trees[markPath][""]["MUIVerb"] != "放进文件墓碑" {
+	if err != nil || len(plan.Changes) != 17 || reg.trees[markPath][""]["MUIVerb"] != "放进文件墓碑" {
 		t.Fatalf("combined preview: %+v %v", plan, err)
 	}
 	found := false
@@ -89,7 +89,7 @@ func TestLanguagePlanIncludesInstalledMenu(t *testing.T) {
 		t.Fatal("menu translation absent from preview")
 	}
 	receipt, err := a.ApplyPlan(plan.ID)
-	if err != nil || receipt.Error != "" || len(receipt.Applied) != 14 || len(receipt.Remaining) != 0 {
+	if err != nil || receipt.Error != "" || len(receipt.Applied) != 17 || len(receipt.Remaining) != 0 {
 		t.Fatalf("combined apply: %+v %v", receipt, err)
 	}
 	settings, err := a.Settings()
@@ -125,7 +125,7 @@ func TestLanguagePlanRetainsPartialReceipt(t *testing.T) {
 	reg := a.deps.ContextMenu.(*fakeMenu)
 	reg.failAt = reg.writes + 3
 	receipt, err := a.ApplyPlan(plan.ID)
-	if err != nil || receipt.Error == "" || !receipt.Changed || len(receipt.Applied) != 3 || len(receipt.Remaining) != 11 || receipt.Applied[0] != plan.Changes[0].Key {
+	if err != nil || receipt.Error == "" || !receipt.Changed || len(receipt.Applied) != 3 || len(receipt.Remaining) != 14 || receipt.Applied[0] != plan.Changes[0].Key {
 		t.Fatalf("partial receipt: %+v %v", receipt, err)
 	}
 	settings, err := a.Settings()
@@ -134,11 +134,11 @@ func TestLanguagePlanRetainsPartialReceipt(t *testing.T) {
 	}
 	reg.failAt = 0
 	plan, err = a.PlanLanguage("en")
-	if err != nil || len(plan.Changes) != 12 {
+	if err != nil || len(plan.Changes) != 15 {
 		t.Fatalf("repair preview: %+v %v", plan, err)
 	}
 	receipt, err = a.ApplyPlan(plan.ID)
-	if err != nil || receipt.Error != "" || len(receipt.Applied) != 11 || len(receipt.Remaining) != 0 {
+	if err != nil || receipt.Error != "" || len(receipt.Applied) != 14 || len(receipt.Remaining) != 0 {
 		t.Fatalf("repair: %+v %v", receipt, err)
 	}
 	settings, err = a.Settings()

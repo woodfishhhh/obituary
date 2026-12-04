@@ -23,8 +23,10 @@ type onboardingAPI interface {
 	Settings() (gui.Settings, error)
 	Watches() (gui.WatchList, error)
 	PlanAutostart(enabled bool) (gui.Plan, error)
+	PlanContextMenu(enabled bool) (gui.Plan, error)
 	ApplyPlan(id string) (gui.PlanReceipt, error)
 	SetWatch(path, lifespan, age string) (gui.WatchReply, error)
+	SetWatchApproved(path, lifespan, age string) (gui.WatchReply, error)
 }
 
 type onboardingRecord struct {
@@ -33,7 +35,9 @@ type onboardingRecord struct {
 	Skipped        bool      `json:"skipped"`
 	CompletedAt    time.Time `json:"completedAt"`
 	Autostart      bool      `json:"autostart"`
+	ContextMenu    bool      `json:"contextMenu,omitempty"`
 	WatchDownloads bool      `json:"watchDownloads"`
+	WatchDesktop   bool      `json:"watchDesktop,omitempty"`
 }
 
 // OnboardingState describes whether the first-run 30-second wizard should open
@@ -43,10 +47,14 @@ type OnboardingState struct {
 	Forced                bool   `json:"forced"`
 	Completed             bool   `json:"completed"`
 	DownloadsPath         string `json:"downloadsPath,omitempty"`
+	DesktopPath           string `json:"desktopPath,omitempty"`
 	DefaultAutostart      bool   `json:"defaultAutostart"`
+	DefaultContextMenu    bool   `json:"defaultContextMenu"`
 	DefaultWatchDownloads bool   `json:"defaultWatchDownloads"`
+	DefaultWatchDesktop   bool   `json:"defaultWatchDesktop"`
 	AutostartEnabled      bool   `json:"autostartEnabled"`
 	DownloadsWatchExists  bool   `json:"downloadsWatchExists"`
+	DesktopWatchExists    bool   `json:"desktopWatchExists"`
 	ContextMenuSupported  bool   `json:"contextMenuSupported"`
 	ContextMenuInstalled  bool   `json:"contextMenuInstalled"`
 	ContextMenuMode       string `json:"contextMenuMode,omitempty"`
@@ -57,16 +65,21 @@ type OnboardingState struct {
 
 // OnboardingApplyRequest holds the user's chosen first-run options.
 type OnboardingApplyRequest struct {
-	EnableAutostart bool `json:"enableAutostart"`
-	WatchDownloads  bool `json:"watchDownloads"`
+	EnableAutostart   bool `json:"enableAutostart"`
+	EnableContextMenu bool `json:"enableContextMenu"`
+	WatchDownloads    bool `json:"watchDownloads"`
+	WatchDesktop      bool `json:"watchDesktop"`
 }
 
 // OnboardingApplyResult reports what was applied and any non-fatal warnings.
 type OnboardingApplyResult struct {
 	Completed             bool     `json:"completed"`
 	AutostartApplied      bool     `json:"autostartApplied"`
+	ContextMenuApplied    bool     `json:"contextMenuApplied"`
 	DownloadsWatchApplied bool     `json:"downloadsWatchApplied"`
 	DownloadsNeedsApprove bool     `json:"downloadsNeedsApprove"`
+	DesktopWatchApplied   bool     `json:"desktopWatchApplied"`
+	DesktopNeedsApprove   bool     `json:"desktopNeedsApprove"`
 	Warnings              []string `json:"warnings,omitempty"`
 }
 
@@ -109,7 +122,9 @@ func (o *Onboarding) Status() (OnboardingState, error) {
 		return OnboardingState{}, err
 	}
 	downloads := strings.TrimSpace(settings.Downloads)
+	desktop := strings.TrimSpace(settings.Desktop)
 	watchExists := hasWatchForPath(watches.Policies, downloads)
+	desktopWatchExists := hasWatchForPath(watches.Policies, desktop)
 	existingUser := o.isExistingUser(settings, summary, watches.Policies)
 	shouldShow := o.forced || (!hasRecord && !existingUser)
 	if hasRecord && rec.Completed && !o.forced {
@@ -120,10 +135,14 @@ func (o *Onboarding) Status() (OnboardingState, error) {
 		Forced:                o.forced,
 		Completed:             hasRecord && rec.Completed,
 		DownloadsPath:         downloads,
+		DesktopPath:           desktop,
 		DefaultAutostart:      true,
+		DefaultContextMenu:    settings.Capabilities.ContextMenu,
 		DefaultWatchDownloads: downloads != "",
+		DefaultWatchDesktop:   false,
 		AutostartEnabled:      settings.Autostart,
 		DownloadsWatchExists:  watchExists,
+		DesktopWatchExists:    desktopWatchExists,
 		ContextMenuSupported:  settings.Capabilities.ContextMenu,
 		ContextMenuInstalled:  settings.ContextMenuInstalled,
 		ContextMenuMode:       string(settings.ContextMenuMode),
@@ -145,6 +164,26 @@ func (o *Onboarding) Complete(req OnboardingApplyRequest) (OnboardingApplyResult
 	if err != nil {
 		return OnboardingApplyResult{}, err
 	}
+	res := o.applyOnboardingChoices(req, settings, watches.Policies)
+	rec := onboardingRecord{
+		Version:        1,
+		Completed:      true,
+		Skipped:        false,
+		CompletedAt:    o.now().UTC(),
+		Autostart:      req.EnableAutostart,
+		ContextMenu:    req.EnableContextMenu,
+		WatchDownloads: req.WatchDownloads,
+		WatchDesktop:   req.WatchDesktop,
+	}
+	if err := o.writeRecord(rec); err != nil {
+		return res, err
+	}
+	o.forced = false
+	res.Completed = true
+	return res, nil
+}
+
+func (o *Onboarding) applyOnboardingChoices(req OnboardingApplyRequest, settings gui.Settings, policies []ledger.WatchPolicy) OnboardingApplyResult {
 	res := OnboardingApplyResult{}
 	if req.EnableAutostart && !settings.Autostart {
 		if warn := o.enableAutostart(); warn != "" {
@@ -153,29 +192,28 @@ func (o *Onboarding) Complete(req OnboardingApplyRequest) (OnboardingApplyResult
 			res.AutostartApplied = true
 		}
 	}
-	downloads := strings.TrimSpace(settings.Downloads)
-	if req.WatchDownloads && downloads != "" && !hasWatchForPath(watches.Policies, downloads) {
-		applied, pending, warn := o.watchDownloads(downloads)
-		res.DownloadsWatchApplied = applied
-		res.DownloadsNeedsApprove = pending
-		if warn != "" {
+	if req.EnableContextMenu && settings.Capabilities.ContextMenu && (!settings.ContextMenuInstalled || !settings.ContextMenuCurrent) {
+		if warn := o.enableContextMenu(); warn != "" {
 			res.Warnings = append(res.Warnings, warn)
+		} else {
+			res.ContextMenuApplied = true
 		}
 	}
-	rec := onboardingRecord{
-		Version:        1,
-		Completed:      true,
-		Skipped:        false,
-		CompletedAt:    o.now().UTC(),
-		Autostart:      req.EnableAutostart,
-		WatchDownloads: req.WatchDownloads,
+	res.DownloadsWatchApplied, res.DownloadsNeedsApprove = o.applyOnboardingWatch(req.WatchDownloads, settings.Downloads, "30d", policies, &res.Warnings)
+	res.DesktopWatchApplied, res.DesktopNeedsApprove = o.applyOnboardingWatch(req.WatchDesktop, settings.Desktop, "14d", policies, &res.Warnings)
+	return res
+}
+
+func (o *Onboarding) applyOnboardingWatch(enabled bool, rawPath, lifespan string, policies []ledger.WatchPolicy, warnings *[]string) (applied, needsApprove bool) {
+	path := strings.TrimSpace(rawPath)
+	if !enabled || path == "" || hasWatchForPath(policies, path) {
+		return false, false
 	}
-	if err := o.writeRecord(rec); err != nil {
-		return res, err
+	applied, needsApprove, warn := o.watchApproved(path, lifespan)
+	if warn != "" {
+		*warnings = append(*warnings, warn)
 	}
-	o.forced = false
-	res.Completed = true
-	return res, nil
+	return applied, needsApprove
 }
 
 // Skip dismisses onboarding without changing any system or folder settings.
@@ -210,8 +248,23 @@ func (o *Onboarding) enableAutostart() string {
 	return receipt.Error
 }
 
-func (o *Onboarding) watchDownloads(path string) (applied, needsApprove bool, warning string) {
-	reply, err := o.api.SetWatch(path, "30d", ledger.WatchFirstSeen)
+func (o *Onboarding) enableContextMenu() string {
+	plan, err := o.api.PlanContextMenu(true)
+	if err != nil {
+		return err.Error()
+	}
+	if len(plan.Changes) == 0 {
+		return ""
+	}
+	receipt, err := o.api.ApplyPlan(plan.ID)
+	if err != nil {
+		return err.Error()
+	}
+	return receipt.Error
+}
+
+func (o *Onboarding) watchApproved(path, lifespan string) (applied, needsApprove bool, warning string) {
+	reply, err := o.api.SetWatchApproved(path, lifespan, ledger.WatchFirstSeen)
 	if err != nil {
 		return false, false, err.Error()
 	}

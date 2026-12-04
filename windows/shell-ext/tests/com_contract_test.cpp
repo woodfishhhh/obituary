@@ -411,21 +411,23 @@ void TestDynamicBilingualMenusAndIcon(const std::wstring& dll_path) {
         EXPECT_EQ_WSTR(QueryTitle(bg_root.Get()), L"\u6587\u4EF6\u5893\u7891");
 
         const auto sel_subs = CollectSubCommands(sel_root.Get());
-        EXPECT_TRUE(sel_subs.size() == 6u);
+        EXPECT_TRUE(sel_subs.size() == 7u);
 
-        const std::wstring expected_sel_zh[6] = {
+        const std::wstring expected_sel_zh[7] = {
             L"\u8BBE\u5BFF\u547D \u00B7 1 \u5929",
             L"\u8BBE\u5BFF\u547D \u00B7 7 \u5929",
             L"\u8BBE\u5BFF\u547D \u00B7 30 \u5929",
             L"",
+            L"\u9976\u547D\uFF08\u6C38\u4E45\u4FDD\u7559\uFF09",
             L"\u73B0\u5728\u57CB\u6389\uFF08\u53EF\u6062\u590D\uFF09",
             L"\u590D\u6D3B\u6700\u8FD1\u4E0B\u846C\u7684",
         };
-        const GUID expected_sel_guids[6] = {
+        const GUID expected_sel_guids[7] = {
             kCmdGuidMark1d,
             kCmdGuidMark7d,
             kCmdGuidMark30d,
             kCmdGuidSeparator,
+            kCmdGuidSpare,
             kCmdGuidBury,
             kCmdGuidResurrect,
         };
@@ -477,11 +479,12 @@ void TestDynamicBilingualMenusAndIcon(const std::wstring& dll_path) {
         EXPECT_EQ_WSTR(QueryTitle(sel_root.Get()), L"FileTomb");
         EXPECT_EQ_WSTR(QueryTitle(bg_root.Get()), L"FileTomb");
 
-        const std::wstring expected_sel_en[6] = {
+        const std::wstring expected_sel_en[7] = {
             L"Expire in 1 day",
             L"Expire in 7 days",
             L"Expire in 30 days",
             L"",
+            L"Spare (Keep forever)",
             L"Bury now (recoverable)",
             L"Resurrect the most recent burial",
         };
@@ -519,7 +522,7 @@ void TestEnumeratorContract(const std::wstring& dll_path) {
 
         ComPtr<IEnumExplorerCommand> cloned;
         EXPECT_TRUE(SUCCEEDED(en->Clone(cloned.Put())) && cloned);
-        EXPECT_TRUE(en->Skip(3) == S_OK);
+        EXPECT_TRUE(en->Skip(4) == S_OK);
         EXPECT_TRUE(en->Skip(2) == S_FALSE);
 
         ULONG remaining = 0;
@@ -528,10 +531,10 @@ void TestEnumeratorContract(const std::wstring& dll_path) {
             ++remaining;
             one->Release();
         }
-        EXPECT_TRUE(remaining == 4u);
+        EXPECT_TRUE(remaining == 5u);
 
         EXPECT_TRUE(SUCCEEDED(en->Reset()));
-        EXPECT_TRUE(en->Skip(6) == S_OK);
+        EXPECT_TRUE(en->Skip(7) == S_OK);
     }
 
     EXPECT_TRUE(dll.can_unload_now() == S_OK);
@@ -595,6 +598,7 @@ void TestSitePropagationAndVirtualItems(const std::wstring& dll_path) {
         const auto sel_subs = CollectSubCommands(sel_root.Get());
         EXPECT_TRUE(SUCCEEDED(sel_subs[0]->GetState(virtual_items.Get(), FALSE, &state)) && state == ECS_HIDDEN);
         EXPECT_TRUE(SUCCEEDED(sel_subs[4]->GetState(virtual_items.Get(), FALSE, &state)) && state == ECS_HIDDEN);
+        EXPECT_TRUE(SUCCEEDED(sel_subs[5]->GetState(virtual_items.Get(), FALSE, &state)) && state == ECS_HIDDEN);
         EXPECT_TRUE(SUCCEEDED(sel_subs[0]->Invoke(virtual_items.Get(), nullptr)));
     }
 
@@ -639,6 +643,7 @@ void TestLauncherFormattingAndLargeEncoding() {
     EXPECT_TRUE(launcher::IsAllowedAction(L"1d"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"7d"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"30d"));
+    EXPECT_TRUE(launcher::IsAllowedAction(L"spare"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"bury"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"resurrect"));
     EXPECT_TRUE(launcher::IsAllowedAction(L"policy"));

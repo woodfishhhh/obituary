@@ -42,7 +42,21 @@ func (a *API) ShowInFolder(path string) error {
 
 // downloadsFolder is offered for folder policies when it exists.
 func downloadsFolder() string {
-	path, err := userdirs.Downloads()
+	return existingUserDir(userdirs.Downloads)
+}
+
+// desktopFolder is offered for folder policies when it exists.
+func desktopFolder() string {
+	return existingUserDir(userdirs.Desktop)
+}
+
+// screenshotsFolder is offered for folder policies when it exists.
+func screenshotsFolder() string {
+	return existingUserDir(userdirs.Screenshots)
+}
+
+func existingUserDir(resolve func() (string, error)) string {
+	path, err := resolve()
 	if err != nil {
 		return ""
 	}

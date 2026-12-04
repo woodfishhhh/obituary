@@ -50,8 +50,11 @@ type Settings struct {
 	Notifications             NotificationSettings        `json:"notifications"`
 	// Lifetime counts from the ledger; nil when it cannot be read.
 	Lifetime *Lifetime `json:"lifetime,omitempty"`
-	// Downloads is the user's Downloads folder, offered for folder policies.
-	Downloads string `json:"downloads,omitempty"`
+	// Downloads, Desktop and Screenshots are the user's common folders, offered
+	// for folder policies when present on disk.
+	Downloads   string `json:"downloads,omitempty"`
+	Desktop     string `json:"desktop,omitempty"`
+	Screenshots string `json:"screenshots,omitempty"`
 }
 
 // Lifetime is what FileTomb has cleared so far: everything it buried, and how
@@ -147,7 +150,7 @@ func (a *API) Settings() (Settings, error) {
 	}
 	paused, err := app.Paused(a.deps.Service.Store.Home)
 	graveCount, graveBytes, _ := a.deps.Service.GraveyardDiskUsage()
-	return Settings{Capabilities: platformCapabilities(), TrayIcon: cfg.UI.Tray, Taskbar: cfg.UI.Taskbar, StartMenu: start != "", DesktopShortcut: desktop != "", Lifetime: lifetime, Downloads: downloadsFolder(), Mode: cfg.Graveyard.Mode, RetentionDays: cfg.Graveyard.RetentionDays,
+	return Settings{Capabilities: platformCapabilities(), TrayIcon: cfg.UI.Tray, Taskbar: cfg.UI.Taskbar, StartMenu: start != "", DesktopShortcut: desktop != "", Lifetime: lifetime, Downloads: downloadsFolder(), Desktop: desktopFolder(), Screenshots: screenshotsFolder(), Mode: cfg.Graveyard.Mode, RetentionDays: cfg.Graveyard.RetentionDays,
 		GraveyardMaxSize: cfg.Graveyard.MaxSize, GraveyardMaxBytes: cfg.Graveyard.MaxBytes(), GraveCount: graveCount, GraveBytes: graveBytes,
 		Language: cfg.UI.Language, EffectiveLanguage: language,
 		ConfigPath: filepath.Join(a.deps.ConfigDir, "config.toml"), ContextMenuInstalled: menu.Installed,

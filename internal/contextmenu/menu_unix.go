@@ -269,7 +269,7 @@ type menuAction struct {
 	key i18n.Key
 }
 
-var menuActions = []menuAction{{"1d", i18n.OneDay}, {"7d", i18n.SevenDays}, {"30d", i18n.ThirtyDays}, {"bury", i18n.BuryNow}, {"resurrect", i18n.ResurrectLatest}, {"policy", i18n.FolderPolicy}}
+var menuActions = []menuAction{{"1d", i18n.OneDay}, {"7d", i18n.SevenDays}, {"30d", i18n.ThirtyDays}, {"spare", i18n.SpareForever}, {"bury", i18n.BuryNow}, {"resurrect", i18n.ResurrectLatest}, {"policy", i18n.FolderPolicy}}
 
 func (a menuAction) label(lang i18n.Language) string {
 	if strings.HasSuffix(a.id, "d") {

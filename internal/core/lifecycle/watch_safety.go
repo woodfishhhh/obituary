@@ -5,7 +5,22 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+
+	"github.com/woodfishhhh/obituary/internal/core/guard"
+	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
+
+func (s *Service) isDesktopWatch(p WatchPolicy) bool {
+	if s.Guard.IsDesktopDir(p.Path) {
+		return true
+	}
+	for _, alias := range p.Aliases {
+		if s.Guard.IsDesktopDir(alias) {
+			return true
+		}
+	}
+	return false
+}
 
 func (s *Service) watchGuard() Guard {
 	g := s.Guard
@@ -88,6 +103,12 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	}
 	if !sameWatchIdentity(parent, p.Identity) {
 		return &RefusedError{Path: path, Reason: "it left the watched folder"}
+	}
+	if pathutil.IsExplorerMetadata(filepath.Base(path)) || guard.IsSystemMetadata(filepath.Base(path)) {
+		return &RefusedError{Path: path, Reason: "system metadata is never buried automatically"}
+	}
+	if s.isDesktopWatch(p) && guard.IsDesktopShortcut(filepath.Base(path)) {
+		return &RefusedError{Path: path, Reason: "desktop shortcut is protected by default"}
 	}
 	return s.checkWatchExclusions(p, path, *it.Identity)
 }

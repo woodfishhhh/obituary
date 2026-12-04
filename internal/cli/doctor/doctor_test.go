@@ -105,8 +105,8 @@ func TestDoctorNewChecksJSONAndTextReadOnly(t *testing.T) {
 			lines = append(lines, line)
 		}
 	}
-	// The context-menu check includes 15 individual registration statuses.
-	if err != nil || len(lines) != 49 || calls != 2 {
+	// The context-menu check includes 18 individual registration statuses.
+	if err != nil || len(lines) != 52 || calls != 2 {
 		t.Fatalf("doctor text/probe count: %d lines, %d probes, %v: %s", len(lines), calls, err, out)
 	}
 	for _, name := range []string{"watch", "explorer", "gui", "registry-transactions", "tray-startup", "context-menu", "start-menu", "desktop", "tray-icon", "taskbar", "registration-identities", "podman", "nerdctl"} {

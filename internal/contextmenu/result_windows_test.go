@@ -16,7 +16,7 @@ import (
 
 func TestSelectionProcessesFiftyItemsWithOneNotification(t *testing.T) {
 	t.Setenv("OBIT_HOME", t.TempDir())
-	for _, action := range []string{"1d", "7d", "30d", "bury"} {
+	for _, action := range []string{"1d", "7d", "30d", "bury", "spare"} {
 		t.Run(action, func(t *testing.T) {
 			args := []string{`C:\obit.exe`, action}
 			for i := range 50 {
@@ -27,7 +27,9 @@ func TestSelectionProcessesFiftyItemsWithOneNotification(t *testing.T) {
 				path := args[calls+2]
 				calls++
 				want := []string{"bury", "--", path}
-				if action != "bury" {
+				if action == "spare" {
+					want = []string{"context-menu", "spare", "--", path}
+				} else if action != "bury" {
 					want = []string{"mark", "--", path, action}
 				}
 				if exe != args[0] || !reflect.DeepEqual(command, want) {
@@ -92,10 +94,18 @@ func TestSelectionSummariesLocalized(t *testing.T) {
 		{i18n.English, "7d", "Added 2 items to FileTomb; burial in 7 days; 1 failed."},
 		{i18n.Chinese, "bury", "已下葬 2 项，1 项失败。"},
 		{i18n.English, "bury", "Buried 2 items; 1 failed."},
+		{i18n.Chinese, "spare", "已饶命 2 项（不再自动清理），1 项失败。"},
+		{i18n.English, "spare", "Spared 2 items (kept forever); 1 failed."},
 	} {
 		if got := selectionSummary(tc.language, tc.action, 2, 1); got != tc.want {
 			t.Fatal(got)
 		}
+	}
+	if got := selectionSummary(i18n.Chinese, "spare", 3, 0); got != "已饶命 3 项：不再自动清理。" {
+		t.Fatal(got)
+	}
+	if got := selectionSummary(i18n.English, "spare", 3, 0); got != "Spared 3 items: will no longer be cleaned up automatically." {
+		t.Fatal(got)
 	}
 }
 

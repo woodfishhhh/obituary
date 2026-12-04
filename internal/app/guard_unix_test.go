@@ -37,14 +37,21 @@ func TestPOSIXGuardProtectsSystemAndHome(t *testing.T) {
 	}
 	t.Setenv("OBIT_USER_HOME", user)
 	downloads := filepath.Join(user, "Downloads")
-	if err := os.Mkdir(downloads, 0700); err != nil {
-		t.Fatal(err)
+	desktop := filepath.Join(user, "Desktop")
+	screenshots := filepath.Join(user, "Pictures", "Screenshots")
+	for _, p := range []string{downloads, desktop, screenshots} {
+		if err := os.MkdirAll(p, 0700); err != nil {
+			t.Fatal(err)
+		}
 	}
 	g := Guard(filepath.Join(dir, "data"))
-	for _, path := range []string{"/", "/etc", user, downloads} {
+	for _, path := range []string{"/", "/etc", user, downloads, desktop, screenshots} {
 		if err := g.Check(path, true); err == nil {
 			t.Fatalf("protected directory accepted: %s", path)
 		}
+	}
+	if !g.IsDesktopDir(desktop) {
+		t.Fatalf("expected Desktop to be in DesktopDirs: %s", desktop)
 	}
 	path := filepath.Join(dir, "scratch")
 	if err := os.WriteFile(path, nil, 0o600); err != nil {

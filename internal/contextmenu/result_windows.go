@@ -51,6 +51,12 @@ func selectionSummary(language i18n.Language, action string, completed, failed i
 	if action == "bury" {
 		return fmt.Sprintf(language.Text(i18n.MenuBuried), completed, failed)
 	}
+	if action == "spare" {
+		if failed == 0 {
+			return fmt.Sprintf(language.Text(i18n.MenuSparedClean), completed)
+		}
+		return fmt.Sprintf(language.Text(i18n.MenuSpared), completed, failed)
+	}
 	duration := map[string]i18n.Key{"1h": i18n.OneHour, "1d": i18n.OneDay, "7d": i18n.SevenDays, "30d": i18n.ThirtyDays}[action]
 	return fmt.Sprintf(language.Text(i18n.MenuMarked), completed, language.Text(duration), failed)
 }

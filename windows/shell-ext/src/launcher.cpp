@@ -213,8 +213,8 @@ bool CreateStdinPipe(UniqueHandle* read_pipe, UniqueHandle* write_pipe, DWORD* o
 }  // namespace
 
 bool IsAllowedAction(std::wstring_view action) noexcept {
-    return action == L"1d" || action == L"7d" || action == L"30d" || action == L"bury" ||
-           action == L"resurrect" || action == L"policy";
+    return action == L"1d" || action == L"7d" || action == L"30d" || action == L"spare" ||
+           action == L"bury" || action == L"resurrect" || action == L"policy";
 }
 
 WideStr QuoteWindowsArg(std::wstring_view arg) noexcept {

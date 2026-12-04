@@ -708,3 +708,32 @@ func TestGUIRefreshesMaxSizeAndApprovesOversizedAfterLimitRaise(t *testing.T) {
 		t.Fatalf("API.Bury must enforce refreshed config.toml max_size: %+v %v", reply, err)
 	}
 }
+
+func TestSetWatchApprovedAndUpdateWatchInPlace(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "desktop")
+	write(t, filepath.Join(folder, "note.txt"), "hello")
+
+	reply, err := a.SetWatchApproved(folder, "14d", "")
+	if err != nil || reply.Error != "" || !ledger.ExplicitlyApproved(reply.Policy) {
+		t.Fatalf("SetWatchApproved: %+v %v", reply, err)
+	}
+	proposals, err := a.Proposals()
+	if err != nil || len(proposals.Proposals) != 0 {
+		t.Fatalf("SetWatchApproved must not create pending proposal: %+v %v", proposals, err)
+	}
+	items, err := a.Upcoming("")
+	if err != nil || len(items.Items) != 1 {
+		t.Fatalf("SetWatchApproved must immediately reconcile child: %+v %v", items, err)
+	}
+
+	edited, err := a.UpdateWatch(reply.Policy.ID, "7d", ledger.WatchModified)
+	if err != nil || edited.Error != "" || edited.Policy.ID != reply.Policy.ID || edited.Policy.Lifespan != "7d" || edited.Policy.Age != ledger.WatchModified || !ledger.ExplicitlyApproved(edited.Policy) {
+		t.Fatalf("UpdateWatch: %+v %v", edited, err)
+	}
+
+	bad, err := a.UpdateWatch(reply.Policy.ID, "invalid", ledger.WatchFirstSeen)
+	if err == nil && bad.Error == "" {
+		t.Fatal("UpdateWatch accepted invalid lifespan")
+	}
+}

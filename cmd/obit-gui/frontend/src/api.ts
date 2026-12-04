@@ -36,10 +36,14 @@ export function onboardingApi(): OnboardingApi | null {
           forced: true,
           completed: done,
           downloadsPath: "C:\\Users\\me\\Downloads",
+          desktopPath: "C:\\Users\\me\\Desktop",
           defaultAutostart: true,
+          defaultContextMenu: true,
           defaultWatchDownloads: true,
+          defaultWatchDesktop: false,
           autostartEnabled: false,
           downloadsWatchExists: false,
+          desktopWatchExists: false,
           contextMenuSupported: true,
           contextMenuInstalled: false,
           contextMenuMode: "none",
@@ -53,8 +57,11 @@ export function onboardingApi(): OnboardingApi | null {
         return {
           completed: true,
           autostartApplied: req.enableAutostart,
+          contextMenuApplied: req.enableContextMenu,
           downloadsWatchApplied: req.watchDownloads,
-          downloadsNeedsApprove: req.watchDownloads,
+          downloadsNeedsApprove: false,
+          desktopWatchApplied: req.watchDesktop,
+          desktopNeedsApprove: false,
         };
       },
       async Skip() {

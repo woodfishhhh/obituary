@@ -121,3 +121,68 @@ func TestWatchMovedChildUnicodeSiblingIsOutsidePolicy(t *testing.T) {
 		t.Fatalf("Unicode sibling outside policy buried: %+v", out)
 	}
 }
+
+func TestWatchDesktopProtectsShortcutsMetadataAndLinks(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = auto.Owner
+	desktop := filepath.Join(f.dir, "Desktop")
+	if err := os.MkdirAll(desktop, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Guard.Keep = append(f.svc.Guard.Keep, desktop)
+	f.svc.Guard.WatchAllowed = append(f.svc.Guard.WatchAllowed, desktop)
+	f.svc.Guard.DesktopDirs = append(f.svc.Guard.DesktopDirs, desktop)
+
+	// Desktop container itself stays protected from explicit burial / mark.
+	if err := f.svc.Guard.Check(desktop, true); err == nil {
+		t.Fatal("Desktop container itself was not protected by Guard.Check")
+	}
+
+	p, err := f.svc.SetWatch(desktop, "1h", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatalf("SetWatch on Desktop failed: %v", err)
+	}
+	approveWatch(t, f.svc)
+
+	ordinary := f.file("Desktop/scratch.txt")
+	if err := f.svc.RegisterWatchChild(p, ordinary); err != nil {
+		t.Fatalf("ordinary Desktop file refused: %v", err)
+	}
+	if len(f.items()) != 1 {
+		t.Fatalf("expected 1 tracked Desktop file, got %d", len(f.items()))
+	}
+
+	protectedNames := []string{
+		"Chrome.lnk", "App.LNK", "Docs.url", "Code.desktop", "Tool.appref-ms",
+		"desktop.ini", ".DS_Store", "Thumbs.db",
+	}
+	for _, name := range protectedNames {
+		target := f.file(filepath.Join("Desktop", name))
+		if err := f.svc.RegisterWatchChild(p, target); err == nil {
+			t.Fatalf("protected Desktop entry %q was registered", name)
+		}
+	}
+	if len(f.items()) != 1 {
+		t.Fatalf("protected Desktop entries entered ledger: %+v", f.items())
+	}
+
+	// Defense in depth: even if a tracked Desktop file is renamed to .lnk before expiry,
+	// sweep refuses to bury it.
+	renamedShortcut := filepath.Join(desktop, "turned-into.lnk")
+	if err := os.Rename(ordinary, renamedShortcut); err != nil {
+		t.Fatal(err)
+	}
+	out := f.sweepAt(2 * time.Hour)
+	if !exists(renamedShortcut) || len(f.burials()) != 0 || len(out) != 1 || out[0].Action != core.ActionRefused {
+		t.Fatalf("Desktop shortcut buried on sweep: exists=%t burials=%d out=%+v", exists(renamedShortcut), len(f.burials()), out)
+	}
+
+	// Symlink pointing outside Desktop must never be registered.
+	outside := f.file("outside/secret.txt")
+	linkPath := filepath.Join(desktop, "escape.txt")
+	if err := os.Symlink(outside, linkPath); err == nil {
+		if err := f.svc.RegisterWatchChild(p, linkPath); err == nil {
+			t.Fatal("symlink inside Desktop was registered")
+		}
+	}
+}

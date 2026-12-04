@@ -21,7 +21,7 @@ func TestContextMenuInstallUpdateUninstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, err := Plan(reg, exe, false)
-	if err != nil || len(plan) != 13 {
+	if err != nil || len(plan) != 16 {
 		t.Fatalf("plan: %d %v", len(plan), err)
 	}
 	if st, err := Inspect(reg, exe); err != nil || st.Installed {
@@ -67,6 +67,10 @@ func TestContextMenuInstallUpdateUninstall(t *testing.T) {
 		if err != nil || bury[""]["MultiSelectModel"] != "Player" || bury["DropTarget"]["CLSID"] != dropClasses["bury"] || bury[""]["MUIVerb"] != config.UILanguage().Text(i18n.BuryNow) || !strings.HasSuffix(bury[""]["Icon"], `obitd.exe,-3`) {
 			t.Fatal(bury, err)
 		}
+		spare, err := reg.ReadTree(assoc + `\shell\FileTomb.Spare`)
+		if err != nil || spare[""]["MultiSelectModel"] != "Player" || spare["DropTarget"]["CLSID"] != dropClasses["spare"] || spare[""]["MUIVerb"] != config.UILanguage().Text(i18n.SpareForever) || !strings.HasSuffix(spare[""]["Icon"], `obitd.exe,-3`) {
+			t.Fatal(spare, err)
+		}
 	}
 	background, err := reg.ReadTree(`Directory\Background\shell\FileTomb.Policy`)
 	if err != nil {
@@ -110,23 +114,23 @@ func TestContextMenuLanguageLabels(t *testing.T) {
 	exe := `C:\obit\obit.exe`
 	var originalCommand string
 	for _, tc := range []struct {
-		language                    i18n.Language
-		mark, restore, policy, name string
-		durations                   []string
+		language                           i18n.Language
+		mark, spare, restore, policy, name string
+		durations                          []string
 	}{
-		{i18n.Chinese, "放进文件墓碑", "复活最近下葬的", "设置文件夹策略", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
-		{i18n.English, "Add to FileTomb", "Resurrect the most recent burial", "Set folder policy", "FileTomb", []string{"1 day", "7 days", "30 days"}},
+		{i18n.Chinese, "放进文件墓碑", "饶命（永久保留）", "复活最近下葬的", "设置文件夹策略", "文件墓碑 FileTomb", []string{"1 天", "7 天", "30 天"}},
+		{i18n.English, "Add to FileTomb", "Spare (Keep forever)", "Resurrect the most recent burial", "Set folder policy", "FileTomb", []string{"1 day", "7 days", "30 days"}},
 	} {
 		before := reg.calls
 		plan, err := PlanLanguage(reg, exe, false, tc.language)
-		if err != nil || len(plan) != 13 || reg.calls != before {
+		if err != nil || len(plan) != 16 || reg.calls != before {
 			t.Fatalf("preview: %+v %v", plan, err)
 		}
 		if err := Apply(reg, plan); err != nil {
 			t.Fatal(err)
 		}
 		for _, association := range []string{"*", "Directory"} {
-			if reg.trees[association+`\shell\FileTomb.Mark`][""]["MUIVerb"] != tc.mark || reg.trees[association+`\shell\FileTomb.Resurrect`][""]["MUIVerb"] != tc.restore {
+			if reg.trees[association+`\shell\FileTomb.Mark`][""]["MUIVerb"] != tc.mark || reg.trees[association+`\shell\FileTomb.Spare`][""]["MUIVerb"] != tc.spare || reg.trees[association+`\shell\FileTomb.Resurrect`][""]["MUIVerb"] != tc.restore {
 				t.Fatalf("%s labels differ", association)
 			}
 		}

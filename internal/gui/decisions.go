@@ -271,6 +271,37 @@ func (a *API) SetWatch(path, lifespan, age string) (WatchReply, error) {
 	return WatchReply{Policy: policy, Error: errorText(err)}, nil
 }
 
+// SetWatchApproved activates a folder policy in one step after explicit user
+// confirmation in onboarding or Settings preset cards, then reconciles children.
+func (a *API) SetWatchApproved(path, lifespan, age string) (WatchReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if age == "" {
+		age = ledger.WatchFirstSeen
+	}
+	policy, err := a.deps.Service.SetWatchApproved(path, lifespan, age)
+	if err != nil && !ledger.OnlyAuditErrors(err) {
+		return WatchReply{Policy: policy, Error: errorText(err)}, nil
+	}
+	reconcileErr := watch.Reconcile(a.deps.Service)
+	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+}
+
+// UpdateWatch updates an existing folder policy's lifespan and age basis in place.
+func (a *API) UpdateWatch(id int64, lifespan, age string) (WatchReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if age == "" {
+		age = ledger.WatchFirstSeen
+	}
+	policy, err := a.deps.Service.UpdateWatch(id, lifespan, age)
+	if err != nil && !ledger.OnlyAuditErrors(err) {
+		return WatchReply{Policy: policy, Error: errorText(err)}, nil
+	}
+	reconcileErr := watch.Reconcile(a.deps.Service)
+	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+}
+
 func (a *API) RemoveWatch(path string) (Receipt, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

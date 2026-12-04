@@ -14,7 +14,7 @@ import (
 
 func NewCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "context-menu <resurrect|policy> [path]...", Hidden: true, Args: cobra.MinimumNArgs(1),
+		Use: "context-menu <resurrect|policy|spare> [path]...", Hidden: true, Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch args[0] {
 			case "policy":
@@ -22,6 +22,11 @@ func NewCmd() *cobra.Command {
 					return errors.New(cmdutil.Text("cli.context_menu.policy_requires_path"))
 				}
 				return proposePolicies(cmd, args[1:])
+			case "spare":
+				if len(args) < 2 {
+					return errors.New(cmdutil.Text("cli.context_menu.spare_requires_path"))
+				}
+				return spareSelection(cmd, args[1:])
 			case "resurrect":
 				return resurrectLatest(cmd)
 			default:
@@ -52,6 +57,35 @@ func proposePolicies(cmd *cobra.Command, paths []string) error {
 				fmt.Fprintf(cmd.OutOrStdout(), cmdutil.Text("cli.watch.proposed"), proposal.ID)
 			}
 		}
+	}
+	return nil
+}
+
+func spareSelection(cmd *cobra.Command, paths []string) error {
+	svc, err := cmdutil.Open()
+	if err != nil {
+		return err
+	}
+	svc = svc.WithContext(cmd.Context())
+	results, err := svc.SparePaths(paths)
+	if err := cmdutil.Committed(err); err != nil {
+		return err
+	}
+	for _, r := range results {
+		if r.Error != "" {
+			fmt.Fprintln(cmd.ErrOrStderr(), cmdutil.Text("cli.error_prefix"), cmdutil.ReferenceText(cmdutil.Localizer(), r.Err, r.Error))
+		} else if r.Action == ledger.ActionCanceled && r.Item != nil {
+			fmt.Fprintf(cmd.OutOrStdout(), cmdutil.Text("cli.context_menu.spared"), r.Item.ID, r.Item.Path)
+		} else {
+			path := r.Ref
+			if r.Item != nil && r.Item.Path != "" {
+				path = r.Item.Path
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), cmdutil.Text("cli.context_menu.spared_untracked"), path)
+		}
+	}
+	if lifecycle.Failed(results) {
+		return cmdutil.ErrReported
 	}
 	return nil
 }

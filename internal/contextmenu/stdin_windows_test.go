@@ -92,6 +92,28 @@ func TestRunFromStdinHandlesSpecialCharsAndLargeSelections(t *testing.T) {
 		}
 	})
 
+	t.Run("spare_via_stdin", func(t *testing.T) {
+		var seen []string
+		execFn := func(_ string, cmd []string) ([]byte, error) {
+			if len(cmd) != 4 || cmd[0] != "context-menu" || cmd[1] != "spare" || cmd[2] != "--" {
+				t.Fatalf("unexpected spare cmd: %q", cmd)
+			}
+			seen = append(seen, cmd[3])
+			return []byte("spared"), nil
+		}
+		var title, msg string
+		notifyFn := func(gotTitle, gotMsg string) error {
+			title, msg = gotTitle, gotMsg
+			return nil
+		}
+		if err := RunFromStdin([]string{exe, "spare"}, strings.NewReader("C:\\tmp\\keep.txt\x00C:\\tmp\\keep2.txt\x00"), execFn, notifyFn); err != nil {
+			t.Fatalf("RunFromStdin spare: %v", err)
+		}
+		if len(seen) != 2 || title != "文件墓碑：操作完成" || !strings.Contains(msg, "已饶命 2 项：不再自动清理。") {
+			t.Fatalf("spare stdin mismatch: seen=%q title=%q msg=%q", seen, title, msg)
+		}
+	})
+
 	t.Run("resurrect_allows_empty_stdin", func(t *testing.T) {
 		called := false
 		execFn := func(_ string, cmd []string) ([]byte, error) {

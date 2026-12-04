@@ -60,8 +60,11 @@ const (
 	StartPodman
 	StartNerdctl
 	BuryNow
+	SpareForever
 	MenuMarked
 	MenuBuried
+	MenuSpared
+	MenuSparedClean
 	MenuResultDetails
 	MenuSelectionHandler
 	ExplorerBurialLabel

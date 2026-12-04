@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
 
@@ -17,6 +18,12 @@ import (
 func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 	if pathutil.IsExplorerMetadata(filepath.Base(path)) {
 		return &RefusedError{Path: path, Reason: "Explorer label infrastructure is never registered automatically"}
+	}
+	if guard.IsSystemMetadata(filepath.Base(path)) {
+		return &RefusedError{Path: path, Reason: "system metadata is never registered automatically"}
+	}
+	if s.isDesktopWatch(policy) && guard.IsDesktopShortcut(filepath.Base(path)) {
+		return &RefusedError{Path: path, Reason: "desktop shortcut is protected by default"}
 	}
 	if watchDownload(path) {
 		return nil

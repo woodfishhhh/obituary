@@ -49,7 +49,7 @@ func menuCommand(args []string) ([]string, error) {
 	case "1h", "1d", "7d", "30d":
 		command := append([]string{"mark", "--"}, args[2:]...)
 		return append(command, args[1]), nil
-	case "resurrect", "policy":
+	case "resurrect", "policy", "spare":
 		return append([]string{"context-menu", args[1], "--"}, args[2:]...), nil
 	case "bury":
 		return append([]string{"bury", "--"}, args[2:]...), nil

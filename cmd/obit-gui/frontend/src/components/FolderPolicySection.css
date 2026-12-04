@@ -1,0 +1,181 @@
+/* FolderPolicySection: presets grid & inline policy duration editing.
+   Uses --radius / --radius-sm so squircle-corners.mjs applies Apple continuous corners. */
+
+.fp-presets-label {
+  margin: 0 0 8px;
+  font-size: 0.88em;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.fp-presets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.fp-preset {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  transition: border-color 140ms, background-color 140ms;
+}
+
+.fp-preset.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--panel));
+}
+
+.fp-preset.missing {
+  opacity: 0.72;
+}
+
+.fp-preset-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fp-preset-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.fp-preset-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.fp-preset-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fp-preset-title b {
+  font-size: 0.96em;
+  font-weight: 700;
+}
+
+.fp-preset-desc {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.86em;
+  line-height: 1.5;
+}
+
+.fp-preset-path {
+  display: block;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font: 11px/1.5 var(--mono);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-preset-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.fp-policy-item {
+  border-top: 1px solid var(--line);
+}
+
+.fp-policy-item:first-child {
+  border-top: 0;
+}
+
+.fp-policy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: var(--row) 16px;
+  transition: background-color 100ms;
+}
+
+.fp-policy-row:hover {
+  background: var(--hover);
+}
+
+.fp-policy-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fp-policy-path .name-sub {
+  min-width: 0;
+}
+
+.fp-policy-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fp-edit-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px dashed var(--line);
+  background: var(--panel-2);
+}
+
+.fp-quick-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fp-chip {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms, color 120ms;
+}
+
+.fp-chip:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.fp-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}

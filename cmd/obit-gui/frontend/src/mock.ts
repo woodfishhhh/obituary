@@ -124,7 +124,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   // language; the browser's language stands in for it here.
   const windowsLanguage = () => (navigator.language.toLowerCase().startsWith("zh") ? "zh-CN" : "en");
   const menuVariant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("menu") ?? "";
-  const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
+  const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, desktop: DL.replace("Downloads", "Desktop"), screenshots: DL.replace("Downloads", "Pictures\\Screenshots"), trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
     lifetime: scenario === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
     notifications: { enabled: true, upcomingDigest: true, attentionAlerts: true, spaceMilestones: true, spaceMilestoneMb: 500 } };
   const watches: WatchPolicy[] = scenario === "empty" ? [] : [{ id: 3, path: DL, lifespan: "2w", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1 }];
@@ -299,6 +299,21 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       const policy = { id: old?.id ?? watches.length + 10, path, lifespan, age, createdAt: old?.createdAt ?? new Date().toISOString(), consent: "pending", rev: (old?.rev ?? 0) + 1, approvedRev: old?.approvedRev };
       if (old) Object.assign(old, policy); else watches.push(policy);
       return wait({ policy });
+    },
+    SetWatchApproved: (path, lifespan, age) => {
+      const old = watches.find((w) => w.path.toLowerCase() === path.toLowerCase());
+      const rev = (old?.rev ?? 0) + 1;
+      const policy = { id: old?.id ?? watches.length + 10, path, lifespan, age: age || "first-seen", createdAt: old?.createdAt ?? new Date().toISOString(), consent: "approved", rev, approvedRev: rev };
+      if (old) Object.assign(old, policy); else watches.push(policy);
+      return wait({ policy });
+    },
+    UpdateWatch: (id, lifespan, age) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ policy: { id, path: "", lifespan, age, createdAt: new Date().toISOString() }, error: `no folder policy #${id}` });
+      const rev = (old.rev ?? 0) + 1;
+      const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
+      Object.assign(old, { lifespan, age: age || old.age, rev, approvedRev: approved ? rev : 0 });
+      return wait({ policy: { ...old } });
     },
     PickFolder: () => wait(DL.replace("Downloads", "Videos\\Captures")),
     ShowInFolder: () => wait(undefined),

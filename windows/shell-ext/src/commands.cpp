@@ -31,11 +31,12 @@ struct CommandSpec {
     bool is_background;
 };
 
-constexpr std::array<CommandSpec, 6> kSelectionSpecs = {{
+constexpr std::array<CommandSpec, 7> kSelectionSpecs = {{
     {kCmdGuidMark1d, i18n::TextId::kExpire1d, L"1d", false, false},
     {kCmdGuidMark7d, i18n::TextId::kExpire7d, L"7d", false, false},
     {kCmdGuidMark30d, i18n::TextId::kExpire30d, L"30d", false, false},
     {kCmdGuidSeparator, i18n::TextId::kRootTitle, L"", true, false},
+    {kCmdGuidSpare, i18n::TextId::kSpareForever, L"spare", false, false},
     {kCmdGuidBury, i18n::TextId::kBuryNow, L"bury", false, false},
     {kCmdGuidResurrect, i18n::TextId::kResurrectLatest, L"resurrect", false, false},
 }};

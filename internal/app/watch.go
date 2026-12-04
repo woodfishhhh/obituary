@@ -7,6 +7,7 @@ import (
 
 	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/userdirs"
 	"github.com/woodfishhhh/obituary/internal/watch"
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
@@ -33,11 +34,34 @@ func startFolderWatch(svc *lifecycle.Service, logger *log.Logger) func() {
 	}
 }
 
-func allowDownloads(g guard.Guard, paths []string) guard.Guard {
-	for _, path := range paths {
+func appendUserWatchDirs(keep, watchAllowed, desktopDirs []string) ([]string, []string, []string) {
+	if path, err := userdirs.Downloads(); err == nil && path != "" {
+		keep = append(keep, path)
+		watchAllowed = append(watchAllowed, path)
+	}
+	if path, err := userdirs.Desktop(); err == nil && path != "" {
+		keep = append(keep, path)
+		watchAllowed = append(watchAllowed, path)
+		desktopDirs = append(desktopDirs, path)
+	}
+	if path, err := userdirs.Screenshots(); err == nil && path != "" {
+		keep = append(keep, path)
+		watchAllowed = append(watchAllowed, path)
+	}
+	return keep, watchAllowed, desktopDirs
+}
+
+func allowWatchContainers(g guard.Guard, watchAllowed, desktopDirs []string) guard.Guard {
+	for _, path := range watchAllowed {
 		g.WatchAllowed = append(g.WatchAllowed, path)
 		if real, err := winfs.Canonical(path); err == nil {
 			g.WatchAllowed = append(g.WatchAllowed, real)
+		}
+	}
+	for _, path := range desktopDirs {
+		g.DesktopDirs = append(g.DesktopDirs, path)
+		if real, err := winfs.Canonical(path); err == nil {
+			g.DesktopDirs = append(g.DesktopDirs, real)
 		}
 	}
 	return g

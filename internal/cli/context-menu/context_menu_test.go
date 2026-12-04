@@ -111,3 +111,29 @@ func TestMenuLatestRejectsPendingRecovery(t *testing.T) {
 		t.Fatal(ref, err)
 	}
 }
+
+func TestMenuSpareTrackedAndUntrackedFiles(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	tracked := filepath.Join(root, "tracked.txt")
+	untracked := filepath.Join(root, "untracked.txt")
+	clitest.WriteFixture(t, tracked, "tracked")
+	clitest.WriteFixture(t, untracked, "untracked")
+
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := svc.Add([]string{tracked}, lifecycle.AddOptions{ExpiresAt: time.Now().Add(time.Hour)}); err != nil || lifecycle.Failed(rows) {
+		t.Fatalf("add: %+v %v", rows, err)
+	}
+
+	out, stderr, err := clitest.Execute(t, NewCmd(), "spare", tracked, untracked)
+	if err != nil || stderr != "" || !strings.Contains(out, "tracked.txt") || !strings.Contains(out, "untracked.txt") {
+		t.Fatalf("context-menu spare failed: out=%q stderr=%q err=%v", out, stderr, err)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Items) != 0 {
+		t.Fatalf("expected tracked item removed: %+v %v", st.Items, err)
+	}
+}

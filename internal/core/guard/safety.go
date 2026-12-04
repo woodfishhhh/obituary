@@ -19,9 +19,13 @@ import (
 type Guard struct {
 	// Keep holds locations that must survive: they and every ancestor are refused.
 	Keep []string
-	// WatchAllowed permits a folder policy on a protected container (Downloads).
-	// It never exempts the container itself from Check or any system exclusion.
+	// WatchAllowed permits a folder policy on a protected container
+	// (Downloads, Desktop, Screenshots). It never exempts the container itself
+	// from Check or any system exclusion.
 	WatchAllowed []string
+	// DesktopDirs holds Desktop containers whose folder policies automatically
+	// exempt shortcut files (.lnk, .url, .desktop, .appref-ms).
+	DesktopDirs []string
 	// System holds trees that are refused together with everything inside them.
 	System []string
 	// Exempt holds folders inside a System tree whose contents may still be
@@ -83,7 +87,7 @@ func (g Guard) WithCanonical(canonical func(string) (string, error)) Guard {
 		}
 		return out
 	}
-	g.Keep, g.System, g.Exempt, g.Canonical = expand(g.Keep), expand(g.System), expand(g.Exempt), canonical
+	g.Keep, g.System, g.Exempt, g.DesktopDirs, g.Canonical = expand(g.Keep), expand(g.System), expand(g.Exempt), expand(g.DesktopDirs), canonical
 	return g
 }
 
