@@ -10,7 +10,7 @@ import (
 )
 
 func TestTrayLaunchdContentAndOwnership(t *testing.T) {
-	data, err := trayLaunchdContent("/Applications/Obituary.app/Contents/MacOS/obitd", "/tmp/data <x>", "/tmp/config")
+	data, err := trayLaunchdContent("/Applications/FileTomb.app/Contents/Helpers/FileTomb Menu.app/Contents/MacOS/obitd", "/tmp/data <x>", "/tmp/config")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,10 +30,12 @@ func TestTrayLaunchdContentAndOwnership(t *testing.T) {
 	}
 }
 
-func TestTrayAutostartPlanPreviewDoesNotWrite(t *testing.T) {
+func TestTrayAutostartPlanPreviewAndLegacyMigration(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("OBIT_USER_HOME", root)
-	plan, err := PlanAutostart(nil, "/Applications/Obituary.app/Contents/MacOS/obitd", filepath.Join(root, "data"), filepath.Join(root, "config"), true)
+	home := filepath.Join(root, "data")
+	cfg := filepath.Join(root, "config")
+	plan, err := PlanAutostart(nil, "/Applications/FileTomb.app/Contents/Helpers/FileTomb Menu.app/Contents/MacOS/obitd", home, cfg, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,5 +44,20 @@ func TestTrayAutostartPlanPreviewDoesNotWrite(t *testing.T) {
 	}
 	if _, err := os.Stat(plan.Name); !os.IsNotExist(err) {
 		t.Fatalf("preview wrote %s: %v", plan.Name, err)
+	}
+	// Existing plist from legacy Obituary.app for the same home/config migrates cleanly.
+	legacy, err := trayLaunchdContent("/Applications/Obituary.app/Contents/Helpers/Obituary Menu.app/Contents/MacOS/obitd", home, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(plan.Name), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(plan.Name, legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := PlanAutostart(nil, "/Applications/FileTomb.app/Contents/Helpers/FileTomb Menu.app/Contents/MacOS/obitd", home, cfg, true)
+	if err != nil || !migrated.Pending() || !strings.Contains(migrated.After, "FileTomb.app") {
+		t.Fatalf("migration plan=%+v err=%v", migrated, err)
 	}
 }

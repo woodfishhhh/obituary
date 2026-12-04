@@ -88,7 +88,7 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
     };
   }
   if (os === "macos") {
-    const dmg = findAsset(assets, [/darwin_universal\.dmg$/i, /\.dmg$/i]);
+    const dmg = findAsset(assets, [/^FileTomb-.*darwin-universal\.dmg$/i, /darwin_universal\.dmg$/i, /\.dmg$/i]);
     const armTar = findAsset(assets, [/darwin_arm64\.tar\.gz$/i]);
     if (dmg) {
       return {

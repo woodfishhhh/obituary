@@ -39,6 +39,8 @@ verify() (
   if [[ -e ${prefix}linux_amd64.deb ]]; then archives+=("${prefix}linux_amd64.deb"); fi
   if [[ -e ${prefix}darwin_universal.app.zip ]]; then archives+=("${prefix}darwin_universal.app.zip"); fi
   if [[ -e ${prefix}darwin_universal.dmg ]]; then archives+=("${prefix}darwin_universal.dmg"); fi
+  local mac_dmg="FileTomb-${1#v}-darwin-universal.dmg"
+  if [[ -e $mac_dmg ]]; then archives+=("$mac_dmg"); fi
   local win_setup="FileTomb-Setup-${1#v}-windows-amd64.exe"
   if [[ -e $win_setup ]]; then archives+=("$win_setup"); fi
   regular_files . "${archives[@]}" install.sh install.ps1 checksums.txt release.json latest-tag transport.sha256
@@ -58,8 +60,10 @@ publish() (
   work=$(mktemp -d -- "${input%/*}/.publish.XXXXXX")
   trap 'rm -rf -- "$work"' EXIT
   mkdir -- "$work/files"
+  local mac_dmg="FileTomb-${tag#v}-darwin-universal.dmg"
   local win_setup="FileTomb-Setup-${tag#v}-windows-amd64.exe"
   local copy_files=("$input"/obituary_* "$input"/install.{sh,ps1} "$input/checksums.txt")
+  if [[ -f $input/$mac_dmg ]]; then copy_files+=("$input/$mac_dmg"); fi
   if [[ -f $input/$win_setup ]]; then copy_files+=("$input/$win_setup"); fi
   install -m 644 -- "${copy_files[@]}" "$work/files/"
   if [[ -e $dest || -L $dest ]]; then

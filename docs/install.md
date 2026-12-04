@@ -10,12 +10,12 @@
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 怎么装 | 双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
+| 怎么装 | 双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | 通用 DMG `FileTomb-<版本>-darwin-universal.dmg`（内含 `FileTomb.app`）、Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
 | 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
 | 托盘、小窗口、开始菜单和桌面快捷方式 | 有 | macOS 通用 DMG 提供小窗口和菜单栏托盘 | Ubuntu 24.04 amd64 桌面包（`.deb`）提供小窗口和托盘；其他发行版用命令行 |
 | 文件管理器里的右键菜单和下葬日期 | 资源管理器（Win11 开发者模式免 UAC 一级顶层菜单；未开自动降级经典菜单） | Finder：快速操作、日期标签 | Nautilus：脚本 · Dolphin：菜单、日期标签 |
-| 回收站模式 | 有 | 只用墓地 | 有 |
+| 回收站模式 | 有 | 有（系统废纸篓） | 有 |
 
 桌面版启用监督后，托盘常驻进程在到期时处理，另有独立任务每小时兜底一次。无托盘版本仍每 5 分钟检查一次。
 
@@ -101,7 +101,7 @@ obit doctor              # 简短结论，每个方面一行；完整明细存�
 
 1.x（Obituary）老用户可直接通过 `obit update --apply`、小窗口「设置 → 关于与更新」或原包管理器渠道无缝升级到 `v2.0.0`：所有账本、墓地、配置与 CLI 命令 100% 沿用，重新运行 `obit init` 或在小窗口里刷新菜单/快捷方式时会自动清理旧快捷方式和旧 `Obituary.*` 右键菜单，避免新旧重复。
 
-有新版时，在 Windows 小窗口的「设置 → 关于与更新」点击安装。文件墓碑会关闭窗口和正在运行的托盘，通过原安装渠道升级，然后尝试恢复托盘并重新打开窗口。支持 Scoop、WinGet、Homebrew（macOS）和文件墓碑安装脚本。
+有新版时，在 Windows 或 macOS 小窗口的「设置 → 关于与更新」点击安装。文件墓碑会关闭窗口和正在运行的托盘，通过原安装渠道升级，然后尝试恢复托盘并重新打开窗口。支持 Windows 图形安装包、Scoop、WinGet、Homebrew（macOS）、文件墓碑安装脚本，以及放在当前用户可写目录（如 `~/Applications/FileTomb.app` 或用户有写权限的 `/Applications/FileTomb.app`，兼容旧版 `Obituary.app` 平滑迁移）中的 macOS 应用包（强制校验 `checksums.txt` 的 SHA-256 并在同目录原子替换，失败自动回滚）。若 `.app` 所在目录无写权限或位于只读 DMG 中，页面会明确提示原因并给出发布页下载入口。
 
 自己解压的版本也能原地升级，按钮写着「下载并重启更新」：文件墓碑先从 GitHub 下载发布包（GitHub 十秒内没有响应就改用国内镜像），核对 SHA-256 无误后才关闭窗口，只替换这个文件夹里文件墓碑自己的程序（Windows amd64 为 `obit.exe`、`obitd.exe`、`obit-gui.exe`、`filetomb-shell.dll`，arm64 无 `obit-gui.exe`；macOS / Linux 是 `obit`、`obitd`），其他文件一概不动，不写安装回执，也不改 PATH 和开始菜单。旧程序留在同一位置的隐藏文件夹 `.obituary-update-…` 里，一天后进墓地，仍可复活；任何一步失败（包括新的 `obit` 起不来）都会把旧版本放回去，页面写明失败在哪一步和日志位置。条件是：运行的是正式发布版（不是开发版或本地构建）、文件夹里有发布包里文件墓碑自己的全部程序且都是普通文件、当前用户不需要管理员权限就能写入；哪一条不满足，页面会写明，仍可到发布页下载替换。「这一版改了什么」只显示窗口所用语言的那一段，没有对应语言就显示英文。
 

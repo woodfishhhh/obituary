@@ -5,5 +5,5 @@ package gui
 import "runtime"
 
 func platformCapabilities() Capabilities {
-	return Capabilities{Recycle: runtime.GOOS == "linux", ContextMenu: true}
+	return Capabilities{Recycle: runtime.GOOS == "linux" || runtime.GOOS == "darwin", ContextMenu: true}
 }

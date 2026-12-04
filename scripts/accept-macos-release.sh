@@ -6,7 +6,8 @@ ev=$RUNNER_TEMP/evidence
 mkdir "$ev"
 exec > >(tee "$ev/session.log") 2>&1
 set -x
-app=/Applications/Obituary.app
+shopt -s nullglob
+app=/Applications/FileTomb.app
 cli=$app/Contents/MacOS/obit
 data="$HOME/Library/Application Support/obituary"
 mnt=$RUNNER_TEMP/obit-volume
@@ -16,17 +17,24 @@ sw_vers
 [[ $(sw_vers -productVersion) == "$EXPECTED_MAJOR".* ]]
 [[ $(uname -m) == "$EXPECTED_ARCH" ]]
 cd "$RUNNER_TEMP/release"
-files=(obituary_*_darwin_universal.dmg)
+files=(FileTomb-*-darwin-universal.dmg obituary_*_darwin_universal.dmg)
 [[ ${#files[@]} == 1 && -f ${files[0]} ]]
 file=${files[0]}
 awk -v f="$file" '$2==f {print; n++} END {if(n!=1)exit 1}' checksums.txt > "$ev/dmg.sha256"
 shasum -a 256 -c "$ev/dmg.sha256"
-[[ ! -e $app && ! -e $data ]]
 mkdir "$mnt"
 hdiutil attach "$file" -readonly -nobrowse -mountpoint "$mnt"
 ls -la "$mnt/"
 snap mounted
-ditto "$mnt/Obituary.app" "$app"
+if [[ -d "$mnt/FileTomb.app" ]]; then
+  bundle_name=FileTomb.app
+else
+  bundle_name=Obituary.app
+fi
+app="/Applications/$bundle_name"
+cli=$app/Contents/MacOS/obit
+[[ ! -e $app && ! -e $data ]]
+ditto "$mnt/$bundle_name" "$app"
 hdiutil detach "$mnt"
 ! mount | grep -F " on $mnt " || exit 1
 codesign --verify --deep --strict "$app"
@@ -132,7 +140,7 @@ click 'Start the tray at sign-in' || true
 sleep 2
 if [[ -f $plist ]]; then
   plutil -p "$plist"
-  launchctl print "$svc" | grep -E 'state =|program =|pid =|/Obituary.app/' || true
+  launchctl print "$svc" | grep -E 'state =|program =|pid =|/(FileTomb|Obituary)\.app/' || true
   snap login-on
   click 'Start the tray at sign-in' || true
   sleep 2

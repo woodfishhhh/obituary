@@ -144,7 +144,7 @@ jobs:
         working-directory: release
         run: |
           sha256sum "obituary_${GITHUB_REF_NAME#v}_linux_amd64.deb" >> checksums.txt
-          mv "macos/obituary_${GITHUB_REF_NAME#v}_darwin_universal.dmg" .
+          mv "macos/FileTomb-${GITHUB_REF_NAME#v}-darwin-universal.dmg" .
           cat macos/checksums.txt >> checksums.txt
           sha256sum --check --strict checksums.txt
       - name: Upload only to a draft release

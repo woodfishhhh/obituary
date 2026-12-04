@@ -33,6 +33,9 @@ func Channel(executable, wingetPackages string, hasReceipt bool) string {
 	if hasReceipt {
 		return "script"
 	}
+	if _, ok := appBundleRoot(executable); ok {
+		return "appbundle"
+	}
 	return "other"
 }
 

@@ -39,6 +39,10 @@ type Applicability struct {
 // once every other condition holds.
 func Inspect(executable, current string) Applicability {
 	exe, channel := installation(executable)
+	if channel == "appbundle" {
+		reason, detail := appBundleBlocker(exe, current, runtime.GOOS, runtime.GOARCH)
+		return Applicability{Channel: channel, Can: reason == "", Blocked: reason, Detail: detail}
+	}
 	if channel != "other" {
 		return Applicability{Channel: channel, Can: CanApply(channel)}
 	}
@@ -54,6 +58,9 @@ func Review(executable, current, latest string) Applicability {
 		return Inspect(executable, current)
 	}
 	channel := DetectChannel(executable)
+	if channel == "appbundle" {
+		return Applicability{Channel: channel, Can: false}
+	}
 	return Applicability{Channel: channel, Can: CanApply(channel)}
 }
 
@@ -83,6 +90,12 @@ func (e *BlockedError) Error() string {
 // "manual" only when every condition of manualBlocker holds.
 func resolve(executable, current string) (string, string, error) {
 	exe, channel := installation(executable)
+	if channel == "appbundle" {
+		if reason, detail := appBundleBlocker(exe, current, runtime.GOOS, runtime.GOARCH); reason != "" {
+			return exe, channel, &BlockedError{reason, detail}
+		}
+		return exe, "appbundle", nil
+	}
 	if channel != "other" {
 		return exe, channel, nil
 	}

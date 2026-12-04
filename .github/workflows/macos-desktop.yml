@@ -32,7 +32,7 @@ jobs:
       - name: Verify bundle, architectures and checksums
         run: |
           set -euo pipefail
-          app="$RUNNER_TEMP/macos-desktop/Obituary.app"
+          app="$RUNNER_TEMP/macos-desktop/FileTomb.app"
           plutil -lint "$app/Contents/Info.plist"
           codesign --verify --deep --strict "$app"
           test "$(lipo -archs "$app/Contents/MacOS/obit-gui")" = "x86_64 arm64"
@@ -46,22 +46,22 @@ jobs:
           mount="$RUNNER_TEMP/macos-dmg"
           mkdir -p "$mount"
           hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$mount"
-          test -x "$mount/Obituary.app/Contents/MacOS/obit-gui"
-          test -x "$mount/Obituary.app/Contents/MacOS/obitd"
+          test -x "$mount/FileTomb.app/Contents/MacOS/obit-gui"
+          test -x "$mount/FileTomb.app/Contents/MacOS/obitd"
           export OBIT_HOME="$RUNNER_TEMP/macos-home"
           export OBIT_CONFIG_DIR="$RUNNER_TEMP/macos-config"
           mkdir -p "$OBIT_HOME" "$OBIT_CONFIG_DIR"
           printf 'macOS desktop example\n' > "$RUNNER_TEMP/macos-example.txt"
-          "$mount/Obituary.app/Contents/MacOS/obit" mark "$RUNNER_TEMP/macos-example.txt" 7d
-          "$mount/Obituary.app/Contents/MacOS/obit-gui" --smoke
-          "$mount/Obituary.app/Contents/MacOS/obit" daemon stop
+          "$mount/FileTomb.app/Contents/MacOS/obit" mark "$RUNNER_TEMP/macos-example.txt" 7d
+          "$mount/FileTomb.app/Contents/MacOS/obit-gui" --smoke
+          "$mount/FileTomb.app/Contents/MacOS/obit" daemon stop
           hdiutil detach "$mount"
       - name: Capture window and menu bar evidence
         if: always()
         run: |
           set +e
           set -u
-          app="$RUNNER_TEMP/macos-desktop/Obituary.app"
+          app="$RUNNER_TEMP/macos-desktop/FileTomb.app"
           export OBIT_HOME="$RUNNER_TEMP/macos-home"
           export OBIT_CONFIG_DIR="$RUNNER_TEMP/macos-config"
           mkdir -p "$RUNNER_TEMP/macos-evidence"
@@ -125,7 +125,7 @@ jobs:
           path: |
             ${{ runner.temp }}/macos-desktop/*.dmg
             ${{ runner.temp }}/macos-desktop/checksums.txt
-            ${{ runner.temp }}/macos-desktop/Obituary.app
+            ${{ runner.temp }}/macos-desktop/FileTomb.app
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

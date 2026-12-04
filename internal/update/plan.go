@@ -3,6 +3,7 @@ package update
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,7 +22,7 @@ type plan struct {
 // meets every condition of manualBlocker.
 func CanApply(channel string) bool {
 	switch channel {
-	case "scoop", "winget", "homebrew", "script", "installer", "manual":
+	case "scoop", "winget", "homebrew", "script", "installer", "appbundle", "manual":
 		return true
 	}
 	return false
@@ -106,6 +107,14 @@ func (p plan) installedExe(original string) string {
 		room := filepath.Dir(filepath.Dir(p.dir))
 		if strings.EqualFold(filepath.Base(room), "Caskroom") {
 			return filepath.Join(filepath.Dir(room), "bin", filepath.Base(original))
+		}
+	case "appbundle":
+		if bundle, ok := appBundleRoot(original); ok {
+			target := appBundleCLI(appBundleTarget(bundle))
+			if _, err := os.Stat(target); err == nil {
+				return target
+			}
+			return appBundleCLI(bundle)
 		}
 	}
 	return original

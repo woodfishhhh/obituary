@@ -51,6 +51,30 @@ run
   source "$script"; verify "$tag" .
 )
 (
+  dmg=FileTomb-1.2.3-darwin-universal.dmg
+  cp -a "$input" "$work/with-macos-filetomb"
+  mkdir "$work/public-macos-filetomb"
+  cd "$work/with-macos-filetomb"
+  printf 'macOS FileTomb DMG\n' > "$dmg"
+  sha256sum "$dmg" >> checksums.txt
+  transport
+  source "$script"
+  publish "$tag" "$work/with-macos-filetomb" "$work/public-macos-filetomb"
+  cmp "$dmg" "$work/public-macos-filetomb/$tag/$dmg"
+  (cd "$work/public-macos-filetomb/$tag" && sha256sum --quiet --strict -c checksums.txt)
+  printf 'corrupt' >> "$dmg"
+  if (verify "$tag" .) >/dev/null 2>&1; then exit 1; fi
+)
+(
+  cp -a "$input" "$work/with-bad-dmg"
+  cd "$work/with-bad-dmg"
+  printf 'unexpected dmg\n' > FileTomb-evil.dmg
+  sha256sum FileTomb-evil.dmg >> checksums.txt
+  transport
+  source "$script"
+  if (verify "$tag" .) >/dev/null 2>&1; then exit 1; fi
+)
+(
   setup=FileTomb-Setup-1.2.3-windows-amd64.exe
   cp -a "$input" "$work/with-win-setup"
   mkdir "$work/public-win-setup"

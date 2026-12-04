@@ -141,6 +141,9 @@ func (p plan) install(ctx context.Context, s session) (installed string, err err
 	if p.channel == "installer" {
 		return p.installInstaller(ctx, s)
 	}
+	if p.channel == "appbundle" {
+		return p.installAppBundle(ctx, s)
+	}
 	s.progress.phase(PhaseReady)
 	if err := s.wait(); err != nil {
 		return "", err

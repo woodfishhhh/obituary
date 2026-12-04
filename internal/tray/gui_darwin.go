@@ -23,10 +23,7 @@ type guiAction struct {
 
 // The launcher is injected so tray tests never create a desktop process.
 func newGUIAction(daemon string, start func(string, ...string) error) guiAction {
-	dir := filepath.Dir(daemon)
-	if outer, ok := strings.CutSuffix(dir, "/Helpers/Obituary Menu.app/Contents/MacOS"); ok {
-		dir = filepath.Join(outer, "MacOS")
-	}
+	dir := darwinAppGUIDir(daemon)
 	path := filepath.Join(dir, "obit-gui")
 	action := guiAction{path: path, enabled: true, start: start}
 	info, err := os.Stat(path)

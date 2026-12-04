@@ -7,8 +7,8 @@ version=${version#v}
 version=${version//\//-}
 out=${2:-$root/bin/macos-desktop}
 work=$out/.work
-bundle=$out/Obituary.app
-tray="$bundle/Contents/Helpers/Obituary Menu.app"
+bundle=$out/FileTomb.app
+tray="$bundle/Contents/Helpers/FileTomb Menu.app"
 export MACOSX_DEPLOYMENT_TARGET=12.0
 minflag="-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 export CGO_CFLAGS="${CGO_CFLAGS:--O2 -g} $minflag"
@@ -31,9 +31,9 @@ for name in obit obitd obit-gui; do
     lipo -create "$work/amd64/$name" "$work/arm64/$name" -output "$destination"
     chmod 755 "$destination"
 done
-ln -sfn '../Helpers/Obituary Menu.app/Contents/MacOS/obitd' "$bundle/Contents/MacOS/obitd"
+ln -sfn '../Helpers/FileTomb Menu.app/Contents/MacOS/obitd' "$bundle/Contents/MacOS/obitd"
 
-iconset="$work/Obituary.iconset"
+iconset="$work/FileTomb.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
     sips -z "$size" "$size" cmd/obit-gui/frontend/dist/icon.png --out "$iconset/icon_${size}x${size}.png"
@@ -75,7 +75,7 @@ codesign --force --sign - "$bundle/Contents/MacOS/obit"
 codesign --force --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"
 
-dmg="$out/obituary_${version}_darwin_universal.dmg"
+dmg="$out/FileTomb-${version}-darwin-universal.dmg"
 hdiutil create -volname FileTomb -srcfolder "$bundle" -ov -format UDZO "$dmg" >/dev/null
 hdiutil verify "$dmg" >/dev/null
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" > checksums.txt)

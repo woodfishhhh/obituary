@@ -29,6 +29,10 @@ func Running(string) bool { return false }
 func Start(string) error {
 	return fmt.Errorf("resident mode is unavailable; use obit daemon enable for a user timer: %w", corefs.ErrUnsupported)
 }
+func startAt(string, string) error { return nil }
+func migrateAutostartIfOwned(string, string) error {
+	return nil
+}
 func Stop(string) error { return nil } // no resident process can be started here
 
 func DaemonPath() (string, error) {

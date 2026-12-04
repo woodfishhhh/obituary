@@ -66,6 +66,29 @@ func TestUnixLegacy1xMenuMigration(t *testing.T) {
 		}
 	})
 
+	t.Run("darwin_migrates_owned_obituary_app_workflow_to_filetomb_app", func(t *testing.T) {
+		home := filepath.Join(t.TempDir(), "user")
+		wflowPath := filepath.Join(home, "Library", "Services", i18n.English.Text(i18n.Mark)+" · "+i18n.English.Text(i18n.OneDay)+".workflow", "Contents", "document.wflow")
+		oldXML := `<?xml version="1.0"?><dict><string>'/Applications/Obituary.app/Contents/MacOS/obit' mark -- "$@" 1d</string></dict>`
+		newXML := `<?xml version="1.0"?><dict><string>'/Applications/FileTomb.app/Contents/MacOS/obit' mark -- "$@" 1d</string></dict>`
+		reg := &memoryMenuRegistry{trees: map[string]Tree{
+			wflowPath: {"": {"data": stampedUnixMenu(oldXML, 0600), "mode": "600"}},
+		}}
+		want := map[string]Tree{
+			wflowPath: {"": {"data": stampedUnixMenu(newXML, 0600), "mode": "600"}},
+		}
+		changes, err := planUnixMenuChanges("darwin", reg, maps.Clone(want), want, false)
+		if err != nil || len(changes) != 1 {
+			t.Fatalf("plan Obituary.app -> FileTomb.app workflow migration: changes=%d err=%v", len(changes), err)
+		}
+		if _, err := ApplyWithReceipt(reg, changes); err != nil {
+			t.Fatalf("apply workflow migration: %v", err)
+		}
+		if got := reg.trees[wflowPath][""]["data"]; got != stampedUnixMenu(newXML, 0600) {
+			t.Fatalf("workflow was not updated to FileTomb.app: %q", got)
+		}
+	})
+
 	t.Run("linux_removes_owned_obituary_scripts_and_recognizes_container", func(t *testing.T) {
 		base := filepath.Join(t.TempDir(), "xdg-data")
 		legacy := legacyLinuxMenuPaths(base)
