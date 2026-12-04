@@ -5,6 +5,8 @@ import { t } from "../i18n";
 import type { NotificationSettings } from "../types";
 import { Button, useToast } from "../ui";
 
+const MAX_MILESTONE_MB = 1048576;
+
 const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   enabled: true,
   upcomingDigest: true,
@@ -53,7 +55,7 @@ export default function NotificationSettingsSection({ notifications, onSaved }: 
 
   async function saveThreshold() {
     const parsed = Math.floor(Number(mbText));
-    if (!Number.isFinite(parsed) || parsed < 1 || String(parsed) !== mbText.trim()) {
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > MAX_MILESTONE_MB || String(parsed) !== mbText.trim()) {
       toast(t("notif.invalidThreshold"), "error");
       return;
     }
@@ -114,7 +116,8 @@ export default function NotificationSettingsSection({ notifications, onSaved }: 
                       className="input"
                       type="number"
                       min={1}
-                      style={{ width: 84 }}
+                      max={MAX_MILESTONE_MB}
+                      style={{ width: 96 }}
                       aria-label={t("notif.threshold")}
                       disabled={saving || !state.enabled}
                       value={mbText}

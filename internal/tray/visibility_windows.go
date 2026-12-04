@@ -45,11 +45,15 @@ func setVisible(enabled bool) error {
 // show it as a toast, which needs no registered AppUserModelID this way: the
 // header carries obitd.exe's FileDescription and icon (scripts/winres), and
 // NIIF_USER with no balloon icon puts the tray's own icon in the body.
-func showBalloon(title, text string) error {
+func balloonIconData(title, text string) iconState {
 	data := iconState{Flags: 0x10, InfoFlags: 0x34} // NIF_INFO; NIIF_USER | NIIF_NOSOUND | NIIF_LARGE_ICON
 	copy(data.InfoTitle[:len(data.InfoTitle)-1], utf16.Encode([]rune(title)))
 	copy(data.Info[:len(data.Info)-1], utf16.Encode([]rune(text)))
-	return modifyIcon(data)
+	return data
+}
+
+func showBalloon(title, text string) error {
+	return modifyIcon(balloonIconData(title, text))
 }
 
 func modifyIcon(data iconState) error {

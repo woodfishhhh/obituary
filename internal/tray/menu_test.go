@@ -47,7 +47,7 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 	items := &fakeItem{}
 	var tooltip string
 	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: filepath.Join(root, "home")}}}
-	gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string) error { t.Fatal("desktop launcher called"); return nil })
+	gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string, ...string) error { t.Fatal("desktop launcher called"); return nil })
 	m := makeMenu(r, gui, menuUI{addItem: items.AddSubMenuItem, addSeparator: func() {}, tooltip: func(text string) { tooltip = text }, notify: func(string, string) error { return nil }}, config.UILanguage)
 	defer func() {
 		if m.rowCancel != nil {
@@ -133,19 +133,12 @@ func TestTrayDecisionsBadgeAndPageDeepLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var launched [][]string
 	opened := make(chan []string, 4)
 	gui := guiAction{
 		enabled: true,
 		path:    "fixture-gui",
-		start: func(path string) error {
-			launched = append(launched, []string{path})
-			opened <- []string{path}
-			return nil
-		},
-		startWithArgs: func(path string, args ...string) error {
+		start: func(path string, args ...string) error {
 			call := append([]string{path}, args...)
-			launched = append(launched, call)
 			opened <- call
 			return nil
 		},

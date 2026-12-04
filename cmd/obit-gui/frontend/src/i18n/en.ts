@@ -842,5 +842,5 @@ export const en: Messages = {
   "notif.thresholdUnit": "MB",
   "notif.saveThreshold": "Save",
   "notif.saved": "Reminder preferences saved",
-  "notif.invalidThreshold": "Enter a positive whole number in MB",
+  "notif.invalidThreshold": "Enter a whole number between 1 and 1048576 (MB)",
 };

@@ -24,6 +24,10 @@ const (
 	ModeRecycle   = "recycle"   // hand to the system Recycle Bin / Trash
 )
 
+// MaxNotificationMilestoneMB caps [notifications] space_milestone_mb at 1 TiB
+// (in MiB) so shifting to bytes never overflows int64.
+const MaxNotificationMilestoneMB = 1048576
+
 // Config is the whole configuration file.
 type Config struct {
 	Graveyard         Graveyard         `toml:"graveyard"`
@@ -399,8 +403,8 @@ func (c Config) validate(path string) error {
 	if _, err := ParseByteSize(c.Graveyard.MaxSize); err != nil {
 		return fmt.Errorf("%s: graveyard.max_size: %w", path, err)
 	}
-	if c.Notifications.SpaceMilestoneMB < 1 {
-		return fmt.Errorf("%s: notifications.space_milestone_mb must be at least 1", path)
+	if c.Notifications.SpaceMilestoneMB < 1 || c.Notifications.SpaceMilestoneMB > MaxNotificationMilestoneMB {
+		return fmt.Errorf("%s: notifications.space_milestone_mb must be between 1 and %d", path, MaxNotificationMilestoneMB)
 	}
 	return nil
 }

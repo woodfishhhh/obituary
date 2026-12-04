@@ -23,7 +23,7 @@ func TestUpdateMenuLocalizedAndOpensGUI(t *testing.T) {
 	items := &fakeItem{}
 	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: home}}}
 	opened := make(chan string, 1)
-	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string) error { opened <- path; return nil }}
+	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string, _ ...string) error { opened <- path; return nil }}
 	language := i18n.Chinese
 	m := makeMenu(r, gui, menuUI{addItem: items.AddSubMenuItem, addSeparator: func() {}, tooltip: func(string) {}, notify: func(string, string) error { return nil }}, func() i18n.Language { return language })
 	m.refreshUpdate()
@@ -121,7 +121,7 @@ func TestMissingGUIClickNotifiesWithoutLaunching(t *testing.T) {
 			root := t.TempDir()
 			items, told := &fakeItem{}, make(chan string, 1)
 			r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: root}}}
-			gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string) error {
+			gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string, ...string) error {
 				t.Error("missing executable launched")
 				return nil
 			})
@@ -157,7 +157,7 @@ func TestDoubleClickOpensGUIAndCoalesces(t *testing.T) {
 	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: home}}}
 	started := make(chan string, 2)
 	release := make(chan struct{})
-	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string) error {
+	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string, _ ...string) error {
 		started <- path
 		<-release
 		return nil
@@ -201,7 +201,7 @@ func TestDoubleClickMissingGUINotifies(t *testing.T) {
 			root := t.TempDir()
 			items, told := &fakeItem{}, make(chan string, 1)
 			r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: root}}}
-			gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string) error {
+			gui := newGUIAction(filepath.Join(root, "obitd.exe"), func(string, ...string) error {
 				t.Error("missing executable launched")
 				return nil
 			})

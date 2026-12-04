@@ -42,7 +42,7 @@ func TestActivateOpensGUI(t *testing.T) {
 	items := &fakeLinuxItem{}
 	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: home}}}
 	opened := make(chan string, 1)
-	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string) error { opened <- path; return nil }}
+	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string, _ ...string) error { opened <- path; return nil }}
 	m := makeMenu(r, gui, menuUI{addItem: items.AddSubMenuItem, addSeparator: func() {}, tooltip: func(string) {}, notify: func(string, string) error { return nil }}, func() i18n.Language { return i18n.English })
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -63,7 +63,7 @@ func TestActivateMissingGUINotifies(t *testing.T) {
 	root := t.TempDir()
 	items, told := &fakeLinuxItem{}, make(chan string, 1)
 	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: root}}}
-	gui := newGUIAction(filepath.Join(root, "obitd"), func(string) error {
+	gui := newGUIAction(filepath.Join(root, "obitd"), func(string, ...string) error {
 		t.Error("missing executable launched")
 		return nil
 	})

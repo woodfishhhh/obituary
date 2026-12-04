@@ -2,7 +2,11 @@
 
 package tray
 
-import "github.com/woodfishhhh/obituary/internal/app"
+import (
+	"strings"
+
+	"github.com/woodfishhhh/obituary/internal/app"
+)
 
 type trayNotifier struct {
 	send func(app.Notification) error
@@ -17,4 +21,13 @@ func newTrayNotifier(send func(app.Notification) error) app.Notifier {
 
 func (n trayNotifier) Notify(msg app.Notification) error {
 	return n.send(msg)
+}
+
+func normalizeNotificationPage(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "upcoming", "graveyard", "decisions", "settings":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return ""
+	}
 }

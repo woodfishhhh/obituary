@@ -840,7 +840,7 @@ export const zh = {
   "notif.thresholdUnit": "MB",
   "notif.saveThreshold": "保存",
   "notif.saved": "温和提醒设置已保存",
-  "notif.invalidThreshold": "请输入大于 0 的整数（MB）",
+  "notif.invalidThreshold": "请输入 1 到 1048576 之间的整数（MB）",
 };
 
 export type Messages = {

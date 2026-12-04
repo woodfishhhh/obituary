@@ -33,9 +33,10 @@ type Resident struct {
 	// read is the ledger's modification time when the last step read it;
 	// hot and graves are what it read, which the tray shows instead of
 	// reading again.
-	read   time.Time
-	hot    *ledger.State
-	graves *graves
+	read         time.Time
+	explorerRead time.Time
+	hot          *ledger.State
+	graves       *graves
 	// stopFolderWatch stops the live obit watch policies.
 	stopFolderWatch func()
 	stopIPC         func() error
@@ -222,6 +223,8 @@ func (r *Resident) wakes(event fsnotify.Event) bool {
 	switch filepath.Base(event.Name) {
 	case "store.json":
 		return !r.Service.Store.ModTime().Equal(r.read)
+	case "explorer.json":
+		return !fileModTime(filepath.Join(r.Service.Store.Home, "explorer.json")).Equal(r.explorerRead)
 	case "observations.jsonl":
 		return event.Has(fsnotify.Create) || event.Has(fsnotify.Write)
 	case "obitd.stop", "obitd.paused", "update.json":
@@ -295,6 +298,7 @@ func (r *Resident) step(interval time.Duration) (time.Duration, bool, error) {
 // still wakes the next wait.
 func (r *Resident) readState() (ledger.State, bool) {
 	r.read = r.Service.Store.ModTime()
+	r.explorerRead = fileModTime(filepath.Join(r.Service.Store.Home, "explorer.json"))
 	state, err := r.Service.Store.ReadHot()
 	if err == nil && (state.Graveyard == nil || r.graves == nil || *state.Graveyard != r.graves.ref) {
 		if state, err = r.Service.Store.Read(); err == nil {
@@ -308,6 +312,14 @@ func (r *Resident) readState() (ledger.State, bool) {
 	}
 	r.hot = &state
 	return state, true
+}
+
+func fileModTime(path string) time.Time {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // nextDue adds the graveyard's next purge to what the hot ledger has due.

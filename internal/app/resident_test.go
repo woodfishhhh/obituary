@@ -250,7 +250,7 @@ func TestIdleResidentHasZeroWakeups(t *testing.T) {
 	if st, err := svc.Store.Read(); err != nil || len(st.Burials) != 1 {
 		t.Fatalf("first tick did not bury: %v %+v", err, st)
 	}
-	for _, name := range []string{"hook.log", "audit.jsonl", "explorer.json"} {
+	for _, name := range []string{"hook.log", "audit.jsonl", "notification-state.json"} {
 		if err := os.WriteFile(filepath.Join(svc.Store.Home, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -258,6 +258,32 @@ func TestIdleResidentHasZeroWakeups(t *testing.T) {
 	time.Sleep(2 * settleMax)
 	if n := steps.Load(); n != 1 {
 		t.Fatalf("idle resident stepped %d times", n)
+	}
+}
+
+func TestExternalExplorerJSONWakesResidentOnce(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out settle windows")
+	}
+	home := t.TempDir()
+	svc := &lifecycle.Service{Store: ledger.Store{Home: home}, FS: winfs.FS{}}
+	r, err := NewResident(svc, log.New(io.Discard, "", 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := runResident(t, r)
+	// External GUI process updates explorer.json (e.g., DismissPermissionConflict).
+	if err := os.WriteFile(filepath.Join(home, "explorer.json"), []byte(`{"d1":{"path":"C:\\locked","permissionError":"denied","failureCount":1}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitFor(func() bool { return steps.Load() >= 2 }, 5*time.Second, "explorer.json update did not wake resident"); err != nil {
+		t.Fatal(err)
+	}
+	// Once read, the resident must return to idle with zero further wakeups.
+	settled := steps.Load()
+	time.Sleep(2 * settleMax)
+	if got := steps.Load(); got != settled {
+		t.Fatalf("idle resident kept waking after explorer.json read: %d -> %d", settled, got)
 	}
 }
 

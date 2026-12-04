@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/explorer"
 	"github.com/woodfishhhh/obituary/internal/i18n"
+	"github.com/woodfishhhh/obituary/internal/rules"
 	"github.com/woodfishhhh/obituary/internal/textutil"
 )
 
@@ -65,8 +67,9 @@ type NotifyFunc func(Notification) error
 func (f NotifyFunc) Notify(n Notification) error { return f(n) }
 
 var (
-	notifierMu     sync.RWMutex
-	activeNotifier Notifier
+	notifierMu                sync.RWMutex
+	activeNotifier            Notifier
+	supportsNotificationClick = runtime.GOOS == "windows"
 )
 
 // SetNotifier registers the process-wide desktop notifier (typically by tray).
@@ -221,9 +224,13 @@ func tryUpcomingNotification(state ledger.State, ns *notificationState, now time
 }
 
 func tryMilestoneNotification(cfg config.Config, purgedBytes int64, ns *notificationState, now time.Time, lang i18n.Language, notifier Notifier) (bool, error) {
-	threshold := int64(cfg.Notifications.SpaceMilestoneMB) << 20
+	mb := cfg.Notifications.SpaceMilestoneMB
+	if mb < 1 || mb > config.MaxNotificationMilestoneMB {
+		return false, nil
+	}
+	threshold := int64(mb) << 20
 	delta := purgedBytes - ns.MilestoneBaselineBytes
-	if threshold <= 0 || delta < threshold || !milestoneDue(ns.LastMilestoneAt, now) {
+	if delta < threshold || !milestoneDue(ns.LastMilestoneAt, now) {
 		return false, nil
 	}
 	if err := notifier.Notify(buildMilestoneNotification(lang, delta)); err != nil {
@@ -265,7 +272,69 @@ func collectAttention(svc *lifecycle.Service, state ledger.State) (AttentionSumm
 		out.Diagnostics++
 		out.Fingerprints = append(out.Fingerprints, "explorer:"+hashDirectory(c.Directory))
 	}
+	if !collectPendingRules(svc, state, &out) {
+		complete = false
+	}
 	return out, complete
+}
+
+func collectPendingRules(svc *lifecycle.Service, state ledger.State, out *AttentionSummary) bool {
+	if svc == nil || svc.Store.Home == "" {
+		return true
+	}
+	trust := Engine(svc).Trust
+	seen := map[string]bool{}
+	var projects []os.FileInfo
+	complete := true
+	for _, root := range attentionProjectRoots(state) {
+		file, err := trust.Check(filepath.Join(root, ".obitrules"))
+		if err != nil {
+			complete = false
+			continue
+		}
+		if file.Status == rules.Absent || seen[file.Path] || sameRuleDir(&projects, root) {
+			continue
+		}
+		seen[file.Path] = true
+		if file.Status == rules.Untrusted || file.Status == rules.Changed {
+			out.Decisions++
+			out.Fingerprints = append(out.Fingerprints, fmt.Sprintf("rule:%s:%s", hashDirectory(file.Path), file.SHA256))
+		}
+	}
+	return complete
+}
+
+func sameRuleDir(projects *[]os.FileInfo, root string) bool {
+	info, err := os.Stat(root)
+	if err != nil {
+		return false
+	}
+	if slices.ContainsFunc(*projects, func(known os.FileInfo) bool { return os.SameFile(info, known) }) {
+		return true
+	}
+	*projects = append(*projects, info)
+	return false
+}
+
+func attentionProjectRoots(state ledger.State) []string {
+	var roots []string
+	for root := range state.Projects {
+		roots = append(roots, root)
+	}
+	for _, p := range state.Proposals {
+		roots = append(roots, p.Project)
+	}
+	for _, it := range state.Items {
+		roots = append(roots, it.Project)
+	}
+	for _, b := range state.Burials {
+		roots = append(roots, b.Project)
+	}
+	for _, w := range state.Watches {
+		roots = append(roots, w.Project)
+	}
+	slices.Sort(roots)
+	return slices.DeleteFunc(slices.Compact(roots), func(root string) bool { return root == "" })
 }
 
 func hashDirectory(dir string) string {
@@ -498,16 +567,24 @@ func buildAttentionNotification(lang i18n.Language, count int) Notification {
 func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) Notification {
 	size := textutil.Bytes(totalBytes)
 	if lang == i18n.Chinese {
+		action := "可在托盘打开文件墓碑查看或续命"
+		if supportsNotificationClick {
+			action = "点击查看或续命"
+		}
 		return Notification{
 			Kind:  NotifyUpcoming,
 			Title: "文件墓碑 · 即将移入墓地",
-			Body:  fmt.Sprintf("未来 24 小时有 %d 项（共 %s）将移入墓地，点击查看或续命", count, size),
+			Body:  fmt.Sprintf("未来 24 小时有 %d 项（共 %s）将移入墓地，%s", count, size, action),
 			Page:  "upcoming",
 		}
 	}
-	body := fmt.Sprintf("%d items (%s) will move to the graveyard within 24 hours. Click to review or extend.", count, size)
+	action := "Open FileTomb from the tray to review or extend."
+	if supportsNotificationClick {
+		action = "Click to review or extend."
+	}
+	body := fmt.Sprintf("%d items (%s) will move to the graveyard within 24 hours. %s", count, size, action)
 	if count == 1 {
-		body = fmt.Sprintf("1 item (%s) will move to the graveyard within 24 hours. Click to review or extend.", size)
+		body = fmt.Sprintf("1 item (%s) will move to the graveyard within 24 hours. %s", size, action)
 	}
 	return Notification{
 		Kind:  NotifyUpcoming,

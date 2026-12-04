@@ -263,6 +263,7 @@ func TestNotificationsConfig(t *testing.T) {
 	for _, bad := range []string{
 		"[notifications]\nspace_milestone_mb=0\n",
 		"[notifications]\nspace_milestone_mb=-10\n",
+		"[notifications]\nspace_milestone_mb=1048577\n",
 		"[notifications]\nspace_milestone_mb='500'\n",
 		"[notifications]\nenabled='true'\n",
 		"[notifications]\nenable=false\n",

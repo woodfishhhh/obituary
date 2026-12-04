@@ -46,6 +46,7 @@ type menu struct {
 	rowCancel                       context.CancelFunc
 	actions                         chan func() error
 	activate                        chan struct{}
+	activatePage                    chan string
 }
 
 // Run keeps the native loop on the main thread to meet its threading contract;
@@ -70,7 +71,7 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 	done := make(chan error, 1)
 	systray.Run(func() {
 		m := newMenu(r)
-		if _, err := installDoubleClickHook(m.triggerOpenGUI); err != nil {
+		if _, err := installTrayHook(m.triggerOpenGUI, m.triggerBalloonClick); err != nil {
 			logger.Printf("tray double-click: %v", err)
 		}
 		go followVisibility(ctx, logger)
@@ -103,6 +104,17 @@ func (m *menu) triggerOpenGUI() {
 	}
 }
 
+func (m *menu) triggerBalloonClick() {
+	page := latestNotificationPage()
+	if page == "" {
+		return
+	}
+	select {
+	case m.activatePage <- page:
+	default:
+	}
+}
+
 func (m *menu) run(ctx context.Context, cancel context.CancelFunc, changed <-chan struct{}, logger *log.Logger) {
 	m.refresh(ctx)
 	defer m.rowCancel()
@@ -120,6 +132,8 @@ func (m *menu) run(ctx context.Context, cancel context.CancelFunc, changed <-cha
 			err = m.openGUI.open()
 		case <-m.activate:
 			err = m.openGUI.open()
+		case page := <-m.activatePage:
+			err = m.openGUI.openPage(page)
 		case <-m.update.clicks():
 			err = m.openGUI.open()
 		case <-m.decisions.clicks():

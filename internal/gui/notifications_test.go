@@ -47,13 +47,52 @@ func TestNotificationsSettingsReadUpdateAndPreserveComments(t *testing.T) {
 		t.Fatalf("Settings after save: %+v %v", fresh.Notifications, err)
 	}
 
-	if _, err := a.UpdateNotifications(NotificationSettings{Enabled: true, SpaceMilestoneMB: 0}); err == nil {
-		t.Fatal("accepted non-positive space_milestone_mb")
+	for _, badMB := range []int{0, -5, config.MaxNotificationMilestoneMB + 1} {
+		if _, err := a.UpdateNotifications(NotificationSettings{Enabled: true, SpaceMilestoneMB: badMB}); err == nil {
+			t.Fatalf("accepted invalid space_milestone_mb %d", badMB)
+		}
 	}
 
 	write(t, path, "broken = [")
 	if _, err := a.UpdateNotifications(next); err == nil {
 		t.Fatal("overwrote malformed config.toml")
+	}
+}
+
+func TestNotificationsSaveSupportsInlineTablesAndDottedKeys(t *testing.T) {
+	testenv.WindowsOnly(t, "GUI settings include Windows desktop integration; POSIX ships the CLI")
+	for _, original := range []string{
+		"# keep\nnotifications = { enabled = true }\n",
+		"# keep\nnotifications = {}\n",
+		"# keep\nnotifications = {\n# inline comment\nenabled = true,\n}\n",
+		"# keep\nnotifications.enabled = true\n",
+		"# keep\n[notifications] # section comment\nenabled = true\n",
+	} {
+		t.Run(original, func(t *testing.T) {
+			a, _ := fixture(t)
+			path := filepath.Join(a.deps.ConfigDir, "config.toml")
+			write(t, path, original)
+			want := NotificationSettings{Enabled: false, UpcomingDigest: false, AttentionAlerts: true, SpaceMilestones: true, SpaceMilestoneMB: 1024}
+			saved, err := a.UpdateNotifications(want)
+			if err != nil || saved != want {
+				t.Fatalf("UpdateNotifications: %+v %v", saved, err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(raw), "# keep") {
+				t.Fatalf("lost comment in %s", raw)
+			}
+			cfg, err := config.Parse(raw, path)
+			if err != nil {
+				t.Fatalf("Parse failed: %v\n%s", err, raw)
+			}
+			got := notificationSettingsFromConfig(cfg.Notifications)
+			if got != want {
+				t.Fatalf("got %+v, want %+v\n%s", got, want, raw)
+			}
+		})
 	}
 }
 

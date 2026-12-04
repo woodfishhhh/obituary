@@ -14,11 +14,12 @@ import (
 
 const (
 	// Matches fyne.io/systray's legacy Shell_NotifyIconW callback message (WM_USER + 1).
-	wmSystrayMessage = 0x0401
-	wmLButtonUp      = 0x0202
-	wmLButtonDblClk  = 0x0203
-	wmNCDestroy      = 0x0082
-	gwlpWndProc      = ^uintptr(3) // GWLP_WNDPROC (-4)
+	wmSystrayMessage    = 0x0401
+	ninBalloonUserClick = 0x0405 // WM_USER + 5
+	wmLButtonUp         = 0x0202
+	wmLButtonDblClk     = 0x0203
+	wmNCDestroy         = 0x0082
+	gwlpWndProc         = ^uintptr(3) // GWLP_WNDPROC (-4)
 )
 
 var (
@@ -32,31 +33,37 @@ var (
 )
 
 type trayWindowHook struct {
-	hwnd          windows.Handle
-	prev          uintptr
-	onDoubleClick func()
+	hwnd           windows.Handle
+	prev           uintptr
+	onDoubleClick  func()
+	onBalloonClick func()
 }
 
-// fyne.io/systray v1.12.2 exposes no double-click hook on Windows and opens a
-// modal TrackPopupMenu synchronously on the first WM_LBUTTONUP, which consumes
-// the second click before Explorer can deliver WM_LBUTTONDBLCLK. Subclassing
-// our own process's SystrayClass window lets left double-click open the window
-// directly while right-click continues opening the native popup menu.
+// fyne.io/systray v1.12.2 exposes no double-click or balloon-click hook on
+// Windows and opens a modal TrackPopupMenu synchronously on WM_LBUTTONUP, which
+// consumes the second click before Explorer can deliver WM_LBUTTONDBLCLK.
+// Subclassing our own process's SystrayClass window lets left double-click open
+// the window and NIN_BALLOONUSERCLICK open the latest notification's page while
+// right-click continues opening the native popup menu.
 func installDoubleClickHook(onDoubleClick func()) (func(), error) {
+	return installTrayHook(onDoubleClick, nil)
+}
+
+func installTrayHook(onDoubleClick, onBalloonClick func()) (func(), error) {
 	hwnd, err := desktop.OwnWindow("SystrayClass")
 	if err != nil {
 		return nil, err
 	}
-	return attachTrayHook(hwnd, onDoubleClick)
+	return attachTrayHook(hwnd, onDoubleClick, onBalloonClick)
 }
 
-func attachTrayHook(hwnd windows.Handle, onDoubleClick func()) (func(), error) {
+func attachTrayHook(hwnd windows.Handle, onDoubleClick, onBalloonClick func()) (func(), error) {
 	prev, err := getWindowProc(hwnd)
 	if err != nil {
 		return nil, err
 	}
 	cb := ensureTrayHookCallback()
-	hook := &trayWindowHook{hwnd: hwnd, prev: prev, onDoubleClick: onDoubleClick}
+	hook := &trayWindowHook{hwnd: hwnd, prev: prev, onDoubleClick: onDoubleClick, onBalloonClick: onBalloonClick}
 	activeTrayHook.Store(hook)
 	actualPrev, err := setWindowProc(hwnd, cb)
 	if err != nil {
@@ -64,7 +71,7 @@ func attachTrayHook(hwnd windows.Handle, onDoubleClick func()) (func(), error) {
 		return nil, err
 	}
 	if actualPrev != prev {
-		hook = &trayWindowHook{hwnd: hwnd, prev: actualPrev, onDoubleClick: onDoubleClick}
+		hook = &trayWindowHook{hwnd: hwnd, prev: actualPrev, onDoubleClick: onDoubleClick, onBalloonClick: onBalloonClick}
 		activeTrayHook.Store(hook)
 	}
 	var once sync.Once
@@ -89,7 +96,7 @@ func traySubclassProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) u
 		ret, _, _ := defWindowProcW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
 		return ret
 	}
-	if dispatchTrayMessage(msg, lParam, hook.onDoubleClick) {
+	if dispatchTrayMessageWithBalloon(msg, lParam, hook.onDoubleClick, hook.onBalloonClick) {
 		return 0
 	}
 	prev := hook.prev
@@ -104,6 +111,10 @@ func traySubclassProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) u
 // a modal popup menu that swallows WM_LBUTTONDBLCLK. Right-clicks and all other
 // messages return false and continue to fyne.io/systray's original WndProc.
 func dispatchTrayMessage(msg uint32, lParam uintptr, onDoubleClick func()) bool {
+	return dispatchTrayMessageWithBalloon(msg, lParam, onDoubleClick, nil)
+}
+
+func dispatchTrayMessageWithBalloon(msg uint32, lParam uintptr, onDoubleClick, onBalloonClick func()) bool {
 	if msg != wmSystrayMessage {
 		return false
 	}
@@ -111,6 +122,11 @@ func dispatchTrayMessage(msg uint32, lParam uintptr, onDoubleClick func()) bool 
 	case wmLButtonDblClk:
 		if onDoubleClick != nil {
 			onDoubleClick()
+		}
+		return true
+	case ninBalloonUserClick:
+		if onBalloonClick != nil {
+			onBalloonClick()
 		}
 		return true
 	case wmLButtonUp:

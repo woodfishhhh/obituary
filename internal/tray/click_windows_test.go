@@ -47,6 +47,13 @@ func TestTrayMessageDispatch(t *testing.T) {
 	if !dispatchTrayMessage(wmSystrayMessage, wmLButtonDblClk, nil) {
 		t.Fatal("nil double-click callback should still consume WM_LBUTTONDBLCLK")
 	}
+	balloonClicks := 0
+	if !dispatchTrayMessageWithBalloon(wmSystrayMessage, ninBalloonUserClick, nil, func() { balloonClicks++ }) || balloonClicks != 1 {
+		t.Fatalf("balloon click dispatch failed: count=%d", balloonClicks)
+	}
+	if !dispatchTrayMessageWithBalloon(wmSystrayMessage, ninBalloonUserClick, nil, nil) {
+		t.Fatal("nil balloon callback should still consume NIN_BALLOONUSERCLICK")
+	}
 }
 
 type forwardedMessage struct {
@@ -108,8 +115,8 @@ func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 	testWndMessages = nil
 	testWndMu.Unlock()
 
-	dblClicks := 0
-	uninstall, err := attachTrayHook(hwnd, func() { dblClicks++ })
+	dblClicks, balloonClicks := 0, 0
+	uninstall, err := attachTrayHook(hwnd, func() { dblClicks++ }, func() { balloonClicks++ })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,16 +127,17 @@ func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 		sendMessageW.Call(uintptr(hwnd), uintptr(msg), wParam, lParam)
 	}
 
-	// Full Windows double-click sequence followed by right-click for the menu.
+	// Full Windows double-click sequence, balloon click, and right-click for the menu.
 	send(wmSystrayMessage, 100, wmLButtonDown)
 	send(wmSystrayMessage, 100, wmLButtonUp)
 	send(wmSystrayMessage, 100, wmLButtonDblClk)
+	send(wmSystrayMessage, 100, ninBalloonUserClick)
 	send(wmSystrayMessage, 100, wmLButtonUp)
 	send(wmSystrayMessage, 100, wmRButtonDown)
 	send(wmSystrayMessage, 100, wmRButtonUp)
 
-	if dblClicks != 1 {
-		t.Fatalf("double-click count = %d, want 1", dblClicks)
+	if dblClicks != 1 || balloonClicks != 1 {
+		t.Fatalf("double-click=%d balloon-click=%d, want 1 and 1", dblClicks, balloonClicks)
 	}
 	testWndMu.Lock()
 	got := append([]forwardedMessage(nil), testWndMessages...)

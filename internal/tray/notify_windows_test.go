@@ -3,49 +3,127 @@
 package tray
 
 import (
-	"encoding/xml"
-	"strings"
+	"context"
+	"errors"
+	"io"
+	"log"
 	"testing"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/app"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/i18n"
 )
 
-func TestWindowsToastXMLIsSilentAndEscaped(t *testing.T) {
-	title := "FileTomb · Expiring soon <1>"
-	body := `3 items (12.5 MiB) & more "quotes"`
-	raw := buildToastXML(title, body)
-	if !strings.Contains(raw, `<audio silent="true"/>`) {
-		t.Fatalf("missing silent audio element: %s", raw)
+func TestBalloonIconDataIsSilent(t *testing.T) {
+	const (
+		nifInfo       = 0x10
+		niifUser      = 0x04
+		niifNoSound   = 0x10
+		niifLargeIcon = 0x20
+	)
+	data := balloonIconData("FileTomb · Expiring soon", "2 items (1.0 MiB)")
+	if data.Flags != nifInfo {
+		t.Fatalf("Flags = %#x, want %#x", data.Flags, nifInfo)
 	}
-	var parsed struct {
-		Duration string   `xml:"duration,attr"`
-		Text     []string `xml:"visual>binding>text"`
-		Audio    struct {
-			Silent string `xml:"silent,attr"`
-		} `xml:"audio"`
-	}
-	if err := xml.Unmarshal([]byte(raw), &parsed); err != nil {
-		t.Fatal(err)
-	}
-	if parsed.Duration != "short" || parsed.Audio.Silent != "true" || len(parsed.Text) != 2 || parsed.Text[0] != title || parsed.Text[1] != body {
-		t.Fatalf("parsed toast mismatch: %+v", parsed)
-	}
-	if !strings.HasSuffix(truncateToastText(strings.Repeat("a", 500)), "…") {
-		t.Fatal("expected long text truncation")
+	if data.InfoFlags != (niifUser | niifNoSound | niifLargeIcon) {
+		t.Fatalf("InfoFlags = %#x, want NIIF_USER|NIIF_NOSOUND|NIIF_LARGE_ICON", data.InfoFlags)
 	}
 }
 
-func TestTrayNotifierDelegatesOffline(t *testing.T) {
-	var got []app.Notification
-	n := newTrayNotifier(func(msg app.Notification) error {
-		got = append(got, msg)
-		return nil
-	})
-	want := app.Notification{Kind: app.NotifyAttention, Title: "Title", Body: "Body", Page: "decisions"}
-	if err := n.Notify(want); err != nil {
+func TestBalloonNotificationAllowlistAndErrorClearsPage(t *testing.T) {
+	t.Cleanup(func() { recordNotificationPage("") })
+
+	// Invalid page is rejected by allowlist.
+	if err := sendBalloonNotification(
+		app.Notification{Kind: app.NotifyUpcoming, Title: "t", Body: "b", Page: "../evil"},
+		func(string, string) error { return nil },
+	); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0] != want {
-		t.Fatalf("got %+v, want %+v", got, want)
+	if got := latestNotificationPage(); got != "" {
+		t.Fatalf("disallowed page %q recorded", got)
+	}
+
+	// Valid page is recorded on success.
+	if err := sendBalloonNotification(
+		app.Notification{Kind: app.NotifyAttention, Title: "t", Body: "b", Page: "decisions"},
+		func(string, string) error { return nil },
+	); err != nil {
+		t.Fatal(err)
+	}
+	if got := latestNotificationPage(); got != "decisions" {
+		t.Fatalf("latestNotificationPage = %q, want decisions", got)
+	}
+
+	// Delivery failure clears stale target page.
+	wantErr := errors.New("tray unavailable")
+	if err := sendBalloonNotification(
+		app.Notification{Kind: app.NotifyMilestone, Title: "t", Body: "b", Page: "graveyard"},
+		func(string, string) error { return wantErr },
+	); !errors.Is(err, wantErr) {
+		t.Fatalf("err = %v, want %v", err, wantErr)
+	}
+	if got := latestNotificationPage(); got != "" {
+		t.Fatalf("failed send kept page %q", got)
+	}
+}
+
+func TestBalloonUserClickOpensNotificationPage(t *testing.T) {
+	t.Cleanup(func() { recordNotificationPage("") })
+
+	opened := make(chan []string, 1)
+	gui := guiAction{
+		enabled: true,
+		path:    "fixture-gui.exe",
+		start: func(path string, args ...string) error {
+			opened <- append([]string{path}, args...)
+			return nil
+		},
+	}
+	items := &fakeItem{}
+	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: t.TempDir()}}}
+	m := makeMenu(r, gui, menuUI{
+		addItem:      items.AddSubMenuItem,
+		addSeparator: func() {},
+		tooltip:      func(string) {},
+		notify:       func(string, string) error { return nil },
+	}, func() i18n.Language { return i18n.English })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); m.run(ctx, cancel, make(chan struct{}), log.New(io.Discard, "", 0)) }()
+	defer func() { cancel(); <-done }()
+
+	var sentTitle, sentBody string
+	notifier := newTrayNotifier(func(n app.Notification) error {
+		return sendBalloonNotification(n, func(title, body string) error {
+			sentTitle, sentBody = title, body
+			return nil
+		})
+	})
+	if err := notifier.Notify(app.Notification{
+		Kind:  app.NotifyUpcoming,
+		Title: "FileTomb · Expiring soon",
+		Body:  "2 items (4.0 MiB) will move to the graveyard within 24 hours. Click to review or extend.",
+		Page:  "upcoming",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if sentTitle == "" || sentBody == "" {
+		t.Fatal("notification was not delivered through balloon sender")
+	}
+
+	if !dispatchTrayMessageWithBalloon(wmSystrayMessage, ninBalloonUserClick, nil, m.triggerBalloonClick) {
+		t.Fatal("NIN_BALLOONUSERCLICK was not handled")
+	}
+	select {
+	case got := <-opened:
+		if len(got) != 3 || got[0] != "fixture-gui.exe" || got[1] != "--page" || got[2] != "upcoming" {
+			t.Fatalf("opened %v, want --page upcoming", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for balloon click to open upcoming page")
 	}
 }

@@ -479,3 +479,98 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+func TestUntrustedRulesCountedAndDeduplicated(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	now := time.Date(2026, 12, 4, 17, 0, 0, 0, time.Local)
+	proj := filepath.Join(t.TempDir(), "proj")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rulesPath := filepath.Join(proj, ".obitrules")
+	if err := os.WriteFile(rulesPath, []byte("*.tmp 1d\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := newNotificationFixture(t, ledger.Stats{}, []ledger.Item{
+		{ID: 1, Path: filepath.Join(proj, "keep.txt"), Project: proj, ExpiresAt: now.Add(72 * time.Hour)},
+	}, nil)
+	r := &Resident{Service: svc}
+	decisions, diagnostics, err := r.AttentionCounts()
+	if err != nil || decisions != 1 || diagnostics != 0 {
+		t.Fatalf("AttentionCounts with untrusted .obitrules = (%d, %d, %v)", decisions, diagnostics, err)
+	}
+
+	spy := &spyNotifier{}
+	cfg := defaultNotifyConfig("en")
+	if err := EvaluateAndNotify(svc, cfg, now, spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 1 || spy.sent[0].Kind != NotifyAttention {
+		t.Fatalf("expected attention alert for untrusted rules, got %+v", spy.sent)
+	}
+	// Repeating without rule changes stays silent.
+	if err := EvaluateAndNotify(svc, cfg, now.Add(time.Minute), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 1 {
+		t.Fatalf("untrusted rule alert repeated: %+v", spy.sent)
+	}
+	// Modifying .obitrules changes SHA256 and triggers once for the new revision.
+	if err := os.WriteFile(rulesPath, []byte("*.tmp 2d\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EvaluateAndNotify(svc, cfg, now.Add(2*time.Minute), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 2 {
+		t.Fatalf("modified rule did not alert once: %+v", spy.sent)
+	}
+}
+
+func TestMilestoneOverflowBoundAndClickabilityCopy(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	now := time.Date(2026, 12, 4, 18, 0, 0, 0, time.Local)
+	file := filepath.Join(t.TempDir(), "soon.bin")
+	if err := os.WriteFile(file, make([]byte, 1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := newNotificationFixture(t, ledger.Stats{PurgedBytes: 0}, []ledger.Item{
+		{ID: 1, Path: file, ExpiresAt: now.Add(2 * time.Hour)},
+	}, nil)
+	spy := &spyNotifier{}
+	cfg := defaultNotifyConfig("zh-CN")
+	cfg.Notifications.UpcomingDigest = false
+	cfg.Notifications.SpaceMilestoneMB = config.MaxNotificationMilestoneMB + 1
+
+	// Initialize baseline then jump PurgedBytes; out-of-range threshold must not overflow or fire.
+	if err := EvaluateAndNotify(svc, cfg, now, spy); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Store.Update(func(st *ledger.State) error { st.Stats.PurgedBytes = 10 << 30; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := EvaluateAndNotify(svc, cfg, now.Add(time.Hour), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 0 {
+		t.Fatalf("out-of-range milestone fired: %+v", spy.sent)
+	}
+
+	// Verify platform-honest copy when notification clicks are supported vs unsupported.
+	prevClick := supportsNotificationClick
+	t.Cleanup(func() { supportsNotificationClick = prevClick })
+	supportsNotificationClick = true
+	if n := buildUpcomingNotification("zh-CN", 2, 2048); !strings.Contains(n.Body, "点击查看或续命") {
+		t.Fatalf("clickable zh-CN copy = %q", n.Body)
+	}
+	if n := buildUpcomingNotification("en", 2, 2048); !strings.Contains(n.Body, "Click to review or extend.") {
+		t.Fatalf("clickable en copy = %q", n.Body)
+	}
+	supportsNotificationClick = false
+	if n := buildUpcomingNotification("zh-CN", 2, 2048); strings.Contains(n.Body, "点击查看") || !strings.Contains(n.Body, "托盘") {
+		t.Fatalf("non-clickable zh-CN copy must not promise click: %q", n.Body)
+	}
+	if n := buildUpcomingNotification("en", 2, 2048); strings.Contains(n.Body, "Click to") || !strings.Contains(n.Body, "tray") {
+		t.Fatalf("non-clickable en copy must not promise click: %q", n.Body)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 	"github.com/woodfishhhh/obituary/internal/config"
 )
@@ -50,8 +51,8 @@ func (a *API) InitialPage() string {
 // UpdateNotifications validates and atomically persists [notifications] in
 // config.toml while preserving existing comments, formatting, and other tables.
 func (a *API) UpdateNotifications(next NotificationSettings) (NotificationSettings, error) {
-	if next.SpaceMilestoneMB < 1 {
-		return NotificationSettings{}, fmt.Errorf("notifications.space_milestone_mb must be at least 1")
+	if next.SpaceMilestoneMB < 1 || next.SpaceMilestoneMB > config.MaxNotificationMilestoneMB {
+		return NotificationSettings{}, fmt.Errorf("notifications.space_milestone_mb must be between 1 and %d", config.MaxNotificationMilestoneMB)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -127,34 +128,75 @@ func setTOMLKey(original []byte, table, key, literal string) ([]byte, error) {
 	if bytes.Contains(data, []byte("\r\n")) {
 		eol = "\r\n"
 	}
-	updated := applyTOMLKeyEdit(data, ranges, insert, table, key, literal, eol)
+	updated, err := applyTOMLKeyEdit(data, ranges, insert, table, key, literal, eol)
+	if err != nil {
+		return nil, err
+	}
 	if hasBOM {
 		return append(bytes.Clone(bom), updated...), nil
 	}
 	return updated, nil
 }
 
-func applyTOMLKeyEdit(data []byte, ranges []unstable.Range, insert int, table, key, literal, eol string) []byte {
+func applyTOMLKeyEdit(data []byte, ranges []unstable.Range, insert int, table, key, literal, eol string) ([]byte, error) {
 	if len(ranges) > 0 {
 		out := bytes.Clone(data)
 		for i := len(ranges) - 1; i >= 0; i-- {
 			r := ranges[i]
 			out = replaceRange(out, int(r.Offset), int(r.Offset+r.Length), literal)
 		}
-		return out
+		return out, nil
 	}
 	if insert >= 0 {
 		prefix := ""
 		if insert > 0 && data[insert-1] != '\n' {
 			prefix = eol
 		}
-		return replaceRange(data, insert, insert, prefix+key+" = "+literal+eol)
+		return replaceRange(data, insert, insert, prefix+key+" = "+literal+eol), nil
 	}
-	sep := eol
-	if len(data) == 0 || bytes.HasSuffix(data, []byte("\n")) {
-		sep = ""
+	return insertMissingTOMLKey(data, table, key, literal, eol)
+}
+
+func insertMissingTOMLKey(data []byte, table, key, literal, eol string) ([]byte, error) {
+	var values map[string]any
+	if err := toml.Unmarshal(data, &values); err != nil {
+		return nil, err
 	}
-	return append(bytes.Clone(data), []byte(sep+eol+"["+table+"]"+eol+key+" = "+literal+eol)...)
+	exists := false
+	for name := range values {
+		if strings.EqualFold(name, table) {
+			exists = true
+			break
+		}
+	}
+	if !exists {
+		sep := eol
+		if len(data) == 0 || bytes.HasSuffix(data, []byte("\n")) {
+			sep = ""
+		}
+		return append(bytes.Clone(data), []byte(sep+eol+"["+table+"]"+eol+key+" = "+literal+eol)...), nil
+	}
+	return insertRootTableKey(data, table, key, literal, eol), nil
+}
+
+func insertRootTableKey(data []byte, table, key, literal, eol string) []byte {
+	p := unstable.Parser{}
+	p.Reset(data)
+	for p.NextExpression() {
+		n := p.Expression()
+		if n.Kind == unstable.Table || n.Kind == unstable.ArrayTable {
+			break
+		}
+		if n.Kind == unstable.KeyValue && slices.Equal(nodeKeys(n), []string{table}) && n.Value().Kind == unstable.InlineTable {
+			start := int(n.Value().Raw.Offset) + 1
+			separator := " "
+			if n.Value().Child() != nil {
+				separator = ", "
+			}
+			return replaceRange(data, start, start, key+" = "+literal+separator)
+		}
+	}
+	return append([]byte(table+"."+key+" = "+literal+eol), data...)
 }
 
 func findTOMLKeyRanges(data []byte, table, key string) ([]unstable.Range, int, error) {
