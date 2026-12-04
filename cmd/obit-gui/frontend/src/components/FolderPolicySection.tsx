@@ -5,7 +5,7 @@ import { lifespanText, when } from "../format";
 import { useRefresh } from "../hooks";
 import { t } from "../i18n";
 import type { Settings as SettingsData, WatchPolicy } from "../types";
-import { Button, useConfirm, useToast } from "../ui";
+import { Button, useConfirm, useNavigate, useToast } from "../ui";
 import "./FolderPolicySection.css";
 
 const watchActive = (p: WatchPolicy) => p.consent === undefined || (p.consent === "approved" && (p.approvedRev ?? 0) === (p.rev ?? 0));
@@ -49,6 +49,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
   const api = useApi();
   const { bump } = useRefresh();
   const confirm = useConfirm();
+  const navigate = useNavigate();
   const toast = useToast();
 
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -153,9 +154,18 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                 <div className="fp-preset-title">
                   <b>{preset.title}</b>
                   {existing ? (
-                    <span className={`tag ${active ? "ok" : "warn"}`}>
-                      {active ? t("set.preset.enabled", lifespanText(existing.lifespan)) : t("set.preset.pending", lifespanText(existing.lifespan))}
-                    </span>
+                    active ? (
+                      <span className="tag ok">{t("set.preset.enabled", lifespanText(existing.lifespan))}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="tag warn tag-action"
+                        title={t("set.watchPendingGo")}
+                        onClick={() => navigate?.("decisions")}
+                      >
+                        {t("set.preset.pending", lifespanText(existing.lifespan))}
+                      </button>
+                    )
                   ) : missing ? (
                     <span className="tag">{t("set.preset.missing")}</span>
                   ) : null}
@@ -200,7 +210,18 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                   ) : null}
                 </div>
                 <span className="tag">{lifespanText(p.lifespan)}</span>
-                <span className={`tag ${watchActive(p) ? "ok" : "warn"}`}>{watchActive(p) ? t("set.watchOn") : t("set.watchPending")}</span>
+                {watchActive(p) ? (
+                  <span className="tag ok">{t("set.watchOn")}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="tag warn tag-action"
+                    title={t("set.watchPendingGo")}
+                    onClick={() => navigate?.("decisions")}
+                  >
+                    {t("set.watchPending")}
+                  </button>
+                )}
                 <span className="hint">{ages().find(([v]) => v === p.age)?.[1] ?? p.age}</span>
                 <span className="when">{when(p.createdAt)}</span>
                 <span className="fp-policy-acts">

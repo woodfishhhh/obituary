@@ -15,13 +15,16 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { calm, countRecentGraves, DAY, extendSpans, folderOf, HOUR, isRecentBurial, nameOf, parts, pause, remaining, span, Star, STAR, useGraves, useItems, useUpcomingFilters, type GraveSort } from "../shared";
+import { calm, countRecentGraves, DAY, extendSpans, folderOf, HOUR, isRecentBurial, nameOf, parseFiniteTime, parts, pause, remaining, span, Star, STAR, useGraves, useItems, type GraveSort } from "../shared";
 import "./tunnel.css";
 
 const DEPTH = 2600;
 const FAR = 8 * DAY;
 // Time left to depth: logarithmic, so an hour and a week both get room.
-const depthOf = (ms: number) => Math.min(DEPTH * 1.04, DEPTH * Math.log1p(Math.max(0, ms) / HOUR) / Math.log1p(FAR / HOUR));
+const depthOf = (ms: number) => {
+  const safe = Number.isFinite(ms) ? Math.max(0, ms) : FAR;
+  return Math.min(DEPTH * 1.04, DEPTH * Math.log1p(safe / HOUR) / Math.log1p(FAR / HOUR));
+};
 const gates = [HOUR, 6 * HOUR, DAY, 2 * DAY, 3 * DAY, 5 * DAY, 7 * DAY];
 const CAM_MAX = DEPTH - 420;
 
@@ -65,7 +68,7 @@ export default function TunnelShell({ page, nav, setPage, summary: s, refresh }:
 
 // ── The tunnel ─────────────────────────────────────────────────────────
 
-interface Stone { id: number; ms: number; name: string; folder: string; caption: ReactNode; note?: string }
+interface Stone { id: number; ms: number; name: string; folder: string; caption: ReactNode; note?: string; justBuried?: boolean }
 
 function Scene({ cam, still, children }: { cam: number; still?: boolean; children?: ReactNode }) {
   return (
@@ -135,13 +138,14 @@ function Tunnel({ stones, has, toggle, fate, cam, bring, aim }: {
         const grow = e < 0 ? Math.min(2.4, Math.pow((880 - e) / 880, 0.7)) : 1;
         return (
           <button key={st.id} type="button" className="tn-stone" data-on={has(st.id)} data-fate={fate?.ids.includes(st.id) ? fate.kind : undefined}
-            aria-pressed={has(st.id)} aria-label={t("tn.stone", st.name, st.ms > 0 ? t("span", p.n, p.unit) : null)} tabIndex={gone ? -1 : 0}
+            aria-pressed={has(st.id)} aria-label={st.justBuried ? t("tn.justBuriedAria", st.name) : t("tn.stone", st.name, st.ms > 0 ? t("span", p.n, p.unit) : null)} tabIndex={gone ? -1 : 0}
             style={{ transform: `translate3d(calc(-50% + ${(x * grow).toFixed(0)}px), calc(-50% + ${(y * grow).toFixed(0)}px), ${z.toFixed(0)}px) scale(${grow.toFixed(3)})`, opacity: gone ? 0 : e > 20 ? 0.4 : 1, pointerEvents: gone ? "none" : undefined }}
             onFocus={() => bring(z)} onClick={() => { bring(z); toggle(st.id); }}>
             <span className="tn-stone-body">
               <span className="tn-stone-top">
                 <svg className="tn-star" width="14" height="14" viewBox="0 0 24 24" aria-hidden><path d={STAR} /></svg>
-                <b>{st.ms > 0 ? p.n : t("tn.dueBig")}</b><i>{st.ms > 0 ? p.unit : t("tn.dueSmall")}</i>
+                <b>{st.justBuried ? t("tn.justBuriedBig") : st.ms > 0 ? p.n : t("tn.dueBig")}</b>
+                <i>{st.justBuried ? t("tn.justBuriedSmall") : st.ms > 0 ? p.unit : t("tn.dueSmall")}</i>
                 <span className="tn-tick" aria-hidden><Check size={12} strokeWidth={3} /></span>
               </span>
               <span className="tn-name">{st.name}</span>
@@ -197,15 +201,19 @@ function Graves() {
   const now = Date.now();
   const stones: Stone[] = g.graves.map((b) => {
     const { ms } = remaining(b.buriedAt, b.purgeAt);
-    const recentMs = Math.max(0, now - +new Date(b.buriedAt));
+    const safePurgeMs = Number.isFinite(ms) ? ms : FAR;
+    const buriedTs = parseFiniteTime(b.buriedAt);
+    const recentMs = buriedTs === null ? FAR : Math.max(0, now - buriedTs);
+    const justBuried = sort === "recent" && buriedTs !== null && recentMs < 60e3;
     const recent = sort === "recent" && isRecentBurial(b.buriedAt, now);
     return {
       id: b.id,
-      ms: sort === "recent" ? recentMs : ms,
+      ms: sort === "recent" ? recentMs : safePurgeMs,
+      justBuried,
       name: nameOf(b.path),
       folder: folderOf(b.path),
       note: b.note,
-      caption: recent ? `${t("grave.recent24hBadge")} · ${graveSize(b)}` : t("tn.graveCaption", ms > 0, graveSize(b)),
+      caption: recent ? `${t("grave.recent24hBadge")} · ${graveSize(b)}` : t("tn.graveCaption", safePurgeMs > 0, graveSize(b)),
     };
   });
   const k = g.sel.chosen.length;
@@ -244,11 +252,13 @@ function Graves() {
 function Upcoming() {
   const emptyHint = useTrackingHint("up.quietAll");
   const it = useItems("");
-  const uf = useUpcomingFilters(it.items);
+  const uf = it.filters;
+  const shown = it.visibleItems;
   const { cam, setCam, box, bring, aim } = useCamera();
   const [lifespan, setLifespan] = useState("1d");
-  const stones: Stone[] = uf.filtered.map((x) => {
-    const ms = +new Date(x.expiresAt) - Date.now();
+  const stones: Stone[] = shown.map((x) => {
+    const exp = parseFiniteTime(x.expiresAt);
+    const ms = exp === null ? FAR : exp - Date.now();
     return { id: x.id, ms, name: nameOf(x.path), folder: folderOf(x.path), note: x.note, caption: t("tn.itemCaption", ms > 0) };
   });
   const k = it.sel.chosen.length;
@@ -257,16 +267,16 @@ function Upcoming() {
       {!it.loading || it.data ? <Tunnel stones={stones} has={it.sel.has} toggle={it.sel.toggle} fate={null} cam={cam} bring={bring} aim={aim} /> : <Scene cam={cam} />}
       <Hud
         title={t("head.upcoming")}
-        deck={it.items.length ? t("tn.upDeck", uf.filtered.length) : t("tn.upDeckEmpty")}
+        deck={it.items.length ? t("tn.upDeck", shown.length) : t("tn.upDeckEmpty")}
         tools={<>
           <label className="tn-search"><Search size={14} aria-hidden /><input type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} /></label>
-          <select className="tn-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); it.sel.clear(); }}>
+          <select className="tn-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => uf.setSource(e.target.value)}>
             {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
           </select>
         </>}
       />
       {it.error ? <p className="tn-alert">{t("up.readError", it.error)}</p> : null}
-      {it.data && !uf.filtered.length ? (
+      {it.data && !shown.length ? (
         uf.hasActiveFilters
           ? <Quiet title={t("up.noMatch")} text={t("up.noMatchText")}><button type="button" className="tn-btn quiet" onClick={uf.clearFilters}>{t("up.clearFilters")}</button></Quiet>
           : <Quiet title={t("tn.empty")} text={emptyHint}><EmptyIngestActions compact /></Quiet>

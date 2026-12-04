@@ -305,6 +305,20 @@ func TestBuryPathsBatchPartialAndGuard(t *testing.T) {
 	if reply.BuriedCount != 1 || reply.ProtectedCount != 1 || reply.FailedCount != 0 || len(reply.BuriedIDs) != 1 {
 		t.Fatalf("unexpected BuryPathsReply: %+v", reply)
 	}
+	raw, err := json.Marshal(reply)
+	if err != nil {
+		t.Fatalf("marshal BuryPathsReply: %v", err)
+	}
+	var decoded BuryPathsReply
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("unmarshal BuryPathsReply: %v", err)
+	}
+	if decoded.ProtectedCount != 1 || decoded.BuriedCount != 1 || decoded.FailedCount != 0 {
+		t.Fatalf("decoded BuryPathsReply counts mismatch: %+v", decoded)
+	}
+	if len(decoded.Results) != 2 || decoded.Results[0].Action != ledger.ActionRefused || decoded.Results[1].Action != ledger.ActionBuried {
+		t.Fatalf("decoded BuryPathsReply actions mismatch: %+v", decoded.Results)
+	}
 	if _, err := os.Stat(protectedDir); err != nil {
 		t.Fatalf("protected dir was touched: %v", err)
 	}

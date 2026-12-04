@@ -14,7 +14,7 @@ import { useAppearance } from "../../appearance";
 import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type PageId, type ShellProps } from "../../shell";
-import { extendSpans, folderOf, isRecentBurial, nameOf, remaining, sortGraves, span, Star, useGraves, useItems, useUpcomingFilters, HOUR, DAY, type GraveSort } from "../shared";
+import { extendSpans, folderOf, isRecentBurial, nameOf, remaining, sortGraves, span, Star, useGraves, useItems, HOUR, DAY, type GraveSort } from "../shared";
 import "./palette.css";
 
 const aliases: Record<string, string[]> = {
@@ -190,15 +190,13 @@ function Menu({ items, onClose }: { items: { label: ReactNode; run: () => void; 
   );
 }
 
-const matches = (path: string, q: string) => !q || path.toLowerCase().includes(q);
-
 // ── 墓地 ───────────────────────────────────────────────────────────────
 
 function GraveList({ query, commands, input }: { query: string; commands: Cmd[]; input: React.RefObject<HTMLInputElement | null> }) {
-  const g = useGraves("");
+  const g = useGraves("", query);
   const [sort, setSort] = useState<GraveSort>("purge");
   const [menu, setMenu] = useState(false);
-  const rows: Row[] = useMemo(() => sortGraves(g.graves.filter((b) => matches(b.path, query)), sort)
+  const rows: Row[] = useMemo(() => sortGraves(g.visibleGraves, sort)
     .map((b) => {
       const { ms } = remaining(b.buriedAt, b.purgeAt);
       const recent = isRecentBurial(b.buriedAt);
@@ -206,7 +204,7 @@ function GraveList({ query, commands, input }: { query: string; commands: Cmd[];
         ? (recent ? t("grave.recent24h") : t("grave.earlierGroup"))
         : (ms < DAY ? t("pl.g.day") : ms < 3 * DAY ? t("pl.g.three") : t("pl.g.later"));
       return { id: b.id, path: b.path, isDir: b.isDir, note: b.note, urgent: ms < DAY || (sort === "recent" && recent), group, time: t("pl.graveTime", ms > 0 ? span(ms) : null, graveSize(b)) };
-    }), [g.graves, query, sort]);
+    }), [g.visibleGraves, sort]);
   const targets = (id?: number) => (g.sel.chosen.length ? g.sel.chosen : id !== undefined ? [id] : []);
   const resurrect = (id?: number) => { void g.resurrect(targets(id)).then(() => input.current?.focus()); };
   const purge = (id?: number) => { void g.purge(targets(id)).then(() => input.current?.focus()); };
@@ -243,13 +241,13 @@ function GraveList({ query, commands, input }: { query: string; commands: Cmd[];
 
 function ItemList({ query, commands, input }: { query: string; commands: Cmd[]; input: React.RefObject<HTMLInputElement | null> }) {
   const emptyHint = useTrackingHint("up.quietAll");
-  const it = useItems("");
-  const uf = useUpcomingFilters(it.items);
+  const it = useItems("", query);
+  const uf = it.filters;
   const [menu, setMenu] = useState(false);
-  const rows: Row[] = useMemo(() => uf.filtered.filter((x) => matches(x.path, query)).map((x) => {
+  const rows: Row[] = useMemo(() => it.visibleItems.map((x) => {
     const ms = +new Date(x.expiresAt) - Date.now();
     return { id: x.id, path: x.path, isDir: x.isDir, note: x.note, urgent: ms < HOUR, group: ms < HOUR ? t("pl.i.hour") : ms < DAY ? t("pl.i.today") : ms < 7 * DAY ? t("pl.i.week") : t("pl.i.later"), time: t("pl.itemTime", ms > 0 ? span(ms) : null) };
-  }), [uf.filtered, query]);
+  }), [it.visibleItems]);
   const targets = (id?: number) => (it.sel.chosen.length ? it.sel.chosen : id !== undefined ? [id] : []);
   const extend = (v: string, id?: number) => { void it.extend(v, targets(id)).then(() => input.current?.focus()); };
   const cancel = (id?: number) => { void it.cancel(targets(id)).then(() => input.current?.focus()); };

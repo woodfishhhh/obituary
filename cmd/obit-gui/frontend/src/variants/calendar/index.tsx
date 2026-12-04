@@ -8,6 +8,7 @@ import { Archive, CalendarDays, Check, EyeOff, FilePlus2, Flame, Minus, RefreshC
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { EmptyIngestActions, useIngest } from "../../components/DropIngestModal";
 import SpaceAchievementBar from "../../components/SpaceAchievementBar";
+import { INTERNAL_CARD_DRAG_MIME } from "../../daily_ux";
 import { bytes, graveSize, noteText } from "../../format";
 import Decisions from "../../pages/Decisions";
 import Logs from "../../pages/Logs";
@@ -16,7 +17,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { countRecentGraves, DAY, extendSpans, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, useUpcomingFilters, weekday, type Burial, type GraveSort } from "../shared";
+import { countRecentGraves, DAY, extendSpans, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, weekday, type Burial, type GraveSort } from "../shared";
 import { columnTemplate } from "./columns";
 import { columnSelectionState, evaluateBuryPolicy, resolveEffectiveBuryMode, toggleColumnSelection, UNDO_TOAST_MS } from "./selection";
 import "./calendar.css";
@@ -135,7 +136,12 @@ function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, c
                   <button key={e.id} type="button" className="cal-chip" data-on={has(e.id)} data-soon={e.soon} aria-pressed={has(e.id)}
                     title={e.path}
                     draggable={!!onMove} onClick={() => toggle(e.id)}
-                    onDragStart={(ev) => { ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", String(e.id)); setDrag({ id: e.id, from: Math.min(DAYS - 1, dayIndex(e.at)) }); }}
+                    onDragStart={(ev) => {
+                      ev.dataTransfer.effectAllowed = "move";
+                      ev.dataTransfer.setData("text/plain", String(e.id));
+                      ev.dataTransfer.setData(INTERNAL_CARD_DRAG_MIME, String(e.id));
+                      setDrag({ id: e.id, from: Math.min(DAYS - 1, dayIndex(e.at)) });
+                    }}
                     onDragEnd={() => { setDrag(null); setOver(null); }}>
                     <span className="cal-time">{isLater ? md(e.at) : e.soon ? t("cal.in", span(+new Date(e.at) - now)) : hm(e.at)}</span>
                     <Name name={e.name} />
@@ -333,10 +339,10 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
   const emptyHint = useTrackingHint("cal.upQuietText");
   const ingest = useIngest();
   const it = useItems("");
-  const uf = useUpcomingFilters(it.items);
+  const uf = it.filters;
   const [lifespan, setLifespan] = useState("1d");
   const now = Date.now();
-  const shown = uf.filtered;
+  const shown = it.visibleItems;
   const entries: Entry[] = shown.map((x) => {
     const ms = +new Date(x.expiresAt) - now;
     return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note) };
@@ -347,13 +353,13 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
   const laterIds = shown.filter((x) => dayIndex(x.expiresAt) >= DAYS).map((x) => x.id);
   const toggleCol = (colIds: number[]) => it.sel.update((cur) => toggleColumnSelection(cur, colIds));
   const effectiveMode = resolveEffectiveBuryMode(it.mode, summaryMode);
-  const buryPolicy = evaluateBuryPolicy(it.items, it.sel.chosen, laterIds, effectiveMode);
+  const buryPolicy = evaluateBuryPolicy(shown, it.sel.chosen, laterIds, effectiveMode);
 
   // Dropping on a later day extends by whole days, keeping the time of day.
   function move(id: number, from: number, to: number) {
     const days = to - from;
     const ids = it.sel.has(id) ? it.sel.chosen : [id];
-    const one = it.items.find((x) => x.id === id);
+    const one = shown.find((x) => x.id === id);
     const target = one ? new Date(Math.max(+new Date(one.expiresAt), Date.now()) + days * DAY) : null;
     it.extend(`${days}d`, ids, t("span.days", days), <p>{t("cal.moveBody", ids.length, days, target && ids.length === 1 ? `${md(target.toISOString())} ${hm(target.toISOString())}` : null)}</p>);
   }

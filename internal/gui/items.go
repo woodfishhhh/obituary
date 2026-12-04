@@ -197,19 +197,23 @@ func (a *API) BuryPaths(paths []string, note string) (BuryPathsReply, error) {
 }
 
 func summarizeBuryPaths(results []lifecycle.GraveResult, err error) BuryPathsReply {
+	out := make([]lifecycle.GraveResult, len(results))
+	copy(out, results)
 	reply := BuryPathsReply{
-		Results:   list(results),
-		BuriedIDs: buriedIDs(results),
+		Results:   out,
+		BuriedIDs: buriedIDs(out),
 		Error:     errorText(err),
 	}
-	for _, r := range results {
+	for i := range out {
+		r := &out[i]
 		var refused *guard.RefusedError
 		switch {
 		case r.Action == ledger.ActionBuried:
 			reply.BuriedCount++
 		case r.Action == ledger.ActionRecycled:
 			reply.RecycledCount++
-		case r.Action == ledger.ActionRefused || errors.As(r.Err, &refused):
+		case r.Action == ledger.ActionRefused || errors.As(r.Err, &refused) || errors.Is(r.Err, lifecycle.ErrProtected):
+			r.Action = ledger.ActionRefused
 			reply.ProtectedCount++
 		case r.Error != "":
 			reply.FailedCount++

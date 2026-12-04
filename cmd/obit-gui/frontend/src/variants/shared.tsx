@@ -1,8 +1,9 @@
 // Shared by the variants that bring their own pages: the data hooks with the
 // confirmed actions, selection, time wording and the logo's four-point star.
 // Each variant draws these however it likes; the behaviour stays identical.
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
+import { compareFiniteTimes, isRecentBurial, parseFiniteTime, pruneSelection, scopeTargetIds, sortGraves, type GraveSort } from "../daily_ux";
 import { bytes, extendedTo, splitPath, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
@@ -51,13 +52,21 @@ export const sourceLabel = (source?: string) => (sources as readonly string[]).i
 
 export function useSelection(ids: number[]) {
   const [picked, setPicked] = useState<Set<number>>(new Set());
-  // Only ids still on screen count; a refresh drops the rest silently.
+  // Drop hidden or removed IDs from state so clearing a filter never resurrects
+  // stale selections and bulk actions can only touch currently visible items.
+  useEffect(() => {
+    setPicked((cur) => {
+      if (cur.size === 0) return cur;
+      const pruned = pruneSelection(cur, ids);
+      return pruned.size === cur.size ? cur : pruned;
+    });
+  }, [ids]);
   const chosen = useMemo(() => ids.filter((id) => picked.has(id)), [ids, picked]);
   const chosenSet = useMemo(() => new Set(chosen), [chosen]);
-  const has = useCallback((id: number) => picked.has(id), [picked]);
+  const has = useCallback((id: number) => chosenSet.has(id), [chosenSet]);
   const toggle = useCallback((id: number) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }), []);
-  const set = useCallback((next: number[]) => setPicked(new Set(next)), []);
-  const update = useCallback((fn: (current: ReadonlySet<number>) => Set<number>) => setPicked((s) => fn(s)), []);
+  const set = useCallback((next: number[]) => setPicked(pruneSelection(new Set(next), ids)), [ids]);
+  const update = useCallback((fn: (current: ReadonlySet<number>) => Set<number>) => setPicked((s) => pruneSelection(fn(pruneSelection(s, ids)), ids)), [ids]);
   const clear = useCallback(() => setPicked(new Set()), []);
   const all = ids.length > 0 && chosen.length === ids.length;
   return { chosen, chosenSet, has, toggle, set, update, clear, all, toggleAll: () => setPicked(all ? new Set() : new Set(ids)) };
@@ -77,7 +86,7 @@ export const extendGraveList = (graves: Burial[], lifespan: string) => (
 
 // ── Graves ──────────────────────────────────────────────────────────────
 
-export function useGraves(filter: string) {
+export function useGraves(filter: string, clientQuery = "") {
   const api = useApi();
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
@@ -86,18 +95,24 @@ export function useGraves(filter: string) {
   const q = useLoad(() => api.Graveyard({ filter, limit: 200, after: "" }), [api, filter, version]);
   const rows = q.data?.rows ?? [];
   const graves = useMemo(() => rows.filter((r) => r.status === "buried" && r.burial).map((r) => r.burial!), [rows]);
+  const visibleGraves = useMemo(() => {
+    const cq = clientQuery.trim().toLowerCase();
+    return cq ? graves.filter((b) => b.path.toLowerCase().includes(cq)) : graves;
+  }, [graves, clientQuery]);
+  const visibleIds = useMemo(() => visibleGraves.map((g) => g.id), [visibleGraves]);
   const pending = rows.filter((r) => r.status !== "buried");
-  const sel = useSelection(useMemo(() => graves.map((g) => g.id), [graves]));
+  const sel = useSelection(visibleIds);
   const totalBytes = graves.reduce((n, g) => n + g.size, 0);
   const graveBytes = q.data?.graveBytes ?? totalBytes;
   const graveMaxBytes = q.data?.graveMaxBytes ?? 0;
 
   async function run(method: "Resurrect" | "Purge", ids: number[], before?: () => Promise<void>, opts?: { showTotalSize?: boolean }) {
-    if (!ids.length) return false;
+    const targetIds = scopeTargetIds(ids, visibleIds);
+    if (!targetIds.length) return false;
     const purging = method === "Purge";
-    const picked = graves.filter((g) => ids.includes(g.id));
+    const picked = visibleGraves.filter((g) => targetIds.includes(g.id));
     const paths = picked.map((g) => g.path);
-    const totals = selectedGraveTotals(graves, ids);
+    const totals = selectedGraveTotals(visibleGraves, targetIds);
     const purgeDesc = opts?.showTotalSize
       ? (totals.allContainers
         ? t("ask.purgeDangerContainers", totals.count)
@@ -106,13 +121,13 @@ export function useGraves(filter: string) {
           : t("ask.purgeDangerBody", totals.count, bytes(totals.totalBytes)))
       : t("ask.purgeBody");
     const ok = await confirm({
-      title: purging ? (opts?.showTotalSize ? t("ask.purgeDanger", ids.length) : t("ask.purge", ids.length)) : t("ask.resurrect", ids.length),
+      title: purging ? (opts?.showTotalSize ? t("ask.purgeDanger", targetIds.length) : t("ask.purge", targetIds.length)) : t("ask.resurrect", targetIds.length),
       body: <><p className={purging && opts?.showTotalSize ? "cal-danger-copy" : undefined}>{purging ? purgeDesc : t("ask.resurrectBody")}</p>{list(paths)}</>,
       ok: purging ? (opts?.showTotalSize ? t("purgeNow") : t("purge")) : t("resurrect"),
       danger: purging,
     });
     if (!ok) return false;
-    const reply = await api[method](ids.map((id) => `#${id}`));
+    const reply = await api[method](targetIds.map((id) => `#${id}`));
     await before?.();
     if (purging) report(reply, opts?.showTotalSize ? t("purgeNow") : t("purge"));
     else resurrected(reply);
@@ -122,22 +137,23 @@ export function useGraves(filter: string) {
   }
 
   async function extend(lifespan: string, ids: number[] = sel.chosen, label = spanLabel(lifespan)) {
-    if (!ids.length || !api.ExtendGraves) return false;
-    const picked = graves.filter((g) => ids.includes(g.id));
+    const targetIds = scopeTargetIds(ids, visibleIds);
+    if (!targetIds.length || !api.ExtendGraves) return false;
+    const picked = visibleGraves.filter((g) => targetIds.includes(g.id));
     const ok = await confirm({
-      title: t("ask.extendGraves", ids.length, label),
+      title: t("ask.extendGraves", targetIds.length, label),
       body: <><p>{t("ask.extendGravesBody")}</p>{extendGraveList(picked, lifespan)}</>,
       ok: t("extend"),
     });
     if (!ok) return false;
-    report(await api.ExtendGraves(ids.map((id) => `#${id}`), lifespan), t("extend"));
+    report(await api.ExtendGraves(targetIds.map((id) => `#${id}`), lifespan), t("extend"));
     sel.clear();
     bump();
     return true;
   }
 
   return {
-    ...q, rows, graves, pending, sel, bytes: totalBytes, graveBytes, graveMaxBytes,
+    ...q, rows, graves, visibleGraves, pending, sel, bytes: totalBytes, graveBytes, graveMaxBytes,
     canExtend: !!api.ExtendGraves,
     resurrect: (ids: number[] = sel.chosen, before?: () => Promise<void>) => run("Resurrect", ids, before),
     purge: (ids: number[] = sel.chosen, before?: () => Promise<void>, opts?: { showTotalSize?: boolean }) => run("Purge", ids, before, opts),
@@ -147,7 +163,7 @@ export function useGraves(filter: string) {
 
 // ── Tracked items ───────────────────────────────────────────────────────
 
-export function useItems(range: "" | "24h" | "7d" = "") {
+export function useItems(range: "" | "24h" | "7d" = "", externalQuery = "") {
   const api = useApi();
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
@@ -156,41 +172,47 @@ export function useItems(range: "" | "24h" | "7d" = "") {
   const toast = useToast();
   const q = useLoad(() => api.Upcoming(range), [api, range, version]);
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
-  const sel = useSelection(useMemo(() => items.map((it) => it.id), [items]));
+  const filters = useUpcomingFilters(items, externalQuery);
+  const visibleItems = filters.filtered;
+  const visibleIds = useMemo(() => visibleItems.map((it) => it.id), [visibleItems]);
+  const sel = useSelection(visibleIds);
 
   async function extend(lifespan: string, ids: number[] = sel.chosen, label = spanLabel(lifespan), body?: ReactNode) {
-    if (!ids.length) return false;
+    const targetIds = scopeTargetIds(ids, visibleIds);
+    if (!targetIds.length) return false;
     const ok = await confirm({
-      title: t("ask.extend", ids.length, label),
-      body: <>{body ?? <p>{t("ask.extendBody")}</p>}{extendList(items.filter((it) => ids.includes(it.id)), lifespan)}</>,
+      title: t("ask.extend", targetIds.length, label),
+      body: <>{body ?? <p>{t("ask.extendBody")}</p>}{extendList(visibleItems.filter((it) => targetIds.includes(it.id)), lifespan)}</>,
       ok: t("extend"),
     });
     if (!ok) return false;
-    report(await api.Extend(ids.map((id) => `#${id}`), lifespan), t("extend"));
+    report(await api.Extend(targetIds.map((id) => `#${id}`), lifespan), t("extend"));
     sel.clear();
     bump();
     return true;
   }
 
   async function cancel(ids: number[] = sel.chosen) {
-    if (!ids.length) return false;
-    const paths = items.filter((it) => ids.includes(it.id)).map((it) => it.path);
+    const targetIds = scopeTargetIds(ids, visibleIds);
+    if (!targetIds.length) return false;
+    const paths = visibleItems.filter((it) => targetIds.includes(it.id)).map((it) => it.path);
     const ok = await confirm({
-      title: t("ask.cancel", ids.length),
+      title: t("ask.cancel", targetIds.length),
       body: <><p>{t("ask.cancelBody")}</p>{list(paths)}</>,
       ok: t("stopTracking"),
       danger: true,
     });
     if (!ok) return false;
-    report(await api.Cancel(ids.map((id) => `#${id}`)), t("stopTracking"));
+    report(await api.Cancel(targetIds.map((id) => `#${id}`)), t("stopTracking"));
     sel.clear();
     bump();
     return true;
   }
 
   async function bury(ids: number[] = sel.chosen, opts?: { askConfirm?: boolean; mode?: EffectiveBuryMode; undoDurationMs?: number }) {
-    if (!ids.length || !api.Bury) return false;
-    const picked = items.filter((it) => ids.includes(it.id));
+    const targetIds = scopeTargetIds(ids, visibleIds);
+    if (!targetIds.length || !api.Bury) return false;
+    const picked = visibleItems.filter((it) => targetIds.includes(it.id));
     const effectiveMode = resolveEffectiveBuryMode(opts?.mode, q.data?.mode);
     const plainCount = picked.filter((it) => !it.isDir && !it.kind).length;
     if (effectiveMode === "unknown" && plainCount > 0) return false;
@@ -199,8 +221,8 @@ export function useItems(range: "" | "24h" | "7d" = "") {
     if (opts?.askConfirm || recycleCount > 0) {
       const paths = picked.map((it) => it.path);
       const title = recycleCount > 0
-        ? (graveCount > 0 ? t("ask.buryNowMixed", ids.length) : t("ask.buryNowRecycle", ids.length))
-        : t("ask.buryNow", ids.length);
+        ? (graveCount > 0 ? t("ask.buryNowMixed", targetIds.length) : t("ask.buryNowRecycle", targetIds.length))
+        : t("ask.buryNow", targetIds.length);
       const bodyText = recycleCount > 0
         ? (graveCount > 0 ? t("ask.buryNowMixedBody", recycleCount, graveCount) : t("ask.buryNowRecycleBody"))
         : t("ask.buryNowBody");
@@ -214,7 +236,7 @@ export function useItems(range: "" | "24h" | "7d" = "") {
     const originalPaths = new Map(picked.map((it) => [it.id, it.path]));
     let reply: BuryReply;
     try {
-      reply = await api.Bury(ids.map((id) => `#${id}`));
+      reply = await api.Bury(targetIds.map((id) => `#${id}`));
     } catch (err) {
       toast(errorText(err), "error");
       return false;
@@ -277,7 +299,7 @@ export function useItems(range: "" | "24h" | "7d" = "") {
     return true;
   }
 
-  return { ...q, items, mode: q.data?.mode, sel, canBury: !!api.Bury, extend, cancel, bury };
+  return { ...q, items, visibleItems, filters, mode: q.data?.mode, sel, canBury: !!api.Bury, extend, cancel, bury };
 }
 
 export type { Burial, Item };
@@ -359,7 +381,7 @@ export function filterUpcomingItems(items: Item[], query: string, source: string
   });
 }
 
-export function useUpcomingFilters(items: Item[]) {
+export function useUpcomingFilters(items: Item[], externalQuery = "") {
   const api = useApi();
   const { version } = useRefresh();
   const [query, setQuery] = useState("");
@@ -368,31 +390,16 @@ export function useUpcomingFilters(items: Item[]) {
   const policies = useMemo(() => w.data?.policies ?? [], [w.data]);
   const options = useMemo(() => buildUpcomingSourceOptions(items, policies), [items, policies]);
   const effectiveSource = options.some((o) => o.value === source) ? source : "all";
-  const filtered = useMemo(() => filterUpcomingItems(items, query, effectiveSource, policies), [items, query, effectiveSource, policies]);
-  const hasActiveFilters = query.trim().length > 0 || effectiveSource !== "all";
+  const effectiveQuery = externalQuery || query;
+  const filtered = useMemo(() => filterUpcomingItems(items, effectiveQuery, effectiveSource, policies), [items, effectiveQuery, effectiveSource, policies]);
+  const hasActiveFilters = effectiveQuery.trim().length > 0 || effectiveSource !== "all";
   const clearFilters = useCallback(() => { setQuery(""); setSource("all"); }, []);
   return { query, setQuery, source: effectiveSource, setSource, options, filtered, hasActiveFilters, clearFilters };
 }
 
 // ── Graveyard sort & recent 24h view ───────────────────────────────────
 
-export type GraveSort = "purge" | "recent";
-
-export const isRecentBurial = (buriedAt: string, now = Date.now()) => {
-  const elapsed = now - +new Date(buriedAt);
-  return elapsed >= -60e3 && elapsed <= DAY;
-};
-
-export function sortGraves(graves: Burial[], sort: GraveSort): Burial[] {
-  return [...graves].sort((a, b) => {
-    if (sort === "recent") {
-      const diff = +new Date(b.buriedAt) - +new Date(a.buriedAt);
-      return diff !== 0 ? diff : b.id - a.id;
-    }
-    const diff = +new Date(a.purgeAt) - +new Date(b.purgeAt);
-    return diff !== 0 ? diff : a.id - b.id;
-  });
-}
+export { compareFiniteTimes, isRecentBurial, parseFiniteTime, sortGraves, type GraveSort };
 
 export const countRecentGraves = (graves: Burial[], now = Date.now()) =>
   graves.reduce((n, b) => n + (isRecentBurial(b.buriedAt, now) ? 1 : 0), 0);

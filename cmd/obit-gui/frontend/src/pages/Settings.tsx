@@ -1,6 +1,6 @@
 import { AppWindow, Archive, CalendarClock, ChevronDown, ClipboardList, Compass, ExternalLink, HardDrive, Inbox, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RefreshCw, Sparkles, Terminal } from "lucide-react";
-import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { errorText, useApi } from "../api";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { errorText, onboardingApi, useApi } from "../api";
 import { useReopenOnboarding } from "../components/DropIngestModal";
 import FolderPolicySection from "../components/FolderPolicySection";
 import { bytes } from "../format";
@@ -23,6 +23,7 @@ export default function Settings() {
   const confirm = useConfirm();
   const toast = useToast();
   const reopenOnboarding = useReopenOnboarding();
+  const hasOnboardingBridge = useMemo(() => Boolean(onboardingApi()), []);
   const { data } = useLoad(() => Promise.all([api.Settings(), api.Watches()]), [api, version]);
   const [days, setDays] = useState<string | null>(null);
   const [note, setNote] = useState<OutcomeNote | null>(null);
@@ -107,7 +108,7 @@ export default function Settings() {
         <Setting icon={ListChecks} label={t("set.askDecisions")} desc={ask ? t("set.askDecisionsOn") : t("set.askDecisionsOff")}>
           <Switch on={ask} label={t("set.askDecisions")} onToggle={() => { setAskDecisions(!ask); setAsk(!ask); toast(!ask ? t("set.askDecisionsOnDone") : t("set.askDecisionsOffDone")); }} />
         </Setting>
-        {reopenOnboarding && api.ResetOnboarding ? (
+        {reopenOnboarding && api.ResetOnboarding && hasOnboardingBridge ? (
           <Setting icon={Compass} label={t("set.reopenOnboarding")} desc={t("set.reopenOnboardingDesc")}>
             <Button onClick={async () => {
               try {

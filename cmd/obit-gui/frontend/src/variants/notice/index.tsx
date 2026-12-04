@@ -14,7 +14,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, remaining, sortGraves, sourceLabel, span, Star, pause, useGraves, useItems, useUpcomingFilters, type GraveSort } from "../shared";
+import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, remaining, sortGraves, sourceLabel, span, Star, pause, useGraves, useItems, type GraveSort } from "../shared";
 import "./notice.css";
 
 // The dateline as a paper prints it: 二〇二六年十一月十日 / November 10, 2026.
@@ -167,8 +167,8 @@ function Upcoming() {
   const [range, setRange] = useState<Range>("24h");
   const [lifespan, setLifespan] = useState("1d");
   const it = useItems(range);
-  const uf = useUpcomingFilters(it.items);
-  const shown = uf.filtered;
+  const uf = it.filters;
+  const shown = it.visibleItems;
   const n = shown.length;
 
   return (

@@ -1,12 +1,12 @@
 import { EyeOff, FilePlus2, Hourglass, RotateCcw, Search, TimerReset } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useApi } from "../api";
 import { EmptyIngestActions, useIngest } from "../components/DropIngestModal";
 import { when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t, useTrackingHint } from "../i18n";
 import { Button, Empty, Head, LifeLine, NameCell, Seg, SelectionBar, Skeleton, useBatch, useConfirm } from "../ui";
-import { extendList, extendSpans, sourceLabel, spanLabel, useUpcomingFilters } from "../variants/shared";
+import { extendList, extendSpans, sourceLabel, spanLabel, useSelection, useUpcomingFilters } from "../variants/shared";
 
 type Range = "" | "24h" | "7d";
 
@@ -19,27 +19,28 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
   const ingest = useIngest();
   const [range, setRange] = useState<Range>(embedded ? "" : "24h");
   const [span, setSpan] = useState("1d");
-  const [chosen, setChosen] = useState<Set<number>>(new Set());
   const { data, error, loading } = useLoad(() => api.Upcoming(range), [api, range, version]);
-  const items = data?.items ?? [];
+  const items = useMemo(() => data?.items ?? [], [data]);
   const uf = useUpcomingFilters(items);
   const shown = uf.filtered;
-  const allOn = shown.length > 0 && shown.every((it) => chosen.has(it.id));
-  const toggle = (id: number) => setChosen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const sel = useSelection(useMemo(() => shown.map((it) => it.id), [shown]));
 
   async function act(extending: boolean) {
-    const refs = [...chosen].map((id) => `#${id}`);
-    const paths = items.filter((it) => chosen.has(it.id)).map((it) => it.path);
+    const ids = sel.chosen;
+    if (!ids.length) return;
+    const refs = ids.map((id) => `#${id}`);
+    const picked = shown.filter((it) => sel.has(it.id));
+    const paths = picked.map((it) => it.path);
     const label = spanLabel(span);
     const ok = await confirm({
       title: extending ? t("ask.extend", refs.length, label) : t("ask.cancel", refs.length),
-      body: <><p>{extending ? t("ask.extendBody") : t("ask.cancelBody")}</p>{extending ? extendList(items.filter((it) => chosen.has(it.id)), span) : <ul>{paths.map((p) => <li key={p}>{p}</li>)}</ul>}</>,
+      body: <><p>{extending ? t("ask.extendBody") : t("ask.cancelBody")}</p>{extending ? extendList(picked, span) : <ul>{paths.map((p) => <li key={p}>{p}</li>)}</ul>}</>,
       ok: extending ? t("extend") : t("stopTracking"),
       danger: !extending,
     });
     if (!ok) return;
     report(extending ? await api.Extend(refs, span) : await api.Cancel(refs), extending ? t("extend") : t("stopTracking"));
-    setChosen(new Set());
+    sel.clear();
     bump();
   }
 
@@ -64,20 +65,20 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
         {items.length ? t("up.deck", range, items.length) : t("up.deckEmpty", range)}
       </Head>
       <div className="toolbar">
-        <Seg<Range> label={t("range.label")} value={range} onChange={(v) => { setRange(v); setChosen(new Set()); }} options={[["24h", t("range.24h")], ["7d", t("range.7d")], ["", t("range.all")]]} />
+        <Seg<Range> label={t("range.label")} value={range} onChange={(v) => { setRange(v); sel.clear(); }} options={[["24h", t("range.24h")], ["7d", t("range.7d")], ["", t("range.all")]]} />
         <label className="search">
           <Search aria-hidden />
           <input className="input" type="search" placeholder={t("up.searchPlaceholder")} aria-label={t("up.searchPlaceholder")} value={uf.query} onChange={(e) => uf.setQuery(e.target.value)} />
         </label>
-        <select className="select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => { uf.setSource(e.target.value); setChosen(new Set()); }}>
+        <select className="select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => uf.setSource(e.target.value)}>
           {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
         </select>
         <span className="grow" />
-        <select className="select" aria-label={t("howLong")} value={span} onChange={(e) => setSpan(e.target.value)} disabled={!chosen.size}>
+        <select className="select" aria-label={t("howLong")} value={span} onChange={(e) => setSpan(e.target.value)} disabled={!sel.chosen.length}>
           {extendSpans().map(([v, label]) => <option key={v} value={v}>{t("extendBy", label)}</option>)}
         </select>
-        <Button kind="primary" icon={TimerReset} disabled={!chosen.size} onClick={() => act(true)}>{t("extend")}</Button>
-        <Button kind="danger" icon={EyeOff} disabled={!chosen.size} onClick={() => act(false)}>{t("stopTracking")}</Button>
+        <Button kind="primary" icon={TimerReset} disabled={!sel.chosen.length} onClick={() => act(true)}>{t("extend")}</Button>
+        <Button kind="danger" icon={EyeOff} disabled={!sel.chosen.length} onClick={() => act(false)}>{t("stopTracking")}</Button>
       </div>
       {error ? <div className="notice error">{t("up.readError", error)}</div> : null}
       <div className="card list">
@@ -94,12 +95,12 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
         ) : (
           <>
             <div className="row head-row cols-item">
-              <input type="checkbox" aria-label={t("selectAll")} checked={allOn} onChange={() => setChosen(allOn ? new Set() : new Set(shown.map((it) => it.id)))} />
+              <input type="checkbox" aria-label={t("selectAll")} checked={sel.all} onChange={sel.toggleAll} />
               <span>{t("col.path")}</span><span>{t("col.lifespan")}</span><span>{t("col.expires")}</span><span>{t("col.source")}</span>
             </div>
             {shown.map((it) => (
-              <div key={it.id} className={`row cols-item${chosen.has(it.id) ? " chosen" : ""}`}>
-                <input type="checkbox" aria-label={t("select", `#${it.id}`)} checked={chosen.has(it.id)} onChange={() => toggle(it.id)} />
+              <div key={it.id} className={`row cols-item${sel.has(it.id) ? " chosen" : ""}`}>
+                <input type="checkbox" aria-label={t("select", `#${it.id}`)} checked={sel.has(it.id)} onChange={() => sel.toggle(it.id)} />
                 <div>
                   <NameCell path={it.path} isDir={it.isDir} note={it.note} kind={it.kind} />
                   {it.lastError ? (
@@ -118,7 +119,7 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
           </>
         )}
       </div>
-      <SelectionBar count={chosen.size} onClear={() => setChosen(new Set())}>
+      <SelectionBar count={sel.chosen.length} onClear={sel.clear}>
         <select className="select" aria-label={t("howLong")} value={span} onChange={(e) => setSpan(e.target.value)}>
           {extendSpans().map(([v, label]) => <option key={v} value={v}>{t("extendBy", label)}</option>)}
         </select>

@@ -8,7 +8,7 @@ import { bytes, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
 import { Button, Empty, GraveQuotaBar, Head, LifeLine, NameCell, Seg, SelectionBar, Skeleton, isContainer, useBatch, useConfirm, useResurrectReport } from "../ui";
-import { isRecentBurial, type GraveSort } from "../variants/shared";
+import { compareFiniteTimes, isRecentBurial, useSelection, type GraveSort } from "../variants/shared";
 
 const pendingTone: Record<string, string> = { pending: "warn", interrupted: "warn", purging: "warn", empty: "warn", unverifiable: "danger" };
 const pendingText = (status: string): [string, string] | undefined =>
@@ -22,7 +22,6 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
   const resurrected = useResurrectReport();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<GraveSort>("recent");
-  const [chosen, setChosen] = useState<Set<number>>(new Set());
   const { data, error, loading } = useLoad(() => api.Graveyard({ filter, limit: 200, after: "" }), [api, filter, version]);
 
   const rawRows = data?.rows ?? [];
@@ -34,25 +33,25 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
       if (!ba && !bb) return b.id - a.id;
       if (!ba) return 1;
       if (!bb) return -1;
-      if (sort === "recent") {
-        const d = +new Date(bb.buriedAt) - +new Date(ba.buriedAt);
-        return d !== 0 ? d : b.id - a.id;
-      }
-      const d = +new Date(ba.purgeAt) - +new Date(bb.purgeAt);
-      return d !== 0 ? d : a.id - b.id;
+      const cmp = sort === "recent"
+        ? compareFiniteTimes(ba.buriedAt, bb.buriedAt, true)
+        : compareFiniteTimes(ba.purgeAt, bb.purgeAt, false);
+      if (cmp !== 0) return cmp;
+      return sort === "recent" ? b.id - a.id : a.id - b.id;
     });
     return copy;
   }, [rawRows, sort]);
 
-  const buried = rows.filter((r) => r.status === "buried");
+  const buried = useMemo(() => rows.filter((r) => r.status === "buried"), [rows]);
+  const sel = useSelection(useMemo(() => buried.map((r) => r.id), [buried]));
   const recentCount = useMemo(() => buried.filter((r) => r.burial && isRecentBurial(r.burial.buriedAt)).length, [buried]);
   const size = rows.reduce((n, r) => n + (r.burial?.size ?? 0), 0);
-  const toggle = (id: number) => setChosen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const allOn = buried.length > 0 && buried.every((r) => chosen.has(r.id));
 
   async function act(method: "Resurrect" | "Purge") {
-    const refs = [...chosen].map((id) => `#${id}`);
-    const paths = rows.filter((r) => chosen.has(r.id)).map((r) => r.burial?.path ?? `#${r.id}`);
+    const ids = sel.chosen;
+    if (!ids.length) return;
+    const refs = ids.map((id) => `#${id}`);
+    const paths = buried.filter((r) => sel.has(r.id)).map((r) => r.burial?.path ?? `#${r.id}`);
     const purging = method === "Purge";
     const ok = await confirm({
       title: purging ? t("ask.purge", refs.length) : t("ask.resurrect", refs.length),
@@ -64,7 +63,7 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
     const reply = await api[method](refs);
     if (purging) report(reply, t("purge"));
     else resurrected(reply);
-    setChosen(new Set());
+    sel.clear();
     bump();
   }
 
@@ -78,8 +77,8 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
           <div className="toolbar" style={{ margin: 0 }}>
             <Seg<GraveSort> label={t("grave.sortLabel")} value={sort} onChange={setSort} options={[["recent", t("grave.sortRecent")], ["purge", t("grave.sortPurge")]]} />
             <label className="search"><Search aria-hidden /><input className="input" type="search" placeholder={t("filterByPath")} aria-label={t("filterByPath")} value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
-            <Button kind="gold" icon={Sparkles} disabled={!chosen.size} onClick={() => act("Resurrect")}>{t("resurrect")}</Button>
-            <Button kind="danger" icon={Flame} disabled={!chosen.size} onClick={() => act("Purge")}>{t("purge")}</Button>
+            <Button kind="gold" icon={Sparkles} disabled={!sel.chosen.length} onClick={() => act("Resurrect")}>{t("resurrect")}</Button>
+            <Button kind="danger" icon={Flame} disabled={!sel.chosen.length} onClick={() => act("Purge")}>{t("purge")}</Button>
           </div>
         }
       >
@@ -100,7 +99,7 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
         ) : (
           <>
             <div className="row head-row cols-grave">
-              <input type="checkbox" aria-label={t("selectAll")} checked={allOn} disabled={!buried.length} onChange={() => setChosen(allOn ? new Set() : new Set(buried.map((r) => r.id)))} />
+              <input type="checkbox" aria-label={t("selectAll")} checked={sel.all} disabled={!buried.length} onChange={sel.toggleAll} />
               <span>{t("col.original")}</span><span>{t("col.untilPurge")}</span><span className="num">{t("col.size")}</span><span>{t("col.buried")}</span>
             </div>
             {rows.map((r) => {
@@ -122,8 +121,8 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
                       <span>{groupHeader}</span>
                     </div>
                   ) : null}
-                  <div className={`row cols-grave${chosen.has(r.id) ? " chosen" : ""}${sort === "recent" && recent ? " recent-row" : ""}`}>
-                    {r.status === "buried" ? <input type="checkbox" aria-label={t("select", `#${r.id}`)} checked={chosen.has(r.id)} onChange={() => toggle(r.id)} /> : <span />}
+                  <div className={`row cols-grave${sel.has(r.id) ? " chosen" : ""}${sort === "recent" && recent ? " recent-row" : ""}`}>
+                    {r.status === "buried" ? <input type="checkbox" aria-label={t("select", `#${r.id}`)} checked={sel.has(r.id)} onChange={() => sel.toggle(r.id)} /> : <span />}
                     <div>
                       <NameCell path={b?.path ?? r.pending?.path ?? r.pending?.manifest ?? ""} isDir={b?.isDir} note={b?.note} kind={b?.kind} />
                       <div className="row-tags">
@@ -141,7 +140,7 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
           </>
         )}
       </div>
-      <SelectionBar count={chosen.size} onClear={() => setChosen(new Set())}>
+      <SelectionBar count={sel.chosen.length} onClear={sel.clear}>
         <Button kind="gold" icon={Sparkles} onClick={() => act("Resurrect")}>{t("resurrect")}</Button>
         <Button kind="danger" icon={Flame} onClick={() => act("Purge")}>{t("purge")}</Button>
       </SelectionBar>

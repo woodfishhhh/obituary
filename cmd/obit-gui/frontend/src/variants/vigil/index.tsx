@@ -14,7 +14,7 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, pause, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, useUpcomingFilters, type Burial, type GraveSort, type Item } from "../shared";
+import { countRecentGraves, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, parts, pause, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, type Burial, type GraveSort, type Item } from "../shared";
 import "./vigil.css";
 
 export default function VigilShell({ page, nav, setPage, summary: s, refresh }: ShellProps) {
@@ -218,8 +218,8 @@ function Upcoming() {
   const emptyHint = useTrackingHint("vg.noLitAll");
   const [range, setRange] = useState<Range>("");
   const it = useItems(range);
-  const uf = useUpcomingFilters(it.items);
-  const items = uf.filtered;
+  const uf = it.filters;
+  const items = it.visibleItems;
   const [active, setActive] = useActive(items);
   const chosen = items.filter((x) => it.sel.has(x.id));
   const n = items.length;

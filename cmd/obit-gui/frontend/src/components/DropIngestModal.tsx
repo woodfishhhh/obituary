@@ -2,11 +2,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Archive, File, FilePlus2, Folder, FolderPlus, ShieldAlert, Upload, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
+import { classifyBuryOutcome, isExternalFileDragTypes, shouldPreventExternalDrop } from "../daily_ux";
 import { splitPath } from "../format";
 import { useRefresh } from "../hooks";
 import { t } from "../i18n";
 import type { AddItemResult, AddReply, BuryPathsReply } from "../types";
-import { Button, useToast } from "../ui";
+import { Button, useBatch, useResurrectReport, useToast } from "../ui";
+import { countRenamedResurrections } from "../variants/calendar/selection";
 
 type Preset = "1d" | "7d" | "30d" | "custom" | "bury";
 
@@ -56,27 +58,16 @@ function summarizeAddOutcome(reply: AddReply): OutcomeSummary {
 }
 
 function summarizeBuryOutcome(reply: BuryPathsReply): OutcomeSummary {
-  const protectedItems: { ref: string; reason: string }[] = [];
-  const failedItems: { ref: string; error: string }[] = [];
-  for (const r of reply.results ?? []) {
-    if (r.action === "refused") {
-      protectedItems.push({ ref: r.ref, reason: r.error || t("drop.protectedTag") });
-    } else if (r.error) {
-      failedItems.push({ ref: r.ref, error: r.error });
-    }
-  }
-  return {
-    addedCount: reply.buriedCount + reply.recycledCount,
-    protectedItems,
-    failedItems,
-    error: reply.error,
-  };
+  return classifyBuryOutcome(reply, t("drop.protectedTag"));
+}
+
+function dragTypes(e: DragEvent): string[] {
+  const types = e.dataTransfer?.types;
+  return types ? Array.from(types) : [];
 }
 
 function isFileDrag(e: DragEvent): boolean {
-  const types = e.dataTransfer?.types;
-  if (!types) return false;
-  return Array.from(types).includes("Files");
+  return isExternalFileDragTypes(dragTypes(e));
 }
 
 function uniquePaths(paths: string[]): string[] {
@@ -97,6 +88,8 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
   const api = useApi();
   const { bump } = useRefresh();
   const toast = useToast();
+  const report = useBatch();
+  const resurrected = useResurrectReport();
   const [dragging, setDragging] = useState(false);
   const [paths, setPaths] = useState<string[]>([]);
   const [preset, setPreset] = useState<Preset>("7d");
@@ -105,8 +98,10 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<OutcomeSummary | null>(null);
   const dragDepth = useRef(0);
+  const busyRef = useRef(false);
 
   const openPaths = useCallback((incoming: string[]) => {
+    if (busyRef.current) return;
     const cleaned = uniquePaths(incoming);
     if (!cleaned.length) return;
     setPaths(cleaned);
@@ -133,17 +128,62 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
     };
   }, [api.Add, openPaths]);
 
+  // Global anti-navigation guard on window: with DisableWebViewDrop=false,
+  // prevent external links/images/HTML/files from navigating the WebView away
+  // without calling stopPropagation() so Wails ResolveFilePaths still fires.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const resetDrag = () => {
+      dragDepth.current = 0;
+      setDragging(false);
+    };
+    const onWindowDragOver = (e: DragEvent) => {
+      const types = dragTypes(e);
+      if (!shouldPreventExternalDrop(types)) return;
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = api.Add && isExternalFileDragTypes(types) ? "copy" : "none";
+      }
+    };
+    const onWindowDrop = (e: DragEvent) => {
+      resetDrag();
+      const types = dragTypes(e);
+      if (!shouldPreventExternalDrop(types)) return;
+      e.preventDefault();
+      // In browser dev preview (no Wails runtime), fall back to dropped file names for mock preview.
+      if (api.Add && !window.runtime?.OnFileDrop && isExternalFileDragTypes(types) && e.dataTransfer?.files?.length) {
+        const names = Array.from(e.dataTransfer.files).map((f) => f.name).filter(Boolean);
+        if (names.length) openPaths(names);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) resetDrag();
+    };
+    window.addEventListener("dragover", onWindowDragOver);
+    window.addEventListener("drop", onWindowDrop);
+    window.addEventListener("dragend", resetDrag);
+    window.addEventListener("blur", resetDrag);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("dragover", onWindowDragOver);
+      window.removeEventListener("drop", onWindowDrop);
+      window.removeEventListener("dragend", resetDrag);
+      window.removeEventListener("blur", resetDrag);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [api.Add, openPaths]);
+
   // Show translucent squircle drop overlay while dragging external files over the window.
   useEffect(() => {
     if (!api.Add || !container) return;
     const onEnter = (e: DragEvent) => {
-      if (!isFileDrag(e)) return;
+      if (!isFileDrag(e) || busyRef.current) return;
       e.preventDefault();
       dragDepth.current += 1;
       setDragging(true);
     };
     const onOver = (e: DragEvent) => {
-      if (!isFileDrag(e)) return;
+      if (!isFileDrag(e) || busyRef.current) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
       setDragging(true);
@@ -153,28 +193,15 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       dragDepth.current = Math.max(0, dragDepth.current - 1);
       if (dragDepth.current === 0) setDragging(false);
     };
-    const onDrop = (e: DragEvent) => {
-      if (!isFileDrag(e)) return;
-      e.preventDefault();
-      dragDepth.current = 0;
-      setDragging(false);
-      // In browser dev preview (no Wails runtime), fall back to dropped file names for mock preview.
-      if (!window.runtime?.OnFileDrop && e.dataTransfer?.files?.length) {
-        const names = Array.from(e.dataTransfer.files).map((f) => f.name).filter(Boolean);
-        if (names.length) openPaths(names);
-      }
-    };
     container.addEventListener("dragenter", onEnter);
     container.addEventListener("dragover", onOver);
     container.addEventListener("dragleave", onLeave);
-    container.addEventListener("drop", onDrop);
     return () => {
       container.removeEventListener("dragenter", onEnter);
       container.removeEventListener("dragover", onOver);
       container.removeEventListener("dragleave", onLeave);
-      container.removeEventListener("drop", onDrop);
     };
-  }, [api.Add, container, openPaths]);
+  }, [api.Add, container]);
 
   const pickFiles = useCallback(async () => {
     if (!api.PickFiles) return;
@@ -223,11 +250,12 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
         : customValid ? t("span.days", parsedDays) : t("drop.presetCustom");
 
   async function submit() {
-    if (busy || !paths.length) return;
+    if (busyRef.current || !paths.length) return;
     if (preset === "custom" && !customValid) {
       toast(t("drop.invalidDays"), "error");
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     try {
       if (preset === "bury" && api.BuryPaths) {
@@ -239,14 +267,34 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
           setPaths([]);
           if (reply.buriedIds?.length) {
             const ids = reply.buriedIds;
-            toast(t("cal.buriedToast", ids.length), "", {
+            const originalPaths = new Map<number, string>();
+            for (const r of reply.results ?? []) {
+              if (r.burial?.id) originalPaths.set(r.burial.id, r.burial.path || r.ref);
+            }
+            const label = reply.recycledCount > 0
+              ? t("cal.buriedAndRecycledToast", ids.length, reply.recycledCount)
+              : t("cal.buriedToast", ids.length);
+            toast(label, "", {
               label: t("undo"),
               durationMs: 6000,
               dismissOnRun: true,
               run: async () => {
-                await api.Resurrect(ids.map((id) => `#${id}`));
-                toast(t("cal.undoneBury", ids.length, 0));
-                bump();
+                try {
+                  const undoReply = await api.Resurrect(ids.map((id) => `#${id}`));
+                  const undoResults = undoReply.results ?? [];
+                  const undoFailed = undoResults.filter((r) => r.error);
+                  if (undoReply.error || undoFailed.length) {
+                    report(undoReply, t("undo"));
+                  } else if (undoResults.length === 1) {
+                    resurrected(undoReply);
+                  } else {
+                    const renamed = countRenamedResurrections(undoResults, originalPaths);
+                    toast(t("cal.undoneBury", undoResults.length, renamed));
+                  }
+                  bump();
+                } catch (err) {
+                  toast(errorText(err), "error");
+                }
               },
             });
           } else if (reply.recycledCount > 0) {
@@ -255,7 +303,13 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
           return;
         }
         setOutcome(summary);
-        if (summary.addedCount > 0) toast(t("drop.addedPartialToast", summary.addedCount, skipped));
+        if (reply.buriedCount > 0 && reply.recycledCount > 0) {
+          toast(t("drop.buriedAndRecycledPartialToast", reply.buriedCount, reply.recycledCount, skipped));
+        } else if (reply.buriedCount > 0) {
+          toast(t("drop.buriedPartialToast", reply.buriedCount, skipped));
+        } else if (reply.recycledCount > 0) {
+          toast(t("drop.recycledPartialToast", reply.recycledCount, skipped));
+        }
         return;
       }
       if (!api.Add) return;
@@ -275,6 +329,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
     } catch (error) {
       toast(errorText(error), "error");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
