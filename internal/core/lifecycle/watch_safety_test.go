@@ -167,13 +167,19 @@ func TestWatchDesktopProtectsShortcutsMetadataAndLinks(t *testing.T) {
 	}
 
 	// Defense in depth: even if a tracked Desktop file is renamed to .lnk before expiry,
-	// sweep refuses to bury it.
+	// sweep never buries it (Windows locates the moved file and refuses; POSIX cannot
+	// locate a moved inode and retains the tracked entry for retry).
 	renamedShortcut := filepath.Join(desktop, "turned-into.lnk")
 	if err := os.Rename(ordinary, renamedShortcut); err != nil {
 		t.Fatal(err)
 	}
 	out := f.sweepAt(2 * time.Hour)
-	if !exists(renamedShortcut) || len(f.burials()) != 0 || len(out) != 1 || out[0].Action != core.ActionRefused {
+	if runtime.GOOS != "windows" {
+		requireRetainedRetry(t, f, out)
+		if !exists(renamedShortcut) || len(f.fs.recycled) != 0 {
+			t.Fatalf("renamed Desktop shortcut was moved on sweep: exists=%t out=%+v", exists(renamedShortcut), out)
+		}
+	} else if !exists(renamedShortcut) || len(f.burials()) != 0 || len(out) != 1 || out[0].Action != core.ActionRefused {
 		t.Fatalf("Desktop shortcut buried on sweep: exists=%t burials=%d out=%+v", exists(renamedShortcut), len(f.burials()), out)
 	}
 
@@ -184,5 +190,38 @@ func TestWatchDesktopProtectsShortcutsMetadataAndLinks(t *testing.T) {
 		if err := f.svc.RegisterWatchChild(p, linkPath); err == nil {
 			t.Fatal("symlink inside Desktop was registered")
 		}
+	}
+}
+
+func TestWatchDesktopSweepRefusesTrackedShortcutInPlace(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = auto.Owner
+	desktop := filepath.Join(f.dir, "Desktop")
+	if err := os.MkdirAll(desktop, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Guard.Keep = append(f.svc.Guard.Keep, desktop)
+	f.svc.Guard.WatchAllowed = append(f.svc.Guard.WatchAllowed, desktop)
+
+	p, err := f.svc.SetWatch(desktop, "1h", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatalf("SetWatch on Desktop failed: %v", err)
+	}
+	approveWatch(t, f.svc)
+
+	// Simulate an entry registered before Desktop shortcut protection was enabled
+	// so every platform (including POSIX) exercises checkWatchScope's pre-burial refusal.
+	legacyShortcut := f.file("Desktop/App.desktop")
+	if err := f.svc.RegisterWatchChild(p, legacyShortcut); err != nil {
+		t.Fatalf("register legacy Desktop entry: %v", err)
+	}
+	f.svc.Guard.DesktopDirs = append(f.svc.Guard.DesktopDirs, desktop)
+
+	out := f.sweepAt(2 * time.Hour)
+	if !exists(legacyShortcut) || len(f.burials()) != 0 || len(f.fs.recycled) != 0 || len(out) != 1 || out[0].Action != core.ActionRefused {
+		t.Fatalf("tracked Desktop shortcut was not refused on sweep: exists=%t burials=%d out=%+v", exists(legacyShortcut), len(f.burials()), out)
+	}
+	if len(f.items()) != 0 {
+		t.Fatalf("refused Desktop shortcut remained tracked: %+v", f.items())
 	}
 }
