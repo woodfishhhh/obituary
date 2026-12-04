@@ -41,6 +41,7 @@ func TestInstallerAssetName(t *testing.T) {
 func TestInstallerURLValidationAndRedirects(t *testing.T) {
 	allowed := []string{
 		"https://github.com/woodfishhhh/obituary/releases/download/v2.2.0/FileTomb-Setup-2.2.0-windows-amd64.exe",
+		"https://github.com:443/woodfishhhh/obituary/releases/download/v2.2.0/checksums.txt",
 		"https://cn.obituary.woodfish.site/download/v2.2.0/checksums.txt",
 		"http://127.0.0.1:8080/v2.2.0/FileTomb-Setup-2.2.0-windows-amd64.exe",
 	}
@@ -51,6 +52,8 @@ func TestInstallerURLValidationAndRedirects(t *testing.T) {
 	}
 	rejected := []string{
 		"http://github.com/woodfishhhh/obituary/releases/download/v2.2.0/FileTomb-Setup-2.2.0-windows-amd64.exe",
+		"https://github.com:8443/woodfishhhh/obituary/releases/download/v2.2.0/checksums.txt",
+		"https://cn.obituary.woodfish.site:8443/download/v2.2.0/checksums.txt",
 		"https://evil.example.com/FileTomb-Setup-2.2.0-windows-amd64.exe",
 		"https://github.com/someone/else/releases/download/v2.2.0/FileTomb-Setup-2.2.0-windows-amd64.exe",
 		"https://user:pass@github.com/woodfishhhh/obituary/releases/download/v2.2.0/checksums.txt",
@@ -79,6 +82,8 @@ func TestInstallerURLValidationAndRedirects(t *testing.T) {
 	for _, badHop := range []string{
 		"http://127.0.0.1:8080/ssrf",
 		"https://evil.example.com/payload.exe",
+		"https://foo.githubusercontent.com/arbitrary",
+		"https://objects.githubusercontent.com:8443/custom-port",
 		"http://objects.githubusercontent.com/downgrade",
 		"https://user@objects.githubusercontent.com/creds",
 	} {
@@ -87,6 +92,60 @@ func TestInstallerURLValidationAndRedirects(t *testing.T) {
 			t.Fatalf("redirect to %q was not blocked", badHop)
 		}
 	}
+}
+
+func TestInstallerChecksumsRejectsUntrustedRedirectsHTMLAndEmptyMirror(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		location string
+		wantErr  string
+	}{
+		{"untrusted domain", "https://evil.example.com/checksums.txt", "refusing redirect"},
+		{"wildcard githubusercontent", "https://untrusted.githubusercontent.com/checksums.txt", "refusing redirect"},
+		{"credentialed redirect", "https://user@objects.githubusercontent.com/checksums.txt", "refusing redirect with credentials"},
+		{"non-443 port", "https://objects.githubusercontent.com:8443/checksums.txt", "refusing redirect"},
+		{"cross-protocol downgrade", "http://objects.githubusercontent.com/checksums.txt", "refusing redirect"},
+	} {
+		t.Run("redirect "+tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, tc.location, http.StatusFound)
+			}))
+			defer srv.Close()
+
+			// Exercise allowLoopback=false redirect rejection on a real HTTP redirect response:
+			// a loopback server redirecting to a non-loopback target is checked by the HTTPS allowlist.
+			src := sources{github: srv.URL + "/v2.2.0/", client: srv.Client()}
+			var logBuf bytes.Buffer
+			_, _, err := src.checksumsFor(t.Context(), &logBuf, "github")
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err=%v want substring %q", err, tc.wantErr)
+			}
+		})
+	}
+
+	t.Run("checksums HTML response includes Content-Type", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte("<html>captive portal</html>"))
+		}))
+		defer srv.Close()
+
+		src := sources{github: srv.URL + "/v2.2.0/", client: srv.Client()}
+		var logBuf bytes.Buffer
+		_, _, err := src.checksumsFor(t.Context(), &logBuf, "github")
+		if err == nil || !strings.Contains(err.Error(), "text/html; charset=utf-8") {
+			t.Fatalf("err=%v", err)
+		}
+	})
+
+	t.Run("empty mirror never falls back to relative checksums.txt", func(t *testing.T) {
+		src := sources{github: closedServerURL(t) + "/v2.2.0/", mirror: ""}
+		var logBuf bytes.Buffer
+		_, _, err := src.checksumsFor(t.Context(), &logBuf, "github")
+		if err == nil || strings.Contains(logBuf.String(), "fallback") {
+			t.Fatalf("err=%v log=%q", err, logBuf.String())
+		}
+	})
 }
 
 func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
@@ -148,8 +207,6 @@ func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
 		var steps []string
 		var ranArgv []string
 		var ranInstall bool
-		var sawDownloading bool
-		var lastDone, lastTotal int64
 
 		p := plan{version: "2.2.0", channel: "installer", dir: installDir, source: "github"}
 		tr := &tracker{home: home}
@@ -194,10 +251,6 @@ func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
 			},
 		}
 
-		// Wrap bytes reporting check by polling progress file via custom test?
-		// Since tr throttles at 250ms and writes the final chunk, ReadProgress sees
-		// PhaseReady at Wait; also exercise downloadAndVerifyInstaller directly for
-		// per-chunk progress callback observation.
 		installed, err := p.installInstallerFor(t.Context(), s, "windows", "amd64")
 		if err != nil || installed != "2.2.0" {
 			t.Fatalf("installInstallerFor=%q err=%v", installed, err)
@@ -209,30 +262,19 @@ func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
 			"/VERYSILENT",
 			"/SUPPRESSMSGBOXES",
 			"/NORESTART",
-			"/CLOSEAPPLICATIONS",
-			"/RESTARTAPPLICATIONS",
+			"/NOCLOSEAPPLICATIONS",
 			"/DIR=" + installDir,
 		}
 		if len(ranArgv) == 0 || filepath.Base(ranArgv[0]) != asset || !reflect.DeepEqual(ranArgv[1:], wantFlags) {
 			t.Fatalf("ranArgv=%q want base %q + %q", ranArgv, asset, wantFlags)
 		}
-		// Temp installer directory must be cleaned up after completion.
 		leftovers, _ := filepath.Glob(filepath.Join(home, "update-installer-*"))
 		if len(leftovers) != 0 {
 			t.Fatalf("leftover installer dirs: %v", leftovers)
 		}
 
-		// Verify byte progress callback fires with intermediate/total bytes.
-		stageDir, cleanup, err := createSafeInstallerDir(home)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer cleanup()
-		sProgress := session{
-			src:      sources{client: mirror.Client()},
-			progress: &tracker{home: home},
-		}
-		// Replace tracker check by testing copyCountingToFile directly on streaming body.
+		var sawDownloading bool
+		var lastDone, lastTotal int64
 		err = copyCountingToFile(io.Discard, bytes.NewReader(payload), int64(len(payload)), installerLimit, func(done, total int64) {
 			sawDownloading = true
 			lastDone, lastTotal = done, total
@@ -240,8 +282,6 @@ func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
 		if err != nil || !sawDownloading || lastDone != int64(len(payload)) || lastTotal != int64(len(payload)) {
 			t.Fatalf("progress err=%v saw=%v done=%d total=%d", err, sawDownloading, lastDone, lastTotal)
 		}
-		_ = sProgress
-		_ = stageDir
 	})
 
 	t.Run("tampered installer fails SHA-256, deletes temp file, and never executes", func(t *testing.T) {
@@ -287,6 +327,57 @@ func TestInstallerMirrorFallbackChecksumAndProgress(t *testing.T) {
 		leftovers, _ := filepath.Glob(filepath.Join(home, "update-installer-*"))
 		if len(leftovers) != 0 {
 			t.Fatalf("tampered temp installer was not cleaned up: %v", leftovers)
+		}
+	})
+
+	t.Run("TOCTOU replacement during Wait is caught before execution", func(t *testing.T) {
+		srv := newTestServer(false, false, false)
+		defer srv.Close()
+
+		home := t.TempDir()
+		installDir := filepath.Join(t.TempDir(), "FileTomb")
+		if err := os.MkdirAll(installDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		logFile, err := os.CreateTemp(home, "update-*.log")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer logFile.Close()
+
+		executedInstaller := false
+		p := plan{version: "2.2.0", channel: "installer", dir: installDir, source: "github"}
+		s := session{
+			exe:      filepath.Join(installDir, "obit.exe"),
+			current:  "2.1.0",
+			log:      logFile,
+			src:      sources{github: srv.URL + "/v2.2.0/", mirror: srv.URL + "/v2.2.0/", client: srv.Client()},
+			progress: &tracker{home: home},
+			hooks: ApplyHooks{
+				Wait: func() error {
+					matches, _ := filepath.Glob(filepath.Join(home, "update-installer-*", asset))
+					if len(matches) != 1 {
+						return fmt.Errorf("expected 1 staged installer, got %v", matches)
+					}
+					return os.WriteFile(matches[0], []byte("tampered during wait"), 0o700)
+				},
+			},
+			run: func(_ context.Context, out io.Writer, argv []string) error {
+				if len(argv) == 2 && argv[1] == "--version" {
+					fmt.Fprintln(out, "obit version 2.1.0")
+					return nil
+				}
+				executedInstaller = true
+				return nil
+			},
+		}
+
+		_, err = p.installInstallerFor(t.Context(), s, "windows", "amd64")
+		if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") {
+			t.Fatalf("expected TOCTOU SHA-256 mismatch, got %v", err)
+		}
+		if executedInstaller {
+			t.Fatal("TOCTOU-tampered installer was executed")
 		}
 	})
 

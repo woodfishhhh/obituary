@@ -134,7 +134,7 @@ async function follow(api: Api, show: (progress: ApplyProgress) => void) {
 function ApplyStatus({ progress }: { progress: ApplyProgress }) {
   const total = progress.total && progress.total > 0 ? progress.total : 0;
   const downloading = progress.phase === "downloading";
-  const pct = downloading && total ? Math.round(((progress.done ?? 0) / total) * 100) : undefined;
+  const pct = downloading && total ? Math.min(100, Math.max(0, Math.round(((progress.done ?? 0) / total) * 100))) : undefined;
   const text = downloading
     ? `${t("upd.phase.downloading", bytes(progress.done ?? 0), total ? bytes(total) : "")}${pct !== undefined ? ` (${pct}%)` : ""}`
     : progress.phase === "verifying" ? t("upd.phase.verifying")

@@ -50,8 +50,7 @@ func TestApplyArgv(t *testing.T) {
 		"/VERYSILENT",
 		"/SUPPRESSMSGBOXES",
 		"/NORESTART",
-		"/CLOSEAPPLICATIONS",
-		"/RESTARTAPPLICATIONS",
+		"/NOCLOSEAPPLICATIONS",
 		"/DIR=" + dir,
 	}
 	if got := instPlan.installerArgs(`C:\tmp\FileTomb-Setup-2.2.0-windows-amd64.exe`); !reflect.DeepEqual(got, wantArgs) {

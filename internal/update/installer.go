@@ -43,13 +43,17 @@ func (p plan) installerArgs(installerPath string) []string {
 		"/VERYSILENT",
 		"/SUPPRESSMSGBOXES",
 		"/NORESTART",
-		"/CLOSEAPPLICATIONS",
-		"/RESTARTAPPLICATIONS",
+		"/NOCLOSEAPPLICATIONS",
 	}
 	if p.dir != "" {
 		args = append(args, "/DIR="+p.dir)
 	}
 	return args
+}
+
+func hasDefaultHTTPSPort(u *url.URL) bool {
+	port := u.Port()
+	return port == "" || port == "443"
 }
 
 func validateInstallerURL(raw string) error {
@@ -63,8 +67,8 @@ func validateInstallerURL(raw string) error {
 	if loopbackHTTP(raw) {
 		return nil
 	}
-	if u.Scheme != "https" {
-		return fmt.Errorf("refusing non-HTTPS update URL %s", u.Redacted())
+	if u.Scheme != "https" || !hasDefaultHTTPSPort(u) {
+		return fmt.Errorf("refusing untrusted update URL %s", u.Redacted())
 	}
 	switch strings.ToLower(u.Hostname()) {
 	case "github.com":
@@ -80,8 +84,11 @@ func validateInstallerURL(raw string) error {
 }
 
 func allowedInstallerRedirectHost(host string) bool {
-	h := strings.ToLower(host)
-	return h == "github.com" || h == "cn.obituary.woodfish.site" || strings.HasSuffix(h, ".githubusercontent.com")
+	switch strings.ToLower(host) {
+	case "github.com", "cn.obituary.woodfish.site", "objects.githubusercontent.com", "release-assets.githubusercontent.com":
+		return true
+	}
+	return false
 }
 
 func installerRedirectCheck(allowLoopback bool) func(*http.Request, []*http.Request) error {
@@ -95,35 +102,94 @@ func installerRedirectCheck(allowLoopback bool) func(*http.Request, []*http.Requ
 		if allowLoopback && loopbackHTTP(req.URL.String()) {
 			return nil
 		}
-		if req.URL.Scheme != "https" || !allowedInstallerRedirectHost(req.URL.Hostname()) {
+		if req.URL.Scheme != "https" || !hasDefaultHTTPSPort(req.URL) || !allowedInstallerRedirectHost(req.URL.Hostname()) {
 			return fmt.Errorf("refusing redirect to %s", req.URL.Redacted())
 		}
 		return nil
 	}
 }
 
+func (s sources) installerHTTPGet(ctx context.Context, endpoint string) (*http.Response, error) {
+	if err := validateInstallerURL(endpoint); err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Obituary/"+buildinfo.Version)
+	client := s.client
+	if client == nil {
+		client = &http.Client{}
+	}
+	c := *client
+	c.Jar = nil
+	c.CheckRedirect = installerRedirectCheck(loopbackHTTP(endpoint))
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, noAnswer{fmt.Errorf("download %s: %w", endpoint, err)}
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("download %s: HTTP %d", endpoint, resp.StatusCode)
+	}
+	ct := resp.Header.Get("Content-Type")
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(ct)), "text/html") {
+		resp.Body.Close()
+		return nil, fmt.Errorf("download %s: unexpected Content-Type %q (HTTP %d)", endpoint, ct, resp.StatusCode)
+	}
+	return resp, nil
+}
+
+func (s sources) installerGetChecksums(ctx context.Context, dir string) ([]byte, error) {
+	resp, err := s.installerHTTPGet(ctx, dir+"checksums.txt")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.ContentLength > checksumsLimit {
+		return nil, fmt.Errorf("checksums.txt is larger than %d bytes", checksumsLimit)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, checksumsLimit+1))
+	if err != nil {
+		return nil, fmt.Errorf("download %schecksums.txt: %w", dir, err)
+	}
+	if len(data) == 0 || int64(len(data)) > checksumsLimit {
+		return nil, fmt.Errorf("unexpected checksums.txt size (%d bytes)", len(data))
+	}
+	return data, nil
+}
+
 func (s sources) checksumsFor(ctx context.Context, log io.Writer, source string) ([]byte, string, error) {
-	if err := validateInstallerURL(s.github + "checksums.txt"); err != nil {
+	primary, fallback := s.github, s.mirror
+	if fallback == primary {
+		fallback = ""
+	}
+	if source == "mirror" && s.mirror != "" && s.mirror != s.github {
+		primary, fallback = s.mirror, s.github
+	}
+	if err := validateInstallerURL(primary + "checksums.txt"); err != nil {
 		return nil, "", err
 	}
-	if s.mirror != "" {
-		if err := validateInstallerURL(s.mirror + "checksums.txt"); err != nil {
+	if fallback != "" {
+		if err := validateInstallerURL(fallback + "checksums.txt"); err != nil {
 			return nil, "", err
 		}
 	}
-	if source != "mirror" || s.mirror == "" || s.mirror == s.github {
-		return s.checksums(ctx, log)
+	firstCtx := ctx
+	var cancel context.CancelFunc
+	if fallback != "" {
+		firstCtx, cancel = context.WithTimeout(ctx, githubAnswerTimeout)
+		defer cancel()
 	}
-	first, cancel := context.WithTimeout(ctx, githubAnswerTimeout)
-	defer cancel()
-	data, err := s.get(first, s.mirror, "checksums.txt", checksumsLimit, nil)
+	data, err := s.installerGetChecksums(firstCtx, primary)
 	var silent noAnswer
-	if err == nil || !errors.As(err, &silent) || ctx.Err() != nil {
-		return data, s.mirror, err
+	if err == nil || fallback == "" || !errors.As(err, &silent) || ctx.Err() != nil {
+		return data, primary, err
 	}
-	fmt.Fprintf(log, "Mirror did not answer (%v); downloading from GitHub instead.\n", err)
-	data, err = s.get(ctx, s.github, "checksums.txt", checksumsLimit, nil)
-	return data, s.github, err
+	fmt.Fprintf(log, "Primary source did not answer (%v); downloading from fallback instead.\n", err)
+	data, err = s.installerGetChecksums(ctx, fallback)
+	return data, fallback, err
 }
 
 func createSafeInstallerDir(home string) (string, func(), error) {
@@ -148,37 +214,6 @@ func createSafeInstallerDir(home string) (string, func(), error) {
 		_ = os.Remove(dir)
 	}
 	return dir, cleanup, nil
-}
-
-func (s sources) installerHTTPGet(ctx context.Context, dir, name string) (*http.Response, error) {
-	if !installerAssetPattern.MatchString(name) {
-		return nil, fmt.Errorf("refusing unexpected installer filename %q", name)
-	}
-	endpoint := dir + name
-	if err := validateInstallerURL(endpoint); err != nil {
-		return nil, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", "Obituary/"+buildinfo.Version)
-	client := s.client
-	if client == nil {
-		client = &http.Client{}
-	}
-	c := *client
-	c.Jar = nil
-	c.CheckRedirect = installerRedirectCheck(loopbackHTTP(endpoint))
-	resp, err := c.Do(req)
-	if err != nil {
-		return nil, noAnswer{fmt.Errorf("download %s: %w", endpoint, err)}
-	}
-	if resp.StatusCode != http.StatusOK || strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") {
-		resp.Body.Close()
-		return nil, fmt.Errorf("download %s: HTTP %d", endpoint, resp.StatusCode)
-	}
-	return resp, nil
 }
 
 func copyCountingToFile(dst io.Writer, src io.Reader, size, limit int64, progress func(done, total int64)) error {
@@ -224,8 +259,31 @@ func verifyOpenFileSHA256(f *os.File, want, name string) error {
 	return nil
 }
 
+func verifyStagedInstaller(stageDir, installerPath, want, asset string) error {
+	if err := rejectReparseDir(stageDir); err != nil {
+		return err
+	}
+	if err := rejectReparseFile(installerPath); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(stageDir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	f, err := root.Open(asset)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return verifyOpenFileSHA256(f, want, asset)
+}
+
 func downloadAndVerifyInstaller(ctx context.Context, s session, dir, asset, stageDir, want string) (string, error) {
-	resp, err := s.src.installerHTTPGet(ctx, dir, asset)
+	if !installerAssetPattern.MatchString(asset) {
+		return "", fmt.Errorf("refusing unexpected installer filename %q", asset)
+	}
+	resp, err := s.src.installerHTTPGet(ctx, dir+asset)
 	if err != nil {
 		return "", err
 	}
@@ -263,22 +321,22 @@ func downloadAndVerifyInstaller(ctx context.Context, s session, dir, asset, stag
 	return destPath, nil
 }
 
-func (p plan) fetchInstaller(ctx context.Context, s session, asset, stageDir string) (string, error) {
+func (p plan) fetchInstaller(ctx context.Context, s session, asset, stageDir string) (string, string, error) {
 	s.progress.phase(PhaseDownloading)
 	sums, dir, err := s.src.checksumsFor(ctx, s.log, p.source)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	want, err := checksumFor(sums, asset)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	path, err := downloadAndVerifyInstaller(ctx, s, dir, asset, stageDir, want)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	fmt.Fprintf(s.log, "SHA-256 verified: %s\n", asset)
-	return path, nil
+	return path, want, nil
 }
 
 func (p plan) installInstaller(ctx context.Context, s session) (string, error) {
@@ -297,7 +355,7 @@ func (p plan) installInstallerFor(ctx context.Context, s session, goos, goarch s
 		return "", err
 	}
 	defer cleanup()
-	installerPath, err := p.fetchInstaller(ctx, s, asset, stageDir)
+	installerPath, want, err := p.fetchInstaller(ctx, s, asset, stageDir)
 	if err != nil {
 		return "", err
 	}
@@ -311,7 +369,7 @@ func (p plan) installInstallerFor(ctx context.Context, s session, goos, goarch s
 	if err := s.stop(); err != nil {
 		return "", err
 	}
-	if err := rejectReparseFile(installerPath); err != nil {
+	if err := verifyStagedInstaller(stageDir, installerPath, want, asset); err != nil {
 		return "", err
 	}
 	s.progress.phase(PhaseInstalling)
