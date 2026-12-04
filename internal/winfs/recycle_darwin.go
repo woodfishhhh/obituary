@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
@@ -27,6 +28,11 @@ func (fs FS) Recycle(path string, want corefs.Identity) error {
 		return err
 	}
 	home, _ := userdirs.Home()
+	if home != "" {
+		if realHome, err := filepath.EvalSymlinks(home); err == nil {
+			home = realHome
+		}
+	}
 	if isInsideDarwinTrash(canonical, home) {
 		return fmt.Errorf("source overlaps macOS Trash: %w", corefs.ErrUnsafe)
 	}

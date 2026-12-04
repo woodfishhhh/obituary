@@ -10,23 +10,35 @@ package winfs
 #include <string.h>
 
 static int obitTrashItem(const char *path, char **outResult, char **outErr) {
+	if (!path || !outResult || !outErr) {
+		if (outErr) {
+			*outErr = strdup("invalid arguments");
+		}
+		return 0;
+	}
+	*outResult = NULL;
+	*outErr = NULL;
 	@autoreleasepool {
 		NSString *nsPath = [NSString stringWithUTF8String:path];
 		if (!nsPath) {
 			*outErr = strdup("invalid UTF-8 path");
 			return 0;
 		}
-		NSURL *url = [NSURL fileURLWithPath:nsPath];
+		NSURL *url = [NSURL fileURLWithPath:nsPath isDirectory:NO];
 		NSURL *resulting = nil;
 		NSError *error = nil;
 		BOOL ok = [[NSFileManager defaultManager] trashItemAtURL:url resultingItemURL:&resulting error:&error];
 		if (!ok) {
-			NSString *desc = error ? [error localizedDescription] : @"NSFileManager trashItemAtURL failed";
-			*outErr = strdup([desc UTF8String]);
+			NSString *desc = error ? [error localizedDescription] : nil;
+			const char *u = desc ? [desc UTF8String] : NULL;
+			*outErr = strdup(u ? u : "NSFileManager trashItemAtURL failed");
 			return 0;
 		}
 		if (resulting && resulting.path) {
-			*outResult = strdup([resulting.path UTF8String]);
+			const char *r = [resulting.path UTF8String];
+			if (r) {
+				*outResult = strdup(r);
+			}
 		}
 		return 1;
 	}

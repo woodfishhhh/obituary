@@ -75,7 +75,11 @@ func (e *BlockedError) Error() string {
 	case BlockedPlatform:
 		why = "the release has no archive for " + e.Detail
 	case BlockedBundle:
-		why = "it is inside an app bundle; update the app from its disk image"
+		if e.Detail != "" {
+			why = "it is inside an app bundle (" + e.Detail + "); update the app from its disk image"
+		} else {
+			why = "it is inside an app bundle; update the app from its disk image"
+		}
 	case BlockedFiles:
 		why = "the release programs are not all in this folder as plain files: " + e.Detail
 	case BlockedWrite:

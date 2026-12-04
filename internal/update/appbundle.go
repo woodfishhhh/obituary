@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -80,6 +81,9 @@ func appBundleBlocker(exe, current, goos, goarch string) (reason, detail string)
 	parent := filepath.Dir(bundle)
 	if rejectReparseDir(parent) != nil || rejectReparseDir(bundle) != nil {
 		return BlockedBundle, bundle
+	}
+	if err := checkTargetAvailable(bundle, appBundleTarget(bundle)); err != nil {
+		return BlockedBundle, err.Error()
 	}
 	if writable(parent) != nil {
 		return BlockedWrite, parent
@@ -171,7 +175,34 @@ func validateAppBundle(bundleDir string) error {
 			return fmt.Errorf("incomplete app bundle (%s): %w", rel, err)
 		}
 	}
-	return validateAppBundleDaemon(bundleDir)
+	if err := validateAppBundleDaemon(bundleDir); err != nil {
+		return err
+	}
+	return validateAppBundleSymlinks(bundleDir)
+}
+
+func validateAppBundleSymlinks(bundleDir string) error {
+	realBundle, err := filepath.EvalSymlinks(bundleDir)
+	if err != nil {
+		return err
+	}
+	return filepath.WalkDir(bundleDir, func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		resolved, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return fmt.Errorf("broken symlink in app bundle (%s): %w", p, err)
+		}
+		rel, err := filepath.Rel(realBundle, resolved)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return fmt.Errorf("refusing symlink escaping app bundle (%s -> %s)", p, resolved)
+		}
+		return nil
+	})
 }
 
 func validateAppBundleDaemon(bundleDir string) error {
@@ -255,6 +286,20 @@ func swapAppBundle(currentBundle, targetBundle, stagedApp, backupDir string) (ba
 	return backupPath, nil
 }
 
+func checkTargetAvailable(currentBundle, targetBundle string) error {
+	if strings.EqualFold(currentBundle, targetBundle) {
+		return nil
+	}
+	_, err := os.Lstat(targetBundle)
+	if err == nil {
+		return fmt.Errorf("refusing to overwrite existing %s while migrating %s", targetBundle, currentBundle)
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 func checkSwapPreconditions(currentBundle, targetBundle, stagedApp string) error {
 	parent := filepath.Dir(currentBundle)
 	if err := rejectReparseDir(parent); err != nil {
@@ -266,14 +311,7 @@ func checkSwapPreconditions(currentBundle, targetBundle, stagedApp string) error
 	if err := rejectReparseDir(stagedApp); err != nil {
 		return err
 	}
-	if !strings.EqualFold(currentBundle, targetBundle) {
-		if _, err := os.Lstat(targetBundle); err == nil {
-			return fmt.Errorf("refusing to overwrite existing %s while migrating %s", targetBundle, currentBundle)
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return nil
+	return checkTargetAvailable(currentBundle, targetBundle)
 }
 
 func rollbackAppBundle(currentBundle, targetBundle, stagedApp, backupPath string, cause error) (stranded bool, err error) {
@@ -336,6 +374,9 @@ func (p plan) stageAndSwapAppBundle(ctx context.Context, s session, currentBundl
 		return "", fmt.Errorf("extract %s: %w", asset, err)
 	}
 	if err := validateAppBundle(stagedApp); err != nil {
+		return "", err
+	}
+	if err := checkTargetAvailable(currentBundle, appBundleTarget(currentBundle)); err != nil {
 		return "", err
 	}
 	return p.commitAppBundle(ctx, s, currentBundle, stagedApp, backupDir, &stranded)

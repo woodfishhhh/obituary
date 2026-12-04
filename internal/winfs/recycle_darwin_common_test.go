@@ -39,9 +39,12 @@ func TestDarwinTrashOutputAndOverlapChecks(t *testing.T) {
 	}{
 		{"/Users/alice/.Trash", "/Users/alice", true},
 		{"/Users/alice/.Trash/old.txt", "/Users/alice", true},
+		{"/Users/alice/.trash/Old.txt", "/Users/alice", true},
 		{"/Users/alice", "/Users/alice", true},
 		{"/.Trashes/501/item", "/Users/alice", true},
+		{"/.TRASHES/501/item", "/Users/alice", true},
 		{"/Volumes/Ext/.Trashes/501/item", "/Users/alice", true},
+		{"/volumes/Ext/.TRASHES/501/item", "/Users/alice", true},
 		{"/Users/alice/Downloads/report.pdf", "/Users/alice", false},
 		{"/Users/alice/.TrashCan/keep.txt", "/Users/alice", false},
 	} {

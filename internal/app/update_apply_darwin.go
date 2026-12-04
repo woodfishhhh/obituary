@@ -201,12 +201,15 @@ func darwinUpdateHooks(home, original string, relaunch bool, pid int) update.App
 		},
 		Restart: func(exe string) error {
 			daemon := resolveUpdatedDarwinDaemon(exe, original)
-			_ = migrateAutostartIfOwned(home, daemon)
+			migErr := errors.Join(
+				migrateAutostartIfOwned(home, daemon),
+				migrateScheduleIfOwned(home, daemon),
+			)
 			if !restart {
-				return nil
+				return migErr
 			}
 			restart = false
-			return startAt(home, daemon)
+			return errors.Join(migErr, startAt(home, daemon))
 		},
 	}
 	if relaunch {

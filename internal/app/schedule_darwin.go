@@ -248,3 +248,27 @@ func ScheduleServes(home string) bool {
 	_, err = ScheduleTarget()
 	return err == nil
 }
+
+// migrateScheduleIfOwned updates an owned site.woodfish.obituary.plist
+// (--once fallback agent) to point to newDaemon when migrating between bundles
+// (e.g. legacy Obituary.app -> FileTomb.app), preserving edited/unowned files.
+func migrateScheduleIfOwned(home, newDaemon string) error {
+	config, err := userdirs.Config()
+	if err != nil {
+		return err
+	}
+	args, err := readSchedule()
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return nil
+	}
+	if filepath.Base(args[0]) != "obitd" || filepath.Clean(args[3]) != filepath.Clean(home) || filepath.Clean(args[5]) != filepath.Clean(config) {
+		return nil
+	}
+	if filepath.Clean(args[0]) == filepath.Clean(newDaemon) {
+		return nil
+	}
+	return installLaunchd(newDaemon, home, config)
+}

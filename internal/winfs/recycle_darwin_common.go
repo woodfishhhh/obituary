@@ -46,20 +46,21 @@ func parseDarwinTrashOutput(stdout string) string {
 
 // isInsideDarwinTrash reports whether target overlaps ~/.Trash or a volume's
 // /.Trashes directory so FileTomb never attempts to trash the Trash itself.
+// Comparisons are case-insensitive to match default case-insensitive APFS volumes.
 func isInsideDarwinTrash(target, home string) bool {
-	clean := path.Clean(strings.ReplaceAll(target, `\`, "/"))
+	clean := strings.ToLower(path.Clean(strings.ReplaceAll(target, `\`, "/")))
 	if home != "" {
-		userTrash := path.Clean(strings.ReplaceAll(home, `\`, "/") + "/.Trash")
+		userTrash := strings.ToLower(path.Clean(strings.ReplaceAll(home, `\`, "/") + "/.Trash"))
 		if clean == userTrash || strings.HasPrefix(clean, userTrash+"/") || strings.HasPrefix(userTrash, clean+"/") {
 			return true
 		}
 	}
-	if clean == "/.Trashes" || strings.HasPrefix(clean, "/.Trashes/") {
+	if clean == "/.trashes" || strings.HasPrefix(clean, "/.trashes/") {
 		return true
 	}
-	if rest, ok := strings.CutPrefix(clean, "/Volumes/"); ok {
+	if rest, ok := strings.CutPrefix(clean, "/volumes/"); ok {
 		_, sub, hasSub := strings.Cut(rest, "/")
-		if hasSub && (sub == ".Trashes" || strings.HasPrefix(sub, ".Trashes/")) {
+		if hasSub && (sub == ".trashes" || strings.HasPrefix(sub, ".trashes/")) {
 			return true
 		}
 	}

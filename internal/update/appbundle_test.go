@@ -98,11 +98,21 @@ func TestAppBundleBlockerWritableReadOnlyAndSymlink(t *testing.T) {
 		t.Fatalf("non-darwin reason=%q", reason)
 	}
 
-	legacy := filepath.Join(appsDir, "Obituary.app")
+	legacyAppsDir := filepath.Join(t.TempDir(), "LegacyApps")
+	legacy := filepath.Join(legacyAppsDir, "Obituary.app")
 	makeFakeAppBundle(t, legacy, "2.0.0")
 	if reason, detail := appBundleBlocker(filepath.Join(legacy, "Contents", "MacOS", "obit"), "2.0.0", "darwin", "amd64"); reason != "" {
 		t.Fatalf("writable legacy Obituary.app blocked: %s (%s)", reason, detail)
 	}
+
+	t.Run("legacy Obituary.app blocked when FileTomb.app already exists beside it", func(t *testing.T) {
+		coexistLegacy := filepath.Join(appsDir, "Obituary.app")
+		makeFakeAppBundle(t, coexistLegacy, "2.0.0")
+		reason, detail := appBundleBlocker(filepath.Join(coexistLegacy, "Contents", "MacOS", "obit"), "2.0.0", "darwin", "arm64")
+		if reason != BlockedBundle || !strings.Contains(detail, "refusing to overwrite existing") {
+			t.Fatalf("coexisting legacy reason=%q detail=%q", reason, detail)
+		}
+	})
 
 	t.Run("symlink bundle rejected", func(t *testing.T) {
 		linkParent := t.TempDir()
@@ -161,6 +171,23 @@ func TestValidateAppBundleRejectsMalformedAndEscapingSymlink(t *testing.T) {
 	if err := os.Symlink(outside, daemonPath); err == nil {
 		if err := validateAppBundle(bundle); err == nil || !strings.Contains(err.Error(), "escaping") {
 			t.Fatalf("expected escaping symlink rejection, got %v", err)
+		}
+		// Restore valid obitd and verify a nested escaping symlink under Contents/Resources is also rejected.
+		if err := os.Remove(daemonPath); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(daemonPath, []byte("obitd-2.2.0"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		resDir := filepath.Join(bundle, "Contents", "Resources")
+		if err := os.MkdirAll(resDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, filepath.Join(resDir, "escape")); err == nil {
+			if err := validateAppBundle(bundle); err == nil || !strings.Contains(err.Error(), "escaping") {
+				t.Fatalf("expected nested escaping symlink rejection, got %v", err)
+			}
+			_ = os.Remove(filepath.Join(resDir, "escape"))
 		}
 	}
 	// Missing obit-gui must be rejected.
@@ -315,7 +342,7 @@ func TestInstallAppBundleMirrorSwapLegacyMigrationTamperAndRollback(t *testing.T
 		}
 	})
 
-	t.Run("legacy Obituary.app refuses to overwrite existing FileTomb.app", func(t *testing.T) {
+	t.Run("legacy Obituary.app refuses to overwrite existing FileTomb.app before closing GUI or switching finishExe", func(t *testing.T) {
 		withFakeExtractor(t, "2.2.0")
 		srv := newDMGServer(asset, false)
 		defer srv.Close()
@@ -329,13 +356,19 @@ func TestInstallAppBundleMirrorSwapLegacyMigrationTamperAndRollback(t *testing.T
 		logFile, _ := os.CreateTemp(home, "update-*.log")
 		defer logFile.Close()
 
+		waitOrStopCalled := false
+		legacyCLI := filepath.Join(legacyBundle, "Contents", "MacOS", "obit")
 		p := plan{version: "2.2.0", channel: "appbundle", dir: filepath.Join(legacyBundle, "Contents", "MacOS")}
 		s := session{
-			exe:      filepath.Join(legacyBundle, "Contents", "MacOS", "obit"),
+			exe:      legacyCLI,
 			current:  "2.1.0",
 			log:      logFile,
 			src:      sources{github: srv.URL + "/v2.2.0/", mirror: srv.URL + "/v2.2.0/", client: srv.Client()},
 			progress: &tracker{home: home},
+			hooks: ApplyHooks{
+				Wait: func() error { waitOrStopCalled = true; return nil },
+				Stop: func() error { waitOrStopCalled = true; return nil },
+			},
 			run: func(_ context.Context, out io.Writer, _ []string) error {
 				fmt.Fprintln(out, "obit version 2.1.0")
 				return nil
@@ -345,7 +378,17 @@ func TestInstallAppBundleMirrorSwapLegacyMigrationTamperAndRollback(t *testing.T
 		if err == nil || !strings.Contains(err.Error(), "refusing to overwrite existing") {
 			t.Fatalf("expected overwrite refusal, got %v", err)
 		}
-		got, _ := os.ReadFile(filepath.Join(existingTarget, "Contents", "MacOS", "obit"))
+		if waitOrStopCalled {
+			t.Fatal("Wait or Stop ran before refusing coexisting FileTomb.app")
+		}
+		if got := p.finishExe(legacyCLI, false); got != legacyCLI {
+			t.Fatalf("finishExe on failure = %q, want original %q", got, legacyCLI)
+		}
+		wantTargetCLI := filepath.Join(existingTarget, "Contents", "MacOS", "obit")
+		if got := p.finishExe(legacyCLI, true); got != wantTargetCLI {
+			t.Fatalf("finishExe on success = %q, want %q", got, wantTargetCLI)
+		}
+		got, _ := os.ReadFile(wantTargetCLI)
 		if string(got) != "obit-existing-copy" {
 			t.Fatalf("existing FileTomb.app was altered: %q", got)
 		}

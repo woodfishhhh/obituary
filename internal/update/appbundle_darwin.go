@@ -10,7 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
+
+const dmgDetachTimeout = 15 * time.Second
 
 func extractMacDMG(ctx context.Context, log io.Writer, dmgPath, destAppDir string) error {
 	mountDir, err := os.MkdirTemp(filepath.Dir(dmgPath), "mount-*")
@@ -18,13 +21,13 @@ func extractMacDMG(ctx context.Context, log io.Writer, dmgPath, destAppDir strin
 		return err
 	}
 	defer os.Remove(mountDir)
+	defer detachMacDMG(mountDir, log)
 
 	attach := exec.CommandContext(ctx, "/usr/bin/hdiutil", "attach", dmgPath, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountDir)
 	attach.Stdout, attach.Stderr = log, log
 	if err := attach.Run(); err != nil {
 		return fmt.Errorf("mount disk image: %w", err)
 	}
-	defer detachMacDMG(mountDir, log)
 
 	srcApp, err := findMountedAppBundle(mountDir)
 	if err != nil {
@@ -52,12 +55,25 @@ func findMountedAppBundle(mountDir string) (string, error) {
 	return "", errors.New("disk image does not contain FileTomb.app")
 }
 
+func mountDirHasEntries(mountDir string) bool {
+	entries, err := os.ReadDir(mountDir)
+	return err == nil && len(entries) > 0
+}
+
 func detachMacDMG(mountDir string, log io.Writer) {
-	detach := exec.Command("/usr/bin/hdiutil", "detach", mountDir)
-	detach.Stdout, detach.Stderr = log, log
-	if detach.Run() != nil {
-		force := exec.Command("/usr/bin/hdiutil", "detach", "-force", mountDir)
-		force.Stdout, force.Stderr = log, log
-		_ = force.Run()
+	if !mountDirHasEntries(mountDir) {
+		return
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), dmgDetachTimeout)
+	defer cancel()
+	detach := exec.CommandContext(ctx, "/usr/bin/hdiutil", "detach", mountDir)
+	detach.Stdout, detach.Stderr = log, log
+	if detach.Run() == nil || !mountDirHasEntries(mountDir) {
+		return
+	}
+	forceCtx, forceCancel := context.WithTimeout(context.Background(), dmgDetachTimeout)
+	defer forceCancel()
+	force := exec.CommandContext(forceCtx, "/usr/bin/hdiutil", "detach", "-force", mountDir)
+	force.Stdout, force.Stderr = log, log
+	_ = force.Run()
 }

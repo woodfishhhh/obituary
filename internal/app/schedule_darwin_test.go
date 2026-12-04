@@ -144,3 +144,28 @@ func TestPOSIXLaunchdPreservesEditDuringUnload(t *testing.T) {
 		t.Fatalf("lost edited launchd plist: %s %v", data, err)
 	}
 }
+
+func TestPOSIXLaunchdMigrateScheduleIfOwned(t *testing.T) {
+	if testing.Short() {
+		t.Skip("executes a fake launchctl")
+	}
+	root := t.TempDir()
+	home := filepath.Join(root, "data")
+	cfg := filepath.Join(root, "config")
+	t.Setenv("OBIT_USER_HOME", root)
+	t.Setenv("OBIT_CONFIG_DIR", cfg)
+	fakeLaunchctl(t)
+
+	legacyDaemon := "/Applications/Obituary.app/Contents/Helpers/Obituary Menu.app/Contents/MacOS/obitd"
+	newDaemon := "/Applications/FileTomb.app/Contents/Helpers/FileTomb Menu.app/Contents/MacOS/obitd"
+	if err := installLaunchd(legacyDaemon, home, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrateScheduleIfOwned(home, newDaemon); err != nil {
+		t.Fatalf("migrateScheduleIfOwned: %v", err)
+	}
+	args, err := readSchedule()
+	if err != nil || args[0] != newDaemon {
+		t.Fatalf("migrated schedule args=%v err=%v", args, err)
+	}
+}

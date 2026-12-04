@@ -124,7 +124,7 @@ func applyFrom(ctx context.Context, home, exe, current, target string, hooks App
 	s.progress.phase(PhaseStarting)
 	result.Version, err = p.install(ctx, s)
 	result.At = time.Now().UTC()
-	err = finishApply(home, &result, log, hooks, p.installedExe(exe), err)
+	err = finishApply(home, &result, log, hooks, p.finishExe(exe, err == nil), err)
 	return result, err
 }
 

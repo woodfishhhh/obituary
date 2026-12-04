@@ -3,7 +3,6 @@ package update
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -110,12 +109,23 @@ func (p plan) installedExe(original string) string {
 		}
 	case "appbundle":
 		if bundle, ok := appBundleRoot(original); ok {
-			target := appBundleCLI(appBundleTarget(bundle))
-			if _, err := os.Stat(target); err == nil {
-				return target
-			}
 			return appBundleCLI(bundle)
 		}
 	}
 	return original
+}
+
+// finishExe returns the executable path passed to Restart and Relaunch after
+// an update attempt. When an appbundle update fails or rolls back, it always
+// stays on the original bundle instead of switching to a pre-existing target.
+func (p plan) finishExe(original string, succeeded bool) string {
+	if p.channel == "appbundle" {
+		if bundle, ok := appBundleRoot(original); ok {
+			if succeeded {
+				return appBundleCLI(appBundleTarget(bundle))
+			}
+			return appBundleCLI(bundle)
+		}
+	}
+	return p.installedExe(original)
 }

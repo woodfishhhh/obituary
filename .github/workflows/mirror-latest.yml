@@ -42,7 +42,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" | jq -e --arg tag "$TAG" '
             select(.tag_name == $tag and .draft == false and .prerelease == false) |
             {tag_name,name,body,html_url,published_at,draft,prerelease}' > "$incoming/release.json"
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$incoming" --pattern 'obituary_*' --pattern 'FileTomb-Setup-*.exe' --pattern checksums.txt
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$incoming" --pattern 'obituary_*' --pattern 'FileTomb-Setup-*.exe' --pattern 'FileTomb-*.dmg' --pattern checksums.txt
           git show "refs/tags/$TAG:install.sh" > "$incoming/install.sh"
           git show "refs/tags/$TAG:packaging/install.ps1" > "$incoming/install.ps1"
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name > "$incoming/latest-tag"
