@@ -404,6 +404,30 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       Object.assign(old, { lifespan, age: age || old.age, rev, approvedRev: approved ? rev : 0 });
       return wait({ policy: { ...old } });
     },
+    UpdateWatchFilters: (id, filters, confirmed) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ policy: { id, path: "", lifespan: "14d", age: "first-seen", createdAt: new Date().toISOString() }, error: `no folder policy #${id}` });
+      const minSizeBytes = filters.minSizeBytes ?? 0;
+      const maxSizeBytes = filters.maxSizeBytes ?? 0;
+      if (minSizeBytes < 0 || maxSizeBytes < 0 || (minSizeBytes > 0 && maxSizeBytes > 0 && minSizeBytes > maxSizeBytes)) {
+        return wait({ policy: { ...old }, error: "min size must not exceed max size" });
+      }
+      const norm = (list?: string[]) => [...new Set((list ?? []).map((x) => (x.trim().startsWith(".") ? x.trim().toLowerCase() : `.${x.trim().toLowerCase()}`)).filter((x) => x.length > 1))].sort();
+      const ignoreExts = norm(filters.ignoreExts);
+      const onlyExts = norm(filters.onlyExts);
+      const rev = (old.rev ?? 0) + 1;
+      const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
+      Object.assign(old, {
+        ignoreExts: ignoreExts.length ? ignoreExts : undefined,
+        onlyExts: onlyExts.length ? onlyExts : undefined,
+        minSizeBytes: minSizeBytes || undefined,
+        maxSizeBytes: maxSizeBytes || undefined,
+        rev,
+        consent: approved && confirmed ? "approved" : approved ? "approved" : "pending",
+        approvedRev: approved ? rev : 0,
+      });
+      return wait({ policy: { ...old } });
+    },
     PickFolder: () => wait(DL.replace("Downloads", "Videos\\Captures")),
     PickFiles: () => wait([`${DL}\\demo-installer.exe`, `${DL}\\scratch-screenshot.png`]),
     ResetOnboarding: () => wait(undefined),

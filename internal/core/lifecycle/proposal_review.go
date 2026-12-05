@@ -28,7 +28,7 @@ func hasWatchReview(st *State, policy WatchPolicy) bool {
 }
 
 func checkWatchReview(p Proposal, current WatchPolicy) error {
-	if p.WatchReview == nil || *p.WatchReview != watchReview(current) {
+	if p.WatchReview == nil || !p.WatchReview.Equal(watchReview(current)) {
 		return ErrProposalChanged
 	}
 	expected := watchProposal(current, p.ID)

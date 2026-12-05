@@ -163,6 +163,13 @@ export interface RuleFile {
   content: string;
 }
 
+export interface WatchFilters {
+  ignoreExts?: string[];
+  onlyExts?: string[];
+  minSizeBytes?: number;
+  maxSizeBytes?: number;
+}
+
 export interface WatchPolicy {
   id: number;
   path: string;
@@ -174,6 +181,10 @@ export interface WatchPolicy {
   rev?: number;
   approvedRev?: number;
   aliases?: string[];
+  ignoreExts?: string[];
+  onlyExts?: string[];
+  minSizeBytes?: number;
+  maxSizeBytes?: number;
 }
 
 export interface SuggestedFolder {
@@ -493,6 +504,7 @@ export interface Api {
   SetWatch(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
+  UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<{ policy: WatchPolicy; error?: string }>;
   // The native folder/file dialogs; empty when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
   PickFiles?(): Promise<string[]>;

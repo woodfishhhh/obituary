@@ -126,3 +126,59 @@ func TestWatchRemoveIDAndClearExclusionCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestWatchFilterFlagsListAndHelp(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	dir := filepath.Join(root, "downloads")
+	clitest.WriteFixture(t, filepath.Join(dir, "contract.pdf"), "important")
+	clitest.WriteFixture(t, filepath.Join(dir, "installer.exe"), strings.Repeat("a", 2048))
+
+	// Set policy with filter flags.
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "14d", "--ignore-ext", "PDF,.docx", "--only-ext", ".exe,.msi", "--min-size", "1KB", "--max-size", "500MB", "--json", "--no-daemon")
+	var policy ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &policy) != nil {
+		t.Fatalf("watch with filters: %s %v", out, err)
+	}
+	if len(policy.IgnoreExts) != 2 || policy.IgnoreExts[0] != ".docx" || policy.IgnoreExts[1] != ".pdf" {
+		t.Fatalf("unexpected IgnoreExts: %+v", policy.IgnoreExts)
+	}
+	if len(policy.OnlyExts) != 2 || policy.OnlyExts[0] != ".exe" || policy.OnlyExts[1] != ".msi" {
+		t.Fatalf("unexpected OnlyExts: %+v", policy.OnlyExts)
+	}
+	if policy.MinSizeBytes != 1024 || policy.MaxSizeBytes != 500<<20 {
+		t.Fatalf("unexpected size bounds: min=%d max=%d", policy.MinSizeBytes, policy.MaxSizeBytes)
+	}
+
+	// List prints filter summary in human output.
+	t.Setenv("OBIT_LANG", "en")
+	listOut, _, err := clitest.Execute(t, NewCmd(), "--list")
+	for _, want := range []string{"ignore-ext:", ".pdf", "only-ext:", ".exe", "size:", "1.0 KiB .. 500.0 MiB"} {
+		if err != nil || !strings.Contains(listOut, want) {
+			t.Fatalf("list missing %q: %s %v", want, listOut, err)
+		}
+	}
+
+	// Help exposes localized descriptions for all four filter flags.
+	t.Setenv("OBIT_LANG", "zh-CN")
+	helpOut, _, err := clitest.Execute(t, NewCmd(), "--help")
+	for _, want := range []string{"--ignore-ext", "--only-ext", "--min-size", "--max-size", "保护匹配的扩展名"} {
+		if err != nil || !strings.Contains(helpOut, want) {
+			t.Fatalf("help missing %q: %s %v", want, helpOut, err)
+		}
+	}
+
+	// Invalid size range and bad extensions fail cleanly.
+	for _, args := range [][]string{
+		{dir, "14d", "--min-size", "500MB", "--max-size", "10MB", "--no-daemon"},
+		{dir, "14d", "--ignore-ext", "*.pdf", "--no-daemon"},
+		{dir, "14d", "--max-size", "-5MB", "--no-daemon"},
+		{"--list", "--ignore-ext", ".pdf"},
+	} {
+		if _, _, err := clitest.Execute(t, NewCmd(), args...); err == nil {
+			t.Errorf("accepted invalid filter args: %v", args)
+		}
+	}
+}

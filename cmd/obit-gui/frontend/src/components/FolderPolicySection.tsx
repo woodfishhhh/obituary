@@ -6,6 +6,16 @@ import { useRefresh } from "../hooks";
 import { t } from "../i18n";
 import type { Settings as SettingsData, WatchPolicy } from "../types";
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
+import WatchFilterEditor, {
+  draftToWatchFilters,
+  hasAnyWatchFilter,
+  isWatchFilterWidening,
+  policyToFilterDraft,
+  policyToFilters,
+  WatchFilterBadges,
+  watchFiltersEqual,
+  type WatchFilterDraft,
+} from "./WatchFilterEditor";
 import "./FolderPolicySection.css";
 import SuggestedFoldersCard from "./SuggestedFoldersCard";
 
@@ -58,6 +68,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
   const [editCount, setEditCount] = useState("14");
   const [editUnit, setEditUnit] = useState<"h" | "d" | "w">("d");
   const [editAge, setEditAge] = useState("first-seen");
+  const [editFilters, setEditFilters] = useState<WatchFilterDraft>({ ignoreExts: [], onlyExts: [], minSizeMb: "", maxSizeMb: "" });
   const [savingId, setSavingId] = useState<number | null>(null);
 
   const presets: PresetDef[] = [
@@ -93,6 +104,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
     setEditCount(parsed.count);
     setEditUnit(parsed.unit);
     setEditAge(p.age === "modified" ? "modified" : "first-seen");
+    setEditFilters(policyToFilterDraft(p));
   }
 
   async function enablePreset(preset: PresetDef) {
@@ -117,16 +129,44 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
   async function saveEdit(p: WatchPolicy) {
     const n = Math.max(1, Math.floor(Number(editCount) || 0));
     const lifespan = `${n}${editUnit}`;
+    const parsed = draftToWatchFilters(editFilters);
+    if (parsed.error || !parsed.filters) {
+      toast(parsed.error ?? t("filter.invalidSizeRange"), "error");
+      return;
+    }
+    const oldFilters = policyToFilters(p);
+    const nextFilters = parsed.filters;
+    const filtersChanged = !watchFiltersEqual(oldFilters, nextFilters);
+    const timingChanged = p.lifespan !== lifespan || p.age !== editAge;
+    let widenConfirmed = false;
+    if (filtersChanged && watchActive(p) && isWatchFilterWidening(oldFilters, nextFilters)) {
+      const ok = await confirm({
+        title: t("filter.widenTitle"),
+        body: <p>{t("filter.widenBody")}</p>,
+        ok: t("filter.widenConfirm"),
+      });
+      if (!ok) return;
+      widenConfirmed = true;
+    }
     setSavingId(p.id);
     try {
-      const reply = api.UpdateWatch
-        ? await api.UpdateWatch(p.id, lifespan, editAge)
-        : await api.SetWatch(p.path, lifespan, editAge);
-      if (reply.error) {
-        toast(reply.error, "error");
-        return;
+      if (timingChanged || !filtersChanged) {
+        const reply = api.UpdateWatch
+          ? await api.UpdateWatch(p.id, lifespan, editAge)
+          : await api.SetWatch(p.path, lifespan, editAge);
+        if (reply.error) {
+          toast(reply.error, "error");
+          return;
+        }
       }
-      toast(t("set.watchUpdated", lifespanText(lifespan)));
+      if (filtersChanged && api.UpdateWatchFilters) {
+        const fReply = await api.UpdateWatchFilters(p.id, nextFilters, widenConfirmed);
+        if (fReply.error) {
+          toast(fReply.error, "error");
+          return;
+        }
+      }
+      toast(timingChanged ? t("set.watchUpdated", lifespanText(lifespan)) : t("filter.savedToast"));
       setEditingId(null);
       bump();
     } catch (error) {
@@ -209,6 +249,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                   {isDesktop ? (
                     <span className="tag ok"><ShieldCheck style={{ width: 12, height: 12, marginRight: 3 }} aria-hidden />{t("set.watchDesktopNote")}</span>
                   ) : null}
+                  <WatchFilterBadges p={p} />
                 </div>
                 <span className="tag">{lifespanText(p.lifespan)}</span>
                 {watchActive(p) ? (
@@ -295,6 +336,13 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                   <Button kind="primary" icon={Check} disabled={savingId === p.id} onClick={() => saveEdit(p)}>
                     {t("set.save")}
                   </Button>
+                  {api.UpdateWatchFilters ? (
+                    <WatchFilterEditor
+                      draft={editFilters}
+                      onChange={setEditFilters}
+                      defaultOpen={hasAnyWatchFilter(p)}
+                    />
+                  ) : null}
                 </div>
               ) : null}
             </div>

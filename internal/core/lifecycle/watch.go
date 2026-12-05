@@ -53,39 +53,58 @@ func (s *Service) SetWatch(path, lifespan, age string) (WatchPolicy, error) {
 }
 
 func (s *Service) saveWatch(policy WatchPolicy) (WatchPolicy, error) {
+	return s.saveWatchPolicy(policy, false)
+}
+
+func (s *Service) saveWatchPolicy(policy WatchPolicy, replaceFilters bool) (WatchPolicy, error) {
 	out := policy
+	var auditEvent *Event
 	err := s.Store.UpdateHot(func(st *State) error {
 		out.ID, out.Rev, out.Consent, out.CreatedAt = st.NextID, 1, "pending", s.now()
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path })
 		if idx >= 0 {
-			old := st.Watches[idx]
-			out.Exclusions = old.Exclusions
-			out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
-			oldDuration, _ := ParseDuration(old.Lifespan)
-			newDuration, _ := ParseDuration(out.Lifespan)
-			reviewed := out
-			reviewed.ID, reviewed.Rev, reviewed.Consent = old.ID, old.Rev, old.Consent
-			if sameWatchIdentity(old.Identity, out.Identity) && old.Project == out.Project && oldDuration == newDuration && old.Age == out.Age &&
-				(old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed) {
-				out.ID, out.Rev, out.Consent, out.CreatedAt = old.ID, old.Rev, old.Consent, old.CreatedAt
-				out.ApprovedRev = old.ApprovedRev
-				st.Watches[idx] = out
-				return nil
-			}
-			out.ID, out.Rev, out.CreatedAt = old.ID, old.Rev+1, old.CreatedAt
-			st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
-		} else {
-			st.NextID++
-			idx = len(st.Watches)
-			st.Watches = append(st.Watches, out)
+			out, auditEvent = s.mergeWatchPolicy(st, st.Watches[idx], out, replaceFilters)
+			st.Watches[idx] = out
+			return nil
 		}
-		if out.Consent == "pending" {
-			proposeWatch(st, out, s.now())
-		}
-		st.Watches[idx] = out
+		st.NextID++
+		proposeWatch(st, out, s.now())
+		st.Watches = append(st.Watches, out)
 		return nil
 	})
-	return out, err
+	if err != nil || auditEvent == nil {
+		return out, err
+	}
+	return out, s.Store.RecordCommitted(*auditEvent)
+}
+
+func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, replaceFilters bool) (WatchPolicy, *Event) {
+	out.Exclusions = old.Exclusions
+	if !replaceFilters {
+		out.ApplyFilters(old.Filters())
+	}
+	out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
+	oldDuration, _ := ParseDuration(old.Lifespan)
+	newDuration, _ := ParseDuration(out.Lifespan)
+	sameBase := sameWatchIdentity(old.Identity, out.Identity) && old.Project == out.Project && oldDuration == newDuration && old.Age == out.Age
+	reviewed := out
+	reviewed.ID, reviewed.Rev, reviewed.Consent = old.ID, old.Rev, old.Consent
+	if sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed) {
+		out.ID, out.Rev, out.Consent, out.CreatedAt = old.ID, old.Rev, old.Consent, old.CreatedAt
+		out.ApprovedRev = old.ApprovedRev
+		return out, nil
+	}
+	if sameBase && explicitlyApproved(old) && ledger.WatchFiltersTighterOrEqual(old.Filters(), out.Filters()) {
+		out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = old.ID, old.Rev, old.Consent, old.ApprovedRev, old.CreatedAt
+		reviseScope(&out)
+		st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
+		return out, &Event{Time: s.now(), Action: "watch-filters-updated", ID: out.ID, Path: out.Path, Detail: "folder policy filters tightened"}
+	}
+	out.ID, out.Rev, out.CreatedAt = old.ID, old.Rev+1, old.CreatedAt
+	out.Consent, out.ApprovedRev = "pending", 0
+	st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
+	proposeWatch(st, out, s.now())
+	return out, nil
 }
 
 // ApproveWatch is called while the existing proposal claim is held.

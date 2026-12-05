@@ -17,8 +17,12 @@ func (s *Service) SetWatchApproved(path, lifespan, age string) (WatchPolicy, err
 	if err != nil {
 		return WatchPolicy{}, err
 	}
+	return s.commitApprovedWatch(policy, false)
+}
+
+func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters bool) (WatchPolicy, error) {
 	out := policy
-	err = s.Store.UpdateHot(func(st *State) error {
+	err := s.Store.UpdateHot(func(st *State) error {
 		_, currentID, err := s.watchDirectory(out.Path)
 		if err != nil {
 			return err
@@ -26,7 +30,7 @@ func (s *Service) SetWatchApproved(path, lifespan, age string) (WatchPolicy, err
 		if currentID != out.Identity {
 			return fmt.Errorf("watched directory was replaced: %w", ErrUnsafe)
 		}
-		out = upsertApprovedWatch(st, out, s.now())
+		out = upsertApprovedWatch(st, out, s.now(), replaceFilters)
 		return nil
 	})
 	if err != nil {
@@ -107,7 +111,7 @@ func (s *Service) prepareWatchPolicy(path, lifespan, age string) (WatchPolicy, e
 	return WatchPolicy{Path: realPath, Identity: identity, Project: root, Lifespan: lifespan, Age: age, Aliases: []string{alias}}, nil
 }
 
-func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time) WatchPolicy {
+func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time, replaceFilters bool) WatchPolicy {
 	out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = st.NextID, 1, ConsentApproved, 1, now
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool {
 		return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path
@@ -116,6 +120,9 @@ func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time) WatchPolicy 
 		old := st.Watches[idx]
 		out.ID, out.CreatedAt = old.ID, old.CreatedAt
 		out.Exclusions = old.Exclusions
+		if !replaceFilters {
+			out.ApplyFilters(old.Filters())
+		}
 		out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
 		out.Rev = old.Rev + 1
 		out.ApprovedRev = out.Rev

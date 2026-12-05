@@ -1,0 +1,255 @@
+package ledger
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// WatchFilters holds optional extension whitelist/blacklist and byte-size bounds
+// for a WatchPolicy. All fields are omitempty for zero-migration v18 compatibility.
+type WatchFilters struct {
+	IgnoreExts   []string `json:"ignoreExts,omitempty"`
+	OnlyExts     []string `json:"onlyExts,omitempty"`
+	MinSizeBytes int64    `json:"minSizeBytes,omitempty"`
+	MaxSizeBytes int64    `json:"maxSizeBytes,omitempty"`
+}
+
+// Filters extracts the policy's current filter configuration.
+func (p WatchPolicy) Filters() WatchFilters {
+	return WatchFilters{
+		IgnoreExts:   slices.Clone(p.IgnoreExts),
+		OnlyExts:     slices.Clone(p.OnlyExts),
+		MinSizeBytes: p.MinSizeBytes,
+		MaxSizeBytes: p.MaxSizeBytes,
+	}
+}
+
+// ApplyFilters writes normalized filter fields onto the policy.
+func (p *WatchPolicy) ApplyFilters(f WatchFilters) {
+	p.IgnoreExts = slices.Clone(f.IgnoreExts)
+	p.OnlyExts = slices.Clone(f.OnlyExts)
+	p.MinSizeBytes = f.MinSizeBytes
+	p.MaxSizeBytes = f.MaxSizeBytes
+}
+
+// HasFilters reports whether any extension or size filter is active.
+func (p WatchPolicy) HasFilters() bool {
+	return len(p.IgnoreExts) > 0 || len(p.OnlyExts) > 0 || p.MinSizeBytes > 0 || p.MaxSizeBytes > 0
+}
+
+// HasSizeFilter reports whether a minimum or maximum byte-size threshold is set.
+func (p WatchPolicy) HasSizeFilter() bool {
+	return p.MinSizeBytes > 0 || p.MaxSizeBytes > 0
+}
+
+// Empty reports whether all filter fields are unset.
+func (f WatchFilters) Empty() bool {
+	return len(f.IgnoreExts) == 0 && len(f.OnlyExts) == 0 && f.MinSizeBytes == 0 && f.MaxSizeBytes == 0
+}
+
+// Equal reports whether two normalized WatchFilters represent the same rules.
+func (f WatchFilters) Equal(other WatchFilters) bool {
+	return slices.Equal(f.IgnoreExts, other.IgnoreExts) &&
+		slices.Equal(f.OnlyExts, other.OnlyExts) &&
+		f.MinSizeBytes == other.MinSizeBytes &&
+		f.MaxSizeBytes == other.MaxSizeBytes
+}
+
+// NormalizeWatchExt lowercases, adds a leading dot if missing, and rejects
+// empty values, path separators, wildcards, whitespace, or invalid dot syntax.
+func NormalizeWatchExt(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", fmt.Errorf("extension must not be empty")
+	}
+	if !strings.HasPrefix(s, ".") {
+		s = "." + s
+	}
+	s = strings.ToLower(s)
+	body := s[1:]
+	if body == "" || len(s) > 64 {
+		return "", fmt.Errorf("invalid extension %q", raw)
+	}
+	if strings.HasPrefix(body, ".") || strings.HasSuffix(body, ".") || strings.Contains(body, "..") {
+		return "", fmt.Errorf("invalid extension %q", raw)
+	}
+	for _, r := range body {
+		if !validExtRune(r) {
+			return "", fmt.Errorf("invalid character in extension %q", raw)
+		}
+	}
+	return s, nil
+}
+
+func validExtRune(r rune) bool {
+	if unicode.IsSpace(r) || unicode.IsControl(r) {
+		return false
+	}
+	switch r {
+	case '/', '\\', '*', '?', ':', '<', '>', '|', '"', '\'', ',', ';', '[', ']':
+		return false
+	}
+	return true
+}
+
+// NormalizeWatchExts validates, lowercases, deduplicates, and sorts extensions.
+func NormalizeWatchExts(exts []string) ([]string, error) {
+	if len(exts) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(exts))
+	for _, raw := range exts {
+		ext, err := NormalizeWatchExt(raw)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ext)
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	return out, nil
+}
+
+// NormalizeWatchFilters validates and canonicalizes extension lists and size bounds.
+// When an extension appears in both IgnoreExts and OnlyExts, IgnoreExts always wins
+// at match time (protection-first).
+func NormalizeWatchFilters(f WatchFilters) (WatchFilters, error) {
+	if f.MinSizeBytes < 0 {
+		return WatchFilters{}, fmt.Errorf("min size must not be negative")
+	}
+	if f.MaxSizeBytes < 0 {
+		return WatchFilters{}, fmt.Errorf("max size must not be negative")
+	}
+	if f.MinSizeBytes > 0 && f.MaxSizeBytes > 0 && f.MinSizeBytes > f.MaxSizeBytes {
+		return WatchFilters{}, fmt.Errorf("min size (%d) must not exceed max size (%d)", f.MinSizeBytes, f.MaxSizeBytes)
+	}
+	ignore, err := NormalizeWatchExts(f.IgnoreExts)
+	if err != nil {
+		return WatchFilters{}, fmt.Errorf("ignore-ext: %w", err)
+	}
+	only, err := NormalizeWatchExts(f.OnlyExts)
+	if err != nil {
+		return WatchFilters{}, fmt.Errorf("only-ext: %w", err)
+	}
+	return WatchFilters{
+		IgnoreExts:   ignore,
+		OnlyExts:     only,
+		MinSizeBytes: f.MinSizeBytes,
+		MaxSizeBytes: f.MaxSizeBytes,
+	}, nil
+}
+
+// WatchFiltersTighterOrEqual reports whether every object eligible under next
+// was already eligible under old (i.e. next only tightens protection or keeps
+// the exact same cleanup scope).
+func WatchFiltersTighterOrEqual(old, next WatchFilters) bool {
+	for _, ext := range old.IgnoreExts {
+		if !slices.Contains(next.IgnoreExts, ext) {
+			return false
+		}
+	}
+	if len(old.OnlyExts) > 0 {
+		if len(next.OnlyExts) == 0 {
+			return false
+		}
+		for _, ext := range next.OnlyExts {
+			if !slices.Contains(old.OnlyExts, ext) {
+				return false
+			}
+		}
+	}
+	if next.MinSizeBytes < old.MinSizeBytes {
+		return false
+	}
+	if old.MaxSizeBytes > 0 && (next.MaxSizeBytes == 0 || next.MaxSizeBytes > old.MaxSizeBytes) {
+		return false
+	}
+	return true
+}
+
+// WatchFilterMatch reports whether a top-level watch child matches policy's
+// extension and byte-size filters (true = eligible for folder policy tracking).
+// IgnoreExts always takes precedence over OnlyExts (protection-first).
+func WatchFilterMatch(policy WatchPolicy, name string, sizeBytes int64, isDir bool) bool {
+	return WatchFilterSkipReason(policy, name, sizeBytes, isDir) == ""
+}
+
+// WatchFilterSkipReason returns a clear reason when policy's filters exclude
+// this child, or "" when it is eligible.
+func WatchFilterSkipReason(policy WatchPolicy, name string, sizeBytes int64, isDir bool) string {
+	if !policy.HasFilters() {
+		return ""
+	}
+	base := strings.ToLower(filepath.Base(name))
+	if ext, matched := matchAnyWatchExt(base, policy.IgnoreExts); matched {
+		return fmt.Sprintf("extension %s is protected by folder policy ignore-ext", ext)
+	}
+	if isDir {
+		return watchDirFilterSkipReason(policy, sizeBytes)
+	}
+	if len(policy.OnlyExts) > 0 {
+		if _, matched := matchAnyWatchExt(base, policy.OnlyExts); !matched {
+			return "extension does not match folder policy only-ext"
+		}
+	}
+	return watchSizeFilterSkipReason(policy, sizeBytes)
+}
+
+func watchDirFilterSkipReason(policy WatchPolicy, sizeBytes int64) string {
+	if len(policy.OnlyExts) > 0 {
+		return "directories are skipped when folder policy only-ext is active"
+	}
+	if policy.MinSizeBytes > 0 {
+		return "directories are skipped when folder policy min-size is active"
+	}
+	if policy.MaxSizeBytes > 0 && sizeBytes > policy.MaxSizeBytes {
+		return fmt.Sprintf("size (%d bytes) exceeds folder policy max-size (%d bytes)", sizeBytes, policy.MaxSizeBytes)
+	}
+	return ""
+}
+
+func watchSizeFilterSkipReason(policy WatchPolicy, sizeBytes int64) string {
+	if !policy.HasSizeFilter() {
+		return ""
+	}
+	if sizeBytes < 0 {
+		return "unknown file size cannot satisfy folder policy size filter"
+	}
+	if policy.MinSizeBytes > 0 && sizeBytes < policy.MinSizeBytes {
+		return fmt.Sprintf("size (%d bytes) is below folder policy min-size (%d bytes)", sizeBytes, policy.MinSizeBytes)
+	}
+	if policy.MaxSizeBytes > 0 && sizeBytes > policy.MaxSizeBytes {
+		return fmt.Sprintf("size (%d bytes) exceeds folder policy max-size (%d bytes)", sizeBytes, policy.MaxSizeBytes)
+	}
+	return ""
+}
+
+func matchAnyWatchExt(lowerBase string, exts []string) (string, bool) {
+	if len(exts) == 0 {
+		return "", false
+	}
+	single := strings.ToLower(filepath.Ext(lowerBase))
+	for _, raw := range exts {
+		ext := strings.ToLower(strings.TrimSpace(raw))
+		if ext == "" {
+			continue
+		}
+		if !strings.HasPrefix(ext, ".") {
+			ext = "." + ext
+		}
+		if matchWatchExt(lowerBase, single, ext) {
+			return ext, true
+		}
+	}
+	return "", false
+}
+
+func matchWatchExt(lowerBase, singleExt, wantExt string) bool {
+	if strings.Count(wantExt, ".") == 1 {
+		return singleExt == wantExt
+	}
+	return len(lowerBase) > len(wantExt) && strings.HasSuffix(lowerBase, wantExt)
+}

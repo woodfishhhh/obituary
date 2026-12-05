@@ -110,5 +110,8 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if s.isDesktopWatch(p) && guard.IsDesktopShortcut(filepath.Base(path)) {
 		return &RefusedError{Path: path, Reason: "desktop shortcut is protected by default"}
 	}
-	return s.checkWatchExclusions(p, path, *it.Identity)
+	if err := s.checkWatchExclusions(p, path, *it.Identity); err != nil {
+		return err
+	}
+	return s.checkWatchFilter(p, real, *it.Identity, it.IsDir)
 }

@@ -1,19 +1,55 @@
 package ledger
 
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
 // WatchReview is the consent-sensitive policy saved with its proposal.
 // Missing snapshots from older ledgers require a fresh SetWatch review.
 type WatchReview struct {
-	ID       int64    `json:"id"`
-	Rev      int64    `json:"rev"`
-	Path     string   `json:"path"`
-	Project  string   `json:"project"`
-	Identity Identity `json:"identity"`
-	Lifespan string   `json:"lifespan"`
-	Age      string   `json:"age"`
+	ID           int64    `json:"id"`
+	Rev          int64    `json:"rev"`
+	Path         string   `json:"path"`
+	Project      string   `json:"project"`
+	Identity     Identity `json:"identity"`
+	Lifespan     string   `json:"lifespan"`
+	Age          string   `json:"age"`
+	IgnoreExts   []string `json:"ignoreExts,omitempty"`
+	OnlyExts     []string `json:"onlyExts,omitempty"`
+	MinSizeBytes int64    `json:"minSizeBytes,omitempty"`
+	MaxSizeBytes int64    `json:"maxSizeBytes,omitempty"`
+}
+
+func (r WatchReview) Equal(other WatchReview) bool {
+	return r.ID == other.ID &&
+		r.Rev == other.Rev &&
+		r.Path == other.Path &&
+		r.Project == other.Project &&
+		r.Identity == other.Identity &&
+		r.Lifespan == other.Lifespan &&
+		r.Age == other.Age &&
+		slices.Equal(r.IgnoreExts, other.IgnoreExts) &&
+		slices.Equal(r.OnlyExts, other.OnlyExts) &&
+		r.MinSizeBytes == other.MinSizeBytes &&
+		r.MaxSizeBytes == other.MaxSizeBytes
 }
 
 func WatchReviewOf(p WatchPolicy) WatchReview {
-	return WatchReview{p.ID, p.Rev, p.Path, p.Project, p.Identity, p.Lifespan, p.Age}
+	return WatchReview{
+		ID:           p.ID,
+		Rev:          p.Rev,
+		Path:         p.Path,
+		Project:      p.Project,
+		Identity:     p.Identity,
+		Lifespan:     p.Lifespan,
+		Age:          p.Age,
+		IgnoreExts:   slices.Clone(p.IgnoreExts),
+		OnlyExts:     slices.Clone(p.OnlyExts),
+		MinSizeBytes: p.MinSizeBytes,
+		MaxSizeBytes: p.MaxSizeBytes,
+	}
 }
 
 func WatchProposal(p WatchPolicy, id int64) Proposal {
@@ -21,8 +57,28 @@ func WatchProposal(p WatchPolicy, id int64) Proposal {
 	if p.Age == WatchModified {
 		rule += "; modified dates may expire immediately"
 	}
+	if summary := watchFilterRuleSummary(p); summary != "" {
+		rule += "; " + summary
+	}
 	review := WatchReviewOf(p)
 	return Proposal{ID: id, Kind: ProposalWatch, WatchID: p.ID, Project: p.Path,
 		WatchReview: &review,
 		Candidates:  []Candidate{{Path: p.Path, Lifespan: p.Lifespan, Rev: uint64(p.Rev), Rule: rule}}}
+}
+
+func watchFilterRuleSummary(p WatchPolicy) string {
+	var parts []string
+	if len(p.IgnoreExts) > 0 {
+		parts = append(parts, "ignore-ext="+strings.Join(p.IgnoreExts, ","))
+	}
+	if len(p.OnlyExts) > 0 {
+		parts = append(parts, "only-ext="+strings.Join(p.OnlyExts, ","))
+	}
+	if p.MinSizeBytes > 0 {
+		parts = append(parts, fmt.Sprintf("min-size=%dB", p.MinSizeBytes))
+	}
+	if p.MaxSizeBytes > 0 {
+		parts = append(parts, fmt.Sprintf("max-size=%dB", p.MaxSizeBytes))
+	}
+	return strings.Join(parts, "; ")
 }

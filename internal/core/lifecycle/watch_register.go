@@ -39,9 +39,17 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 		return err
 	}
 	var event *Event
+	var filterRefused error
 	err = s.Store.UpdateHot(func(st *State) error {
-		p, err := s.watchRegistrationPolicy(st, policy, c)
+		p, real, err := s.watchRegistrationPolicy(st, policy, c)
 		if err != nil {
+			return err
+		}
+		if err := s.checkWatchFilter(p, real, c.identity, c.isDir); err != nil {
+			if ev, dropped := s.dropFilteredWatchItem(st, p.ID, c, err); dropped {
+				event, filterRefused = ev, err
+				return nil
+			}
 			return err
 		}
 		if watchExempt(st, p.ID, c.identity) {
@@ -67,10 +75,15 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 	if errors.Is(err, errWatchUnchanged) {
 		return nil
 	}
-	if err != nil || event == nil {
+	if err != nil {
 		return err
 	}
-	return s.Store.RecordCommitted(*event)
+	if event != nil {
+		if auditErr := s.Store.RecordCommitted(*event); auditErr != nil && filterRefused == nil {
+			return auditErr
+		}
+	}
+	return filterRefused
 }
 
 func (s *Service) checkWatchNew(st *State, c *candidate, roots []resolvedGraveyardRoot) error {
@@ -82,34 +95,34 @@ func (s *Service) checkWatchNew(st *State, c *candidate, roots []resolvedGraveya
 	return s.checkAutomaticNew(st, c, roots)
 }
 
-func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *candidate) (WatchPolicy, error) {
+func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *candidate) (WatchPolicy, string, error) {
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == snapshot.ID && p.Rev == snapshot.Rev })
 	if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
-		return WatchPolicy{}, &RefusedError{Path: c.path, Reason: "folder policy changed or awaits approval"}
+		return WatchPolicy{}, "", &RefusedError{Path: c.path, Reason: "folder policy changed or awaits approval"}
 	}
 	p := st.Watches[idx]
 	_, err := s.WatchPath(p)
 	if err != nil {
-		return p, err
+		return p, "", err
 	}
 	real, err := s.FS.RealPath(c.path)
 	if err != nil {
-		return p, err
+		return p, "", err
 	}
 	parent, err := s.FS.IdentifyFollowing(filepath.Dir(real))
 	if err != nil {
-		return p, err
+		return p, "", err
 	}
 	if !sameWatchIdentity(parent, p.Identity) {
-		return p, &RefusedError{Path: c.path, Reason: "not a top-level child of the watched folder"}
+		return p, "", &RefusedError{Path: c.path, Reason: "not a top-level child of the watched folder"}
 	}
 	if err := s.checkWatchExclusions(p, c.path, c.identity); err != nil {
-		return p, err
+		return p, "", err
 	}
 	if err := s.checkWatchedFolders(st, c.path, c.identity, c.isDir); err != nil {
-		return p, err
+		return p, "", err
 	}
-	return p, nil
+	return p, real, nil
 }
 
 func (s *Service) newWatchItem(p WatchPolicy, c *candidate) (Item, error) {
@@ -136,6 +149,9 @@ func (s *Service) newWatchItem(p WatchPolicy, c *candidate) (Item, error) {
 		return Item{}, err
 	}
 	defer release()
+	if reason := watchFilterSkipReason(p, filepath.Base(c.path), snap.Size, c.isDir); reason != "" {
+		return Item{}, &RefusedError{Path: c.path, Reason: reason}
+	}
 	got, err := s.FS.Identify(c.path)
 	if err != nil {
 		return Item{}, err

@@ -65,6 +65,7 @@ func policyListing(svc *lifecycle.Service, st ledger.State, p ledger.WatchPolicy
 func printPolicy(row listing) {
 	p := row.WatchPolicy
 	fmt.Printf(cmdutil.Text("cli.watch.age"), p.ID, p.Path, p.Lifespan, cmdutil.Localizer().Label(p.Age), cmdutil.Localizer().Label(p.Consent))
+	printPolicyFilters(p)
 	for _, e := range p.Exclusions {
 		fmt.Printf(cmdutil.Text("cli.watch.excluded_clear_obit_watch_policy_clear_exclusion"), e.ID, e.Path, p.ID, e.ID)
 	}
