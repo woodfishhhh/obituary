@@ -378,6 +378,40 @@ export interface SpaceStats {
   resurrected: number;
 }
 
+export type SpaceRadarCategory = "installers" | "archives" | "large" | "screenshots" | "temp";
+
+export interface SpaceRadarOptions {
+  includeTemp: boolean;
+}
+
+export interface SpaceRadarItem {
+  path: string;
+  name: string;
+  category: SpaceRadarCategory;
+  size: number;
+  modTime: string;
+  ageDays: number;
+  isDir: boolean;
+  source: string;
+}
+
+export interface SpaceRadarCategorySummary {
+  count: number;
+  bytes: number;
+}
+
+export interface SpaceRadarReport {
+  items: SpaceRadarItem[];
+  totalBytes: number;
+  totalCount: number;
+  scannedEntries: number;
+  durationMs: number;
+  truncated: boolean;
+  includeTemp: boolean;
+  categories: Record<SpaceRadarCategory, SpaceRadarCategorySummary>;
+  scannedRoots: string[];
+}
+
 export interface GraveDiagnostic {
   id: number;
   path: string;
@@ -438,6 +472,7 @@ export interface Api {
   Add?(paths: string[], lifespan: string, note: string): Promise<AddReply>;
   BuryPaths?(paths: string[], note: string): Promise<BuryPathsReply>;
   SpaceStats?(): Promise<SpaceStats>;
+  ScanSpaceRadar?(opts: SpaceRadarOptions): Promise<SpaceRadarReport>;
   Extend(refs: string[], lifespan: string): Promise<BatchReply<Result>>;
   Cancel(refs: string[]): Promise<BatchReply<Result>>;
   // Missing on an older backend.

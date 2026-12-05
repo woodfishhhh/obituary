@@ -1,6 +1,6 @@
 // An in-memory stand-in for the Go backend, used by `pnpm dev` and the
 // playground. Actions change its state, so a preview behaves like the app.
-import type { Api, AutoHandled, Burial, Candidate, Item, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
+import type { Api, AutoHandled, Burial, Candidate, Item, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SpaceRadarCategory, SpaceRadarCategorySummary, SpaceRadarItem, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
 
 export type Scenario = "normal" | "busy" | "empty";
 
@@ -519,5 +519,48 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     DismissExplorerConflict: (dir) => wait({ directory: dir, cancelledIds: [], cancelledPaths: [], removedTarget: true }),
     InitialPage: () => wait(""),
     UpdateNotifications: (next) => { settings.notifications = { ...next }; return wait({ ...next }); },
+    ScanSpaceRadar: ({ includeTemp }) => {
+      const base: SpaceRadarItem[] = scenario === "empty" ? [] : [
+        { path: `${DL}\\OBS-Studio-30.2.3-Windows-Installer.exe`, name: "OBS-Studio-30.2.3-Windows-Installer.exe", category: "installers", size: 138 * MiB, modTime: at(-24 * 19), ageDays: 19, isDir: false, source: "downloads" },
+        { path: `${DL}\\raw-footage-backup-2026-10.zip`, name: "raw-footage-backup-2026-10.zip", category: "archives", size: 642 * MiB, modTime: at(-24 * 27), ageDays: 27, isDir: false, source: "downloads" },
+        { path: `${DL}\\demo-capture-4k.mkv`, name: "demo-capture-4k.mkv", category: "large", size: Math.round(1.35 * GiB), modTime: at(-24 * 22), ageDays: 22, isDir: false, source: "downloads" },
+        { path: "C:\\Users\\me\\Pictures\\Screenshots\\Screenshot 2026-10-12 191022.png", name: "Screenshot 2026-10-12 191022.png", category: "screenshots", size: 4.8 * MiB, modTime: at(-24 * 46), ageDays: 46, isDir: false, source: "screenshots" },
+      ];
+      if (includeTemp && scenario !== "empty") {
+        base.push(
+          { path: "C:\\Users\\me\\AppData\\Local\\Temp\\7zS8912.tmp", name: "7zS8912.tmp", category: "temp", size: 216 * MiB, modTime: at(-24 * 14), ageDays: 14, isDir: true, source: "temp" },
+          { path: "C:\\Users\\me\\AppData\\Local\\Temp\\installer-unpack-old.tmp", name: "installer-unpack-old.tmp", category: "temp", size: 42 * MiB, modTime: at(-24 * 11), ageDays: 11, isDir: false, source: "temp" },
+        );
+      }
+      const tracked = new Set(s.items.map((it) => it.path.toLowerCase()));
+      const buried = new Set(s.burials.map((b) => b.path.toLowerCase()));
+      const items = base
+        .filter((it) => !tracked.has(it.path.toLowerCase()) && !buried.has(it.path.toLowerCase()))
+        .sort((a, b) => b.size - a.size);
+      const categories: Record<SpaceRadarCategory, SpaceRadarCategorySummary> = {
+        installers: { count: 0, bytes: 0 },
+        archives: { count: 0, bytes: 0 },
+        large: { count: 0, bytes: 0 },
+        screenshots: { count: 0, bytes: 0 },
+        temp: { count: 0, bytes: 0 },
+      };
+      let totalBytes = 0;
+      for (const it of items) {
+        totalBytes += it.size;
+        categories[it.category].count += 1;
+        categories[it.category].bytes += it.size;
+      }
+      return wait({
+        items,
+        totalBytes,
+        totalCount: items.length,
+        scannedEntries: includeTemp ? 412 : 168,
+        durationMs: includeTemp ? 38 : 19,
+        truncated: false,
+        includeTemp,
+        categories,
+        scannedRoots: includeTemp ? [DL, "C:\\Users\\me\\Desktop", "C:\\Users\\me\\Pictures\\Screenshots", "C:\\Users\\me\\AppData\\Local\\Temp"] : [DL, "C:\\Users\\me\\Desktop", "C:\\Users\\me\\Pictures\\Screenshots"],
+      });
+    },
   };
 }

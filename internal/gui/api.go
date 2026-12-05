@@ -198,3 +198,7 @@ func requireRefs(refs []string) error {
 	return nil
 }
 func (a *API) SuggestedFolders() (SuggestedFoldersReply, error) { return a.suggestedFolders() }
+
+func (a *API) ScanSpaceRadar(opts SpaceRadarOptions) (SpaceRadarReport, error) {
+	return a.scanSpaceRadar(opts)
+}
