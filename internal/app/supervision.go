@@ -98,6 +98,14 @@ func (s supervision) save(home string) error {
 }
 
 func recordSupervisionReason(home, reason string) error {
+	if err := os.MkdirAll(home, 0700); err != nil {
+		return err
+	}
+	unlock, ok, err := ledger.TryLockExclusive(filepath.Join(home, "obitd.attempt.lock"))
+	if !ok || err != nil {
+		return err
+	}
+	defer unlock()
 	s, err := readSupervision(home)
 	if err != nil {
 		return err
@@ -141,7 +149,7 @@ func managedAttempt(home string, now func() time.Time, run func() error) error {
 	if s.Abandoned {
 		return s.save(home)
 	}
-	s.Open, s.LaunchFailed = true, false
+	s.Open, s.LaunchFailed, s.Reason = true, false, ""
 	s.LastAttempt = at
 	if err := s.save(home); err != nil {
 		return err

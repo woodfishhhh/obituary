@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -85,5 +86,61 @@ func TestSupervisionCountsUnclosedReceiptOnce(t *testing.T) {
 	s, err := readSupervision(home)
 	if err != nil || s.Open || s.Abandoned || len(s.Failures) != 1 {
 		t.Fatal(s, err)
+	}
+}
+
+func TestSupervisionClearsStaleReasonOnRestart(t *testing.T) {
+	for _, tc := range []struct {
+		reason      string
+		wantProblem string
+	}{
+		{"stopped normally", "resident daemon was intentionally stopped"},
+		{"stopped intentionally", "resident daemon was intentionally stopped"},
+		{"paused", "resident supervision is paused"},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			home := t.TempDir()
+			if tc.reason == "stopped normally" {
+				if err := ManagedTray(home, func() error { return nil }); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := recordSupervisionReason(home, tc.reason); err != nil {
+				t.Fatal(err)
+			}
+			stopped, err := readSupervision(home)
+			if err != nil || stopped.Open || stopped.Reason != tc.reason {
+				t.Fatalf("stopped state: %+v %v", stopped, err)
+			}
+			if problem, err := SupervisorProblem(home); err != nil || (tc.reason == "stopped normally" && !strings.Contains(problem, tc.wantProblem)) {
+				t.Fatalf("stopped problem: %q %v", problem, err)
+			}
+
+			checked := false
+			err = managedAttempt(home, time.Now, func() error {
+				active, readErr := readSupervision(home)
+				if readErr != nil {
+					return readErr
+				}
+				if !active.Open || active.Reason != "" {
+					t.Fatalf("stale reason persisted into active attempt: %+v", active)
+				}
+				// Concurrent trailing reason write while attempt lock is held must not overwrite active state.
+				if err := recordSupervisionReason(home, tc.reason); err != nil {
+					t.Fatalf("concurrent reason write failed: %v", err)
+				}
+				afterRace, readErr := readSupervision(home)
+				if readErr != nil {
+					return readErr
+				}
+				if !afterRace.Open || afterRace.Reason != "" {
+					t.Fatalf("concurrent reason write clobbered active state: %+v", afterRace)
+				}
+				checked = true
+				return nil
+			})
+			if err != nil || !checked {
+				t.Fatalf("restart attempt: checked=%v err=%v", checked, err)
+			}
+		})
 	}
 }

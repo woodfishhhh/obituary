@@ -6,9 +6,12 @@ import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 const dir = resolve(import.meta.dirname);
+const repoRoot = resolve(dir, '..', '..');
 const issPath = join(dir, 'filetomb.iss');
 const zhIslPath = join(dir, 'Languages', 'ChineseSimplified.isl');
 const buildScriptPath = join(dir, 'build-installer.ps1');
+const clsidHeaderPath = join(repoRoot, 'windows', 'shell-ext', 'src', 'clsid.h');
+const appxManifestPath = join(repoRoot, 'windows', 'shell-ext', 'manifest', 'AppxManifest.xml.tmpl');
 
 test('filetomb.iss enforces per-user compatibility, full payload and safe uninstall', () => {
   const raw = readFileSync(issPath);
@@ -130,4 +133,67 @@ test('build-installer.ps1 -AppendChecksum produces LF-only UTF-8 without BOM whe
     rmSync(stageDir, { recursive: true, force: true });
     rmSync(outDir, { recursive: true, force: true });
   }
+});
+
+test('filetomb.iss releases only FileTomb COM surrogate DllHost.exe matching shell-ext CLSIDs', () => {
+  const issText = readFileSync(issPath, 'utf8');
+  const clsidHeader = readFileSync(clsidHeaderPath, 'utf8');
+  const appxManifest = readFileSync(appxManifestPath, 'utf8');
+
+  const selMatch = issText.match(/ShellExtSelectionCLSID\s*=\s*'(\{[0-9A-F-]+\})'/i);
+  const bgMatch = issText.match(/ShellExtBackgroundCLSID\s*=\s*'(\{[0-9A-F-]+\})'/i);
+  assert.ok(selMatch, 'filetomb.iss must define ShellExtSelectionCLSID');
+  assert.ok(bgMatch, 'filetomb.iss must define ShellExtBackgroundCLSID');
+
+  const selectionClsid = selMatch[1];
+  const backgroundClsid = bgMatch[1];
+  assert.equal(selectionClsid, '{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}');
+  assert.equal(backgroundClsid, '{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}');
+
+  // Verify byte-identical CLSIDs across clsid.h and AppxManifest.xml.tmpl.
+  assert.ok(clsidHeader.includes(selectionClsid), 'windows/shell-ext/src/clsid.h must match ShellExtSelectionCLSID');
+  assert.ok(clsidHeader.includes(backgroundClsid), 'windows/shell-ext/src/clsid.h must match ShellExtBackgroundCLSID');
+  const bareSel = selectionClsid.slice(1, -1);
+  const bareBg = backgroundClsid.slice(1, -1);
+  assert.ok(appxManifest.includes(`Id="${bareSel}"`), 'AppxManifest.xml.tmpl must register ShellExtSelectionCLSID');
+  assert.ok(appxManifest.includes(`Id="${bareBg}"`), 'AppxManifest.xml.tmpl must register ShellExtBackgroundCLSID');
+
+  // StopTargetProcesses must filter DllHost.exe strictly by /Processid:<CLSID> (case-insensitive)
+  // and must never kill unrelated DllHost.exe processes.
+  const stopProcMatch = issText.match(/procedure StopTargetProcesses[\s\S]*?^end;/m);
+  assert.ok(stopProcMatch, 'StopTargetProcesses procedure not found');
+  const stopProc = stopProcMatch[0];
+  assert.ok(stopProc.includes("SelectionFlag := '/Processid:' + ShellExtSelectionCLSID;"), 'must build /Processid:<SelectionCLSID> matcher');
+  assert.ok(stopProc.includes("BackgroundFlag := '/Processid:' + ShellExtBackgroundCLSID;"), 'must build /Processid:<BackgroundCLSID> matcher');
+  assert.ok(stopProc.includes("Name=''DllHost.exe''"), 'must query DllHost.exe processes via Win32_Process');
+  assert.ok(stopProc.includes('$_.CommandLine -and'), 'must require CommandLine before matching DllHost.exe');
+  assert.ok(stopProc.includes("IndexOf(''' + SelectionFlag + ''', [System.StringComparison]::OrdinalIgnoreCase) -ge 0"), 'must match selection /Processid case-insensitively');
+  assert.ok(stopProc.includes("IndexOf(''' + BackgroundFlag + ''', [System.StringComparison]::OrdinalIgnoreCase) -ge 0"), 'must match background /Processid case-insensitively');
+  assert.ok(stopProc.includes('Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue'), 'must stop matched processes without failing installation');
+  assert.doesNotMatch(stopProc, /taskkill\b.*dllhost/i, 'must never broadly taskkill DllHost.exe');
+  assert.doesNotMatch(stopProc, /Stop-Process\s+-Name\s+['"]?dllhost/i, 'must never stop DllHost.exe by name alone');
+});
+
+test('filetomb.iss DllHost.exe PowerShell filter matches only FileTomb surrogates case-insensitively', { skip: process.platform !== 'win32' }, () => {
+  const issText = readFileSync(issPath, 'utf8');
+  const selMatch = issText.match(/ShellExtSelectionCLSID\s*=\s*'(\{[0-9A-F-]+\})'/i);
+  const bgMatch = issText.match(/ShellExtBackgroundCLSID\s*=\s*'(\{[0-9A-F-]+\})'/i);
+  assert.ok(selMatch && bgMatch);
+  const selectionFlag = `/Processid:${selMatch[1]}`;
+  const backgroundFlag = `/Processid:${bgMatch[1]}`;
+
+  const psScript = `
+    $procs = @(
+      [pscustomobject]@{ ProcessId = 101; CommandLine = 'C:\\WINDOWS\\system32\\DllHost.exe /Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}' }
+      [pscustomobject]@{ ProcessId = 102; CommandLine = 'C:\\WINDOWS\\system32\\DllHost.exe /processid:{6e8c4d21-7b3a-4f91-9a52-f11e70b00001}' }
+      [pscustomobject]@{ ProcessId = 103; CommandLine = 'C:\\WINDOWS\\system32\\DllHost.exe /Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}' }
+      [pscustomobject]@{ ProcessId = 201; CommandLine = 'C:\\WINDOWS\\system32\\DllHost.exe /Processid:{973D20D7-562D-44B9-B70B-5A0F49CCDF3F}' }
+      [pscustomobject]@{ ProcessId = 202; CommandLine = $null }
+      [pscustomobject]@{ ProcessId = 203; CommandLine = '' }
+    )
+    $matched = $procs | Where-Object { $_.CommandLine -and ($_.CommandLine.IndexOf('${selectionFlag}', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.CommandLine.IndexOf('${backgroundFlag}', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) } | ForEach-Object { $_.ProcessId }
+    ($matched -join ',')
+  `;
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { encoding: 'utf8' }).trim();
+  assert.equal(out, '101,102,103', `unexpected matched surrogate PIDs: ${out}`);
 });

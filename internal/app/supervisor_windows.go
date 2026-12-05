@@ -171,6 +171,28 @@ func cancelPendingRestart(home string) error {
 	return err
 }
 
+// clearStoppedSupervisionReason removes a stale intentional-stop reason when a
+// direct (unsupervised) resident starts successfully without going through managedAttempt.
+func clearStoppedSupervisionReason(home string) error {
+	if _, err := os.Stat(filepath.Join(home, supervisionFile)); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	unlock, ok, err := ledger.TryLockExclusive(filepath.Join(home, "obitd.attempt.lock"))
+	if !ok || err != nil {
+		return err
+	}
+	defer unlock()
+	s, err := readSupervision(home)
+	if err != nil || s.Open {
+		return err
+	}
+	if s.Reason != "stopped normally" && s.Reason != "stopped intentionally" {
+		return nil
+	}
+	s.Reason = ""
+	return s.save(home)
+}
+
 func SupervisorProblem(home string) (string, error) {
 	if paused, err := Paused(home); err != nil {
 		return "", err

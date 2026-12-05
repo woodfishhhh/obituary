@@ -97,6 +97,11 @@ Name: "{userdesktop}\{cm:StartMenuShortcut}"; Filename: "{app}\obit-gui.exe"; Wo
 Filename: "{app}\obit-gui.exe"; Parameters: "--start-tray"; Description: "{cm:LaunchAfterInstall}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  { Must stay byte-identical to windows/shell-ext/src/clsid.h and AppxManifest.xml.tmpl. }
+  ShellExtSelectionCLSID  = '{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}';
+  ShellExtBackgroundCLSID = '{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}';
+
 var
   PreviousPathAdded: Boolean;
   CurrentPathAdded: Boolean;
@@ -266,7 +271,7 @@ end;
 
 procedure StopTargetProcesses(const TargetDir: string; const AllowDaemonStop: Boolean);
 var
-  ObitExe, EscapedDir, PsArgs: string;
+  ObitExe, EscapedDir, SelectionFlag, BackgroundFlag, PsArgs: string;
   ResultCode: Integer;
 begin
   ObitExe := AddBackslash(TargetDir) + 'obit.exe';
@@ -274,13 +279,18 @@ begin
   begin
     Exec(ObitExe, 'daemon stop', TargetDir, SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
-  { Only stop obitd.exe / obit-gui.exe running from TargetDir so instances in other folders stay untouched. }
+  { Only stop obitd.exe / obit-gui.exe running from TargetDir and FileTomb's own Win11 COM surrogate DllHost.exe processes so unrelated instances stay untouched. }
   EscapedDir := AddBackslash(NormalizeDir(TargetDir));
   StringChangeEx(EscapedDir, '''', '''''', True);
+  SelectionFlag := '/Processid:' + ShellExtSelectionCLSID;
+  BackgroundFlag := '/Processid:' + ShellExtBackgroundCLSID;
   PsArgs := '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' +
     '$dir = ''' + EscapedDir + '''; ' +
     'Get-CimInstance Win32_Process -Filter \"Name=''obitd.exe'' OR Name=''obit-gui.exe''\" -ErrorAction SilentlyContinue | ' +
     'Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | ' +
+    'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; ' +
+    'Get-CimInstance Win32_Process -Filter \"Name=''DllHost.exe''\" -ErrorAction SilentlyContinue | ' +
+    'Where-Object { $_.CommandLine -and ($_.CommandLine.IndexOf(''' + SelectionFlag + ''', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.CommandLine.IndexOf(''' + BackgroundFlag + ''', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) } | ' +
     'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"';
   Exec('powershell.exe', PsArgs, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(350);

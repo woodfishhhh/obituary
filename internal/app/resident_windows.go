@@ -98,6 +98,7 @@ func NewResident(svc *lifecycle.Service, logger *log.Logger) (r *Resident, err e
 		w.Close()
 		return nil, err
 	}
+	_ = clearStoppedSupervisionReason(svc.Store.Home)
 	logger.Printf("obitd started (pid %d, home %s)", os.Getpid(), svc.Store.Home)
 	fitMemoryLimit(svc.Store.Home)
 	watchObservations(svc, w, logger)
