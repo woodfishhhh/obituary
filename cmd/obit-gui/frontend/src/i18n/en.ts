@@ -969,4 +969,22 @@ export const en: Messages = {
   "set.reopenOnboardingDesc": "Review autostart, Downloads 30-day policy, and right-click menu setup without touching existing policies or ledger",
   "set.reopenOnboardingBtn": "Open guide",
   "set.reopenOnboardingToast": "Setup guide reset",
+
+  // ── Suggested high-churn app folders ────────────────────
+  "suggest.title": "High-churn app folders detected",
+  "suggest.deck": "Automatically found download and capture subfolders. Only received files are managed—chat history and account databases are never touched.",
+  "suggest.safeNote": "Only manages received files—never touches chat history",
+  "suggest.app.wechat": "WeChat Received Files",
+  "suggest.app.qq": "QQ Received Files",
+  "suggest.app.captures": "Screen Captures",
+  "suggest.app.telegram": "Telegram Downloads",
+  "suggest.app.feishu": "Feishu / Lark Downloads",
+  "suggest.app.default": "High-churn folder",
+  "suggest.stats": (count, size) => `${plural(count, "1 file", `${count} files`)} · ${size}`,
+  "suggest.statsEmpty": "Receive folder detected",
+  "suggest.enable": (span) => `Auto-clean after ${span}`,
+  "suggest.enabling": "Enabling…",
+  "suggest.enabledToast": (name, span) => `Enabled ${span} auto-clean for ${name}`,
+  "suggest.moreTitle": "More high-churn folders (WeChat / QQ / Captures)",
+  "suggest.moreHint": (n) => `Detected ${plural(n, "1 common receive folder", `${n} common receive folders`)}—select any to enable`,
 };

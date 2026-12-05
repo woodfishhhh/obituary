@@ -1,6 +1,18 @@
 import { createContext, useContext } from "react";
-import type { Api, OnboardingApi } from "./types";
+import type { Api, OnboardingApi, SuggestedFolder } from "./types";
 import { createMockApi } from "./mock";
+
+export type { SuggestedFolder } from "./types";
+
+export async function listSuggestedFolders(api: Api): Promise<SuggestedFolder[]> {
+  if (!api.SuggestedFolders) return [];
+  try {
+    const res = await api.SuggestedFolders();
+    return res.folders ?? [];
+  } catch {
+    return [];
+  }
+}
 
 declare global {
   interface Window {

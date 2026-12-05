@@ -955,4 +955,22 @@ export const ja: Messages = {
   "set.reopenOnboardingDesc": "ログイン自動起動・ダウンロード 30 日ポリシー・右クリックメニューの案内を再表示します（既存のポリシーや台帳には影響しません）",
   "set.reopenOnboardingBtn": "ガイドを開く",
   "set.reopenOnboardingToast": "初期設定ガイドをリセットしました",
+
+  // ── 高頻度一時フォルダーの自動検出とワンクリック保護 ────────
+  "suggest.title": "高頻度の一時フォルダーを検出しました",
+  "suggest.deck": "よく使われるアプリの受信・録画フォルダーを検出しました。受信ファイルのみを管理し、チャット履歴やアカウント設定には一切触れません。",
+  "suggest.safeNote": "受信ファイルのみを管理し、チャット履歴には触れません",
+  "suggest.app.wechat": "WeChat 受信ファイル",
+  "suggest.app.qq": "QQ 受信ファイル",
+  "suggest.app.captures": "システム画面録画",
+  "suggest.app.telegram": "Telegram ダウンロード",
+  "suggest.app.feishu": "Feishu / Lark ダウンロード",
+  "suggest.app.default": "高頻度の一時フォルダー",
+  "suggest.stats": (count, size) => `${count} 件 · ${size}`,
+  "suggest.statsEmpty": "受信フォルダーを検出",
+  "suggest.enable": (span) => `${span}後に自動整理を設定`,
+  "suggest.enabling": "設定中…",
+  "suggest.enabledToast": (name, span) => `「${name}」に ${span}の自動整理を設定しました`,
+  "suggest.moreTitle": "その他の高頻度フォルダー（WeChat / QQ / 録画）",
+  "suggest.moreHint": (n) => `${n} 件の受信フォルダーを検出しました。必要なものを選択できます`,
 };

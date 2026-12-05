@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import type { Settings as SettingsData, WatchPolicy } from "../types";
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
 import "./FolderPolicySection.css";
+import SuggestedFoldersCard from "./SuggestedFoldersCard";
 
 const watchActive = (p: WatchPolicy) => p.consent === undefined || (p.consent === "approved" && (p.approvedRev ?? 0) === (p.rev ?? 0));
 const ages = (): [string, string][] => [["first-seen", t("set.age.firstSeen")], ["modified", t("set.age.modified")]];
@@ -302,6 +303,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
       </div>
 
       <AddWatchForm downloads={s.downloads} desktop={s.desktop} screenshots={s.screenshots} />
+      <SuggestedFoldersCard policies={policies} />
     </>
   );
 }

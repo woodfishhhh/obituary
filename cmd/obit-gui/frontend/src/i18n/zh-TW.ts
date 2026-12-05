@@ -964,4 +964,22 @@ export const zhTW: Messages = {
   "set.reopenOnboardingDesc": "重新檢視開機啟動、下載資料夾 30 天期限與右鍵選單引導，不影響既有政策與帳本",
   "set.reopenOnboardingBtn": "重新引導",
   "set.reopenOnboardingToast": "已重設開箱引導狀態",
+
+  // ── 高頻暫存資料夾智慧辨識與一鍵託管 ────────────────────
+  "suggest.title": "偵測到高頻暫存資料夾",
+  "suggest.deck": "智慧辨識常見軟體的檔案接收與螢幕錄製資料夾，僅管理接收的檔案，絕不觸碰聊天紀錄與帳號設定。",
+  "suggest.safeNote": "僅管理接收的檔案，不碰聊天紀錄",
+  "suggest.app.wechat": "WeChat 接收檔案",
+  "suggest.app.qq": "QQ 接收檔案",
+  "suggest.app.captures": "系統螢幕錄製",
+  "suggest.app.telegram": "Telegram 下載",
+  "suggest.app.feishu": "飛書 / Lark 下載",
+  "suggest.app.default": "高頻暫存資料夾",
+  "suggest.stats": (count, size) => `${count} 個檔案 · ${size}`,
+  "suggest.statsEmpty": "已偵測到接收資料夾",
+  "suggest.enable": (span) => `設為 ${span}自動清理`,
+  "suggest.enabling": "正在開啟…",
+  "suggest.enabledToast": (name, span) => `已為「${name}」開啟 ${span}自動清理`,
+  "suggest.moreTitle": "更多高頻資料夾（WeChat / QQ / 錄影）",
+  "suggest.moreHint": (n) => `已偵測到 ${n} 個常見接收資料夾，按需勾選後一併開啟`,
 };

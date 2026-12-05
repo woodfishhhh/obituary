@@ -176,6 +176,16 @@ export interface WatchPolicy {
   aliases?: string[];
 }
 
+export interface SuggestedFolder {
+  id: string;
+  appKey: "wechat" | "qq" | "captures" | "telegram" | "feishu" | string;
+  path: string;
+  recommendedDays: number;
+  fileCount: number;
+  totalBytes: number;
+  alreadyWatched: boolean;
+}
+
 export type WindowsMenuMode = "none" | "classic" | "win11_top_level" | string;
 export type ContextMenuFallbackReason = "" | "win10" | "developer_mode_off" | "missing_dll" | string;
 
@@ -443,6 +453,7 @@ export interface Api {
   Trust(path: string, reviewedSHA256: string): Promise<RuleFile>;
   Untrust(path: string): Promise<{ action: string; path?: string; changed: boolean }>;
   Watches(): Promise<{ policies: WatchPolicy[] }>;
+  SuggestedFolders?(): Promise<{ folders: SuggestedFolder[]; error?: string }>;
   SetWatch(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;

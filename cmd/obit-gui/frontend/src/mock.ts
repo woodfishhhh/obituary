@@ -1,6 +1,6 @@
 // An in-memory stand-in for the Go backend, used by `pnpm dev` and the
 // playground. Actions change its state, so a preview behaves like the app.
-import type { Api, AutoHandled, Burial, Candidate, Item, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, UpdateInfo, WatchPolicy } from "./types";
+import type { Api, AutoHandled, Burial, Candidate, Item, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
 
 export type Scenario = "normal" | "busy" | "empty";
 
@@ -356,6 +356,21 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     Trust: (path) => { const r = s.rules.find((x) => x.path === path)!; r.status = "trusted"; return wait({ ...r }); },
     Untrust: (path) => { const r = s.rules.find((x) => x.path === path)!; r.status = "untrusted"; return wait({ action: "untrusted", path, changed: true }); },
     Watches: () => wait({ policies: [...watches] }),
+    SuggestedFolders: () => {
+      if (scenario === "empty") return wait({ folders: [] });
+      const docs = DL.replace("Downloads", "Documents");
+      const videos = DL.replace("Downloads", "Videos");
+      const sample: Omit<SuggestedFolder, "alreadyWatched">[] = [
+        { id: "wechat-file", appKey: "wechat", path: `${docs}\\WeChat Files\\wxid_demo\\FileStorage\\File`, recommendedDays: 30, fileCount: 18, totalBytes: 64 * MiB },
+        { id: "qq-filerecv", appKey: "qq", path: `${docs}\\Tencent Files\\123456\\FileRecv`, recommendedDays: 30, fileCount: 9, totalBytes: 28 * MiB },
+        { id: "captures", appKey: "captures", path: `${videos}\\Captures`, recommendedDays: 30, fileCount: 4, totalBytes: 142 * MiB },
+      ];
+      const folders: SuggestedFolder[] = sample.map((f) => ({
+        ...f,
+        alreadyWatched: watches.some((w) => w.path.toLowerCase() === f.path.toLowerCase()),
+      }));
+      return wait({ folders });
+    },
     SetWatch: (path, lifespan, age) => {
       // Like the backend: one policy per folder; a change needs approval again.
       const old = watches.find((w) => w.path.toLowerCase() === path.toLowerCase());

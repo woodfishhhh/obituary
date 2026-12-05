@@ -1,0 +1,189 @@
+/* SuggestedFoldersCard: high-churn IM & screen-capture receive folder cards.
+   Uses --radius / --radius-sm so squircle-corners.mjs applies Apple continuous corners. */
+
+.sf-section {
+  margin-top: 16px;
+}
+
+.sf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.sf-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.92em;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sf-title svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+
+.sf-deck {
+  margin: 0 0 10px;
+}
+
+.sf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.sf-card {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  transition: border-color 140ms, background-color 140ms;
+}
+
+.sf-card:hover {
+  border-color: var(--line-2);
+}
+
+.sf-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sf-card-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.sf-card-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.sf-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-card-title b {
+  font-size: 0.95em;
+  font-weight: 700;
+}
+
+.sf-card-body {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sf-card-path {
+  display: block;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  font: 11px/1.5 var(--mono);
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sf-card-safe {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+
+.sf-card-safe svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: var(--ok, var(--accent));
+}
+
+.sf-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+/* Onboarding collapsible high-churn folders block */
+.onb-more-wrap {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.onb-more-list {
+  display: grid;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.onb-more-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.onb-more-item.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.onb-more-item input[type="checkbox"] {
+  margin-top: 3px;
+}
+
+.onb-more-meta {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.onb-more-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.onb-more-head b {
+  font-size: 0.92em;
+  font-weight: 700;
+}

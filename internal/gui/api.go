@@ -197,3 +197,4 @@ func requireRefs(refs []string) error {
 	}
 	return nil
 }
+func (a *API) SuggestedFolders() (SuggestedFoldersReply, error) { return a.suggestedFolders() }

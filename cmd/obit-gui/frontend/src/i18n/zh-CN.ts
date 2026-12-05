@@ -967,6 +967,24 @@ export const zh = {
   "set.reopenOnboardingDesc": "重新查看开机启动、下载目录 30 天保质期与右键菜单引导，不影响已有策略和账本",
   "set.reopenOnboardingBtn": "重新引导",
   "set.reopenOnboardingToast": "已重置开箱引导状态",
+
+  // ── 高频临时目录智能识别与一键托管 ──────────────────────
+  "suggest.title": "检测到高频临时文件夹",
+  "suggest.deck": "智能识别常见软件的文件接收与录屏目录，仅处理接收的文件，绝不触碰聊天记录与账号配置。",
+  "suggest.safeNote": "仅管理接收的文件，不碰聊天记录",
+  "suggest.app.wechat": "微信接收文件",
+  "suggest.app.qq": "QQ 接收文件",
+  "suggest.app.captures": "系统录屏",
+  "suggest.app.telegram": "Telegram 下载",
+  "suggest.app.feishu": "飞书下载",
+  "suggest.app.default": "高频临时目录",
+  "suggest.stats": (count: number, size: string) => `${count} 个文件 · ${size}`,
+  "suggest.statsEmpty": "已检测到接收目录",
+  "suggest.enable": (span: string) => `设为 ${span}自动清理`,
+  "suggest.enabling": "正在开启…",
+  "suggest.enabledToast": (name: string, span: string) => `已为「${name}」开启 ${span}自动清理`,
+  "suggest.moreTitle": "更多高频目录（微信 / QQ / 录屏）",
+  "suggest.moreHint": (n: number) => `已检测到 ${n} 个常见接收目录，按需勾选后一并开启`,
 };
 
 export type Messages = {

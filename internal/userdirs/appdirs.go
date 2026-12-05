@@ -1,0 +1,308 @@
+package userdirs
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/woodfishhhh/obituary/internal/pathutil"
+)
+
+// DefaultProbeTimeout caps total time spent discovering suggested app folders
+// so slow or network-backed directories never stall the settings screen.
+const DefaultProbeTimeout = 1500 * time.Millisecond
+
+const maxShallowEntries = 50_000
+
+// SuggestedFolder describes a discovered high-churn app receive/download
+// directory that can be safely managed by FileTomb without touching chat logs.
+type SuggestedFolder struct {
+	ID              string `json:"id"`
+	AppKey          string `json:"appKey"`
+	Path            string `json:"path"`
+	RecommendedDays int    `json:"recommendedDays"`
+	FileCount       int    `json:"fileCount"`
+	TotalBytes      int64  `json:"totalBytes"`
+	AlreadyWatched  bool   `json:"alreadyWatched"`
+}
+
+type probeCandidate struct {
+	baseID          string
+	appKey          string
+	recommendedDays int
+	root            string
+	segments        []string
+	wildcardDepth   int // -1 for fixed segments, >=0 for immediate-subdir wildcard index
+}
+
+type probeFunc func(context.Context) ([]probeCandidate, error)
+
+type statDirFunc func(context.Context, string) (int, int64, bool, error)
+
+// DiscoverSuggestedFolders performs a read-only, bounded probe for known
+// IM/recording download subdirectories while strictly excluding chat databases,
+// account configuration, caches, and symlink/junction escapes.
+func DiscoverSuggestedFolders(ctx context.Context) ([]SuggestedFolder, error) {
+	return discoverSuggestedFolders(ctx, platformSuggestedCandidates, shallowFolderStats)
+}
+
+func discoverSuggestedFolders(ctx context.Context, listCandidates probeFunc, statDir statDirFunc) ([]SuggestedFolder, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, DefaultProbeTimeout)
+		defer cancel()
+	}
+	if err := ctx.Err(); err != nil {
+		return []SuggestedFolder{}, err
+	}
+	candidates, err := listCandidates(ctx)
+	if err != nil {
+		return []SuggestedFolder{}, err
+	}
+	return collectSuggestedFolders(ctx, candidates, statDir)
+}
+
+func collectSuggestedFolders(ctx context.Context, candidates []probeCandidate, statDir statDirFunc) ([]SuggestedFolder, error) {
+	seen := make(map[string]struct{})
+	var out []SuggestedFolder
+	for _, c := range candidates {
+		if err := ctx.Err(); err != nil {
+			return assignStableSuggestedIDs(out), err
+		}
+		paths, err := expandCandidatePaths(ctx, c)
+		if err != nil {
+			return assignStableSuggestedIDs(out), err
+		}
+		for _, p := range paths {
+			key := pathCompareKey(p)
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			count, size, ok, statErr := statDir(ctx, p)
+			if statErr != nil {
+				return assignStableSuggestedIDs(out), statErr
+			}
+			if !ok {
+				continue
+			}
+			seen[key] = struct{}{}
+			out = append(out, SuggestedFolder{
+				ID:              c.baseID,
+				AppKey:          c.appKey,
+				Path:            p,
+				RecommendedDays: c.recommendedDays,
+				FileCount:       count,
+				TotalBytes:      size,
+			})
+		}
+	}
+	return assignStableSuggestedIDs(out), nil
+}
+
+func expandCandidatePaths(ctx context.Context, c probeCandidate) ([]string, error) {
+	if c.wildcardDepth < 0 {
+		if resolved, ok := verifyOrdinaryChildChain(c.root, c.segments...); ok {
+			return []string{resolved}, nil
+		}
+		return nil, nil
+	}
+	parentSegs := c.segments[:c.wildcardDepth]
+	tailSegs := c.segments[c.wildcardDepth+1:]
+	parentDir, ok := verifyOrdinaryChildChain(c.root, parentSegs...)
+	if !ok {
+		return nil, nil
+	}
+	accounts, err := readImmediateAccountDirs(ctx, parentDir)
+	if err != nil {
+		return nil, err
+	}
+	var matched []string
+	for _, name := range accounts {
+		if err := ctx.Err(); err != nil {
+			return matched, err
+		}
+		segs := make([]string, 0, len(parentSegs)+1+len(tailSegs))
+		segs = append(segs, parentSegs...)
+		segs = append(segs, name)
+		segs = append(segs, tailSegs...)
+		if resolved, ok := verifyOrdinaryChildChain(c.root, segs...); ok {
+			matched = append(matched, resolved)
+		}
+	}
+	return matched, nil
+}
+
+func readImmediateAccountDirs(ctx context.Context, parentDir string) ([]string, error) {
+	f, err := os.Open(parentDir)
+	if err != nil {
+		return nil, nil
+	}
+	defer f.Close()
+	var names []string
+	for {
+		if err := ctx.Err(); err != nil {
+			return names, err
+		}
+		entries, err := f.ReadDir(256)
+		for _, e := range entries {
+			if e.IsDir() && !isExcludedAccountContainer(e.Name()) {
+				names = append(names, e.Name())
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func isExcludedAccountContainer(name string) bool {
+	switch strings.ToLower(name) {
+	case "", ".", "..", ".git", "all users", "all_users", "applet", "wmpf", "backup", "temp", "config", "default", "public":
+		return true
+	default:
+		return false
+	}
+}
+
+func verifyOrdinaryChildChain(root string, segments ...string) (string, bool) {
+	if root == "" || len(segments) == 0 {
+		return "", false
+	}
+	rootInfo, err := os.Stat(root)
+	if err != nil || !rootInfo.IsDir() {
+		return "", false
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", false
+	}
+	cur := filepath.Clean(root)
+	for _, seg := range segments {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", false
+		}
+		cur = filepath.Join(cur, seg)
+		info, err := os.Lstat(cur)
+		if err != nil || !info.IsDir() || isLinkOrReparse(info) {
+			return "", false
+		}
+	}
+	realTarget, err := filepath.EvalSymlinks(cur)
+	if err != nil || !isStrictlyInside(realTarget, realRoot) {
+		return "", false
+	}
+	return cur, true
+}
+
+func isStrictlyInside(child, parent string) bool {
+	p := strings.TrimRight(pathCompareKey(parent), `\/`)
+	c := pathCompareKey(child)
+	if len(c) <= len(p)+1 || !strings.HasPrefix(c, p) {
+		return false
+	}
+	sep := c[len(p)]
+	return sep == '\\' || sep == '/'
+}
+
+func pathCompareKey(path string) string {
+	key := pathutil.ComparisonPath(filepath.Clean(path))
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(key)
+	}
+	return key
+}
+
+func shallowFolderStats(ctx context.Context, dir string) (int, int64, bool, error) {
+	f, err := os.Open(dir)
+	if err != nil {
+		return 0, 0, false, nil
+	}
+	defer f.Close()
+	var count int
+	var total int64
+	seen := 0
+	for seen < maxShallowEntries {
+		if err := ctx.Err(); err != nil {
+			return count, total, false, err
+		}
+		entries, err := f.ReadDir(256)
+		for _, e := range entries {
+			seen++
+			if strings.EqualFold(e.Name(), ".git") {
+				return 0, 0, false, nil
+			}
+			if e.Type().IsRegular() {
+				if info, infoErr := e.Info(); infoErr == nil {
+					count++
+					total += info.Size()
+				}
+			}
+		}
+		if err != nil {
+			return count, total, errors.Is(err, io.EOF), nil
+		}
+	}
+	return count, total, true, nil
+}
+
+func assignStableSuggestedIDs(items []SuggestedFolder) []SuggestedFolder {
+	if len(items) == 0 {
+		return []SuggestedFolder{}
+	}
+	used := make(map[string]bool, len(items))
+	for i := range items {
+		base := items[i].ID
+		if !used[base] {
+			used[base] = true
+			continue
+		}
+		items[i].ID = base + "-" + shortPathHash(items[i].Path)
+	}
+	return items
+}
+
+func shortPathHash(path string) string {
+	sum := sha256.Sum256([]byte(pathCompareKey(path)))
+	return hex.EncodeToString(sum[:3])
+}
+
+func addFixedCandidate(out []probeCandidate, id, appKey string, days int, root string, segs ...string) []probeCandidate {
+	if root == "" {
+		return out
+	}
+	return append(out, probeCandidate{
+		baseID:          id,
+		appKey:          appKey,
+		recommendedDays: days,
+		root:            root,
+		segments:        segs,
+		wildcardDepth:   -1,
+	})
+}
+
+func addWildcardCandidate(out []probeCandidate, id, appKey string, days int, root string, wildcardIdx int, segs ...string) []probeCandidate {
+	if root == "" {
+		return out
+	}
+	return append(out, probeCandidate{
+		baseID:          id,
+		appKey:          appKey,
+		recommendedDays: days,
+		root:            root,
+		segments:        segs,
+		wildcardDepth:   wildcardIdx,
+	})
+}

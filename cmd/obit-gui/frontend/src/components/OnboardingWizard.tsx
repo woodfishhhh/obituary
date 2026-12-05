@@ -1,10 +1,12 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ExternalLink, FolderClock, Monitor, MousePointerClick, Power, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, FolderClock, FolderPlus, Monitor, MousePointerClick, Power, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { errorText, onboardingApi, useApi } from "../api";
+import { errorText, listSuggestedFolders, onboardingApi, useApi } from "../api";
+import { bytes, lifespanText } from "../format";
 import { t } from "../i18n";
-import type { OnboardingState } from "../types";
+import type { OnboardingState, SuggestedFolder } from "../types";
 import { Button, useToast } from "../ui";
+import { suggestedAppTitle } from "./SuggestedFoldersCard";
 
 export default function OnboardingWizard({
   container,
@@ -24,6 +26,9 @@ export default function OnboardingWizard({
   const [watchDownloads, setWatchDownloads] = useState(true);
   const [watchDesktop, setWatchDesktop] = useState(false);
   const [win11TipOpen, setWin11TipOpen] = useState(false);
+  const [suggested, setSuggested] = useState<SuggestedFolder[]>([]);
+  const [selectedSuggested, setSelectedSuggested] = useState<string[]>([]);
+  const [moreFoldersOpen, setMoreFoldersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [menuBusy, setMenuBusy] = useState(false);
 
@@ -43,6 +48,16 @@ export default function OnboardingWizard({
     }, () => {});
     return () => { live = false; };
   }, [onb]);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    listSuggestedFolders(api).then((list) => {
+      if (!live) return;
+      setSuggested(list.filter((f) => !f.alreadyWatched));
+    }, () => {});
+    return () => { live = false; };
+  }, [api, open]);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -69,10 +84,24 @@ export default function OnboardingWizard({
         watchDownloads: hasDownloads && watchDownloads,
         watchDesktop: hasDesktop && watchDesktop,
       });
+      const extraWarnings: string[] = [...(res.warnings ?? [])];
+      if (selectedSuggested.length > 0) {
+        const fn = api.SetWatchApproved ?? api.SetWatch;
+        for (const folder of suggested) {
+          if (!selectedSuggested.includes(folder.path)) continue;
+          const days = folder.recommendedDays > 0 ? folder.recommendedDays : 30;
+          try {
+            const reply = await fn.call(api, folder.path, `${days}d`, "first-seen");
+            if (reply.error) extraWarnings.push(reply.error);
+          } catch (err) {
+            extraWarnings.push(errorText(err));
+          }
+        }
+      }
       setOpen(false);
       onDone();
-      if (res.warnings && res.warnings.length > 0) {
-        toast(t("onb.doneWarnToast", res.warnings.join("; ")), "error");
+      if (extraWarnings.length > 0) {
+        toast(t("onb.doneWarnToast", extraWarnings.join("; ")), "error");
       } else if ((res.downloadsWatchApplied && res.downloadsNeedsApprove) || (res.desktopWatchApplied && res.desktopNeedsApprove)) {
         toast(t("onb.doneApproveToast"));
       } else {
@@ -243,6 +272,49 @@ export default function OnboardingWizard({
               </span>
             </label>
           </div>
+
+          {suggested.length > 0 ? (
+            <div className={`onb-menu onb-more-wrap${moreFoldersOpen ? " open" : ""}`}>
+              <button type="button" className="onb-menu-toggle" aria-expanded={moreFoldersOpen} onClick={() => setMoreFoldersOpen((v) => !v)}>
+                <FolderPlus className="onb-menu-ico" aria-hidden />
+                <span className="onb-menu-title">{t("suggest.moreTitle")}</span>
+                <span className="tag">{suggested.length}</span>
+                <ChevronDown className="onb-menu-chevron" aria-hidden />
+              </button>
+              {moreFoldersOpen ? (
+                <div className="onb-more-list">
+                  <span className="onb-safe">{t("suggest.moreHint", suggested.length)}</span>
+                  {suggested.map((folder) => {
+                    const checked = selectedSuggested.includes(folder.path);
+                    const days = folder.recommendedDays > 0 ? folder.recommendedDays : 30;
+                    const stats = folder.fileCount > 0 ? t("suggest.stats", folder.fileCount, bytes(folder.totalBytes)) : t("suggest.statsEmpty");
+                    return (
+                      <label key={folder.id} className={`onb-more-item${checked ? " on" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={busy}
+                          onChange={(e) => {
+                            const on = e.target.checked;
+                            setSelectedSuggested((prev) => (on ? [...prev, folder.path] : prev.filter((p) => p !== folder.path)));
+                          }}
+                        />
+                        <span className="onb-more-meta">
+                          <span className="onb-more-head">
+                            <b>{suggestedAppTitle(folder.appKey)}</b>
+                            <span className="tag">{lifespanText(`${days}d`)}</span>
+                            <span className="tag">{stats}</span>
+                          </span>
+                          <span className="onb-path" title={folder.path}>{folder.path}</span>
+                          <span className="onb-safe">{t("suggest.safeNote")}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           {needsWin11Dev ? (
             <div className={`onb-menu${win11TipOpen ? " open" : ""}`}>
