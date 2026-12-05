@@ -1031,7 +1031,7 @@ export const ja: Messages = {
   "filter.ignorePlaceholder": "拡張子を入力（例：.pdf, .docx）",
   "filter.onlyLabel": "対象にする拡張子のみ（その他とフォルダーはスキップ）",
   "filter.onlyPlaceholder": "拡張子を入力（例：.exe, .zip）",
-  "filter.sizeLabel": "ファイルサイズ範囲（MB、空欄で制限なし）",
+  "filter.sizeLabel": "ファイルサイズ範囲（MB、空欄で制限なし；有効時はフォルダーを自動スキップ）",
   "filter.minSize": "最小（MB）",
   "filter.maxSize": "上限（これ超はスキップ / MB）",
   "filter.addExt": "追加",

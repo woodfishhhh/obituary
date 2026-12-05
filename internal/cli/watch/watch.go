@@ -47,8 +47,8 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&o.age, "age", ledger.WatchFirstSeen, "age basis: first-seen or modified (requires approval)")
 	cmd.Flags().StringSliceVar(&o.ignoreExts, "ignore-ext", nil, "protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx)")
 	cmd.Flags().StringSliceVar(&o.onlyExts, "only-ext", nil, "only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip)")
-	cmd.Flags().StringVar(&o.minSize, "min-size", "", "skip files smaller than this size (e.g. 10MB, 500KB; 0 clears)")
-	cmd.Flags().StringVar(&o.maxSize, "max-size", "", "skip files larger than this size (e.g. 500MB, 2GB; 0 clears)")
+	cmd.Flags().StringVar(&o.minSize, "min-size", "", "skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears)")
+	cmd.Flags().StringVar(&o.maxSize, "max-size", "", "skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears)")
 	cmd.Flags().BoolVar(&o.asJSON, "json", false, "print JSON")
 	cmd.Flags().BoolVar(&o.noDaemon, "no-daemon", false, "do not start the background runner")
 	cmd.Flags().Int64Var(&o.removeID, "remove-id", 0, "remove a folder policy by ID, including missing paths")
@@ -117,11 +117,11 @@ func (o *options) setPolicy(cmd *cobra.Command, svc *lifecycle.Service, path, li
 	if !o.hasFilterFlags(cmd) {
 		return svc.SetWatch(path, lifespan, o.age)
 	}
-	filters, err := o.parseFilters()
+	patch, err := o.parseFilterPatch(cmd)
 	if err != nil {
 		return ledger.WatchPolicy{}, err
 	}
-	return svc.SetWatchWithFilters(path, lifespan, o.age, filters)
+	return svc.SetWatchWithFilterPatch(path, lifespan, o.age, patch)
 }
 
 func (o *options) hasFilterFlags(cmd *cobra.Command) bool {
@@ -129,21 +129,32 @@ func (o *options) hasFilterFlags(cmd *cobra.Command) bool {
 	return flags.Changed("ignore-ext") || flags.Changed("only-ext") || flags.Changed("min-size") || flags.Changed("max-size")
 }
 
-func (o *options) parseFilters() (ledger.WatchFilters, error) {
-	minBytes, err := config.ParseByteSize(o.minSize)
-	if err != nil {
-		return ledger.WatchFilters{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_min_size"), err)
+func (o *options) parseFilterPatch(cmd *cobra.Command) (ledger.WatchFilterPatch, error) {
+	flags := cmd.Flags()
+	var patch ledger.WatchFilterPatch
+	if flags.Changed("ignore-ext") {
+		exts := cleanExtSlice(o.ignoreExts)
+		patch.IgnoreExts = &exts
 	}
-	maxBytes, err := config.ParseByteSize(o.maxSize)
-	if err != nil {
-		return ledger.WatchFilters{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_max_size"), err)
+	if flags.Changed("only-ext") {
+		exts := cleanExtSlice(o.onlyExts)
+		patch.OnlyExts = &exts
 	}
-	return ledger.NormalizeWatchFilters(ledger.WatchFilters{
-		IgnoreExts:   cleanExtSlice(o.ignoreExts),
-		OnlyExts:     cleanExtSlice(o.onlyExts),
-		MinSizeBytes: minBytes,
-		MaxSizeBytes: maxBytes,
-	})
+	if flags.Changed("min-size") {
+		minBytes, err := config.ParseByteSize(o.minSize)
+		if err != nil {
+			return ledger.WatchFilterPatch{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_min_size"), err)
+		}
+		patch.MinSizeBytes = &minBytes
+	}
+	if flags.Changed("max-size") {
+		maxBytes, err := config.ParseByteSize(o.maxSize)
+		if err != nil {
+			return ledger.WatchFilterPatch{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_max_size"), err)
+		}
+		patch.MaxSizeBytes = &maxBytes
+	}
+	return patch, patch.Validate()
 }
 
 func cleanExtSlice(raw []string) []string {

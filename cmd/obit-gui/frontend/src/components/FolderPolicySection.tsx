@@ -8,6 +8,7 @@ import type { Settings as SettingsData, WatchPolicy } from "../types";
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
 import WatchFilterEditor, {
   draftToWatchFilters,
+  emptyWatchFilterDraft,
   hasAnyWatchFilter,
   isWatchFilterWidening,
   policyToFilterDraft,
@@ -68,7 +69,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
   const [editCount, setEditCount] = useState("14");
   const [editUnit, setEditUnit] = useState<"h" | "d" | "w">("d");
   const [editAge, setEditAge] = useState("first-seen");
-  const [editFilters, setEditFilters] = useState<WatchFilterDraft>({ ignoreExts: [], onlyExts: [], minSizeMb: "", maxSizeMb: "" });
+  const [editFilters, setEditFilters] = useState<WatchFilterDraft>(emptyWatchFilterDraft);
   const [savingId, setSavingId] = useState<number | null>(null);
 
   const presets: PresetDef[] = [
@@ -130,16 +131,21 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
     const n = Math.max(1, Math.floor(Number(editCount) || 0));
     const lifespan = `${n}${editUnit}`;
     const parsed = draftToWatchFilters(editFilters);
-    if (parsed.error || !parsed.filters) {
-      toast(parsed.error ?? t("filter.invalidSizeRange"), "error");
+    if (parsed.invalidExt) {
+      toast(t("filter.invalidExt", parsed.invalidExt), "error");
+      return;
+    }
+    if (parsed.invalidSizeRange || !parsed.filters) {
+      toast(t("filter.invalidSizeRange"), "error");
       return;
     }
     const oldFilters = policyToFilters(p);
     const nextFilters = parsed.filters;
     const filtersChanged = !watchFiltersEqual(oldFilters, nextFilters);
     const timingChanged = p.lifespan !== lifespan || p.age !== editAge;
+    const widening = filtersChanged && isWatchFilterWidening(oldFilters, nextFilters);
     let widenConfirmed = false;
-    if (filtersChanged && watchActive(p) && isWatchFilterWidening(oldFilters, nextFilters)) {
+    if (widening && watchActive(p)) {
       const ok = await confirm({
         title: t("filter.widenTitle"),
         body: <p>{t("filter.widenBody")}</p>,
@@ -149,27 +155,56 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
       widenConfirmed = true;
     }
     setSavingId(p.id);
+    let committedStep = false;
     try {
-      if (timingChanged || !filtersChanged) {
-        const reply = api.UpdateWatch
-          ? await api.UpdateWatch(p.id, lifespan, editAge)
-          : await api.SetWatch(p.path, lifespan, editAge);
+      if (filtersChanged && api.UpdateWatchWithFilters) {
+        const reply = await api.UpdateWatchWithFilters(p.id, lifespan, editAge, nextFilters, widenConfirmed);
         if (reply.error) {
           toast(reply.error, "error");
           return;
         }
-      }
-      if (filtersChanged && api.UpdateWatchFilters) {
+      } else if (filtersChanged && !widening && api.UpdateWatchFilters) {
         const fReply = await api.UpdateWatchFilters(p.id, nextFilters, widenConfirmed);
         if (fReply.error) {
           toast(fReply.error, "error");
           return;
+        }
+        committedStep = true;
+        if (timingChanged) {
+          const reply = api.UpdateWatch
+            ? await api.UpdateWatch(p.id, lifespan, editAge)
+            : await api.SetWatch(p.path, lifespan, editAge);
+          if (reply.error) {
+            toast(reply.error, "error");
+            bump();
+            return;
+          }
+        }
+      } else {
+        if (timingChanged || !filtersChanged) {
+          const reply = api.UpdateWatch
+            ? await api.UpdateWatch(p.id, lifespan, editAge)
+            : await api.SetWatch(p.path, lifespan, editAge);
+          if (reply.error) {
+            toast(reply.error, "error");
+            return;
+          }
+          committedStep = true;
+        }
+        if (filtersChanged && api.UpdateWatchFilters) {
+          const fReply = await api.UpdateWatchFilters(p.id, nextFilters, widenConfirmed);
+          if (fReply.error) {
+            toast(fReply.error, "error");
+            if (committedStep) bump();
+            return;
+          }
         }
       }
       toast(timingChanged ? t("set.watchUpdated", lifespanText(lifespan)) : t("filter.savedToast"));
       setEditingId(null);
       bump();
     } catch (error) {
+      if (committedStep) bump();
       toast(errorText(error), "error");
     } finally {
       setSavingId(null);

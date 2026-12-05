@@ -1,0 +1,224 @@
+import type { WatchFilters, WatchPolicy } from "./types.ts";
+
+export const MIB = 1024 * 1024;
+export const MAX_SAFE_FILTER_BYTES = Number.MAX_SAFE_INTEGER;
+export const MAX_SAFE_FILTER_MB = Math.floor(MAX_SAFE_FILTER_BYTES / MIB);
+
+export const DOC_PRESET_EXTS = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".md", ".txt"] as const;
+export const INSTALLER_PRESET_EXTS = [".exe", ".msi", ".dmg", ".pkg", ".deb", ".zip", ".rar", ".7z", ".tar", ".gz"] as const;
+export const LARGE_FILE_PRESET_BYTES = 500 * MIB;
+
+export interface WatchFilterDraft {
+  ignoreExts: string[];
+  onlyExts: string[];
+  minSizeMb: string;
+  maxSizeMb: string;
+  // Exact saved byte counts; preserved verbatim until the user edits that input.
+  origMinSizeBytes: number;
+  origMaxSizeBytes: number;
+  minSizeDirty: boolean;
+  maxSizeDirty: boolean;
+  // Pending extension text not yet confirmed with Enter/blur.
+  ignoreInput: string;
+  onlyInput: string;
+}
+
+export interface WatchFilterParseResult {
+  filters?: WatchFilters;
+  invalidExt?: string;
+  invalidSizeRange?: boolean;
+}
+
+export function emptyWatchFilterDraft(): WatchFilterDraft {
+  return {
+    ignoreExts: [],
+    onlyExts: [],
+    minSizeMb: "",
+    maxSizeMb: "",
+    origMinSizeBytes: 0,
+    origMaxSizeBytes: 0,
+    minSizeDirty: false,
+    maxSizeDirty: false,
+    ignoreInput: "",
+    onlyInput: "",
+  };
+}
+
+// Formats a positive byte count as a non-zero MB string for numeric inputs so
+// small CLI-configured thresholds (e.g. 1024 B) never display as "0".
+export function formatBytesAsMbInput(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  const mb = bytes / MIB;
+  if (mb >= 0.01) {
+    const fixed2 = Number(mb.toFixed(2));
+    if (Math.round(fixed2 * MIB) === bytes) return String(fixed2);
+  }
+  const decimals = mb >= 1 ? 4 : mb >= 0.001 ? 6 : 8;
+  const trimmed = mb.toFixed(decimals).replace(/\.?0+$/, "");
+  if (trimmed === "" || trimmed === "0") {
+    return mb.toFixed(10).replace(/\.?0+$/, "");
+  }
+  return trimmed;
+}
+
+export function policyToFilterDraft(p: WatchPolicy): WatchFilterDraft {
+  const minBytes = p.minSizeBytes && p.minSizeBytes > 0 ? p.minSizeBytes : 0;
+  const maxBytes = p.maxSizeBytes && p.maxSizeBytes > 0 ? p.maxSizeBytes : 0;
+  return {
+    ignoreExts: [...(p.ignoreExts ?? [])],
+    onlyExts: [...(p.onlyExts ?? [])],
+    minSizeMb: formatBytesAsMbInput(minBytes),
+    maxSizeMb: formatBytesAsMbInput(maxBytes),
+    origMinSizeBytes: minBytes,
+    origMaxSizeBytes: maxBytes,
+    minSizeDirty: false,
+    maxSizeDirty: false,
+    ignoreInput: "",
+    onlyInput: "",
+  };
+}
+
+export function policyToFilters(p: WatchPolicy): WatchFilters {
+  return {
+    ignoreExts: [...(p.ignoreExts ?? [])].sort(),
+    onlyExts: [...(p.onlyExts ?? [])].sort(),
+    minSizeBytes: p.minSizeBytes ?? 0,
+    maxSizeBytes: p.maxSizeBytes ?? 0,
+  };
+}
+
+export function hasAnyWatchFilter(p: WatchPolicy): boolean {
+  return Boolean(
+    (p.ignoreExts && p.ignoreExts.length > 0) ||
+    (p.onlyExts && p.onlyExts.length > 0) ||
+    (p.minSizeBytes && p.minSizeBytes > 0) ||
+    (p.maxSizeBytes && p.maxSizeBytes > 0),
+  );
+}
+
+export function normalizeExtInput(raw: string): string | null {
+  let s = raw.trim().toLowerCase();
+  if (!s) return null;
+  if (!s.startsWith(".")) s = `.${s}`;
+  const body = s.slice(1);
+  if (!body || s.length > 64) return null;
+  if (body.startsWith(".") || body.endsWith(".") || body.includes("..")) return null;
+  if (/[\s/\\*?:<>|"',;[\]\u0000-\u001f]/.test(body)) return null;
+  return s;
+}
+
+// Commits any pending typed extensions for the given list, preserving user text
+// and reporting the offending token when invalid.
+export function commitPendingExts(
+  draft: WatchFilterDraft,
+  field: "ignore" | "only",
+): { draft: WatchFilterDraft; invalidToken?: string } {
+  const inputKey = field === "ignore" ? "ignoreInput" : "onlyInput";
+  const listKey = field === "ignore" ? "ignoreExts" : "onlyExts";
+  const raw = draft[inputKey];
+  const tokens = raw.split(/[\s,]+/).filter(Boolean);
+  if (!tokens.length) {
+    return raw ? { draft: { ...draft, [inputKey]: "" } } : { draft };
+  }
+  const added: string[] = [];
+  for (const token of tokens) {
+    const norm = normalizeExtInput(token);
+    if (!norm) {
+      return { draft, invalidToken: token };
+    }
+    added.push(norm);
+  }
+  return {
+    draft: {
+      ...draft,
+      [listKey]: [...new Set([...draft[listKey], ...added])].sort(),
+      [inputKey]: "",
+    },
+  };
+}
+
+function parseMbField(raw: string, origBytes: number, dirty: boolean): { bytes?: number; invalid?: boolean } {
+  if (!dirty) {
+    if (!Number.isSafeInteger(origBytes) || origBytes < 0) return { invalid: true };
+    return { bytes: origBytes };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { bytes: 0 };
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0 || num > MAX_SAFE_FILTER_MB) {
+    return { invalid: true };
+  }
+  if (num === 0) return { bytes: 0 };
+  const bytes = Math.round(num * MIB);
+  if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > MAX_SAFE_FILTER_BYTES) {
+    return { invalid: true };
+  }
+  return { bytes };
+}
+
+export function draftToWatchFilters(d: WatchFilterDraft): WatchFilterParseResult {
+  const afterIgnore = commitPendingExts(d, "ignore");
+  if (afterIgnore.invalidToken) {
+    return { invalidExt: afterIgnore.invalidToken };
+  }
+  const afterOnly = commitPendingExts(afterIgnore.draft, "only");
+  if (afterOnly.invalidToken) {
+    return { invalidExt: afterOnly.invalidToken };
+  }
+  const merged = afterOnly.draft;
+  const minParsed = parseMbField(merged.minSizeMb, merged.origMinSizeBytes, merged.minSizeDirty);
+  const maxParsed = parseMbField(merged.maxSizeMb, merged.origMaxSizeBytes, merged.maxSizeDirty);
+  if (minParsed.invalid || maxParsed.invalid || minParsed.bytes === undefined || maxParsed.bytes === undefined) {
+    return { invalidSizeRange: true };
+  }
+  if (minParsed.bytes > 0 && maxParsed.bytes > 0 && minParsed.bytes > maxParsed.bytes) {
+    return { invalidSizeRange: true };
+  }
+  return {
+    filters: {
+      ignoreExts: [...new Set(merged.ignoreExts)].sort(),
+      onlyExts: [...new Set(merged.onlyExts)].sort(),
+      minSizeBytes: minParsed.bytes,
+      maxSizeBytes: maxParsed.bytes,
+    },
+  };
+}
+
+export function watchFiltersEqual(a: WatchFilters, b: WatchFilters): boolean {
+  const eq = (x?: string[], y?: string[]) => {
+    const sx = [...(x ?? [])].sort();
+    const sy = [...(y ?? [])].sort();
+    return sx.length === sy.length && sx.every((v, i) => v === sy[i]);
+  };
+  return (
+    eq(a.ignoreExts, b.ignoreExts) &&
+    eq(a.onlyExts, b.onlyExts) &&
+    (a.minSizeBytes ?? 0) === (b.minSizeBytes ?? 0) &&
+    (a.maxSizeBytes ?? 0) === (b.maxSizeBytes ?? 0)
+  );
+}
+
+// Mirrors ledger.WatchFiltersTighterOrEqual: returns true when next expands
+// cleanup scope relative to old and therefore warrants explicit confirmation.
+export function isWatchFilterWidening(old: WatchFilters, next: WatchFilters): boolean {
+  const oldIgnore = old.ignoreExts ?? [];
+  const nextIgnore = next.ignoreExts ?? [];
+  if (oldIgnore.some((ext) => !nextIgnore.includes(ext))) return true;
+
+  const oldOnly = old.onlyExts ?? [];
+  const nextOnly = next.onlyExts ?? [];
+  if (oldOnly.length > 0) {
+    if (nextOnly.length === 0) return true;
+    if (nextOnly.some((ext) => !oldOnly.includes(ext))) return true;
+  }
+
+  const oldMin = old.minSizeBytes ?? 0;
+  const nextMin = next.minSizeBytes ?? 0;
+  if (nextMin < oldMin) return true;
+
+  const oldMax = old.maxSizeBytes ?? 0;
+  const nextMax = next.maxSizeBytes ?? 0;
+  if (oldMax > 0 && (nextMax === 0 || nextMax > oldMax)) return true;
+
+  return false;
+}

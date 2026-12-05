@@ -294,3 +294,82 @@ func TestWatchFilterTightenReconcileUntracksProtectedWatchItemOnly(t *testing.T)
 		t.Fatal("protected pdf must remain on disk")
 	}
 }
+
+func TestWatchFilterMaxSizeSkipsDirectoriesOnRegisterReconcileAndSweep(t *testing.T) {
+	t.Run("skip-dir-at-registration", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		smallFile := f.file("Downloads/small.zip")
+		subFile := f.file("Downloads/big-project/payload.bin")
+		subDir := filepath.Dir(subFile)
+		dl := filepath.Dir(smallFile)
+
+		if _, err := f.svc.SetWatchApprovedWithFilters(dl, "1h", core.WatchFirstSeen, core.WatchFilters{
+			MaxSizeBytes: 500 << 20,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		items := f.items()
+		if len(items) != 1 || items[0].Path != smallFile {
+			t.Fatalf("MaxSizeBytes must skip directory %s, got %+v", subDir, items)
+		}
+	})
+
+	t.Run("tighten-max-size-untracks-and-blocks-sweep-for-dir", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		subDir := filepath.Dir(f.file("Downloads/archive-dir/file.bin"))
+		dl := filepath.Dir(subDir)
+
+		p, err := f.svc.SetWatchApproved(dl, "1h", core.WatchFirstSeen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.items()) != 1 || !f.items()[0].IsDir {
+			t.Fatalf("expected directory tracked before size filter, got %+v", f.items())
+		}
+
+		// Tighten with MaxSizeBytes and sweep directly (before Reconcile): must refuse directory.
+		if _, err := f.svc.UpdateWatchFilters(p.ID, core.WatchFilters{MaxSizeBytes: 500 << 20}); err != nil {
+			t.Fatal(err)
+		}
+		out := f.sweepAt(2 * time.Hour)
+		if !exists(subDir) || len(out) != 1 || out[0].Action != core.ActionRefused {
+			t.Fatalf("sweep must refuse tracked directory once MaxSizeBytes is set: exists=%t out=%+v", exists(subDir), out)
+		}
+	})
+
+	t.Run("tighten-max-size-reconcile-untracks-dir", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		subDir := filepath.Dir(f.file("Downloads/media-dir/clip.mkv"))
+		dl := filepath.Dir(subDir)
+
+		p, err := f.svc.SetWatchApproved(dl, "1h", core.WatchFirstSeen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.items()) != 1 {
+			t.Fatalf("expected directory tracked initially, got %+v", f.items())
+		}
+
+		if _, err := f.svc.UpdateWatchFilters(p.ID, core.WatchFilters{MaxSizeBytes: 500 << 20}); err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.items()) != 0 || !exists(subDir) {
+			t.Fatalf("reconcile should untrack directory after MaxSizeBytes added: items=%+v exists=%t", f.items(), exists(subDir))
+		}
+	})
+}

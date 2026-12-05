@@ -1040,7 +1040,7 @@ export const zhTW: Messages = {
   "filter.ignorePlaceholder": "輸入副檔名，如 .pdf, .docx",
   "filter.onlyLabel": "僅清理副檔名（其餘與資料夾自動略過）",
   "filter.onlyPlaceholder": "輸入副檔名，如 .exe, .zip",
-  "filter.sizeLabel": "檔案大小範圍（MB，留空不限）",
+  "filter.sizeLabel": "檔案大小範圍（MB，留空不限；啟用時資料夾自動略過）",
   "filter.minSize": "最小（MB）",
   "filter.maxSize": "略過大於（MB）",
   "filter.addExt": "新增",

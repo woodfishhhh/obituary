@@ -17,6 +17,59 @@ type WatchFilters struct {
 	MaxSizeBytes int64    `json:"maxSizeBytes,omitempty"`
 }
 
+// WatchFilterPatch updates only explicitly supplied filter fields on an
+// existing WatchPolicy. Nil fields preserve their existing values.
+type WatchFilterPatch struct {
+	IgnoreExts   *[]string
+	OnlyExts     *[]string
+	MinSizeBytes *int64
+	MaxSizeBytes *int64
+}
+
+// Validate checks individually supplied fields before merging with persisted state.
+func (p WatchFilterPatch) Validate() error {
+	if p.MinSizeBytes != nil && *p.MinSizeBytes < 0 {
+		return fmt.Errorf("min size must not be negative")
+	}
+	if p.MaxSizeBytes != nil && *p.MaxSizeBytes < 0 {
+		return fmt.Errorf("max size must not be negative")
+	}
+	if p.IgnoreExts != nil {
+		if _, err := NormalizeWatchExts(*p.IgnoreExts); err != nil {
+			return fmt.Errorf("ignore-ext: %w", err)
+		}
+	}
+	if p.OnlyExts != nil {
+		if _, err := NormalizeWatchExts(*p.OnlyExts); err != nil {
+			return fmt.Errorf("only-ext: %w", err)
+		}
+	}
+	return nil
+}
+
+// Apply merges non-nil patch fields onto base and normalizes/validates the result.
+func (p WatchFilterPatch) Apply(base WatchFilters) (WatchFilters, error) {
+	merged := WatchFilters{
+		IgnoreExts:   slices.Clone(base.IgnoreExts),
+		OnlyExts:     slices.Clone(base.OnlyExts),
+		MinSizeBytes: base.MinSizeBytes,
+		MaxSizeBytes: base.MaxSizeBytes,
+	}
+	if p.IgnoreExts != nil {
+		merged.IgnoreExts = slices.Clone(*p.IgnoreExts)
+	}
+	if p.OnlyExts != nil {
+		merged.OnlyExts = slices.Clone(*p.OnlyExts)
+	}
+	if p.MinSizeBytes != nil {
+		merged.MinSizeBytes = *p.MinSizeBytes
+	}
+	if p.MaxSizeBytes != nil {
+		merged.MaxSizeBytes = *p.MaxSizeBytes
+	}
+	return NormalizeWatchFilters(merged)
+}
+
 // Filters extracts the policy's current filter configuration.
 func (p WatchPolicy) Filters() WatchFilters {
 	return WatchFilters{
@@ -188,7 +241,7 @@ func WatchFilterSkipReason(policy WatchPolicy, name string, sizeBytes int64, isD
 		return fmt.Sprintf("extension %s is protected by folder policy ignore-ext", ext)
 	}
 	if isDir {
-		return watchDirFilterSkipReason(policy, sizeBytes)
+		return watchDirFilterSkipReason(policy)
 	}
 	if len(policy.OnlyExts) > 0 {
 		if _, matched := matchAnyWatchExt(base, policy.OnlyExts); !matched {
@@ -198,15 +251,12 @@ func WatchFilterSkipReason(policy WatchPolicy, name string, sizeBytes int64, isD
 	return watchSizeFilterSkipReason(policy, sizeBytes)
 }
 
-func watchDirFilterSkipReason(policy WatchPolicy, sizeBytes int64) string {
+func watchDirFilterSkipReason(policy WatchPolicy) string {
 	if len(policy.OnlyExts) > 0 {
 		return "directories are skipped when folder policy only-ext is active"
 	}
-	if policy.MinSizeBytes > 0 {
-		return "directories are skipped when folder policy min-size is active"
-	}
-	if policy.MaxSizeBytes > 0 && sizeBytes > policy.MaxSizeBytes {
-		return fmt.Sprintf("size (%d bytes) exceeds folder policy max-size (%d bytes)", sizeBytes, policy.MaxSizeBytes)
+	if policy.HasSizeFilter() {
+		return "directories are skipped when folder policy size filter is active"
 	}
 	return ""
 }

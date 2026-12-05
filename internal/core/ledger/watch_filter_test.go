@@ -125,6 +125,19 @@ func TestWatchFilterMatchCaseInsensitiveProtectionFirstAndDirectories(t *testing
 	if ledger.WatchFilterMatch(sized, "subdir", 0, true) {
 		t.Fatal("directory must be skipped when MinSizeBytes is active")
 	}
+
+	// MaxSizeBytes alone must also skip directories because directory metadata
+	// size does not reflect recursive contents (0 on Windows, 4096 on Linux).
+	maxOnly := ledger.WatchPolicy{MaxSizeBytes: 500 << 20}
+	if ledger.WatchFilterMatch(maxOnly, "huge-dir", 0, true) {
+		t.Fatal("directory must be skipped when MaxSizeBytes is active")
+	}
+	if ledger.WatchFilterMatch(maxOnly, "huge-dir", 4096, true) {
+		t.Fatal("directory with block metadata size must be skipped when MaxSizeBytes is active")
+	}
+	if !ledger.WatchFilterMatch(maxOnly, "small.bin", 1024, false) {
+		t.Fatal("file within MaxSizeBytes should match")
+	}
 }
 
 func TestWatchFiltersTighterOrEqualSemantics(t *testing.T) {
@@ -175,5 +188,35 @@ func TestWatchPolicyV18BackwardCompatibleJSON(t *testing.T) {
 		if strings.Contains(string(raw), key) {
 			t.Errorf("empty filter field %q was not omitted: %s", key, raw)
 		}
+	}
+}
+
+func TestWatchFilterPatchMergesOnlySuppliedFields(t *testing.T) {
+	base := ledger.WatchFilters{
+		IgnoreExts:   []string{".pdf"},
+		OnlyExts:     []string{".exe"},
+		MinSizeBytes: 1024,
+		MaxSizeBytes: 500 << 20,
+	}
+	newMin := int64(2048)
+	got, err := (ledger.WatchFilterPatch{MinSizeBytes: &newMin}).Apply(base)
+	if err != nil {
+		t.Fatalf("Apply min patch: %v", err)
+	}
+	if len(got.IgnoreExts) != 1 || got.IgnoreExts[0] != ".pdf" || len(got.OnlyExts) != 1 || got.OnlyExts[0] != ".exe" || got.MinSizeBytes != 2048 || got.MaxSizeBytes != 500<<20 {
+		t.Fatalf("unexpected merged filters: %+v", got)
+	}
+
+	// Clearing max size only keeps other fields intact.
+	zero := int64(0)
+	got, err = (ledger.WatchFilterPatch{MaxSizeBytes: &zero}).Apply(got)
+	if err != nil || got.MaxSizeBytes != 0 || got.MinSizeBytes != 2048 || len(got.IgnoreExts) != 1 {
+		t.Fatalf("clear max size patch: %+v %v", got, err)
+	}
+
+	// Merging a minSize above existing maxSize fails validation.
+	tooBig := int64(600 << 20)
+	if _, err := (ledger.WatchFilterPatch{MinSizeBytes: &tooBig}).Apply(base); err == nil {
+		t.Fatal("accepted merged minSize > maxSize")
 	}
 }

@@ -182,3 +182,67 @@ func TestWatchFilterFlagsListAndHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestWatchFilterFlagsPartialUpdatePreservesUnpassedRules(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	dir := filepath.Join(root, "downloads")
+	clitest.WriteFixture(t, filepath.Join(dir, "doc.pdf"), "keep")
+
+	// Initial policy sets --ignore-ext and --max-size.
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "30d", "--ignore-ext", ".pdf,.docx", "--max-size", "500MB", "--json", "--no-daemon")
+	var policy ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &policy) != nil {
+		t.Fatalf("initial watch: %s %v", out, err)
+	}
+
+	// Approve initial policy so tightening via partial flag activates immediately.
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 {
+		t.Fatalf("proposals: %+v %v", st.Proposals, err)
+	}
+	if _, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(st.Proposals[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	// Appending --min-size must preserve existing --ignore-ext and --max-size, and stay approved.
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "30d", "--min-size", "10MB", "--json", "--no-daemon")
+	var updated ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &updated) != nil {
+		t.Fatalf("partial min-size update: %s %v", out, err)
+	}
+	if len(updated.IgnoreExts) != 2 || updated.MaxSizeBytes != 500<<20 || updated.MinSizeBytes != 10<<20 || updated.Consent != ledger.ConsentApproved {
+		t.Fatalf("partial update dropped existing rules or approval: %+v", updated)
+	}
+
+	// Passing --min-size above existing --max-size fails without corrupting persisted policy.
+	if _, _, err := clitest.Execute(t, NewCmd(), dir, "30d", "--min-size", "600MB", "--no-daemon"); err == nil {
+		t.Fatal("accepted merged min-size > existing max-size")
+	}
+
+	// Passing --max-size 0 clears ONLY max-size, keeping --ignore-ext and --min-size.
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "30d", "--max-size", "0", "--json", "--no-daemon")
+	var clearedMax ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &clearedMax) != nil {
+		t.Fatalf("clear max-size: %s %v", out, err)
+	}
+	if clearedMax.MaxSizeBytes != 0 || clearedMax.MinSizeBytes != 10<<20 || len(clearedMax.IgnoreExts) != 2 || clearedMax.Consent != "pending" {
+		t.Fatalf("clearing max-size should widen cleanly while preserving ignore-ext and min-size: %+v", clearedMax)
+	}
+
+	// Passing --ignore-ext "" clears ONLY ignore-ext, keeping --min-size.
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "30d", "--ignore-ext", "", "--json", "--no-daemon")
+	var clearedIgnore ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &clearedIgnore) != nil {
+		t.Fatalf("clear ignore-ext: %s %v", out, err)
+	}
+	if len(clearedIgnore.IgnoreExts) != 0 || clearedIgnore.MinSizeBytes != 10<<20 {
+		t.Fatalf("clearing ignore-ext should keep min-size: %+v", clearedIgnore)
+	}
+}

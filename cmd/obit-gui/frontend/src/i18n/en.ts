@@ -1045,7 +1045,7 @@ export const en: Messages = {
   "filter.ignorePlaceholder": "Add extensions, e.g. .pdf, .docx",
   "filter.onlyLabel": "Clean only these extensions (other files & folders skipped)",
   "filter.onlyPlaceholder": "Add extensions, e.g. .exe, .zip",
-  "filter.sizeLabel": "File size range (MB, leave blank for no limit)",
+  "filter.sizeLabel": "File size range (MB, leave blank for no limit; folders are skipped while active)",
   "filter.minSize": "Min (MB)",
   "filter.maxSize": "Skip larger than (MB)",
   "filter.addExt": "Add",

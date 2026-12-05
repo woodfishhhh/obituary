@@ -33,3 +33,19 @@ func (a *API) UpdateWatchFilters(id int64, filters WatchFilters, confirmed bool)
 	reconcileErr := watch.Reconcile(a.deps.Service)
 	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
 }
+
+// UpdateWatchWithFilters atomically saves lifespan, age basis, and filters in
+// one ledger transaction so partial commits cannot occur when editing both.
+func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters WatchFilters, confirmed bool) (WatchReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if age == "" {
+		age = ledger.WatchFirstSeen
+	}
+	policy, err := a.deps.Service.UpdateWatchWithFilters(id, lifespan, age, filters, confirmed)
+	if err != nil && !ledger.OnlyAuditErrors(err) {
+		return WatchReply{Policy: policy, Error: errorText(err)}, nil
+	}
+	reconcileErr := watch.Reconcile(a.deps.Service)
+	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+}

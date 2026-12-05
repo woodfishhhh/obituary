@@ -73,3 +73,37 @@ func TestUpdateWatchFiltersTightenWidenAndReconcile(t *testing.T) {
 		t.Fatalf("expected validation error for min > max, got %+v %v", bad, err)
 	}
 }
+
+func TestUpdateWatchWithFiltersAtomicCommitAndRollback(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "downloads")
+	pdfPath := filepath.Join(folder, "doc.pdf")
+	exePath := filepath.Join(folder, "setup.exe")
+	write(t, pdfPath, "doc")
+	write(t, exePath, "exe")
+
+	created, err := a.SetWatchApproved(folder, "30d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+
+	// Combined update with invalid filters must NOT commit lifespan change.
+	bad, err := a.UpdateWatchWithFilters(created.Policy.ID, "7d", ledger.WatchModified, WatchFilters{MinSizeBytes: 500, MaxSizeBytes: 100}, false)
+	if err != nil || bad.Error == "" {
+		t.Fatalf("expected error on invalid filters: %+v %v", bad, err)
+	}
+	list, err := a.Watches()
+	if err != nil || len(list.Policies) != 1 || list.Policies[0].Lifespan != "30d" || list.Policies[0].Age != ledger.WatchFirstSeen {
+		t.Fatalf("failed combined update mutated policy: %+v %v", list, err)
+	}
+
+	// Valid combined update commits lifespan, age, and tightening filters atomically.
+	ok, err := a.UpdateWatchWithFilters(created.Policy.ID, "7d", ledger.WatchModified, WatchFilters{IgnoreExts: []string{".pdf"}}, false)
+	if err != nil || ok.Error != "" || ok.Policy.Lifespan != "7d" || ok.Policy.Age != ledger.WatchModified || len(ok.Policy.IgnoreExts) != 1 || !ledger.ExplicitlyApproved(ok.Policy) {
+		t.Fatalf("atomic combined update failed: %+v %v", ok, err)
+	}
+	up, err := a.Upcoming("")
+	if err != nil || len(up.Items) != 1 || up.Items[0].Path != exePath {
+		t.Fatalf("reconcile after atomic combined update: %+v %v", up.Items, err)
+	}
+}

@@ -505,6 +505,7 @@ export interface Api {
   SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
   UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<{ policy: WatchPolicy; error?: string }>;
+  UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<{ policy: WatchPolicy; error?: string }>;
   // The native folder/file dialogs; empty when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
   PickFiles?(): Promise<string[]>;

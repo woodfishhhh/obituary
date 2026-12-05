@@ -12,8 +12,10 @@ import (
 
 type WatchFilters = ledger.WatchFilters
 
-// SetWatchWithFilters creates or updates a folder policy with extension and
-// file-size filters. Tightening filters on an already approved policy with
+type WatchFilterPatch = ledger.WatchFilterPatch
+
+// SetWatchWithFilters creates or updates a folder policy, replacing all filter
+// fields with filters. Tightening filters on an already approved policy with
 // unchanged lifespan and age takes effect immediately via reviseScope; widening
 // cleanup scope or changing lifespan/age requires fresh approval.
 func (s *Service) SetWatchWithFilters(path, lifespan, age string, filters WatchFilters) (WatchPolicy, error) {
@@ -21,12 +23,29 @@ func (s *Service) SetWatchWithFilters(path, lifespan, age string, filters WatchF
 	if err != nil {
 		return WatchPolicy{}, err
 	}
+	ignore, only := norm.IgnoreExts, norm.OnlyExts
+	minB, maxB := norm.MinSizeBytes, norm.MaxSizeBytes
+	patch := WatchFilterPatch{
+		IgnoreExts:   &ignore,
+		OnlyExts:     &only,
+		MinSizeBytes: &minB,
+		MaxSizeBytes: &maxB,
+	}
+	return s.SetWatchWithFilterPatch(path, lifespan, age, patch)
+}
+
+// SetWatchWithFilterPatch creates or updates a folder policy, merging only the
+// non-nil fields in patch onto any existing policy's filters inside the hot
+// ledger transaction so unspecified CLI flags never silently clear other rules.
+func (s *Service) SetWatchWithFilterPatch(path, lifespan, age string, patch WatchFilterPatch) (WatchPolicy, error) {
+	if err := patch.Validate(); err != nil {
+		return WatchPolicy{}, err
+	}
 	policy, err := s.prepareWatchPolicy(path, lifespan, age)
 	if err != nil {
 		return WatchPolicy{}, err
 	}
-	policy.ApplyFilters(norm)
-	return s.saveWatchPolicy(policy, true)
+	return s.saveWatchPolicy(policy, &patch)
 }
 
 // SetWatchApprovedWithFilters creates or updates a folder policy with filters
@@ -57,6 +76,72 @@ func (s *Service) UpdateWatchFilters(id int64, filters WatchFilters) (WatchPolic
 // policy remains pending with its updated review snapshot.
 func (s *Service) UpdateWatchFiltersApproved(id int64, filters WatchFilters) (WatchPolicy, error) {
 	return s.updateWatchFilters(id, filters, true)
+}
+
+// UpdateWatchWithFilters atomically updates a folder policy's lifespan, age
+// basis, and extension/size filters in a single hot-ledger transaction.
+func (s *Service) UpdateWatchWithFilters(id int64, lifespan, age string, filters WatchFilters, explicitConfirm bool) (WatchPolicy, error) {
+	if _, err := ParseDuration(lifespan); err != nil {
+		return WatchPolicy{}, err
+	}
+	if age != WatchFirstSeen && age != WatchModified {
+		return WatchPolicy{}, fmt.Errorf("age must be first-seen or modified")
+	}
+	norm, err := ledger.NormalizeWatchFilters(filters)
+	if err != nil {
+		return WatchPolicy{}, err
+	}
+	var out WatchPolicy
+	var action, detail string
+	err = s.Store.UpdateHot(func(st *State) error {
+		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
+		if idx < 0 {
+			return fmt.Errorf("no folder policy #%d", id)
+		}
+		old := st.Watches[idx]
+		if _, err := s.WatchPath(old); err != nil {
+			return err
+		}
+		timingChanged := old.Lifespan != lifespan || old.Age != age
+		filtersChanged := !old.Filters().Equal(norm)
+		if !timingChanged && !filtersChanged {
+			out = old
+			return nil
+		}
+		p := old
+		p.Lifespan, p.Age = lifespan, age
+		p.ApplyFilters(norm)
+		tightened := !filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)
+		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
+		action, detail = applyWatchCombinedConsent(st, &p, old, timingChanged, filtersChanged, tightened, explicitConfirm, s.now())
+		st.Watches[idx] = p
+		out = p
+		return nil
+	})
+	if err != nil || action == "" {
+		return out, err
+	}
+	return out, s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
+}
+
+func applyWatchCombinedConsent(st *State, p *WatchPolicy, old WatchPolicy, timingChanged, filtersChanged, tightened, explicitConfirm bool, now time.Time) (string, string) {
+	if !timingChanged {
+		return applyWatchFilterConsent(st, p, old, tightened, explicitConfirm, now)
+	}
+	if explicitlyApproved(old) && (tightened || explicitConfirm) {
+		reviseScope(p)
+		if filtersChanged {
+			return "watch-updated", fmt.Sprintf("folder policy updated: %s from %s (filters updated)", p.Lifespan, p.Age)
+		}
+		return "watch-updated", fmt.Sprintf("folder policy updated: %s from %s", p.Lifespan, p.Age)
+	}
+	p.Rev = old.Rev + 1
+	p.Consent, p.ApprovedRev = "pending", 0
+	proposeWatch(st, *p, now)
+	if explicitlyApproved(old) {
+		return "watch-filters-pending", "folder policy updated with widened filters; approval required"
+	}
+	return "watch-updated", fmt.Sprintf("pending folder policy updated: %s from %s", p.Lifespan, p.Age)
 }
 
 func (s *Service) updateWatchFilters(id int64, filters WatchFilters, explicitConfirm bool) (WatchPolicy, error) {

@@ -1043,7 +1043,7 @@ export const zh = {
   "filter.ignorePlaceholder": "输入扩展名，如 .pdf, .docx",
   "filter.onlyLabel": "仅清理扩展名（其余与文件夹自动跳过）",
   "filter.onlyPlaceholder": "输入扩展名，如 .exe, .zip",
-  "filter.sizeLabel": "文件体积范围（MB，留空不限）",
+  "filter.sizeLabel": "文件体积范围（MB，留空不限；启用时文件夹自动跳过）",
   "filter.minSize": "最小（MB）",
   "filter.maxSize": "跳过大于（MB）",
   "filter.addExt": "添加",

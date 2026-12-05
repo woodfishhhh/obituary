@@ -1,122 +1,32 @@
 import { ChevronDown, ChevronRight, Filter, Shield, X } from "lucide-react";
 import { useState } from "react";
 import { t } from "../i18n";
-import type { WatchFilters, WatchPolicy } from "../types";
+import type { WatchPolicy } from "../types";
+import {
+  commitPendingExts,
+  DOC_PRESET_EXTS,
+  draftToWatchFilters,
+  INSTALLER_PRESET_EXTS,
+  MIB,
+  type WatchFilterDraft,
+} from "../watch_filter";
 import { Button } from "../ui";
 import "./WatchFilterEditor.css";
 
-const MIB = 1024 * 1024;
-
-export const DOC_PRESET_EXTS = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".md", ".txt"] as const;
-export const INSTALLER_PRESET_EXTS = [".exe", ".msi", ".dmg", ".pkg", ".deb", ".zip", ".rar", ".7z", ".tar", ".gz"] as const;
-export const LARGE_FILE_PRESET_BYTES = 500 * MIB;
-
-export interface WatchFilterDraft {
-  ignoreExts: string[];
-  onlyExts: string[];
-  minSizeMb: string;
-  maxSizeMb: string;
-}
-
-export function policyToFilterDraft(p: WatchPolicy): WatchFilterDraft {
-  return {
-    ignoreExts: [...(p.ignoreExts ?? [])],
-    onlyExts: [...(p.onlyExts ?? [])],
-    minSizeMb: p.minSizeBytes && p.minSizeBytes > 0 ? String(Math.round((p.minSizeBytes / MIB) * 100) / 100) : "",
-    maxSizeMb: p.maxSizeBytes && p.maxSizeBytes > 0 ? String(Math.round((p.maxSizeBytes / MIB) * 100) / 100) : "",
-  };
-}
-
-export function policyToFilters(p: WatchPolicy): WatchFilters {
-  return {
-    ignoreExts: [...(p.ignoreExts ?? [])].sort(),
-    onlyExts: [...(p.onlyExts ?? [])].sort(),
-    minSizeBytes: p.minSizeBytes ?? 0,
-    maxSizeBytes: p.maxSizeBytes ?? 0,
-  };
-}
-
-export function hasAnyWatchFilter(p: WatchPolicy): boolean {
-  return Boolean(
-    (p.ignoreExts && p.ignoreExts.length > 0) ||
-    (p.onlyExts && p.onlyExts.length > 0) ||
-    (p.minSizeBytes && p.minSizeBytes > 0) ||
-    (p.maxSizeBytes && p.maxSizeBytes > 0),
-  );
-}
-
-export function normalizeExtInput(raw: string): string | null {
-  let s = raw.trim().toLowerCase();
-  if (!s) return null;
-  if (!s.startsWith(".")) s = `.${s}`;
-  const body = s.slice(1);
-  if (!body || s.length > 64) return null;
-  if (body.startsWith(".") || body.endsWith(".") || body.includes("..")) return null;
-  if (/[\s/\\*?:<>|"',;[\]\u0000-\u001f]/.test(body)) return null;
-  return s;
-}
-
-export function draftToWatchFilters(d: WatchFilterDraft): { filters?: WatchFilters; error?: string } {
-  const minRaw = d.minSizeMb.trim();
-  const maxRaw = d.maxSizeMb.trim();
-  const minNum = minRaw ? Number(minRaw) : 0;
-  const maxNum = maxRaw ? Number(maxRaw) : 0;
-  if (!Number.isFinite(minNum) || minNum < 0 || !Number.isFinite(maxNum) || maxNum < 0) {
-    return { error: t("filter.invalidSizeRange") };
-  }
-  const minSizeBytes = Math.round(minNum * MIB);
-  const maxSizeBytes = Math.round(maxNum * MIB);
-  if (minSizeBytes > 0 && maxSizeBytes > 0 && minSizeBytes > maxSizeBytes) {
-    return { error: t("filter.invalidSizeRange") };
-  }
-  return {
-    filters: {
-      ignoreExts: [...new Set(d.ignoreExts)].sort(),
-      onlyExts: [...new Set(d.onlyExts)].sort(),
-      minSizeBytes,
-      maxSizeBytes,
-    },
-  };
-}
-
-export function watchFiltersEqual(a: WatchFilters, b: WatchFilters): boolean {
-  const eq = (x?: string[], y?: string[]) => {
-    const sx = [...(x ?? [])].sort();
-    const sy = [...(y ?? [])].sort();
-    return sx.length === sy.length && sx.every((v, i) => v === sy[i]);
-  };
-  return (
-    eq(a.ignoreExts, b.ignoreExts) &&
-    eq(a.onlyExts, b.onlyExts) &&
-    (a.minSizeBytes ?? 0) === (b.minSizeBytes ?? 0) &&
-    (a.maxSizeBytes ?? 0) === (b.maxSizeBytes ?? 0)
-  );
-}
-
-// Mirrors ledger.WatchFiltersTighterOrEqual: returns true when next expands
-// cleanup scope relative to old and therefore warrants explicit confirmation.
-export function isWatchFilterWidening(old: WatchFilters, next: WatchFilters): boolean {
-  const oldIgnore = old.ignoreExts ?? [];
-  const nextIgnore = next.ignoreExts ?? [];
-  if (oldIgnore.some((ext) => !nextIgnore.includes(ext))) return true;
-
-  const oldOnly = old.onlyExts ?? [];
-  const nextOnly = next.onlyExts ?? [];
-  if (oldOnly.length > 0) {
-    if (nextOnly.length === 0) return true;
-    if (nextOnly.some((ext) => !oldOnly.includes(ext))) return true;
-  }
-
-  const oldMin = old.minSizeBytes ?? 0;
-  const nextMin = next.minSizeBytes ?? 0;
-  if (nextMin < oldMin) return true;
-
-  const oldMax = old.maxSizeBytes ?? 0;
-  const nextMax = next.maxSizeBytes ?? 0;
-  if (oldMax > 0 && (nextMax === 0 || nextMax > oldMax)) return true;
-
-  return false;
-}
+export {
+  DOC_PRESET_EXTS,
+  draftToWatchFilters,
+  emptyWatchFilterDraft,
+  hasAnyWatchFilter,
+  INSTALLER_PRESET_EXTS,
+  isWatchFilterWidening,
+  LARGE_FILE_PRESET_BYTES,
+  normalizeExtInput,
+  policyToFilterDraft,
+  policyToFilters,
+  watchFiltersEqual,
+  type WatchFilterDraft,
+} from "../watch_filter";
 
 function formatFilterMb(bytes: number): string {
   if (bytes >= 1024 * MIB) {
@@ -177,8 +87,6 @@ export default function WatchFilterEditor({
   defaultOpen: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
-  const [ignoreInput, setIgnoreInput] = useState("");
-  const [onlyInput, setOnlyInput] = useState("");
   const [inputError, setInputError] = useState("");
 
   const hasDocsPreset = DOC_PRESET_EXTS.every((ext) => draft.ignoreExts.includes(ext));
@@ -188,9 +96,12 @@ export default function WatchFilterEditor({
     draft.ignoreExts.length > 0 ||
     draft.onlyExts.length > 0 ||
     Boolean(draft.minSizeMb.trim()) ||
-    Boolean(draft.maxSizeMb.trim());
+    Boolean(draft.maxSizeMb.trim()) ||
+    Boolean(draft.ignoreInput.trim()) ||
+    Boolean(draft.onlyInput.trim());
 
-  const sizeError = draftToWatchFilters(draft).error ?? "";
+  const parsed = draftToWatchFilters({ ...draft, ignoreInput: "", onlyInput: "" });
+  const sizeError = parsed.invalidSizeRange ? t("filter.invalidSizeRange") : "";
 
   function togglePresetExts(key: "ignoreExts" | "onlyExts", exts: readonly string[], active: boolean) {
     setInputError("");
@@ -201,21 +112,14 @@ export default function WatchFilterEditor({
     onChange({ ...draft, [key]: [...new Set([...draft[key], ...exts])].sort() });
   }
 
-  function addExts(key: "ignoreExts" | "onlyExts", raw: string, clear: () => void) {
-    const tokens = raw.split(/[\s,]+/).filter(Boolean);
-    if (!tokens.length) return;
-    const added: string[] = [];
-    for (const token of tokens) {
-      const norm = normalizeExtInput(token);
-      if (!norm) {
-        setInputError(t("filter.invalidExt", token));
-        return;
-      }
-      added.push(norm);
+  function commitField(field: "ignore" | "only") {
+    const res = commitPendingExts(draft, field);
+    if (res.invalidToken) {
+      setInputError(t("filter.invalidExt", res.invalidToken));
+      return;
     }
     setInputError("");
-    onChange({ ...draft, [key]: [...new Set([...draft[key], ...added])].sort() });
-    clear();
+    if (res.draft !== draft) onChange(res.draft);
   }
 
   function removeExt(key: "ignoreExts" | "onlyExts", ext: string) {
@@ -259,7 +163,7 @@ export default function WatchFilterEditor({
                 type="button"
                 className="fp-chip"
                 aria-pressed={hasSkipLargePreset}
-                onClick={() => onChange({ ...draft, maxSizeMb: hasSkipLargePreset ? "" : "500" })}
+                onClick={() => onChange({ ...draft, maxSizeMb: hasSkipLargePreset ? "" : "500", maxSizeDirty: true })}
               >
                 {t("filter.presetSkipLarge")}
               </button>
@@ -291,16 +195,17 @@ export default function WatchFilterEditor({
                 type="text"
                 placeholder={t("filter.ignorePlaceholder")}
                 aria-label={t("filter.ignoreLabel")}
-                value={ignoreInput}
-                onChange={(e) => setIgnoreInput(e.target.value)}
+                value={draft.ignoreInput}
+                onChange={(e) => { setInputError(""); onChange({ ...draft, ignoreInput: e.target.value }); }}
+                onBlur={() => commitField("ignore")}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    addExts("ignoreExts", ignoreInput, () => setIgnoreInput(""));
+                    commitField("ignore");
                   }
                 }}
               />
-              <Button kind="ghost" onClick={() => addExts("ignoreExts", ignoreInput, () => setIgnoreInput(""))}>
+              <Button kind="ghost" onClick={() => commitField("ignore")}>
                 {t("filter.addExt")}
               </Button>
             </div>
@@ -331,16 +236,17 @@ export default function WatchFilterEditor({
                 type="text"
                 placeholder={t("filter.onlyPlaceholder")}
                 aria-label={t("filter.onlyLabel")}
-                value={onlyInput}
-                onChange={(e) => setOnlyInput(e.target.value)}
+                value={draft.onlyInput}
+                onChange={(e) => { setInputError(""); onChange({ ...draft, onlyInput: e.target.value }); }}
+                onBlur={() => commitField("only")}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
-                    addExts("onlyExts", onlyInput, () => setOnlyInput(""));
+                    commitField("only");
                   }
                 }}
               />
-              <Button kind="ghost" onClick={() => addExts("onlyExts", onlyInput, () => setOnlyInput(""))}>
+              <Button kind="ghost" onClick={() => commitField("only")}>
                 {t("filter.addExt")}
               </Button>
             </div>
@@ -358,7 +264,7 @@ export default function WatchFilterEditor({
                   step="any"
                   placeholder="0"
                   value={draft.minSizeMb}
-                  onChange={(e) => onChange({ ...draft, minSizeMb: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, minSizeMb: e.target.value, minSizeDirty: true })}
                 />
               </label>
               <label className="wf-size-field">
@@ -370,7 +276,7 @@ export default function WatchFilterEditor({
                   step="any"
                   placeholder="500"
                   value={draft.maxSizeMb}
-                  onChange={(e) => onChange({ ...draft, maxSizeMb: e.target.value })}
+                  onChange={(e) => onChange({ ...draft, maxSizeMb: e.target.value, maxSizeDirty: true })}
                 />
               </label>
             </div>
@@ -385,7 +291,17 @@ export default function WatchFilterEditor({
                 kind="ghost"
                 onClick={() => {
                   setInputError("");
-                  onChange({ ignoreExts: [], onlyExts: [], minSizeMb: "", maxSizeMb: "" });
+                  onChange({
+                    ...draft,
+                    ignoreExts: [],
+                    onlyExts: [],
+                    minSizeMb: "",
+                    maxSizeMb: "",
+                    minSizeDirty: true,
+                    maxSizeDirty: true,
+                    ignoreInput: "",
+                    onlyInput: "",
+                  });
                 }}
               >
                 {t("filter.clearAll")}
