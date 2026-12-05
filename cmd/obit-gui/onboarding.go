@@ -102,9 +102,19 @@ func newOnboarding(api onboardingAPI, configDir string, forced bool) *Onboarding
 }
 
 // Status reports whether the onboarding wizard should show and its defaults.
+// Returning users who already completed onboarding or have an existing
+// config.toml return immediately without triggering Settings/Summary/Watches
+// I/O on cold start.
 func (o *Onboarding) Status() (OnboardingState, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
+	rec, hasRecord, err := o.readRecord()
+	if err != nil {
+		return OnboardingState{}, err
+	}
+	if fast, ok := o.fastSkipStatus(rec, hasRecord); ok {
+		return fast, nil
+	}
 	settings, err := o.api.Settings()
 	if err != nil {
 		return OnboardingState{}, err
@@ -117,15 +127,13 @@ func (o *Onboarding) Status() (OnboardingState, error) {
 	if err != nil {
 		return OnboardingState{}, err
 	}
-	rec, hasRecord, err := o.readRecord()
-	if err != nil {
-		return OnboardingState{}, err
-	}
+	return o.buildOnboardingState(rec, hasRecord, settings, summary, watches.Policies), nil
+}
+
+func (o *Onboarding) buildOnboardingState(rec onboardingRecord, hasRecord bool, settings gui.Settings, summary gui.Summary, policies []ledger.WatchPolicy) OnboardingState {
 	downloads := strings.TrimSpace(settings.Downloads)
 	desktop := strings.TrimSpace(settings.Desktop)
-	watchExists := hasWatchForPath(watches.Policies, downloads)
-	desktopWatchExists := hasWatchForPath(watches.Policies, desktop)
-	existingUser := o.isExistingUser(settings, summary, watches.Policies)
+	existingUser := o.isExistingUser(settings, summary, policies)
 	shouldShow := o.forced || (!hasRecord && !existingUser)
 	if hasRecord && rec.Completed && !o.forced {
 		shouldShow = false
@@ -141,15 +149,36 @@ func (o *Onboarding) Status() (OnboardingState, error) {
 		DefaultWatchDownloads: downloads != "",
 		DefaultWatchDesktop:   false,
 		AutostartEnabled:      settings.Autostart,
-		DownloadsWatchExists:  watchExists,
-		DesktopWatchExists:    desktopWatchExists,
+		DownloadsWatchExists:  hasWatchForPath(policies, downloads),
+		DesktopWatchExists:    hasWatchForPath(policies, desktop),
 		ContextMenuSupported:  settings.Capabilities.ContextMenu,
 		ContextMenuInstalled:  settings.ContextMenuInstalled,
 		ContextMenuMode:       string(settings.ContextMenuMode),
 		IsWindows11:           settings.IsWindows11,
 		DeveloperMode:         settings.DeveloperMode,
 		ShellExtPresent:       settings.ShellExtPresent,
-	}, nil
+	}
+}
+
+func (o *Onboarding) fastSkipStatus(rec onboardingRecord, hasRecord bool) (OnboardingState, bool) {
+	if o.forced {
+		return OnboardingState{}, false
+	}
+	if hasRecord && rec.Completed {
+		return OnboardingState{ShouldShow: false, Completed: true}, true
+	}
+	if !hasRecord && o.hasConfigFile() {
+		return OnboardingState{ShouldShow: false, Completed: false}, true
+	}
+	return OnboardingState{}, false
+}
+
+func (o *Onboarding) hasConfigFile() bool {
+	if o.configDir == "" {
+		return false
+	}
+	info, err := os.Stat(filepath.Join(o.configDir, "config.toml"))
+	return err == nil && info.Mode().IsRegular()
 }
 
 // Complete applies the user's selected first-run choices and persists completion.

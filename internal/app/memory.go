@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 )
 
@@ -28,7 +29,11 @@ var memoryLimit atomic.Int64
 
 // fitMemoryLimit sets the resident's soft memory limit for the ledger it holds now.
 // It is cheap (one stat) and only touches the runtime when the size class changed.
+// An explicit GOMEMLIMIT in the process environment always takes precedence.
 func fitMemoryLimit(home string) {
+	if strings.TrimSpace(os.Getenv("GOMEMLIMIT")) != "" {
+		return
+	}
 	info, err := os.Stat(filepath.Join(home, "store.json"))
 	if err != nil {
 		info = nil

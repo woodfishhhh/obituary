@@ -41,3 +41,16 @@ func TestFitMemoryLimitAppliesAndSettles(t *testing.T) {
 		t.Fatalf("a small change must not touch the runtime: %d", got)
 	}
 }
+
+func TestFitMemoryLimitRespectsExplicitEnv(t *testing.T) {
+	old := debug.SetMemoryLimit(-1)
+	t.Cleanup(func() { debug.SetMemoryLimit(old); memoryLimit.Store(0) })
+	memoryLimit.Store(0)
+	debug.SetMemoryLimit(99 << 20)
+	t.Setenv("GOMEMLIMIT", "99MiB")
+
+	fitMemoryLimit(t.TempDir())
+	if got := debug.SetMemoryLimit(-1); got != 99<<20 {
+		t.Fatalf("explicit GOMEMLIMIT was overwritten: got %d", got)
+	}
+}

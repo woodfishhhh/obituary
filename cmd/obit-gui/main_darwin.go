@@ -53,8 +53,11 @@ func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, _ 
 			window = ctx
 			mu.Unlock()
 			go func() {
+				if ctx.Err() != nil {
+					return
+				}
 				home, err := userdirs.Data()
-				if err == nil {
+				if err == nil && ctx.Err() == nil {
 					err = app.Start(home)
 				}
 				if err != nil {

@@ -472,6 +472,43 @@ export interface RecoveryDiagnostics {
   error?: string;
 }
 
+export type MonthlyCategoryKey = "downloads" | "desktop" | "screenshots" | "temp" | "containers" | "other";
+
+export interface MonthlyCategory {
+  key: MonthlyCategoryKey | string;
+  count: number;
+  percent: number;
+}
+
+export interface MonthlyReview {
+  year: number;
+  month: number;
+  monthKey: string;
+  isEmpty: boolean;
+  trackedCount: number;
+  buriedCount: number;
+  purgedCount: number;
+  sparedCount: number;
+  resurrectedCount: number;
+  extendedCount: number;
+  freedBytes: number;
+  freedBytesEstimated?: boolean;
+  recoverableBytes: number;
+  lifetimeFreedBytes: number;
+  categories: MonthlyCategory[];
+  availableMonths: string[];
+  prevMonthKey?: string;
+  nextMonthKey?: string;
+}
+
+export interface MonthlyReviewState {
+  review: MonthlyReview;
+  reminderEnabled: boolean;
+  dismissedMonth?: string;
+  bannerMonthKey?: string;
+  shouldShowBanner: boolean;
+}
+
 export interface Api {
   Summary(): Promise<Summary>;
   Graveyard(q: { filter: string; limit: number; after: string }): Promise<GraveyardPage>;
@@ -547,6 +584,10 @@ export interface Api {
   DismissExplorerConflict?(dir: string): Promise<ExplorerDismissResult>;
   InitialPage?(): Promise<string>;
   UpdateNotifications?(next: NotificationSettings): Promise<NotificationSettings>;
+  MonthlyReview?(year: number, month: number): Promise<MonthlyReviewState>;
+  LatestMonthlyReview?(): Promise<MonthlyReviewState>;
+  DismissMonthlyBanner?(monthKey: string): Promise<MonthlyReviewState>;
+  SetMonthlyReminderEnabled?(enabled: boolean): Promise<MonthlyReviewState>;
 }
 
 export interface OnboardingState {

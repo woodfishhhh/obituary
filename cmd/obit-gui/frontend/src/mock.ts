@@ -1,6 +1,6 @@
 // An in-memory stand-in for the Go backend, used by `pnpm dev` and the
 // playground. Actions change its state, so a preview behaves like the app.
-import type { Api, AutoHandled, Burial, Candidate, Item, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SpaceRadarCategory, SpaceRadarCategorySummary, SpaceRadarItem, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
+import type { Api, AutoHandled, Burial, Candidate, Item, MonthlyReview, MonthlyReviewState, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SpaceRadarCategory, SpaceRadarCategorySummary, SpaceRadarItem, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
 
 export type Scenario = "normal" | "busy" | "empty";
 
@@ -183,6 +183,62 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     });
     return { ref, proposal: view(p), results };
   }
+
+  let monthlyReminderEnabled = true;
+  let monthlyDismissedMonth = "";
+  const nowDate = new Date();
+  const curMonthDate = new Date(nowDate.getFullYear(), nowDate.getMonth(), 1);
+  const prevMonthDate = new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1);
+  const fmtMonth = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const buildMockMonthly = (year: number, month: number): MonthlyReview => {
+    const key = `${year}-${String(month).padStart(2, "0")}`;
+    const prevKey = fmtMonth(new Date(year, month - 2, 1));
+    const nextDate = new Date(year, month, 1);
+    const nextKey = nextDate <= curMonthDate ? fmtMonth(nextDate) : "";
+    const curKey = fmtMonth(curMonthDate);
+    const lastKey = fmtMonth(prevMonthDate);
+    const availableMonths = [curKey, lastKey];
+    if (scenario === "empty" || (key !== lastKey && key !== curKey)) {
+      return {
+        year, month, monthKey: key, isEmpty: true,
+        trackedCount: 0, buriedCount: 0, purgedCount: 0, sparedCount: 0, resurrectedCount: 0, extendedCount: 0,
+        freedBytes: 0, recoverableBytes: 0, lifetimeFreedBytes: settings.lifetime?.purgedBytes ?? 0,
+        categories: [], availableMonths, prevMonthKey: prevKey, nextMonthKey: nextKey,
+      };
+    }
+    const isPrev = key === lastKey;
+    return {
+      year, month, monthKey: key, isEmpty: false,
+      trackedCount: isPrev ? 42 : 16,
+      buriedCount: isPrev ? 28 : 9,
+      purgedCount: isPrev ? 19 : 5,
+      sparedCount: isPrev ? 4 : 2,
+      resurrectedCount: isPrev ? 2 : 1,
+      extendedCount: isPrev ? 6 : 3,
+      freedBytes: isPrev ? 1_932_735_283 : 482_344_960,
+      recoverableBytes: isPrev ? 448_741_376 : diskBytes(),
+      lifetimeFreedBytes: settings.lifetime?.purgedBytes ?? 0,
+      categories: isPrev
+        ? [
+            { key: "downloads", count: 24, percent: 51 },
+            { key: "screenshots", count: 11, percent: 23 },
+            { key: "temp", count: 7, percent: 15 },
+            { key: "desktop", count: 5, percent: 11 },
+          ]
+        : [
+            { key: "downloads", count: 9, percent: 56 },
+            { key: "temp", count: 4, percent: 25 },
+            { key: "desktop", count: 3, percent: 19 },
+          ],
+      availableMonths, prevMonthKey: prevKey, nextMonthKey: nextKey,
+    };
+  };
+  const wrapMockMonthly = (review: MonthlyReview): MonthlyReviewState => {
+    const prev = buildMockMonthly(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1);
+    const bannerMonthKey = prev.isEmpty ? "" : prev.monthKey;
+    const shouldShowBanner = !prev.isEmpty && monthlyReminderEnabled && monthlyDismissedMonth !== prev.monthKey;
+    return { review, reminderEnabled: monthlyReminderEnabled, dismissedMonth: monthlyDismissedMonth, bannerMonthKey, shouldShowBanner };
+  };
 
   return {
     Summary: () => wait({
@@ -611,6 +667,24 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         categories,
         scannedRoots: includeTemp ? [DL, "C:\\Users\\me\\Desktop", "C:\\Users\\me\\Pictures\\Screenshots", "C:\\Users\\me\\AppData\\Local\\Temp"] : [DL, "C:\\Users\\me\\Desktop", "C:\\Users\\me\\Pictures\\Screenshots"],
       });
+    },
+    MonthlyReview: (year, month) => wait(wrapMockMonthly(buildMockMonthly(year, month))),
+    LatestMonthlyReview: () => {
+      const prev = buildMockMonthly(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1);
+      const rev = prev.isEmpty ? buildMockMonthly(curMonthDate.getFullYear(), curMonthDate.getMonth() + 1) : prev;
+      return wait(wrapMockMonthly(rev));
+    },
+    DismissMonthlyBanner: (monthKey) => {
+      monthlyDismissedMonth = monthKey || fmtMonth(prevMonthDate);
+      const prev = buildMockMonthly(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1);
+      const rev = prev.isEmpty ? buildMockMonthly(curMonthDate.getFullYear(), curMonthDate.getMonth() + 1) : prev;
+      return wait(wrapMockMonthly(rev));
+    },
+    SetMonthlyReminderEnabled: (enabled) => {
+      monthlyReminderEnabled = enabled;
+      const prev = buildMockMonthly(prevMonthDate.getFullYear(), prevMonthDate.getMonth() + 1);
+      const rev = prev.isEmpty ? buildMockMonthly(curMonthDate.getFullYear(), curMonthDate.getMonth() + 1) : prev;
+      return wait(wrapMockMonthly(rev));
     },
   };
 }

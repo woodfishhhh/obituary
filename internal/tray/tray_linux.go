@@ -63,6 +63,8 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 	defer app.SetNotifier(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	tuner := NewMemoryTuner()
+	tuner.ApplyDefaults()
 	changed := make(chan struct{}, 1)
 	r.Changed = func() {
 		select {
@@ -92,6 +94,7 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 				cancel()
 			}
 		}()
+		tuner.StartIdleLoop(ctx, defaultFreeOSInterval)
 		go func() { done <- r.Run(ctx); systray.Quit() }()
 		go m.run(ctx, changed, logger)
 	}, cancel)

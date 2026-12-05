@@ -22,11 +22,17 @@ import (
 
 func windowPath(path string) (string, error) { return winfs.Resolve(path) }
 
-func startTrayAsync() {
+func startTrayAsync(ctx context.Context) {
 	go func() {
+		if ctx.Err() != nil {
+			return
+		}
 		home, err := userdirs.Data()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "start tray:", err)
+			return
+		}
+		if ctx.Err() != nil {
 			return
 		}
 		if err := app.Start(home); err != nil {
@@ -63,7 +69,7 @@ func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, st
 			window = ctx
 			mu.Unlock()
 			if startTray {
-				startTrayAsync()
+				startTrayAsync(ctx)
 			}
 			app.ObserveUsage()
 		},

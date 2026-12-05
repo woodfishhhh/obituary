@@ -1,22 +1,122 @@
 // The paused, new-version and automatic-registration notices: small chips each shell puts in its own
 // top bar (or sidebar), so they never cover the page. Placement B in
 // docs/playground/notice-placement.html, chosen by the owner on 2026-11-14.
-import { ArrowUpCircle, Inbox, PauseCircle, X } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpCircle, BarChart3, Inbox, PauseCircle, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useApi } from "./api";
+import "./components/MonthlyReviewModal.css";
 import { useLoad } from "./hooks";
 import { t } from "./i18n";
+import { parseMonthKey } from "./monthly_review";
 import { skippedUpdate, skipUpdate } from "./prefs";
 import type { ShellProps } from "./shell";
+import type { MonthlyReviewState } from "./types";
 import { useToast } from "./ui";
+
+const MonthlyReviewModal = lazy(() => import("./components/MonthlyReviewModal"));
 
 export default function Notices({ page, setPage, summary: s, refresh }: Pick<ShellProps, "page" | "setPage" | "summary" | "refresh">) {
   return (
     <div className="notices">
       {s?.paused ? <PausedChip onResumed={refresh} /> : null}
       {s?.autoMode && (page === "upcoming" || page === "horizon") ? <AutoChip mode={s.autoMode} onView={() => setPage("settings")} /> : null}
+      <MonthlyChip />
       {page !== "settings" ? <UpdateChip onView={() => setPage("settings")} /> : null}
     </div>
+  );
+}
+
+// Pure-local monthly review entry: deferred past first paint so cold start
+// never contends with Summary/Upcoming. Shows at most one quiet inline chip
+// per month when the previous completed month has activity and reminders are
+// enabled, or a minimal icon button for on-demand inspection.
+function MonthlyChip() {
+  const api = useApi();
+  const [state, setState] = useState<MonthlyReviewState | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!api.LatestMonthlyReview) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      api.LatestMonthlyReview?.().then((res) => {
+        if (active) setState(res);
+      }, () => {});
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [api]);
+
+  const handleStateChange = useCallback((next: MonthlyReviewState) => {
+    setState(next);
+  }, []);
+
+  if (!api.LatestMonthlyReview) return null;
+
+  const bannerKey = state?.bannerMonthKey ?? "";
+  const bannerParsed = parseMonthKey(bannerKey);
+  const showBanner = Boolean(state?.shouldShowBanner && bannerParsed);
+
+  async function dismissBanner() {
+    if (!bannerKey || !api.DismissMonthlyBanner) return;
+    try {
+      const next = await api.DismissMonthlyBanner(bannerKey);
+      setState(next);
+    } catch {
+      // Quietly hide locally if persistence fails.
+      setState((prev) => (prev ? { ...prev, shouldShowBanner: false } : prev));
+    }
+  }
+
+  function openModal() {
+    setOpen(true);
+    if (showBanner && bannerKey && api.DismissMonthlyBanner) {
+      void api.DismissMonthlyBanner(bannerKey).then((next) => setState(next), () => {});
+    }
+  }
+
+  return (
+    <>
+      {showBanner && bannerParsed ? (
+        <span className="notice-chip monthly" role="status" title={t("monthly.bannerTitle", bannerKey)}>
+          <BarChart3 className="notice-icon" aria-hidden />
+          <button type="button" className="notice-act" onClick={openModal}>
+            {t("monthly.bannerChip", bannerParsed.month)}
+          </button>
+          <button
+            type="button"
+            className="notice-x"
+            aria-label={t("monthly.bannerDismiss")}
+            title={t("monthly.bannerDismiss")}
+            onClick={() => void dismissBanner()}
+          >
+            <X aria-hidden />
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="notice-chip monthly-trigger"
+          aria-label={t("monthly.openBtn")}
+          title={t("monthly.openBtn")}
+          onClick={openModal}
+        >
+          <BarChart3 className="notice-icon" aria-hidden />
+        </button>
+      )}
+      {open ? (
+        <Suspense fallback={null}>
+          <MonthlyReviewModal
+            open={open}
+            onOpenChange={setOpen}
+            initialState={state}
+            onStateChange={handleStateChange}
+          />
+        </Suspense>
+      ) : null}
+    </>
   );
 }
 
