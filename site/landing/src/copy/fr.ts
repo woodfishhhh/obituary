@@ -6,7 +6,7 @@ import type { Strings } from "./types";
 export const fr: Strings = {
   meta: {
     title: "FileTomb — Donnez une date d’expiration à vos fichiers temporaires",
-    description: "FileTomb — donnez une date d’expiration à vos fichiers temporaires. Installeurs, captures et brouillons vont au cimetière à l’échéance et se restaurent en un clic pendant 7 jours. Gratuit, open source, 100 % local, avec 30+ agents IA.",
+    description: "FileTomb — donnez une date d’expiration à vos fichiers temporaires. Détecte WeChat, QQ, captures vidéo et téléchargements avec listes blanches et filtres de taille, Radar d’espace en lecture seule et Bilan mensuel local, restaurables en un clic pendant 7 jours.",
     ogDescription: "Donnez une date d’expiration à vos fichiers temporaires : au cimetière à l’échéance, restaurables en un clic pendant 7 jours. Gratuit et local.",
     noscript: "FileTomb — donnez une date d’expiration aux fichiers temporaires : enterrés au cimetière à l’échéance, restaurables pendant sept jours. Windows, macOS et Linux.",
     noscriptDocs: "Lire la documentation",
@@ -101,23 +101,23 @@ export const fr: Strings = {
         ],
       },
       folders: {
-        title: "Expiration auto sur Téléchargements, Bureau et Captures",
-        line: "Planifiez le nettoyage de Téléchargements, Bureau et Captures tout en protégeant automatiquement les raccourcis du Bureau (.lnk / .url). Épargnez vos fichiers clés en un clic et validez la liste avant le premier nettoyage.",
+        title: "Dossiers d’apps détectés, listes blanches et filtres de taille",
+        line: "Outre Téléchargements, Bureau et Captures, détecte en lecture seule les dossiers de réception (WeChat, QQ, captures vidéo, Telegram, Feishu — bases de discussion exclues) en un clic. Protégez documents et gros fichiers par extension et taille ; tout élargissement demande confirmation.",
         rules: [
           { name: "Téléchargements", ttl: "30 j auto" },
           { name: "Bureau", ttl: "14 j auto" },
-          { name: "Captures", ttl: "14 j auto" },
+          { name: "WeChat / Captures", ttl: "30 j auto" },
         ],
         importantFile: "Contrat_Signe_Final.pdf",
         sparedState: "Épargné · conservé définitivement",
         pendingState: "Prévu au cimetière dans 28 j",
         sparedBtn: "Épargné",
         spareBtn: "Épargner",
-        confirmNotice: "Raccourcis du Bureau (.lnk / .url) protégés ; accord requis au premier nettoyage",
+        confirmNotice: "Listes blanches et filtres de taille ; raccourcis protégés, bases de chat intactes",
       },
       graveyard: {
-        title: "7 jours au cimetière et rappels discrets",
-        line: "Rappels silencieux avec un discret badge dans la barre système, sans pop-up. Les fichiers expirés attendent 7 jours et reviennent en un clic sans écraser les nouveaux fichiers.",
+        title: "Radar d’espace en lecture seule et 7 jours au cimetière",
+        line: "Lancez le Radar d’espace en lecture seule sur les gros fichiers, anciens installeurs et éléments %TEMP% inactifs depuis 7 jours pour fixer 7 jours de délai ou enterrer en un clic, restaurables intacts pendant 7 jours.",
         sampleFile: "capture_reunion.png",
         buriedTag: "Cimetière · 6 j rest.",
         restoredTag: "Remis à sa place",
@@ -213,7 +213,7 @@ export const fr: Strings = {
     lookLabel: "Aspect",
     pageLabel: "Page",
     notes: {
-      calendar: "Une colonne par jour : déposez directement des fichiers ou dossiers pour fixer leur durée de vie, cherchez et filtrez, glissez vers un jour ultérieur ou sélectionnez une journée entière. Jauge d’espace réel libéré, carte locale anonymisée et interface complète en EN / zh-CN / zh-TW / JA.",
+      calendar: "Une colonne par jour : déposez fichiers ou dossiers pour fixer leur durée de vie, cherchez, filtrez ou sélectionnez une journée entière. Inclut le Radar d’espace en lecture seule (avec contrôle optionnel de %TEMP% inactif 7 jours), le Bilan mensuel anonymisé sans réseau (export SVG/PNG, rappel désactivable), un démarrage plus rapide et une barre système plus légère.",
       palette: "Une ligne de saisie, tout au clavier : cherchez et filtrez un fichier, puis Entrée pour ressusciter, prolonger ou épargner.",
     } as Record<LookId, string>,
     pageNotes: {
@@ -238,7 +238,7 @@ export const fr: Strings = {
     promises: [
       { title: "Les fichiers suivis par Git sont laissés tranquilles", line: "FileTomb n’enregistre jamais de lui-même un fichier suivi par Git ; un dossier contenant un seul fichier suivi est ignoré en entier." },
       { title: "Restaurable pendant sept jours", line: "Ce qui est enterré est conservé 7 jours par défaut et revient tel quel via la fenêtre ou obit resurrect (hors mode corbeille)." },
-      { title: "Vous décidez de ce qui entre", line: "Rien n’entre en silence : seulement vos clics droits, vos règles de dossier ou vos agents — avec validation avant le premier nettoyage." },
+      { title: "Vous décidez de ce qui entre", line: "Rien n’entre en silence : seulement vos clics droits, vos règles de dossier avec filtres d’extension et de taille (bases de discussion exclues) ou vos agents — avec confirmation avant le premier nettoyage ou tout élargissement." },
     ],
   },
   agents: {

@@ -5,7 +5,7 @@ import type { Strings } from "./types";
 export const en: Strings = {
   meta: {
     title: "FileTomb — Give temporary files an expiry date",
-    description: "FileTomb — give temporary files an expiry date. Installers, screenshots and scratch docs move to the graveyard when due, restorable for 7 days in one click. Free, open source, local-only, with 30+ AI agent integrations and a delete guard.",
+    description: "FileTomb — give temporary files an expiry date. Auto-detects WeChat, QQ, screen capture and download folders with extension whitelists and size filters, read-only Space Radar checkups, and pure-local redacted Monthly Reviews — with 7-day one-click restore, 30+ AI agents, and a delete guard.",
     ogDescription: "Give temporary files an expiry date: auto-buried when due, restorable for 7 days in one click. Free, open source, 100% local.",
     noscript: "FileTomb — give temporary files an expiry date: auto-buried in a graveyard when due, restorable for seven days. Works on Windows, macOS and Linux.",
     noscriptDocs: "Read the docs",
@@ -100,23 +100,23 @@ export const en: Strings = {
         ],
       },
       folders: {
-        title: "Auto-expiry for Downloads, Desktop & Screenshots",
-        line: "Set folder rules for Downloads, Desktop and Screenshots while Desktop shortcuts (.lnk / .url) stay protected automatically. Spare key files in one click and review a clear list before the first auto-cleanup runs.",
+        title: "Detected app folders, whitelists & size filters",
+        line: "Beyond Downloads, Desktop and Screenshots, detect high-churn receive folders (WeChat, QQ, screen captures, Telegram, Feishu — strictly excluding chat databases) for one-click rules. Protect documents and large files with extension and size filters; widening scope asks first.",
         rules: [
           { name: "Downloads", ttl: "30d auto" },
           { name: "Desktop", ttl: "14d auto" },
-          { name: "Screenshots", ttl: "14d auto" },
+          { name: "WeChat / Captures", ttl: "30d auto" },
         ],
         importantFile: "Signed_Contract_Final.pdf",
         sparedState: "Spared · kept permanently",
         pendingState: "Scheduled for burial in 28d",
         sparedBtn: "Spared",
         spareBtn: "Spare",
-        confirmNotice: "Desktop shortcuts (.lnk / .url) stay protected; first cleanup asks first",
+        confirmNotice: "Extension whitelist & size filters; shortcuts protected, chat databases untouched",
       },
       graveyard: {
-        title: "7-day graveyard undo & quiet reminders",
-        line: "Quiet, low-interruption reminders with a subtle tray badge instead of noisy popups. Expired files wait 7 days on the same drive and restore in one click without overwriting newer files.",
+        title: "Read-only Space Radar & 7-day graveyard undo",
+        line: "Run the read-only Space Radar checkup on large files, stale installers, and opt-in 7-day stale %TEMP% items to set a 7-day lifespan or bury in one click. Quiet reminders stay out of your way, and buried files restore untouched for 7 days.",
         sampleFile: "whiteboard_draft.png",
         buriedTag: "In graveyard · 6d left",
         restoredTag: "Restored in place",
@@ -212,7 +212,7 @@ export const en: Strings = {
     lookLabel: "Look",
     pageLabel: "Page",
     notes: {
-      calendar: "A column per day: drop files or folders straight in to set a lifespan, search and filter, drag cards to a later day to extend, or click a day header for batch actions. Includes a real space-freed progress bar, a pure-local redacted Space Freed card, and full EN / zh-CN / zh-TW / ja UI.",
+      calendar: "A column per day: drop files or folders in to set a lifespan, search and filter, drag to extend, or select a day for batch actions. Includes the read-only Space Radar checkup (with opt-in 7-day stale %TEMP% scan), a zero-network redacted Monthly Review (SVG/PNG export, muteable reminder), faster cold start, and lighter idle tray memory.",
       palette: "One line of input, all from the keyboard: search and filter files, press Enter to resurrect, extend or spare.",
     },
     pageNotes: {
@@ -237,7 +237,7 @@ export const en: Strings = {
     promises: [
       { title: "Git-tracked files are left alone", line: "FileTomb never registers a file Git tracks on its own; a folder holding one tracked file is skipped whole." },
       { title: "Restorable for seven days", line: "Buried things are kept 7 days by default and put back as they were via the window or obit resurrect (unless you chose recycle mode)." },
-      { title: "You decide what goes in", line: "Nothing goes in silently: only what you right-click, set a folder rule for, or let your agent register — with first-run approval." },
+      { title: "You decide what goes in", line: "Nothing goes in silently: only what you right-click, set a folder rule for (with extension/size filters and chat databases strictly excluded), or let your agent register — confirming before first cleanup or rule widening." },
     ],
   },
   agents: {

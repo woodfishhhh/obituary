@@ -6,7 +6,7 @@ import type { Strings } from "./types";
 export const de: Strings = {
   meta: {
     title: "FileTomb — Gib temporären Dateien ein Ablaufdatum",
-    description: "FileTomb — gib temporären Dateien ein Ablaufdatum. Installer, Screenshots und Entwürfe wandern beim Ablauf automatisch auf den Friedhof und lassen sich 7 Tage lang per Klick wiederherstellen. Kostenlos, Open Source, 100 % lokal.",
+    description: "FileTomb — gib temporären Dateien ein Ablaufdatum. Erkennt WeChat-, QQ-, Aufnahme- und Download-Ordner mit Endungs-Whitelist und Größenfiltern, schreibgeschütztem Speicher-Radar und lokalem Monatsrückblick — 7 Tage per Klick wiederherstellbar.",
     ogDescription: "Gib temporären Dateien ein Ablaufdatum: beim Ablauf auf den Friedhof, 7 Tage lang per Klick wiederherstellbar. Kostenlos und lokal.",
     noscript: "FileTomb — gib temporären Dateien ein Ablaufdatum: beim Ablauf auf dem Friedhof, sieben Tage lang wiederherstellbar. Windows, macOS und Linux.",
     noscriptDocs: "Dokumentation lesen",
@@ -101,23 +101,23 @@ export const de: Strings = {
         ],
       },
       folders: {
-        title: "Auto-Ablauf für Downloads, Desktop & Screenshots",
-        line: "Lege Regeln für Downloads, Desktop und Screenshots fest – Desktop-Verknüpfungen (.lnk / .url) bleiben automatisch geschützt. Schone wichtige Dateien per Klick und prüfe die Liste vor der ersten Reinigung.",
+        title: "Erkannte App-Ordner, Whitelist & Größenfilter",
+        line: "Neben Downloads, Desktop und Screenshots erkennt FileTomb schreibgeschützt Empfangsordner (WeChat, QQ, Aufnahmen, Telegram, Feishu — ohne Chat-Datenbanken) per Klick. Endungs- und Größenfilter schützen wichtige Dokumente und große Dateien; Ausweitungen fragen vorher nach.",
         rules: [
           { name: "Downloads", ttl: "30 T. auto" },
           { name: "Desktop", ttl: "14 T. auto" },
-          { name: "Screenshots", ttl: "14 T. auto" },
+          { name: "WeChat / Aufnahmen", ttl: "30 T. auto" },
         ],
         importantFile: "Vertrag_Unterschrieben.pdf",
         sparedState: "Geschont · bleibt dauerhaft erhalten",
         pendingState: "Geplant für den Friedhof in 28 T.",
         sparedBtn: "Geschont",
         spareBtn: "Schonen",
-        confirmNotice: "Desktop-Verknüpfungen (.lnk / .url) geschützt; erste Reinigung fragt nach",
+        confirmNotice: "Endungs-Whitelist & Größenfilter; Verknüpfungen geschützt, Chat-DBs unberührt",
       },
       graveyard: {
-        title: "7 Tage Friedhof-Puffer & leise Hinweise",
-        line: "Stille, unaufdringliche Hinweise mit dezentem Tray-Badge statt störender Pop-ups. Abgelaufene Dateien warten 7 Tage und kehren per Klick zurück, ohne neuere Dateien zu überschreiben.",
+        title: "Schreibgeschützter Speicher-Radar & 7-Tage-Friedhof",
+        line: "Prüfe mit dem schreibgeschützten Speicher-Radar große Dateien, alte Installer und optional 7 Tage ungenutzte %TEMP%-Einträge — per Klick 7 Tage Lebensdauer geben oder auf den 7-Tage-Friedhof verschieben, ohne neuere Dateien zu überschreiben.",
         sampleFile: "whiteboard_entwurf.png",
         buriedTag: "Friedhof · 6 T. übrig",
         restoredTag: "Wieder am alten Platz",
@@ -213,7 +213,7 @@ export const de: Strings = {
     lookLabel: "Ansicht",
     pageLabel: "Seite",
     notes: {
-      calendar: "Eine Spalte pro Tag: Dateien oder Ordner direkt hineinziehen für eine Lebensdauer, suchen und filtern, auf spätere Tage ziehen oder ganze Tage per Klick auswählen. Mit echter Speicher-Fortschrittsleiste, lokaler anonymisierter Statistik-Karte und voller Oberfläche auf EN / zh-CN / zh-TW / JA.",
+      calendar: "Eine Spalte pro Tag: Dateien oder Ordner direkt hineinziehen für eine Lebensdauer, suchen, filtern oder ganze Tage auswählen. Mit schreibgeschütztem Speicher-Radar (inkl. optionalem 7-Tage-%TEMP%-Check), netzwerkfreiem anonymisiertem Monatsrückblick (SVG/PNG-Export, stummschaltbar), schnellerem Kaltstart und leichterem Tray-Speicher.",
       palette: "Eine Eingabezeile, alles per Tastatur: Dateien suchen und filtern, mit Enter wiederbeleben, verlängern oder schonen.",
     } as Record<LookId, string>,
     pageNotes: {
@@ -238,7 +238,7 @@ export const de: Strings = {
     promises: [
       { title: "Von Git verfolgte Dateien bleiben unberührt", line: "FileTomb registriert nie von selbst eine Datei, die Git verfolgt; ein Ordner mit einer einzigen verfolgten Datei wird ganz übersprungen." },
       { title: "Sieben Tage lang wiederherstellbar", line: "Begrabenes wird standardmäßig 7 Tage aufbewahrt und kommt über Fenster oder obit resurrect unverändert zurück (außer im Papierkorb-Modus)." },
-      { title: "Du entscheidest, was hineinkommt", line: "Nichts landet stillschweigend darin: nur Rechtsklicks, deine Ordnerregeln oder dein Agent – mit Freigabe vor dem ersten Aufräumen." },
+      { title: "Du entscheidest, was hineinkommt", line: "Nichts landet stillschweigend darin: nur Rechtsklicks, deine Ordnerregeln mit Endungs- und Größenfiltern (Chat-Datenbanken strikt ausgeschlossen) oder dein Agent – mit Bestätigung vor der ersten Reinigung oder jeder Ausweitung." },
     ],
   },
   agents: {

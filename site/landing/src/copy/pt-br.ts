@@ -6,7 +6,7 @@ import type { Strings } from "./types";
 export const ptBR: Strings = {
   meta: {
     title: "FileTomb — Dê prazo de validade aos arquivos temporários",
-    description: "FileTomb — dê prazo de validade aos arquivos temporários. Instaladores, capturas e rascunhos vão para o cemitério ao vencer e voltam em um clique por 7 dias. Grátis, código aberto, 100% local e compatível com 30+ agentes de IA.",
+    description: "FileTomb — dê prazo de validade aos arquivos temporários. Detecta pastas do WeChat, QQ, gravações e downloads com listas de permissão e filtros de tamanho, Radar de Espaço somente leitura e Resumo Mensal local, com 7 dias para restaurar em um clique.",
     ogDescription: "Dê prazo de validade aos arquivos temporários: ao cemitério ao vencer, restauráveis em um clique por 7 dias. Grátis e local.",
     noscript: "FileTomb — dê prazo de validade a arquivos temporários: enterrados no cemitério ao vencer e restauráveis por sete dias. Windows, macOS e Linux.",
     noscriptDocs: "Ler a documentação",
@@ -101,23 +101,23 @@ export const ptBR: Strings = {
         ],
       },
       folders: {
-        title: "Validade automática em Downloads, Área de Trabalho e Capturas",
-        line: "Defina regras para Downloads, Área de Trabalho e Capturas enquanto atalhos (.lnk / .url) ficam protegidos automaticamente. Poupe arquivos importantes em um clique e revise a lista antes da primeira limpeza.",
+        title: "Pastas de apps detectadas, listas de permissão e filtros de tamanho",
+        line: "Além de Downloads, Área de Trabalho e Capturas, detecta em somente leitura pastas de recebimento (WeChat, QQ, gravações, Telegram, Feishu — excluindo bancos de chat) em um clique. Proteja documentos e arquivos grandes por extensão e tamanho; ampliar o alcance pede confirmação.",
         rules: [
           { name: "Downloads", ttl: "30 d auto" },
           { name: "Desktop", ttl: "14 d auto" },
-          { name: "Capturas", ttl: "14 d auto" },
+          { name: "WeChat / Capturas", ttl: "30 d auto" },
         ],
         importantFile: "Contrato_Assinado.pdf",
         sparedState: "Poupado · mantido para sempre",
         pendingState: "Previsto para o cemitério em 28 d",
         sparedBtn: "Poupado",
         spareBtn: "Poupar",
-        confirmNotice: "Atalhos (.lnk / .url) protegidos; primeira limpeza pede sua aprovação",
+        confirmNotice: "Listas de permissão e filtros de tamanho; atalhos protegidos, bancos de chat intactos",
       },
       graveyard: {
-        title: "7 dias no cemitério e lembretes discretos",
-        line: "Lembretes silenciosos com um selo discreto na bandeja, sem pop-ups interrompendo seu trabalho. Arquivos vencidos esperam 7 dias e voltam em um clique sem sobrescrever arquivos novos.",
+        title: "Radar de Espaço somente leitura e 7 dias no cemitério",
+        line: "Use o Radar de Espaço somente leitura em arquivos grandes, instaladores antigos e itens %TEMP% parados há 7 dias para definir 7 dias de prazo ou enterrar em um clique, restauráveis intactos por 7 dias.",
         sampleFile: "captura_reuniao.png",
         buriedTag: "Cemitério · 6 d rest.",
         restoredTag: "Restaurado no lugar",
@@ -213,7 +213,7 @@ export const ptBR: Strings = {
     lookLabel: "Visual",
     pageLabel: "Página",
     notes: {
-      calendar: "Uma coluna por dia: solte arquivos ou pastas direto na janela para definir a vida útil, pesquise e filtre, arraste para outro dia ou selecione um dia inteiro. Traz barra de espaço real liberado, cartão local anonimizado e interface completa em EN / zh-CN / zh-TW / JA.",
+      calendar: "Uma coluna por dia: solte arquivos ou pastas para definir a vida útil, pesquise, filtre ou selecione um dia inteiro. Traz Radar de Espaço somente leitura (com checagem opcional de %TEMP% parado há 7 dias), Resumo Mensal anonimizado sem rede (exportação SVG/PNG, lembrete silenciável), inicialização mais rápida e bandeja mais leve.",
       palette: "Uma linha de entrada, tudo pelo teclado: pesquise e filtre arquivos, aperte Enter para ressuscitar, prolongar ou poupar.",
     } as Record<LookId, string>,
     pageNotes: {
@@ -238,7 +238,7 @@ export const ptBR: Strings = {
     promises: [
       { title: "Arquivos rastreados pelo Git ficam em paz", line: "O FileTomb nunca registra por conta própria um arquivo que o Git rastreia; uma pasta com um único arquivo rastreado é ignorada inteira." },
       { title: "Restaurável por sete dias", line: "O que é enterrado fica 7 dias por padrão e volta como estava pela janela ou via obit resurrect (exceto no modo lixeira)." },
-      { title: "Você decide o que entra", line: "Nada entra escondido: só o que você marca no botão direito, por regra de pasta ou pelo agente — com aprovação antes da primeira limpeza." },
+      { title: "Você decide o que entra", line: "Nada entra escondido: só o que você marca no botão direito, por regra de pasta com filtros de extensão e tamanho (bancos de chat excluídos) ou pelo agente — com confirmação antes da primeira limpeza ou ao ampliar regras." },
     ],
   },
   agents: {

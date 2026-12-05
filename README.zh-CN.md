@@ -40,16 +40,16 @@
   </picture>
 </p>
 
-文件墓碑（FileTomb）给文件和文件夹设一个保质期。右键选中安装包或截图、直接拖进小窗口，或者给下载、桌面、截图文件夹定好自动清理周期：到期后文件先挪进同一块盘上的本地墓地留足 7 天，期间随时一键原样找回，绝不覆盖同名新文件。在桌面体验之下，它同样是面向开发者与 30+ AI Agent 的开源命令行工具 `obit`，提供寿命追踪、删除护栏与容器清理。内部怎么运作见 [docs/architecture.md](docs/architecture.md)。
+文件墓碑（FileTomb）给文件和文件夹设一个保质期。右键选中安装包或截图、直接拖进小窗口、用只读空间雷达体检，或者给下载、桌面、截图与自动识别的高频应用接收目录（微信、QQ、录屏、Telegram、飞书）定好带白名单和体积筛选的自动清理规则：到期后文件先挪进同一块盘上的本地墓地留足 7 天，期间随时一键原样找回，绝不覆盖同名新文件。在桌面体验之下，它同样是面向开发者与 30+ AI Agent 的开源命令行工具 `obit`，提供寿命追踪、删除护栏与容器清理。内部怎么运作见 [docs/architecture.md](docs/architecture.md)。
 
 ## 日常文件整理
 
 - **右键 1 秒设保质期，重要文件一键「饶命」**：在 Windows 资源管理器（Windows 11 开启开发者模式时免管理员权限直接显示一级顶层「文件墓碑」菜单，未开时自动降级经典菜单）、macOS Finder「快速操作」或 Linux Nautilus / Dolphin 中右键文件或文件夹（支持多选），选 1 天、7 天、30 天、立即下葬，或直接点「饶命」永久保留。已登记文件在资源管理器、Finder 和 Dolphin 中显示下葬日期标签，不改真实文件名。
-- **下载、桌面、截图自动设保质期**：首次启动 30 秒引导或设置页即可开启常用文件夹保质期规则，让临时下载包、桌面杂物和截图按期自动整理。首次自动清理前先列清单等你确认，到期子文件夹也会等你点头后再下葬。
-- **拖拽进小窗口，温和低打扰提醒**：直接把文件或文件夹拖进小窗口设寿命；支持搜索与筛选、日历按天多选批量操作、拖拽续命，以及只统计脱敏汇总数据的空间释放战绩卡。提醒克制低打扰，不弹窗打断工作。支持简体中文、繁體中文、English 与日本語，提供八种外观。
+- **高频应用接收目录识别 + 白名单与体积筛选**：除下载、桌面、截图外，支持只读识别微信（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、系统录屏（`Captures`）、Telegram Desktop 与飞书等高频接收目录并一键托管（硬排除所有聊天数据库与配置）。支持按扩展名白名单/限定类型与文件大小筛选（命令行 `obit watch --ignore-ext / --only-ext / --min-size / --max-size`，按字段局部合并、传 `0` 或 `""` 定向清空；小窗口提供常用文档保护、仅清安装包/压缩包、跳过 >500 MB 等快捷预设）。首次自动清理或放宽清理范围前都会先请你确认，到期子文件夹（含微信按月目录）也等你点头后再下葬。
+- **空间雷达只读体检、小窗口拖拽与纯本地月度回顾**：内置严格只读、限流扫描的**空间雷达**（默认体检下载、桌面、截图的大文件与老旧安装包，尊重已批准策略白名单，可选体检 `%TEMP%` 7 天未占用陈旧项），支持一键设 7 天保质期或移入 7 天可复活墓地；小窗口支持拖拽设寿命、搜索筛选、日历按天多选批量操作，以及零联网的纯本地脱敏**月度整理回顾**（导出 SVG/PNG 战绩卡或复制纯文本，绝不泄露文件名与路径）。提醒克制可静音，支持简体中文、繁體中文、English 与日本語，提供八种外观。
 - **先下葬、再火化，默认留 7 天后悔药**：到期文件先移入同一块盘上的墓地保留 7 天，小窗口、托盘或 `obit resurrect` 一键原样放回，绝不覆盖同名新文件。可在设置或通过 `obit config --max-size` 可选配置 `[graveyard] max_size` 墓地容量上限：超限时按最早下葬顺序自动火化最旧墓地，单个超限条目安全留在原处等你决定。
 - **认文件，不认文件名**：每条记录存着卷序列号和 128 位文件 ID，文件改名或移动了照样找得到；原路径上换成了别的文件，就不碰它。
-- **安静常驻、纯本地运行**：安静待在系统托盘（Windows 双击、Linux KDE 单击 Activate 打开小窗口，右键可复活最近下葬或暂停清理），所有文件与记录均留在本地。
+- **轻快冷启动、低占托盘、纯本地运行**：老用户冷启动更快，常驻托盘在空闲时温和控制内存占用（100% 尊重显式 `GOGC` / `GOMEMLIMIT`）。安静待在系统托盘（Windows 双击、Linux KDE 单击 Activate 打开小窗口，右键可复活最近下葬或暂停清理），所有文件与记录均留在本地。
 
 ## 开发者与 AI Agent 专区
 
@@ -114,6 +114,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
+obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--only-ext / --min-size; 0 or "" clears a field)
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)

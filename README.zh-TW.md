@@ -39,16 +39,16 @@
   </picture>
 </p>
 
-文件墓碑（FileTomb）替檔案和資料夾設定保存期限。在檔案總管右鍵安裝檔或截圖、直接拖曳進小視窗，或為「下載」「桌面」「螢幕擷取畫面」資料夾開啟自動清理週期：時間到了就先移入同一磁碟的本機墓地保留 7 天，期間隨時一鍵還原原處，絕不覆蓋同名新檔。桌面體驗底下同時是開源命令列工具 `obit`，為開發者與 30+ AI Agent 提供壽命管理、刪除護欄與容器清理。內部運作方式見 [docs/architecture.md](docs/architecture.md)（中文）。
+文件墓碑（FileTomb）替檔案和資料夾設定保存期限。在檔案總管右鍵安裝檔或截圖、直接拖曳進小視窗、用唯讀空間雷達健檢，或為「下載」「桌面」「螢幕擷取畫面」與自動偵測的高頻應用接收資料夾（微信、QQ、螢幕錄影、Telegram、飛書）設定帶白名單與體積篩選的自動清理規則：時間到了就先移入同一磁碟的本機墓地保留 7 天，期間隨時一鍵還原原處，絕不覆蓋同名新檔。桌面體驗底下同時是開源命令列工具 `obit`，為開發者與 30+ AI Agent 提供壽命管理、刪除護欄與容器清理。內部運作方式見 [docs/architecture.md](docs/architecture.md)（中文）。
 
 ## 日常檔案整理
 
 - **右鍵 1 秒設保存期限，重要檔案一鍵「饒命」**：在 Windows 檔案總管（Windows 11 開啟開發人員模式時免系統管理員權限顯示一級頂層「文件墓碑」選單，未開則自動降級經典選單）、macOS Finder「快速動作」或 Linux Nautilus / Dolphin 右鍵檔案或資料夾（支援多選），選 1 天、7 天、30 天、立即下葬，或直接點「饒命」永久保留。已登記檔案會在檔案總管、Finder 與 Dolphin 顯示下葬日期標籤，不改動實際檔名。
-- **下載、桌面、截圖自動設壽命**：透過首次啟動的 30 秒引導或設定頁，替常用資料夾開啟自動清理規則。首次自動清理前會先列出清單等你確認，到期的子資料夾也等你核准才下葬。
-- **拖曳進小視窗，溫和低打擾提醒**：直接將檔案或資料夾拖入小視窗設定壽命；支援搜尋與篩選、月曆按日多選批次操作、拖曳延長期限，以及純本機脫敏的空間釋放戰績卡。提醒溫和克制、不打斷工作。支援繁體中文、简体中文、English 與日本語，內建八種外觀。
+- **高頻應用接收資料夾偵測 + 白名單與體積篩選**：除了下載、桌面與截圖，支援唯讀偵測微信（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、系統錄影（`Captures`）、Telegram Desktop 與飛書等高頻接收目錄並一鍵託管（嚴格排除所有聊天資料庫與設定）。支援副檔名白名單／限定類型與檔案大小篩選（命令列 `obit watch --ignore-ext / --only-ext / --min-size / --max-size`，支援按欄位局部合併、傳入 `0` 或 `""` 定向清空；小視窗內建常用文件保護、僅清安裝包／壓縮檔、略過 >500 MB 等快捷預設）。首次自動清理或放寬規則前均須你確認，到期子資料夾（含微信按月資料夾）也等你核准才下葬。
+- **空間雷達唯讀健檢、小視窗拖曳與純本機月度回顧**：內建嚴格唯讀、限流掃描的**空間雷達**（預設健檢下載、桌面、截圖的大型檔案與舊安裝包，遵循已核准策略白名單，可選健檢 `%TEMP%` 7 天未佔用陳舊項目），一鍵設 7 天保存期限或移入 7 天可復活墓地；小視窗支援拖曳設壽命、搜尋篩選、月曆按日多選批次操作，以及零聯網的純本機去識別**月度整理回顧**（匯出 SVG/PNG 戰績卡或複製純文字，絕不外洩檔名與路徑）。提醒溫和可靜音，支援繁體中文、簡體中文、English 與日本語，內建八種外觀。
 - **先下葬、再永久刪除，預設留 7 天後悔藥**：到期檔案先移到同一磁碟上的墓地保留 7 天，小視窗、系統匣或 `obit resurrect` 一鍵原樣放回，絕不覆蓋已有檔案。可透過設定或 `obit config --max-size` 設定 `[graveyard] max_size` 容量上限：超限時依最早下葬順序自動清理最舊墓地，單個超限項目則安全留在原處等你決定。
 - **依檔案身分追蹤，而不是檔名**：每筆記錄都保存磁碟區序號和 128 位元檔案 ID，檔案改名或搬移後仍找得到；原路徑換成別的檔案時不會誤碰。
-- **安靜常駐、純本機保存**：安靜待在系統匣（Windows 連按兩下、Linux KDE 單擊 Activate 開啟小視窗，右鍵可復活最近下葬或暫停清理），檔案全程留在本機。
+- **輕快冷啟動、低佔系統匣、純本機保存**：舊使用者冷啟動更快，常駐系統匣於閒置時溫和控制記憶體佔用（100% 尊重顯式 `GOGC` / `GOMEMLIMIT`）。安靜待在系統匣（Windows 連按兩下、Linux KDE 單擊 Activate 開啟小視窗，右鍵可復活最近下葬或暫停清理），檔案全程留在本機。
 
 ## 開發者與 AI Agent 專區
 
@@ -98,7 +98,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 
 ## 切換語言
 
-文件墓碑支援 English（`en`）、简体中文（`zh-CN`）、繁體中文（`zh-TW`）與日本語（`ja`），命令列、系統匣、小視窗與檔案管理員選單共用一個語言設定。
+文件墓碑支援 English（`en`）、簡體中文（`zh-CN`）、繁體中文（`zh-TW`）與日本語（`ja`），命令列、系統匣、小視窗與檔案管理員選單共用一個語言設定。
 
 - 臨時切換：執行命令前設定 `OBIT_LANG=en`、`OBIT_LANG=zh-CN`、`OBIT_LANG=zh-TW` 或 `OBIT_LANG=ja`。
 - 儲存設定：執行 `obit config --language en` / `zh-CN` / `zh-TW` / `ja` / `auto`，或直接在設定頁切換。
@@ -113,6 +113,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
+obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--only-ext / --min-size; 0 or "" clears a field)
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)
