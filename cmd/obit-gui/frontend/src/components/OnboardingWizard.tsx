@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { errorText, listSuggestedFolders, onboardingApi, useApi } from "../api";
 import { bytes, lifespanText } from "../format";
 import { t } from "../i18n";
-import type { OnboardingState, SuggestedFolder } from "../types";
+import type { OnboardingState, Settings, SuggestedFolder } from "../types";
 import { Button, useToast } from "../ui";
 import { suggestedAge, suggestedAppTitle, suggestedSafeNote, isPathInsideDir } from "./SuggestedFoldersCard";
 
@@ -148,7 +148,36 @@ export default function OnboardingWizard({
       toast(t("onb.menu.enabledToast"));
       if (onb) {
         const fresh = await onb.Status();
-        setState(fresh);
+        if (fresh.shouldShow) {
+          setState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  contextMenuSupported: fresh.contextMenuSupported,
+                  contextMenuInstalled: fresh.contextMenuInstalled,
+                  contextMenuMode: fresh.contextMenuMode,
+                  isWindows11: fresh.isWindows11,
+                  developerMode: fresh.developerMode,
+                  shellExtPresent: fresh.shellExtPresent,
+                }
+              : fresh,
+          );
+        } else if (api.Settings) {
+          const settings: Settings = await api.Settings();
+          setState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  contextMenuSupported: settings.capabilities?.contextMenu ?? prev.contextMenuSupported,
+                  contextMenuInstalled: settings.contextMenuInstalled,
+                  contextMenuMode: settings.contextMenuMode ?? prev.contextMenuMode,
+                  isWindows11: settings.isWindows11 ?? prev.isWindows11,
+                  developerMode: settings.developerMode ?? prev.developerMode,
+                  shellExtPresent: settings.shellExtPresent ?? prev.shellExtPresent,
+                }
+              : prev,
+          );
+        }
       }
     } catch (error) {
       toast(errorText(error), "error");

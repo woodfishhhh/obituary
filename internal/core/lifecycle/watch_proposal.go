@@ -61,6 +61,7 @@ func (s *Service) proposeWatchBurial(out Outcome, dryRun bool) Outcome {
 
 func (s *Service) watchBurialProposal(st *State, it Item, path string) (Proposal, error) {
 	r := &WatchBurialReview{ItemID: it.ID, ItemRev: it.Rev, Identity: *it.Identity}
+	ignoreExts := watchByID(st, it.WatchID).IgnoreExts
 	var size int64
 	err := filepath.WalkDir(path, func(current string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -83,15 +84,26 @@ func (s *Service) watchBurialProposal(st *State, it Item, path string) (Proposal
 			}
 			r.Files++
 			size += info.Size()
+			if len(ignoreExts) > 0 && ledger.WatchMatchesIgnoreExt(entry.Name(), ignoreExts) {
+				r.IgnoredExtFiles++
+			}
 		}
 		return nil
 	})
+	rule := formatWatchBurialRule(r)
+	return Proposal{Kind: ProposalWatchBurial, WatchID: it.WatchID, Project: it.Project, WatchBurial: r, CandidateSeq: uint64(it.Rev),
+		Candidates: []Candidate{{Rev: uint64(it.Rev), Path: path, Lifespan: "expired", Size: size, Rule: rule}}}, err
+}
+
+func formatWatchBurialRule(r *WatchBurialReview) string {
 	rule := fmt.Sprintf("已到期，批准后下葬；%d 个文件；饶过或复活过的对象：无", r.Files)
 	if len(r.Kept) > 0 {
 		rule = fmt.Sprintf("已到期，批准后下葬；%d 个文件；包含饶过或复活过的对象：%s", r.Files, strings.Join(r.Kept, "、"))
 	}
-	return Proposal{Kind: ProposalWatchBurial, WatchID: it.WatchID, Project: it.Project, WatchBurial: r, CandidateSeq: uint64(it.Rev),
-		Candidates: []Candidate{{Rev: uint64(it.Rev), Path: path, Lifespan: "expired", Size: size, Rule: rule}}}, err
+	if r.IgnoredExtFiles > 0 {
+		rule += fmt.Sprintf("；目录内含 %d 个命中保护扩展名的文件（扩展名白名单仅匹配顶层条目）", r.IgnoredExtFiles)
+	}
+	return rule
 }
 
 func automaticallyKept(st *State, id Identity) bool {

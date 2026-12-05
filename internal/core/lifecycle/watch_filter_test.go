@@ -61,14 +61,29 @@ func TestWatchFilterProtectsIgnoredExtsAndSizeBoundsOnRegisterAndSweep(t *testin
 		}
 	}
 
-	// Sweep buries setup.exe while keeping all protected files intact.
+	// Sweep buries setup.exe on Windows (or safely retains/retries on POSIX where
+	// folder-policy file burial enforces concurrent-writer safety), while keeping
+	// all protected files intact.
 	out := f.sweepAt(2 * time.Hour)
-	if len(out) != 1 || out[0].Action != core.ActionBuried {
-		t.Fatalf("expected setup.exe buried, got %+v", out)
+	if runtime.GOOS == "windows" {
+		if len(out) != 1 || out[0].Action != core.ActionBuried {
+			t.Fatalf("expected setup.exe buried, got %+v", out)
+		}
+	} else {
+		if len(out) != 1 || (out[0].Action != core.ActionBuried && out[0].Action != core.ActionRetry) {
+			t.Fatalf("expected setup.exe buried or safely retained on POSIX, got %+v", out)
+		}
 	}
 	for _, protected := range []string{pdfLower, pdfUpper, tinyFile, hugeFile} {
 		if !exists(protected) {
 			t.Fatalf("protected file disappeared after sweep: %s", protected)
+		}
+	}
+	for _, b := range f.burials() {
+		for _, protected := range []string{pdfLower, pdfUpper, tinyFile, hugeFile} {
+			if b.Path == protected {
+				t.Fatalf("protected file was buried: %+v", b)
+			}
 		}
 	}
 }
@@ -115,6 +130,9 @@ func TestWatchFilterSweepBlocksRenamedToProtectedExtAndGrownBeyondMaxSize(t *tes
 		target := f.file("Downloads/archive.zip")
 		dl := filepath.Dir(target)
 		if err := os.WriteFile(target, []byte(strings.Repeat("a", 50)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(target, f.clock, f.clock); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.svc.SetWatchApprovedWithFilters(dl, "1h", core.WatchFirstSeen, core.WatchFilters{

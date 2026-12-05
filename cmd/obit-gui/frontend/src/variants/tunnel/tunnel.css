@@ -152,7 +152,7 @@
 .tn-sort .tn-btn[aria-pressed="true"] { background: var(--cobalt); color: var(--on-accent); }
 
 /* The notices take the counts' place in a narrower window. */
-@media (max-width: 1000px) { .tn-top:has(.notice-chip) .tn-sum { display: none; } }
+@media (max-width: 1000px) { .tn-top:has(.notice-chip:not(.monthly-trigger)) .tn-sum { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .tn-world, .tn-stone, .tn-stone-body, .tn-gate, .tn-dock, .tn-tick, .tn-star { transition: none; }

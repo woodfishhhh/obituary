@@ -4400,6 +4400,20 @@
         "ru": "Справка по watch"
       }
     },
+    "--ignore-ext": {
+      "source": "protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx)",
+      "translations": {
+        "zh": "保护匹配的扩展名免于清理（可重复指定或用逗号分隔，例如 .pdf,.docx）",
+        "zh-TW": "保護符合的副檔名免於清理（可重複指定或以逗號分隔，例如 .pdf,.docx）",
+        "ja": "一致する拡張子をクリーンアップから保護する（複数回指定またはカンマ区切り可。例：.pdf,.docx）",
+        "ko": "일치하는 확장자를 정리 대상에서 보호합니다(반복 지정 또는 쉼표 구분 가능, 예: .pdf,.docx)",
+        "es": "Proteger de la limpieza las extensiones que coincidan (repetible o separado por comas, p. ej., .pdf,.docx)",
+        "fr": "Protéger du nettoyage les extensions correspondantes (répétable ou séparées par des virgules, ex. .pdf,.docx)",
+        "de": "Passende Dateierweiterungen vor der Bereinigung schützen (wiederholbar oder kommagetrennt, z. B. .pdf,.docx)",
+        "pt-BR": "Proteger da limpeza as extensões correspondentes (repetível ou separadas por vírgula, ex.: .pdf,.docx)",
+        "ru": "Защитить указанные расширения от очистки (можно повторять флаг или перечислять через запятую, напр. .pdf,.docx)"
+      }
+    },
     "--json": {
       "source": "print JSON",
       "translations": {
@@ -4428,6 +4442,34 @@
         "ru": "Показать список правил для папок"
       }
     },
+    "--max-size": {
+      "source": "skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears)",
+      "translations": {
+        "zh": "跳过大于此体积的文件；启用体积筛选时会跳过目录（例如 500MB、2GB；设为 0 可清除）",
+        "zh-TW": "略過大於此大小的檔案；啟用大小篩選時會略過目錄（例如 500MB、2GB；設為 0 可清除）",
+        "ja": "このサイズを超えるファイルをスキップする。サイズフィルターが有効な間はディレクトリもスキップされる（例：500MB、2GB。0 で解除）",
+        "ko": "이 크기보다 큰 파일은 건너뜁니다. 크기 필터가 활성화된 동안 디렉터리도 건너뜁니다(예: 500MB, 2GB, 0은 해제)",
+        "es": "Omitir archivos mayores que este tamaño; los directorios se omiten mientras haya un filtro de tamaño activo (p. ej., 500MB, 2GB; 0 lo borra)",
+        "fr": "Ignorer les fichiers plus volumineux que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 500MB, 2GB ; 0 efface)",
+        "de": "Dateien überspringen, die größer als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 500MB, 2GB; 0 löscht den Filter)",
+        "pt-BR": "Ignorar arquivos maiores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 500MB, 2GB; 0 limpa)",
+        "ru": "Пропускать файлы больше этого размера; пока активен фильтр по размеру, каталоги также пропускаются (напр. 500MB, 2GB; 0 сбрасывает)"
+      }
+    },
+    "--min-size": {
+      "source": "skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears)",
+      "translations": {
+        "zh": "跳过小于此体积的文件；启用体积筛选时会跳过目录（例如 10MB、500KB；设为 0 可清除）",
+        "zh-TW": "略過小於此大小的檔案；啟用大小篩選時會略過目錄（例如 10MB、500KB；設為 0 可清除）",
+        "ja": "このサイズ未満のファイルをスキップする。サイズフィルターが有効な間はディレクトリもスキップされる（例：10MB、500KB。0 で解除）",
+        "ko": "이 크기보다 작은 파일은 건너뜁니다. 크기 필터가 활성화된 동안 디렉터리도 건너뜁니다(예: 10MB, 500KB, 0은 해제)",
+        "es": "Omitir archivos menores que este tamaño; los directorios se omiten mientras haya un filtro de tamaño activo (p. ej., 10MB, 500KB; 0 lo borra)",
+        "fr": "Ignorer les fichiers plus petits que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 10MB, 500KB ; 0 efface)",
+        "de": "Dateien überspringen, die kleiner als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 10MB, 500KB; 0 löscht den Filter)",
+        "pt-BR": "Ignorar arquivos menores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 10MB, 500KB; 0 limpa)",
+        "ru": "Пропускать файлы меньше этого размера; пока активен фильтр по размеру, каталоги также пропускаются (напр. 10MB, 500KB; 0 сбрасывает)"
+      }
+    },
     "--no-daemon": {
       "source": "do not start the background runner",
       "translations": {
@@ -4440,6 +4482,20 @@
         "de": "Den Hintergrundprozess nicht starten",
         "pt-BR": "Não iniciar o processo em segundo plano",
         "ru": "Не запускать фоновый процесс"
+      }
+    },
+    "--only-ext": {
+      "source": "only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip)",
+      "translations": {
+        "zh": "仅清理匹配的扩展名；目录会自动跳过（例如 .exe,.msi,.zip）",
+        "zh-TW": "僅清理符合的副檔名；目錄會自動略過（例如 .exe,.msi,.zip）",
+        "ja": "一致する拡張子のみをクリーンアップする。ディレクトリはスキップされる（例：.exe,.msi,.zip）",
+        "ko": "일치하는 확장자만 정리하며 디렉터리는 건너뜁니다(예: .exe,.msi,.zip)",
+        "es": "Limpiar solo las extensiones que coincidan; los directorios se omiten (p. ej., .exe,.msi,.zip)",
+        "fr": "Nettoyer uniquement les extensions correspondantes ; les dossiers sont ignorés (ex. .exe,.msi,.zip)",
+        "de": "Nur passende Dateierweiterungen bereinigen; Verzeichnisse werden übersprungen (z. B. .exe,.msi,.zip)",
+        "pt-BR": "Limpar apenas as extensões correspondentes; diretórios são ignorados (ex.: .exe,.msi,.zip)",
+        "ru": "Очищать только указанные расширения; каталоги пропускаются (напр. .exe,.msi,.zip)"
       }
     },
     "--policy": {

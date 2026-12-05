@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/guard"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/scanner"
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
@@ -191,5 +192,64 @@ func TestScanSpaceRadarTempCandidateBuryAndResurrectE2E(t *testing.T) {
 	gotNested, err := os.ReadFile(staleNested)
 	if err != nil || string(gotNested) != "stale-nested-dir-body" {
 		t.Fatalf("restored temp dir payload mismatch: %q %v", string(gotNested), err)
+	}
+}
+
+func createSizedAged(t *testing.T, path string, size int64, modTime time.Time) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if size > 0 {
+		if err := f.Truncate(size); err != nil {
+			_ = f.Close()
+			t.Fatal(err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, modTime, modTime); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScanSpaceRadarRespectsApprovedWatchFilters(t *testing.T) {
+	a, root := fixture(t)
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-20 * 24 * time.Hour)
+	a.deps.Now = func() time.Time { return now }
+
+	userHome := filepath.Join(root, "user")
+	downloads := filepath.Join(userHome, "Downloads")
+	setIsolatedTempEnv(t, filepath.Join(root, "isolated-temp"))
+
+	largePDF := filepath.Join(downloads, "architecture-spec.pdf")
+	nestedPDF := filepath.Join(downloads, "sub", "contract-archive.PDF")
+	oversizeISO := filepath.Join(downloads, "ubuntu-desktop.iso")
+	installer := filepath.Join(downloads, "old-setup.exe")
+
+	createSizedAged(t, largePDF, 150<<20, old)
+	createSizedAged(t, nestedPDF, 120<<20, old)
+	createSizedAged(t, oversizeISO, 520<<20, old)
+	createSizedAged(t, installer, 40<<20, old)
+
+	if _, err := a.deps.Service.SetWatchApprovedWithFilters(downloads, "30d", ledger.WatchFirstSeen, ledger.WatchFilters{
+		IgnoreExts:   []string{".pdf"},
+		MaxSizeBytes: 500 << 20,
+	}); err != nil {
+		t.Fatalf("SetWatchApprovedWithFilters: %v", err)
+	}
+
+	rep, err := a.ScanSpaceRadar(SpaceRadarOptions{IncludeTemp: false})
+	if err != nil {
+		t.Fatalf("ScanSpaceRadar: %v", err)
+	}
+	if len(rep.Items) != 1 || filepath.Clean(rep.Items[0].Path) != filepath.Clean(installer) {
+		t.Fatalf("expected only unprotected installer %s, got %+v", installer, rep.Items)
 	}
 }

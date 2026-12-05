@@ -125,6 +125,7 @@ function MonthlyChip() {
           onClick={openModal}
         >
           <BarChart3 className="notice-icon" aria-hidden />
+          <span className="monthly-trigger-label">{t("monthly.openBtn")}</span>
         </button>
       )}
       {open ? (

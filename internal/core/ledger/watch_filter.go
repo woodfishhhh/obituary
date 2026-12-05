@@ -277,6 +277,12 @@ func watchSizeFilterSkipReason(policy WatchPolicy, sizeBytes int64) string {
 	return ""
 }
 
+// WatchMatchesIgnoreExt reports whether name matches any extension in ignoreExts.
+func WatchMatchesIgnoreExt(name string, ignoreExts []string) bool {
+	_, matched := matchAnyWatchExt(strings.ToLower(filepath.Base(name)), ignoreExts)
+	return matched
+}
+
 func matchAnyWatchExt(lowerBase string, exts []string) (string, bool) {
 	if len(exts) == 0 {
 		return "", false

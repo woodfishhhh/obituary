@@ -1127,9 +1127,13 @@ obit mktemp 2h --name screenshots
 | `--age` | 无 | `"first-seen"` | 计龄基准：first-seen 或 modified（需要批准） |
 | `--clear-exclusion` | 无 | `0` | 明确清除这个豁免 ID（与 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的帮助 |
+| `--ignore-ext` | 无 | `` | 保护匹配的扩展名免于清理（可重复指定或用逗号分隔，例如 .pdf,.docx） |
 | `--json` | 无 | `false` | 输出 JSON |
 | `--list` | 无 | `false` | 列出文件夹策略 |
+| `--max-size` | 无 | `""` | 跳过大于此体积的文件；启用体积筛选时会跳过目录（例如 500MB、2GB；设为 0 可清除） |
+| `--min-size` | 无 | `""` | 跳过小于此体积的文件；启用体积筛选时会跳过目录（例如 10MB、500KB；设为 0 可清除） |
 | `--no-daemon` | 无 | `false` | 不启动后台进程 |
+| `--only-ext` | 无 | `` | 仅清理匹配的扩展名；目录会自动跳过（例如 .exe,.msi,.zip） |
 | `--policy` | 无 | `0` | 要清除豁免的策略 ID |
 | `--remove` | 无 | `""` | 移除策略，并取消它登记的寿命 |
 | `--remove-id` | 无 | `0` | 按 ID 移除文件夹策略，路径已不存在的也可以 |

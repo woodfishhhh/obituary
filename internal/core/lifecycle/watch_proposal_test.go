@@ -252,3 +252,28 @@ func TestWatchFileExpiryProposal(t *testing.T) {
 		t.Fatalf("approved file not buried: %+v %v", rows, err)
 	}
 }
+
+func TestWatchBurialProposalReportsNestedIgnoredExtFiles(t *testing.T) {
+	f, _, policy := watchFixture(t, "2026-10/contract.pdf", core.WatchFirstSeen)
+	f.file("downloads/2026-10/INVOICE.PDF")
+	f.file("downloads/2026-10/cache.tmp")
+	if _, err := f.svc.UpdateWatchFilters(policy.ID, core.WatchFilters{
+		IgnoreExts: []string{".pdf"},
+	}); err != nil {
+		t.Fatalf("UpdateWatchFilters: %v", err)
+	}
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	out := f.sweepAt(2 * time.Hour)
+	if len(out) != 1 || out[0].Action != core.ActionProposed {
+		t.Fatalf("expected directory burial proposal, got %+v", out)
+	}
+	p := expiredWatchProposal(t, f)
+	if p.WatchBurial == nil || p.WatchBurial.Files != 3 || p.WatchBurial.IgnoredExtFiles != 2 {
+		t.Fatalf("expected 3 total files and 2 ignored-ext files in review, got %+v", p.WatchBurial)
+	}
+	if !strings.Contains(p.Candidates[0].Rule, "2 个命中保护扩展名的文件") {
+		t.Fatalf("proposal rule missing ignored-ext warning: %q", p.Candidates[0].Rule)
+	}
+}

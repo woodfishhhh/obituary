@@ -1,8 +1,19 @@
 .monthly-dialog {
+  box-sizing: border-box;
   width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 36px);
+  padding: 18px 20px 20px;
   overflow-y: auto;
   border-radius: 18px;
+}
+
+[data-variant="calendar"] .dialog.monthly-dialog {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+[data-variant="calendar"] .dialog.monthly-dialog::before {
+  margin: -18px -20px 14px;
 }
 
 .monthly-head {
@@ -169,12 +180,32 @@
 }
 
 .notice-chip.monthly-trigger {
+  justify-content: center;
   padding: 0 9px;
   border: 1px solid var(--line);
   background: none;
   color: var(--muted);
   font-family: inherit;
   cursor: pointer;
+}
+
+.notice-chip.monthly-trigger .notice-icon {
+  display: block;
+}
+
+.notice-chip.monthly-trigger .monthly-trigger-label {
+  display: none;
+}
+
+.obit[data-nav="sidebar"] .notice-chip.monthly-trigger {
+  justify-content: flex-start;
+  padding: 0 12px;
+}
+
+.obit[data-nav="sidebar"] .notice-chip.monthly-trigger .monthly-trigger-label {
+  display: inline;
+  flex: 1;
+  text-align: left;
 }
 
 .notice-chip.monthly-trigger:hover {

@@ -296,7 +296,7 @@
 
 .cal-shared .tag { justify-self: start; }
 /* The notices take the date's place in a narrower window. */
-@media (max-width: 1000px) { .cal-top:has(.notice-chip) .cal-today { display: none; } }
+@media (max-width: 1000px) { .cal-top:has(.notice-chip:not(.monthly-trigger)) .cal-today { display: none; } }
 @media (max-width: 820px) { .cal-hint { display: none; } }
 @media (max-width: 760px) {
   .cal-top { gap: 8px; padding: 0 10px 0 12px; min-width: 0; }

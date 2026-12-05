@@ -1127,9 +1127,13 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | `--age` | none | `"first-seen"` | age basis: first-seen or modified (requires approval) |
 | `--clear-exclusion` | none | `0` | explicitly clear this exclusion ID (with --policy) |
 | `--help` | `-h` | `false` | help for watch |
+| `--ignore-ext` | none | `` | protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx) |
 | `--json` | none | `false` | print JSON |
 | `--list` | none | `false` | list folder policies |
+| `--max-size` | none | `""` | skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears) |
+| `--min-size` | none | `""` | skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears) |
 | `--no-daemon` | none | `false` | do not start the background runner |
+| `--only-ext` | none | `` | only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip) |
 | `--policy` | none | `0` | policy ID whose exclusion should be cleared |
 | `--remove` | none | `""` | remove a policy and cancel its registered lifespans |
 | `--remove-id` | none | `0` | remove a folder policy by ID, including missing paths |

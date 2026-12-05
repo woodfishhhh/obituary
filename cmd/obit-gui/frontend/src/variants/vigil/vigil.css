@@ -176,7 +176,7 @@
 
 .vg-shared .tag { justify-self: start; }
 /* The notices take the counts' place in a narrower window. */
-@media (max-width: 1180px) { .vg-top:has(.notice-chip) .vg-sum { display: none; } }
+@media (max-width: 1180px) { .vg-top:has(.notice-chip:not(.monthly-trigger)) .vg-sum { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .vg-lamp::before, .vg-halo { transition: none; }

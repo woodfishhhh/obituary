@@ -145,6 +145,28 @@
   gap: 8px;
 }
 
+.wf-notes {
+  display: grid;
+  gap: 6px;
+}
+
+.wf-note {
+  margin: 0;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.wf-note.warn {
+  border-color: color-mix(in srgb, var(--warn, #b45309) 45%, var(--line));
+  background: var(--warn-soft, var(--panel-2));
+  color: var(--text);
+}
+
 .wf-err {
   margin: 0;
   font-size: 12px;

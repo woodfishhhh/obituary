@@ -1127,9 +1127,13 @@ obit mktemp 2h --name screenshots
 | `--age` | 無 | `"first-seen"` | 計齡基準：first-seen 或 modified（需要核准） |
 | `--clear-exclusion` | 無 | `0` | 明確清除這個排除項 ID（須與 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的說明 |
+| `--ignore-ext` | 無 | `` | 保護符合的副檔名免於清理（可重複指定或以逗號分隔，例如 .pdf,.docx） |
 | `--json` | 無 | `false` | 輸出 JSON |
 | `--list` | 無 | `false` | 列出資料夾策略 |
+| `--max-size` | 無 | `""` | 略過大於此大小的檔案；啟用大小篩選時會略過目錄（例如 500MB、2GB；設為 0 可清除） |
+| `--min-size` | 無 | `""` | 略過小於此大小的檔案；啟用大小篩選時會略過目錄（例如 10MB、500KB；設為 0 可清除） |
 | `--no-daemon` | 無 | `false` | 不啟動背景程式 |
+| `--only-ext` | 無 | `` | 僅清理符合的副檔名；目錄會自動略過（例如 .exe,.msi,.zip） |
 | `--policy` | 無 | `0` | 要清除排除項的策略 ID |
 | `--remove` | 無 | `""` | 移除策略，並取消它登記的壽命 |
 | `--remove-id` | 無 | `0` | 依 ID 移除資料夾策略，路徑已不存在的也可以 |

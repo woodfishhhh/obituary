@@ -222,3 +222,18 @@ export function isWatchFilterWidening(old: WatchFilters, next: WatchFilters): bo
 
   return false;
 }
+
+// Detects common WeChat / WeCom received-file directories whose top-level entries
+// are YYYY-MM monthly subdirectories rather than individual files.
+export function isWeChatMonthlyPath(path?: string): boolean {
+  const norm = (path ?? "").trim().replace(/\\/g, "/").toLowerCase();
+  if (!norm) return false;
+  return (
+    norm.includes("wechat files") ||
+    norm.includes("xwechat_files") ||
+    norm.includes("wxwork") ||
+    norm.includes("/filestorage/file") ||
+    norm.includes("/msgattach/") ||
+    norm.includes("/msg/file")
+  );
+}

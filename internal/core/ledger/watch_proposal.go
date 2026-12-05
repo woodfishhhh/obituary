@@ -11,11 +11,12 @@ const ActionProposed = "proposed"
 // WatchBurialReview binds the decision to a lifespan and object, not a name.
 // Counts and kept paths describe the displayed tree; final movement rechecks it.
 type WatchBurialReview struct {
-	ItemID   int64    `json:"itemId"`
-	ItemRev  int64    `json:"itemRev"`
-	Identity Identity `json:"identity"`
-	Files    int64    `json:"files"`
-	Kept     []string `json:"kept,omitempty"`
+	ItemID          int64    `json:"itemId"`
+	ItemRev         int64    `json:"itemRev"`
+	Identity        Identity `json:"identity"`
+	Files           int64    `json:"files"`
+	Kept            []string `json:"kept,omitempty"`
+	IgnoredExtFiles int64    `json:"ignoredExtFiles,omitempty"`
 }
 
 func AwaitingWatchBurial(st *State, it Item) bool {

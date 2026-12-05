@@ -1127,9 +1127,13 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | `--age` | nenhum | `"first-seen"` | Base da idade: first-seen ou modified (requer aprovação) |
 | `--clear-exclusion` | nenhum | `0` | Remover explicitamente a exceção com este ID (com --policy) |
 | `--help` | `-h` | `false` | Ajuda de watch |
+| `--ignore-ext` | nenhum | `` | Proteger da limpeza as extensões correspondentes (repetível ou separadas por vírgula, ex.: .pdf,.docx) |
 | `--json` | nenhum | `false` | Exibir JSON |
 | `--list` | nenhum | `false` | Listar as políticas de pasta |
+| `--max-size` | nenhum | `""` | Ignorar arquivos maiores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 500MB, 2GB; 0 limpa) |
+| `--min-size` | nenhum | `""` | Ignorar arquivos menores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 10MB, 500KB; 0 limpa) |
 | `--no-daemon` | nenhum | `false` | Não iniciar o processo em segundo plano |
+| `--only-ext` | nenhum | `` | Limpar apenas as extensões correspondentes; diretórios são ignorados (ex.: .exe,.msi,.zip) |
 | `--policy` | nenhum | `0` | ID da política cuja exceção deve ser removida |
 | `--remove` | nenhum | `""` | Remover uma política e cancelar as vidas úteis que ela registrou |
 | `--remove-id` | nenhum | `0` | Remover uma política de pasta por ID, inclusive para caminhos ausentes |

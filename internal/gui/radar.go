@@ -23,11 +23,17 @@ type SpaceRadarOptions struct {
 // SpaceRadarReport is the JSON-ready result returned by API.ScanSpaceRadar.
 type SpaceRadarReport = scanner.Report
 
+type radarWatchRule struct {
+	policy ledger.WatchPolicy
+	roots  []string
+}
+
 type radarSnapshot struct {
 	trackedPaths []string
 	sparedPaths  []string
 	excludedIDs  map[corefs.Identity]struct{}
 	watchPaths   []string
+	watchRules   []radarWatchRule
 	excludeDirs  []string
 	guard        guard.Guard
 	fs           corefs.FS
@@ -97,6 +103,16 @@ func buildRadarSnapshot(st *ledger.State, home, configDir string, g guard.Guard,
 	}
 	for _, w := range st.Watches {
 		snap.watchPaths = appendPathAndReal(snap.watchPaths, w.Path, fs)
+		if ledger.ExplicitlyApproved(w) && w.HasFilters() {
+			roots := appendPathAndReal(nil, w.Path, fs)
+			for _, alias := range w.Aliases {
+				roots = appendPathAndReal(roots, alias, fs)
+			}
+			snap.watchRules = append(snap.watchRules, radarWatchRule{
+				policy: w,
+				roots:  roots,
+			})
+		}
 	}
 	return snap
 }
@@ -114,16 +130,84 @@ func appendPathAndReal(dst []string, path string, fs corefs.FS) []string {
 	return dst
 }
 
-func (s *radarSnapshot) isExcluded(_ context.Context, path string, _ bool) bool {
-	if len(s.excludedIDs) == 0 || s.fs == nil {
+func (s *radarSnapshot) isExcluded(_ context.Context, path string, isDir bool) bool {
+	if len(s.excludedIDs) > 0 && s.fs != nil {
+		if id, err := s.fs.Identify(path); err == nil {
+			if _, found := s.excludedIDs[id]; found {
+				return true
+			}
+		}
+	}
+	if len(s.watchRules) == 0 {
 		return false
 	}
-	id, err := s.fs.Identify(path)
-	if err != nil {
-		return false
+	return s.excludedByWatchRule(path, isDir)
+}
+
+func (s *radarSnapshot) excludedByWatchRule(path string, isDir bool) bool {
+	real := path
+	if s.fs != nil {
+		if resolved, err := s.fs.RealPath(path); err == nil && resolved != "" {
+			real = resolved
+		}
 	}
-	_, found := s.excludedIDs[id]
-	return found
+	parent := filepath.Dir(real)
+	var parentID corefs.Identity
+	var hasParentID bool
+	if s.fs != nil {
+		if id, err := s.fs.IdentifyFollowing(parent); err == nil && id.RequirePersistent() == nil {
+			parentID, hasParentID = id, true
+		}
+	}
+	base := filepath.Base(real)
+	if isDir {
+		return s.dirIgnoredByWatchRule(parent, parentID, hasParentID, base)
+	}
+	size := int64(-1)
+	sized := false
+	for _, rule := range s.watchRules {
+		if !matchesRadarWatchRule(rule, parent, parentID, hasParentID) {
+			continue
+		}
+		if rule.policy.HasSizeFilter() && !sized {
+			sized = true
+			if info, err := os.Lstat(real); err == nil {
+				size = info.Size()
+			}
+		}
+		if ledger.WatchFilterSkipReason(rule.policy, base, size, false) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *radarSnapshot) dirIgnoredByWatchRule(parent string, parentID corefs.Identity, hasParentID bool, base string) bool {
+	for _, rule := range s.watchRules {
+		if len(rule.policy.IgnoreExts) == 0 {
+			continue
+		}
+		if !matchesRadarWatchRule(rule, parent, parentID, hasParentID) {
+			continue
+		}
+		if ledger.WatchMatchesIgnoreExt(base, rule.policy.IgnoreExts) {
+			return true
+		}
+	}
+	return false
+}
+
+func matchesRadarWatchRule(rule radarWatchRule, parent string, parentID corefs.Identity, hasParentID bool) bool {
+	if hasParentID && rule.policy.Identity.RequirePersistent() == nil &&
+		parentID.Serial == rule.policy.Identity.Serial && parentID.FileID == rule.policy.Identity.FileID {
+		return true
+	}
+	for _, root := range rule.roots {
+		if radarSameOrAncestor(root, parent) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *radarSnapshot) allowPath(ctx context.Context, path string, isDir bool) bool {

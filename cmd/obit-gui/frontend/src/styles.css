@@ -372,7 +372,7 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .notice-x svg { width: 13px; height: 13px; }
 /* A narrower window drops the top bar's counts first, then the chips' words
    (an icon and the title keep the meaning); the actions always stay. */
-@media (max-width: 1180px) { .obit[data-nav="topbar"] .nav:has(.notice-chip) .nav-summary { display: none; } }
+@media (max-width: 1180px) { .obit[data-nav="topbar"] .nav:has(.notice-chip:not(.monthly-trigger)) .nav-summary { display: none; } }
 @media (max-width: 960px) {
   .obit:not([data-nav="sidebar"]) .notice-chip { padding-left: 8px; }
   /* Out of sight, still read out. */

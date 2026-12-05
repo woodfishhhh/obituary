@@ -376,6 +376,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                       draft={editFilters}
                       onChange={setEditFilters}
                       defaultOpen={hasAnyWatchFilter(p)}
+                      policyPath={p.path}
                     />
                   ) : null}
                 </div>

@@ -7,6 +7,7 @@ import {
   DOC_PRESET_EXTS,
   draftToWatchFilters,
   INSTALLER_PRESET_EXTS,
+  isWeChatMonthlyPath,
   MIB,
   type WatchFilterDraft,
 } from "../watch_filter";
@@ -81,10 +82,12 @@ export default function WatchFilterEditor({
   draft,
   onChange,
   defaultOpen,
+  policyPath,
 }: {
   draft: WatchFilterDraft;
   onChange: (next: WatchFilterDraft) => void;
   defaultOpen: boolean;
+  policyPath?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [inputError, setInputError] = useState("");
@@ -102,6 +105,13 @@ export default function WatchFilterEditor({
 
   const parsed = draftToWatchFilters({ ...draft, ignoreInput: "", onlyInput: "" });
   const sizeError = parsed.invalidSizeRange ? t("filter.invalidSizeRange") : "";
+  const hasOnlyOrSize =
+    draft.onlyExts.length > 0 ||
+    Boolean(draft.onlyInput.trim()) ||
+    (parsed.filters?.minSizeBytes ?? 0) > 0 ||
+    (parsed.filters?.maxSizeBytes ?? 0) > 0;
+  const hasIgnore = draft.ignoreExts.length > 0 || Boolean(draft.ignoreInput.trim());
+  const isWeChat = isWeChatMonthlyPath(policyPath);
 
   function togglePresetExts(key: "ignoreExts" | "onlyExts", exts: readonly string[], active: boolean) {
     setInputError("");
@@ -281,6 +291,17 @@ export default function WatchFilterEditor({
               </label>
             </div>
           </div>
+
+          {hasOnlyOrSize || hasIgnore ? (
+            <div className="wf-notes">
+              {hasOnlyOrSize ? (
+                <p className={`wf-note${isWeChat ? " warn" : ""}`}>
+                  {isWeChat ? t("filter.dirSkipWeChatHint") : t("filter.dirSkipHint")}
+                </p>
+              ) : null}
+              {hasIgnore ? <p className="wf-note">{t("filter.ignoreTopLevelHint")}</p> : null}
+            </div>
+          ) : null}
 
           {inputError || sizeError ? <p className="wf-err">{inputError || sizeError}</p> : null}
 

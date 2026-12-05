@@ -1127,9 +1127,13 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | `--age` | aucun | `"first-seen"` | Base de l’âge : first-seen ou modified (nécessite une approbation) |
 | `--clear-exclusion` | aucun | `0` | Effacer explicitement cet ID d’exclusion (avec --policy) |
 | `--help` | `-h` | `false` | Aide pour watch |
+| `--ignore-ext` | aucun | `` | Protéger du nettoyage les extensions correspondantes (répétable ou séparées par des virgules, ex. .pdf,.docx) |
 | `--json` | aucun | `false` | Afficher le JSON |
 | `--list` | aucun | `false` | Lister les règles de dossier |
+| `--max-size` | aucun | `""` | Ignorer les fichiers plus volumineux que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 500MB, 2GB ; 0 efface) |
+| `--min-size` | aucun | `""` | Ignorer les fichiers plus petits que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 10MB, 500KB ; 0 efface) |
 | `--no-daemon` | aucun | `false` | Ne pas démarrer le processus en arrière-plan |
+| `--only-ext` | aucun | `` | Nettoyer uniquement les extensions correspondantes ; les dossiers sont ignorés (ex. .exe,.msi,.zip) |
 | `--policy` | aucun | `0` | ID de la règle dont l’exclusion doit être effacée |
 | `--remove` | aucun | `""` | Retirer une règle et annuler les durées de vie qu’elle a enregistrées |
 | `--remove-id` | aucun | `0` | Retirer une règle de dossier par ID, y compris pour les chemins manquants |

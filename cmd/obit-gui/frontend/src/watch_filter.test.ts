@@ -6,6 +6,7 @@ import {
   draftToWatchFilters,
   formatBytesAsMbInput,
   isWatchFilterWidening,
+  isWeChatMonthlyPath,
   MIB,
   normalizeExtInput,
   policyToFilterDraft,
@@ -97,4 +98,11 @@ test("isWatchFilterWidening and watchFiltersEqual match backend scope rules", ()
   assert.equal(isWatchFilterWidening({ maxSizeBytes: 500 * MIB }, { maxSizeBytes: 0 }), true);
   assert.equal(isWatchFilterWidening({ minSizeBytes: 10 * MIB }, { minSizeBytes: 5 * MIB }), true);
   assert.equal(watchFiltersEqual({ ignoreExts: [".pdf", ".docx"] }, { ignoreExts: [".docx", ".pdf"] }), true);
+});
+
+test("isWeChatMonthlyPath detects WeChat received-file directories", () => {
+  assert.equal(isWeChatMonthlyPath("C:\\Users\\alice\\Documents\\WeChat Files\\wxid_123\\FileStorage\\File"), true);
+  assert.equal(isWeChatMonthlyPath("D:\\xwechat_files\\wxid_123\\msg\\file"), true);
+  assert.equal(isWeChatMonthlyPath("/Users/alice/Downloads"), false);
+  assert.equal(isWeChatMonthlyPath(""), false);
 });

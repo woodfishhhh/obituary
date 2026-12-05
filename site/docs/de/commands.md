@@ -1127,9 +1127,13 @@ Verwendung: `obit watch <directory> <lifespan> | watch --list | watch --remove <
 | `--age` | keiner | `"first-seen"` | Altersbasis: first-seen oder modified (erfordert Genehmigung) |
 | `--clear-exclusion` | keiner | `0` | Diese Ausschluss-ID ausdrücklich aufheben (mit --policy) |
 | `--help` | `-h` | `false` | Hilfe zu watch |
+| `--ignore-ext` | keiner | `` | Passende Dateierweiterungen vor der Bereinigung schützen (wiederholbar oder kommagetrennt, z. B. .pdf,.docx) |
 | `--json` | keiner | `false` | JSON ausgeben |
 | `--list` | keiner | `false` | Ordnerrichtlinien auflisten |
+| `--max-size` | keiner | `""` | Dateien überspringen, die größer als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 500MB, 2GB; 0 löscht den Filter) |
+| `--min-size` | keiner | `""` | Dateien überspringen, die kleiner als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 10MB, 500KB; 0 löscht den Filter) |
 | `--no-daemon` | keiner | `false` | Den Hintergrundprozess nicht starten |
+| `--only-ext` | keiner | `` | Nur passende Dateierweiterungen bereinigen; Verzeichnisse werden übersprungen (z. B. .exe,.msi,.zip) |
 | `--policy` | keiner | `0` | ID der Richtlinie, deren Ausschluss aufgehoben werden soll |
 | `--remove` | keiner | `""` | Eine Richtlinie entfernen und ihre registrierten Lebensdauern abbrechen |
 | `--remove-id` | keiner | `0` | Eine Ordnerrichtlinie per ID entfernen, auch bei fehlenden Pfaden |
