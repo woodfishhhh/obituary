@@ -51,7 +51,7 @@ func (s *radarState) visitTempEntry(ctx context.Context, tempDir, name string) {
 		s.visitTempDir(ctx, full, name, info.ModTime())
 		return
 	}
-	if !info.Mode().IsRegular() {
+	if !info.Mode().IsRegular() || info.Size() <= 0 {
 		return
 	}
 	age := s.ageOf(info.ModTime())
@@ -75,7 +75,7 @@ func (s *radarState) visitTempDir(ctx context.Context, full, name string, dirMod
 		return
 	}
 	size, latestMod, safe := s.inspectTempSubtree(ctx, full, dirMod, 1)
-	if !safe {
+	if !safe || size <= 0 {
 		return
 	}
 	age := s.ageOf(latestMod)

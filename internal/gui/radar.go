@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -141,8 +142,12 @@ func (s *radarSnapshot) allowPath(ctx context.Context, path string, isDir bool) 
 }
 
 func radarSameOrAncestor(dir, watched string) bool {
-	d := strings.TrimRight(strings.ToLower(pathutil.ComparisonPath(filepath.Clean(dir))), `\/`)
-	w := strings.TrimRight(strings.ToLower(pathutil.ComparisonPath(filepath.Clean(watched))), `\/`)
+	d := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(dir)), `\/`)
+	w := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(watched)), `\/`)
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		d = strings.ToLower(d)
+		w = strings.ToLower(w)
+	}
 	if d == "" || w == "" {
 		return false
 	}

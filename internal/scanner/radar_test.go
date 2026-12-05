@@ -339,3 +339,47 @@ func TestScanRespectsEntryCapResultCapAndCancellation(t *testing.T) {
 		t.Fatalf("expected aborted scan to truncate with 0 items, got %+v", aborted)
 	}
 }
+
+func TestScanTempSkipsZeroByteFilesAndEmptyDirs(t *testing.T) {
+	root := t.TempDir()
+	tempDir := filepath.Join(root, "Temp")
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-15 * 24 * time.Hour)
+
+	zeroFile := filepath.Join(tempDir, "zero.tmp")
+	createAgedFile(t, zeroFile, 0, old)
+
+	emptyDir := filepath.Join(tempDir, "empty-dir")
+	if err := os.MkdirAll(emptyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	setDirAge(t, emptyDir, old)
+
+	zeroOnlyDir := filepath.Join(tempDir, "zero-only-dir")
+	createAgedFile(t, filepath.Join(zeroOnlyDir, "empty.dat"), 0, old)
+	setDirAge(t, zeroOnlyDir, old)
+
+	nonEmptyFile := filepath.Join(tempDir, "real-stale.tmp")
+	createAgedFile(t, nonEmptyFile, 512, old)
+
+	rep := Scan(context.Background(), Options{
+		TempDir:     tempDir,
+		IncludeTemp: true,
+		Now:         func() time.Time { return now },
+	})
+	if len(rep.Items) != 1 || filepath.Clean(rep.Items[0].Path) != filepath.Clean(nonEmptyFile) {
+		t.Fatalf("expected only non-empty temp file %s, got %+v", nonEmptyFile, rep.Items)
+	}
+}
+
+func TestNormKeyCaseSensitivityByPlatform(t *testing.T) {
+	if normKeyForGOOS("/tmp/Setup.exe", "linux") == normKeyForGOOS("/tmp/setup.exe", "linux") {
+		t.Fatal("linux normKey must preserve path case")
+	}
+	if normKeyForGOOS("/tmp/Setup.exe", "darwin") != normKeyForGOOS("/tmp/setup.exe", "darwin") {
+		t.Fatal("darwin normKey must fold path case")
+	}
+	if normKeyForGOOS(`C:\Temp\Setup.exe`, "windows") != normKeyForGOOS(`c:\temp\setup.exe`, "windows") {
+		t.Fatal("windows normKey must fold path case")
+	}
+}

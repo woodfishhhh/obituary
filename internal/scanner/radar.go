@@ -8,6 +8,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -466,7 +467,15 @@ func cleanExistingPath(p string) string {
 }
 
 func normKey(p string) string {
-	return strings.ToLower(pathutil.ComparisonPath(filepath.Clean(p)))
+	return normKeyForGOOS(p, runtime.GOOS)
+}
+
+func normKeyForGOOS(p, goos string) string {
+	cleaned := pathutil.ComparisonPath(filepath.Clean(p))
+	if goos == "windows" || goos == "darwin" {
+		return strings.ToLower(cleaned)
+	}
+	return cleaned
 }
 
 func sameOrInside(path, root string) bool {

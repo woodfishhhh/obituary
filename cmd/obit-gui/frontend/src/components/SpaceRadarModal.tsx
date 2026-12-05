@@ -19,12 +19,32 @@ import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
 import { useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { SpaceRadarCategory, SpaceRadarItem, SpaceRadarReport } from "../types";
+import type { SpaceRadarItem } from "../types";
 import { Button, Empty, useBatch, useFrame, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections } from "../variants/calendar/selection";
+import {
+  beginRadarScan,
+  canSubmitRadarAction,
+  classifyRadarBuryToast,
+  closeRadarModal,
+  dispatchRadarBury,
+  dispatchRadarLifespan,
+  finishRadarScanError,
+  finishRadarScanSuccess,
+  initialRadarState,
+  openRadarModal,
+  pruneProcessedRadarItems,
+  resolveRadarDeleteMode,
+  selectRadarCategory,
+  selectedVisibleItems,
+  setRadarIncludeTemp,
+  toggleAllVisibleRadarItems,
+  toggleRadarItem,
+  visibleRadarItems,
+  type FilterCategory,
+  type SpaceRadarState,
+} from "./space_radar_state";
 import "./SpaceRadarModal.css";
-
-type FilterCategory = "all" | SpaceRadarCategory;
 
 const CATEGORIES: FilterCategory[] = ["all", "installers", "archives", "large", "screenshots", "temp"];
 
@@ -59,123 +79,120 @@ export default function SpaceRadarModal({
   const resurrected = useResurrectReport();
   const { bump } = useRefresh();
 
-  const [includeTemp, setIncludeTemp] = useState(false);
-  const [category, setCategory] = useState<FilterCategory>("all");
-  const [report, setReport] = useState<SpaceRadarReport | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const [scanError, setScanError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [busyAction, setBusyAction] = useState<"expire" | "bury" | null>(null);
+  const [state, setState] = useState<SpaceRadarState>(initialRadarState);
   const seqRef = useRef(0);
+  const openRef = useRef(false);
 
   const runScan = useCallback(async (withTemp: boolean) => {
     if (!api.ScanSpaceRadar) return;
     const seq = ++seqRef.current;
-    setScanning(true);
-    setScanError(null);
+    setState((prev) => beginRadarScan(prev, seq).state);
     try {
       const next = await api.ScanSpaceRadar({ includeTemp: withTemp });
-      if (seq !== seqRef.current) return;
-      setReport(next);
-      setSelected(new Set());
+      if (seq !== seqRef.current || !openRef.current) return;
+      setState((prev) => finishRadarScanSuccess(prev, seq, next));
     } catch (err) {
-      if (seq !== seqRef.current) return;
-      setScanError(errorText(err) || t("radar.scanError"));
-    } finally {
-      if (seq === seqRef.current) setScanning(false);
+      if (seq !== seqRef.current || !openRef.current) return;
+      const msg = errorText(err) || t("radar.scanError");
+      setState((prev) => finishRadarScanError(prev, seq, msg));
+    }
+  }, [api]);
+
+  const loadDeleteMode = useCallback(async (seq: number) => {
+    try {
+      const summary = await api.Summary();
+      if (seq !== seqRef.current || !openRef.current) return;
+      if (summary?.mode) {
+        setState((prev) => ({ ...prev, deleteMode: resolveRadarDeleteMode(summary.mode) }));
+        return;
+      }
+      const settings = await api.Settings();
+      if (seq !== seqRef.current || !openRef.current) return;
+      setState((prev) => ({ ...prev, deleteMode: resolveRadarDeleteMode(undefined, settings?.mode) }));
+    } catch {
+      // Keep default graveyard mode when summary/settings cannot be read.
     }
   }, [api]);
 
   useEffect(() => {
-    if (!open) return;
-    setCategory("all");
-    void runScan(includeTemp);
-  }, [open, includeTemp, runScan]);
+    const wasOpen = openRef.current;
+    openRef.current = open;
+    if (open && !wasOpen) {
+      setState((prev) => openRadarModal(prev));
+      void runScan(false);
+      void loadDeleteMode(seqRef.current);
+      return;
+    }
+    if (!open && wasOpen) {
+      seqRef.current += 1;
+      setState((prev) => closeRadarModal(prev));
+    }
+  }, [open, runScan, loadDeleteMode]);
 
+  const { report, category, includeTemp, scanning, scanError, selected, busyAction, deleteMode } = state;
   const items = report?.items ?? [];
-  const visibleItems = useMemo(
-    () => (category === "all" ? items : items.filter((it) => it.category === category)),
-    [items, category],
-  );
-
+  const visibleItems = useMemo(() => visibleRadarItems(report, category), [report, category]);
   const selectedItems = useMemo(
-    () => items.filter((it) => selected.has(it.path)),
-    [items, selected],
+    () => selectedVisibleItems(report, category, selected),
+    [report, category, selected],
   );
   const selectedBytes = useMemo(
     () => selectedItems.reduce((sum, it) => sum + it.size, 0),
     [selectedItems],
   );
   const allVisibleSelected = visibleItems.length > 0 && visibleItems.every((it) => selected.has(it.path));
+  const isRecycleMode = deleteMode === "recycle";
+  const busy = scanning || busyAction !== null;
+  const canAct = canSubmitRadarAction(state);
 
-  function toggleOne(path: string) {
-    if (busyAction) return;
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(path)) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  function handleSelectCategory(nextCat: FilterCategory) {
+    setState((prev) => selectRadarCategory(prev, nextCat));
   }
 
-  function toggleVisible() {
-    if (busyAction || !visibleItems.length) return;
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (allVisibleSelected) {
-        for (const it of visibleItems) next.delete(it.path);
-      } else {
-        for (const it of visibleItems) next.add(it.path);
-      }
-      return next;
-    });
+  function handleToggleTemp(nextIncludeTemp: boolean) {
+    if (busy) return;
+    setState((prev) => setRadarIncludeTemp(prev, nextIncludeTemp));
+    void runScan(nextIncludeTemp);
   }
 
-  function pruneProcessed(donePaths: Set<string>) {
-    if (!donePaths.size) return;
-    setReport((prev) => {
-      if (!prev) return prev;
-      const remaining = prev.items.filter((it) => !donePaths.has(it.path));
-      const categories: SpaceRadarReport["categories"] = {
-        installers: { count: 0, bytes: 0 },
-        archives: { count: 0, bytes: 0 },
-        large: { count: 0, bytes: 0 },
-        screenshots: { count: 0, bytes: 0 },
-        temp: { count: 0, bytes: 0 },
-      };
-      let totalBytes = 0;
-      for (const it of remaining) {
-        totalBytes += it.size;
-        categories[it.category].count += 1;
-        categories[it.category].bytes += it.size;
-      }
-      return {
-        ...prev,
-        items: remaining,
-        totalCount: remaining.length,
-        totalBytes,
-        categories,
-      };
-    });
-    setSelected((prev) => {
-      const next = new Set(prev);
-      for (const p of donePaths) next.delete(p);
-      return next;
-    });
+  function makeUndoAction(ids: number[], originalPaths: Map<number, string>) {
+    return {
+      label: t("undo"),
+      durationMs: 6000,
+      dismissOnRun: true,
+      run: async () => {
+        try {
+          const undoReply = await api.Resurrect(ids.map((id) => `#${id}`));
+          const undoResults = undoReply.results ?? [];
+          const undoFailed = undoResults.filter((r) => r.error);
+          if (undoReply.error || undoFailed.length) {
+            reportBatch(undoReply, t("undo"));
+          } else if (undoResults.length === 1) {
+            resurrected(undoReply);
+          } else {
+            const renamed = countRenamedResurrections(undoResults, originalPaths);
+            toast(t("cal.undoneBury", undoResults.length, renamed));
+          }
+          bump();
+        } catch (err) {
+          toast(errorText(err), "error");
+        }
+      },
+    };
   }
 
   async function handleSetLifespan() {
-    if (!api.Add || busyAction || !selectedItems.length) return;
-    const paths = selectedItems.map((it) => it.path);
-    setBusyAction("expire");
+    if (!canAct || !api.Add) return;
+    setState((prev) => ({ ...prev, busyAction: "expire" }));
     try {
-      const reply = await api.Add(paths, "7d", t("radar.note"));
+      const reply = await dispatchRadarLifespan(state, api, t("radar.note"));
+      if (!reply) return;
       bump();
       const donePaths = new Set<string>();
       for (const r of reply.results ?? []) {
         if (!r.error && !r.protected) donePaths.add(r.ref);
       }
-      pruneProcessed(donePaths);
+      setState((prev) => pruneProcessedRadarItems(prev, donePaths));
       const skipped = reply.protectedCount + reply.failedCount;
       if (skipped === 0 && !reply.error) {
         toast(t("radar.addedToast", reply.addedCount));
@@ -187,16 +204,16 @@ export default function SpaceRadarModal({
     } catch (err) {
       toast(errorText(err), "error");
     } finally {
-      setBusyAction(null);
+      setState((prev) => ({ ...prev, busyAction: null }));
     }
   }
 
   async function handleBuryNow() {
-    if (!api.BuryPaths || busyAction || !selectedItems.length) return;
-    const paths = selectedItems.map((it) => it.path);
-    setBusyAction("bury");
+    if (!canAct || !api.BuryPaths) return;
+    setState((prev) => ({ ...prev, busyAction: "bury" }));
     try {
-      const reply = await api.BuryPaths(paths, t("radar.note"));
+      const reply = await dispatchRadarBury(state, api, t("radar.note"));
+      if (!reply) return;
       bump();
       const donePaths = new Set<string>();
       const originalPaths = new Map<number, string>();
@@ -208,45 +225,31 @@ export default function SpaceRadarModal({
           originalPaths.set(r.burial.id, r.burial.path || r.ref);
         }
       }
-      pruneProcessed(donePaths);
-      const doneCount = reply.buriedCount + reply.recycledCount;
-      const skipped = reply.protectedCount + reply.failedCount;
-      if (skipped === 0 && !reply.error && reply.buriedIds?.length) {
-        const ids = reply.buriedIds;
-        toast(t("radar.buriedToast", ids.length), "", {
-          label: t("undo"),
-          durationMs: 6000,
-          dismissOnRun: true,
-          run: async () => {
-            try {
-              const undoReply = await api.Resurrect(ids.map((id) => `#${id}`));
-              const undoResults = undoReply.results ?? [];
-              const undoFailed = undoResults.filter((r) => r.error);
-              if (undoReply.error || undoFailed.length) {
-                reportBatch(undoReply, t("undo"));
-              } else if (undoResults.length === 1) {
-                resurrected(undoReply);
-              } else {
-                const renamed = countRenamedResurrections(undoResults, originalPaths);
-                toast(t("cal.undoneBury", undoResults.length, renamed));
-              }
-              bump();
-            } catch (err) {
-              toast(errorText(err), "error");
-            }
-          },
-        });
-      } else if (doneCount > 0 && skipped > 0) {
-        toast(t("radar.partialToast", doneCount, skipped));
-      } else if (doneCount > 0) {
-        toast(t("radar.buriedToast", doneCount));
+      setState((prev) => pruneProcessedRadarItems(prev, donePaths));
+      const plan = classifyRadarBuryToast(reply);
+      if (plan.kind === "graveyard") {
+        const msg = plan.skipped > 0
+          ? t("radar.partialToast", plan.buriedIds.length || reply.buriedCount, plan.skipped)
+          : t("radar.buriedToast", plan.buriedIds.length || reply.buriedCount);
+        toast(msg, "", plan.showUndo ? makeUndoAction(plan.buriedIds, originalPaths) : undefined);
+      } else if (plan.kind === "recycle") {
+        const msg = plan.skipped > 0
+          ? t("radar.recycledPartialToast", plan.recycledCount, plan.skipped)
+          : t("radar.recycledToast", plan.recycledCount);
+        toast(msg);
+      } else if (plan.kind === "mixed") {
+        const buriedNum = plan.buriedIds.length || reply.buriedCount;
+        const msg = plan.skipped > 0
+          ? t("radar.buriedAndRecycledPartialToast", buriedNum, plan.recycledCount, plan.skipped)
+          : t("radar.buriedAndRecycledToast", buriedNum, plan.recycledCount);
+        toast(msg, "", plan.showUndo ? makeUndoAction(plan.buriedIds, originalPaths) : undefined);
       } else {
-        toast(reply.error || t("radar.partialToast", 0, skipped), "error");
+        toast(plan.error || t("radar.partialToast", 0, plan.skipped), "error");
       }
     } catch (err) {
       toast(errorText(err), "error");
     } finally {
-      setBusyAction(null);
+      setState((prev) => ({ ...prev, busyAction: null }));
     }
   }
 
@@ -255,8 +258,6 @@ export default function SpaceRadarModal({
     if (cat === "all") return report.totalCount;
     return report.categories?.[cat]?.count ?? 0;
   }
-
-  const busy = scanning || busyAction !== null;
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!busyAction) onOpenChange(next); }}>
@@ -269,7 +270,9 @@ export default function SpaceRadarModal({
                 <span className="radar-title-icon"><Radar size={15} aria-hidden /></span>
                 <Dialog.Title asChild><h3>{t("radar.title")}</h3></Dialog.Title>
               </div>
-              <p id="radar-sub" className="radar-sub">{t("radar.subtitle")}</p>
+              <p id="radar-sub" className="radar-sub">
+                {isRecycleMode ? t("radar.subtitleRecycle") : t("radar.subtitle")}
+              </p>
             </div>
             <div className="radar-head-actions">
               <Button
@@ -312,7 +315,7 @@ export default function SpaceRadarModal({
                 type="checkbox"
                 checked={includeTemp}
                 disabled={busy}
-                onChange={(e) => setIncludeTemp(e.target.checked)}
+                onChange={(e) => handleToggleTemp(e.target.checked)}
               />
               <span className="radar-temp-copy">
                 <span className="radar-temp-title">{t("radar.includeTemp")}</span>
@@ -328,7 +331,7 @@ export default function SpaceRadarModal({
                   className="radar-tab"
                   aria-pressed={category === cat}
                   disabled={scanning}
-                  onClick={() => setCategory(cat)}
+                  onClick={() => handleSelectCategory(cat)}
                 >
                   <span>{categoryLabel(cat)}</span>
                   <span className="radar-tab-count">{countFor(cat)}</span>
@@ -340,7 +343,12 @@ export default function SpaceRadarModal({
           {!scanning && !scanError && visibleItems.length > 0 ? (
             <div className="radar-select-bar">
               <div className="radar-select-actions">
-                <button type="button" className="radar-link-btn" disabled={busyAction !== null} onClick={toggleVisible}>
+                <button
+                  type="button"
+                  className="radar-link-btn"
+                  disabled={busyAction !== null}
+                  onClick={() => setState((prev) => toggleAllVisibleRadarItems(prev))}
+                >
                   {allVisibleSelected ? t("radar.clearVisible") : t("radar.selectVisible")}
                 </button>
                 {selectedItems.length > 0 ? (
@@ -348,7 +356,7 @@ export default function SpaceRadarModal({
                     type="button"
                     className="radar-link-btn"
                     disabled={busyAction !== null}
-                    onClick={() => setSelected(new Set())}
+                    onClick={() => setState((prev) => ({ ...prev, selected: new Set() }))}
                   >
                     {t("clearSelection")}
                   </button>
@@ -377,7 +385,7 @@ export default function SpaceRadarModal({
             ) : visibleItems.length === 0 ? (
               category === "temp" && !includeTemp ? (
                 <Empty icon={Sparkles} title={t("radar.cat.temp")} text={t("radar.emptyTempHint")}>
-                  <Button kind="primary" onClick={() => setIncludeTemp(true)}>
+                  <Button kind="primary" onClick={() => handleToggleTemp(true)}>
                     {t("radar.enableTempNow")}
                   </Button>
                 </Empty>
@@ -396,7 +404,7 @@ export default function SpaceRadarModal({
                     item={item}
                     checked={selected.has(item.path)}
                     disabled={busyAction !== null}
-                    onToggle={() => toggleOne(item.path)}
+                    onToggle={() => setState((prev) => toggleRadarItem(prev, item.path))}
                     onReveal={
                       api.ShowInFolder
                         ? () => api.ShowInFolder!(item.path).catch((err) => toast(errorText(err), "error"))
@@ -411,13 +419,13 @@ export default function SpaceRadarModal({
           <div className="radar-foot">
             <span className="radar-safety">
               <ShieldCheck size={14} aria-hidden />
-              <span>{t("radar.safetyNote")}</span>
+              <span>{isRecycleMode ? t("radar.safetyNoteRecycle") : t("radar.safetyNote")}</span>
             </span>
             <div className="radar-foot-actions">
               {api.Add ? (
                 <Button
                   icon={Clock}
-                  disabled={busy || selectedItems.length === 0}
+                  disabled={busy || Boolean(scanError) || selectedItems.length === 0}
                   onClick={() => void handleSetLifespan()}
                 >
                   {busyAction === "expire" ? t("radar.working") : t("radar.actionExpire7d")}
@@ -427,10 +435,14 @@ export default function SpaceRadarModal({
                 <Button
                   kind="gold"
                   icon={Archive}
-                  disabled={busy || selectedItems.length === 0}
+                  disabled={busy || Boolean(scanError) || selectedItems.length === 0}
                   onClick={() => void handleBuryNow()}
                 >
-                  {busyAction === "bury" ? t("radar.working") : t("radar.actionBury")}
+                  {busyAction === "bury"
+                    ? t("radar.working")
+                    : isRecycleMode
+                      ? t("radar.actionBuryRecycle")
+                      : t("radar.actionBury")}
                 </Button>
               ) : null}
             </div>
