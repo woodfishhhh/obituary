@@ -60,9 +60,9 @@ function FolderPolicyMock({ f }: { f: Copy["features"]["cards"]["folders"] }) {
   const [spared, setSpared] = useState(true);
   return (
     <div className="flex h-full flex-col justify-between gap-2.5">
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         {f.rules.map((r) => (
-          <div key={r.name} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-2 shadow-xs">
+          <div key={r.name} className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3 py-1.5 shadow-xs">
             <span className="flex min-w-0 items-center gap-2 text-xs font-semibold text-ink">
               <FolderClockIcon className="size-3.5 shrink-0 text-cobalt" aria-hidden="true" />
               <span className="truncate">{r.name}</span>

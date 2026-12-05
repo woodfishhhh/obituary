@@ -67,12 +67,13 @@ console.log(`community: ${data.contributors.length} contributors, ${data.stars} 
 
 // Also snapshot the latest release's asset names so the built HTML starts with verified, non-404
 // download links on both GitHub Pages and the mainland China mirror. Falls back gracefully offline.
-const fallbackVersion = "2.0.0";
+const fallbackVersion = "2.2.0";
 const fallbackAssets = [
   "checksums.txt",
+  `FileTomb-Setup-${fallbackVersion}-windows-amd64.exe`,
+  `FileTomb-${fallbackVersion}-darwin-universal.dmg`,
   `obituary_${fallbackVersion}_darwin_amd64.tar.gz`,
   `obituary_${fallbackVersion}_darwin_arm64.tar.gz`,
-  `obituary_${fallbackVersion}_darwin_universal.dmg`,
   `obituary_${fallbackVersion}_linux_amd64.deb`,
   `obituary_${fallbackVersion}_linux_amd64.tar.gz`,
   `obituary_${fallbackVersion}_linux_arm64.tar.gz`,

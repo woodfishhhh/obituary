@@ -25,9 +25,10 @@ export interface OsDownload {
 
 const fallbackAssets: readonly string[] = [
   "checksums.txt",
+  `FileTomb-Setup-${fallbackVersion}-windows-amd64.exe`,
+  `FileTomb-${fallbackVersion}-darwin-universal.dmg`,
   `obituary_${fallbackVersion}_darwin_amd64.tar.gz`,
   `obituary_${fallbackVersion}_darwin_arm64.tar.gz`,
-  `obituary_${fallbackVersion}_darwin_universal.dmg`,
   `obituary_${fallbackVersion}_linux_amd64.deb`,
   `obituary_${fallbackVersion}_linux_amd64.tar.gz`,
   `obituary_${fallbackVersion}_linux_arm64.tar.gz`,
@@ -147,9 +148,8 @@ const subscribe = (l: () => void) => {
 const getSnapshot = () => current;
 const getServerSnapshot = () => initial;
 
-// Dynamically checks the latest GitHub Release on the client (non-mirror builds only) so when
-// v2.1.0 publishes FileTomb-Setup-*-windows-amd64.exe, the download button upgrades seamlessly
-// without ever serving a 404 before release.
+// Dynamically checks the latest GitHub Release on the client (non-mirror builds only) so newly
+// published assets appear immediately without waiting for a site rebuild.
 export function useRelease(): ReleaseSnapshot {
   const snap = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   useEffect(() => {

@@ -50,8 +50,8 @@ export function WindowDemo({ c, look, page, label, interactive = false, height =
   }, []);
   const scale = Math.max(minScale, width / W);
 
-  // The window has Chinese and English; the page's other languages show it in English.
-  const guiLang: GuiLang = c.lang === "zh" ? "zh" : "en";
+  // The window supports Simplified/Traditional Chinese, Japanese and English; other landing pages show it in English.
+  const guiLang: GuiLang = c.lang === "zh" || c.lang === "zh-TW" || c.lang === "ja" ? c.lang : "en";
   const demo = useMemo(() => createDemoApi(c.lang), [c.lang]);
   const appearance = useMemo(() => ({ current: look, looks, choose: () => {} }), [look]);
   const [ready, setReady] = useState(false);
