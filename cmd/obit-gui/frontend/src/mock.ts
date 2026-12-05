@@ -361,14 +361,25 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       const docs = DL.replace("Downloads", "Documents");
       const videos = DL.replace("Downloads", "Videos");
       const sample: Omit<SuggestedFolder, "alreadyWatched">[] = [
-        { id: "wechat-file", appKey: "wechat", path: `${docs}\\WeChat Files\\wxid_demo\\FileStorage\\File`, recommendedDays: 30, fileCount: 18, totalBytes: 64 * MiB },
-        { id: "qq-filerecv", appKey: "qq", path: `${docs}\\Tencent Files\\123456\\FileRecv`, recommendedDays: 30, fileCount: 9, totalBytes: 28 * MiB },
-        { id: "captures", appKey: "captures", path: `${videos}\\Captures`, recommendedDays: 30, fileCount: 4, totalBytes: 142 * MiB },
+        { id: "wechat-file", appKey: "wechat", path: `${docs}\\WeChat Files\\wxid_demo\\FileStorage\\File`, recommendedDays: 30, recommendedAge: "modified", fileCount: 18, totalBytes: 64 * MiB },
+        { id: "qq-filerecv", appKey: "qq", path: `${docs}\\Tencent Files\\123456\\FileRecv`, recommendedDays: 30, recommendedAge: "first-seen", fileCount: 9, totalBytes: 28 * MiB },
+        { id: "captures", appKey: "captures", path: `${videos}\\Captures`, recommendedDays: 30, recommendedAge: "first-seen", fileCount: 4, totalBytes: 142 * MiB },
+        { id: "telegram", appKey: "telegram", path: `${DL}\\Telegram Desktop`, recommendedDays: 30, recommendedAge: "first-seen", fileCount: 6, totalBytes: 18 * MiB },
       ];
-      const folders: SuggestedFolder[] = sample.map((f) => ({
-        ...f,
-        alreadyWatched: watches.some((w) => w.path.toLowerCase() === f.path.toLowerCase()),
-      }));
+      const norm = (p: string) => p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+      const hasAncestorWatch = (p: string) => {
+        const np = norm(p);
+        return watches.some((w) => {
+          const nw = norm(w.path);
+          return Boolean(nw && np.startsWith(`${nw}/`));
+        });
+      };
+      const folders: SuggestedFolder[] = sample
+        .filter((f) => !hasAncestorWatch(f.path))
+        .map((f) => ({
+          ...f,
+          alreadyWatched: watches.some((w) => norm(w.path) === norm(f.path)),
+        }));
       return wait({ folders });
     },
     SetWatch: (path, lifespan, age) => {

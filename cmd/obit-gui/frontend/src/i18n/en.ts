@@ -972,8 +972,9 @@ export const en: Messages = {
 
   // ── Suggested high-churn app folders ────────────────────
   "suggest.title": "High-churn app folders detected",
-  "suggest.deck": "Automatically found download and capture subfolders. Only received files are managed—chat history and account databases are never touched.",
-  "suggest.safeNote": "Only manages received files—never touches chat history",
+  "suggest.deck": "Detects common app receive and capture folders. Only received files are managed—chat history and account configs are never touched; monthly or subfolders ask for your confirmation when due.",
+  "suggest.safeNote": "Only manages received files, never chat history; plain files move to the graveyard when due, subfolders ask first",
+  "suggest.safeNoteWeChat": "Tracks monthly receive folders only, never chat history; asks to confirm before moving a folder idle for 30 days",
   "suggest.app.wechat": "WeChat Received Files",
   "suggest.app.qq": "QQ Received Files",
   "suggest.app.captures": "Screen Captures",
@@ -982,9 +983,11 @@ export const en: Messages = {
   "suggest.app.default": "High-churn folder",
   "suggest.stats": (count, size) => `${plural(count, "1 file", `${count} files`)} · ${size}`,
   "suggest.statsEmpty": "Receive folder detected",
-  "suggest.enable": (span) => `Auto-clean after ${span}`,
+  "suggest.enable": (span) => `Enable (${span})`,
+  "suggest.enableWeChat": (span) => `Track idle (${span})`,
   "suggest.enabling": "Enabling…",
-  "suggest.enabledToast": (name, span) => `Enabled ${span} auto-clean for ${name}`,
+  "suggest.enabledToast": (name, span) => `Enabled ${span} automatic shelf life for ${name}`,
+  "suggest.enabledToastWeChat": (name, span) => `Enabled ${span} idle-folder review for ${name}`,
   "suggest.moreTitle": "More high-churn folders (WeChat / QQ / Captures)",
   "suggest.moreHint": (n) => `Detected ${plural(n, "1 common receive folder", `${n} common receive folders`)}—select any to enable`,
 };

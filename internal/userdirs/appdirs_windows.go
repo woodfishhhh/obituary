@@ -32,18 +32,18 @@ func platformSuggestedCandidates(ctx context.Context) ([]probeCandidate, error) 
 	docs, videos, downloads, roaming := windowsAppProbeRoots()
 	var out []probeCandidate
 	out = appendWeChatWindowsCandidates(out, docs, roaming)
-	out = addWildcardCandidate(out, "qq-filerecv", "qq", 30, docs, 1, "Tencent Files", "*", "FileRecv")
-	out = addFixedCandidate(out, "captures", "captures", 30, videos, "Captures")
-	out = addFixedCandidate(out, "telegram", "telegram", 30, downloads, "Telegram Desktop")
-	out = addFixedCandidate(out, "feishu", "feishu", 30, downloads, "Feishu")
-	out = addFixedCandidate(out, "feishu", "feishu", 30, downloads, "Lark")
+	out = addWildcardCandidate(out, "qq-filerecv", "qq", 30, "first-seen", docs, 1, "Tencent Files", "*", "FileRecv")
+	out = addFixedCandidate(out, "captures", "captures", 30, "first-seen", videos, "Captures")
+	out = addFixedCandidate(out, "telegram", "telegram", 30, "first-seen", downloads, "Telegram Desktop")
+	out = addFixedCandidate(out, "feishu", "feishu", 30, "first-seen", downloads, "Feishu")
+	out = addFixedCandidate(out, "feishu", "feishu", 30, "first-seen", downloads, "Lark")
 	return out, nil
 }
 
 func appendWeChatWindowsCandidates(out []probeCandidate, docs, roaming string) []probeCandidate {
 	for _, root := range weChatParentRoots(docs, roaming) {
-		out = addWildcardCandidate(out, "wechat-file", "wechat", 30, root, 1, "WeChat Files", "*", "FileStorage", "File")
-		out = addWildcardCandidate(out, "wechat-file", "wechat", 30, root, 1, "xwechat_files", "*", "msg", "file")
+		out = addWildcardCandidate(out, "wechat-file", "wechat", 30, "modified", root, 1, "WeChat Files", "*", "FileStorage", "File")
+		out = addWildcardCandidate(out, "wechat-file", "wechat", 30, "modified", root, 1, "xwechat_files", "*", "msg", "file")
 	}
 	return out
 }
@@ -64,6 +64,10 @@ func readWeChatCustomParent(roaming string) string {
 		return ""
 	}
 	iniPath := filepath.Join(roaming, "Tencent", "WeChat", "All Users", "config", "3ebffe94.ini")
+	info, err := os.Lstat(iniPath)
+	if err != nil || !info.Mode().IsRegular() || isLinkOrReparse(info) {
+		return ""
+	}
 	f, err := os.Open(iniPath)
 	if err != nil {
 		return ""
@@ -75,7 +79,7 @@ func readWeChatCustomParent(roaming string) string {
 	}
 	val := strings.TrimPrefix(string(raw), "\xef\xbb\xbf")
 	val = strings.Trim(val, " \t\r\n\x00")
-	if val == "" || strings.EqualFold(val, "MyDocument:") || !filepath.IsAbs(val) {
+	if !isLocalDriveAbsPath(val) {
 		return ""
 	}
 	abs, err := pathutil.Abs(val)
@@ -83,10 +87,20 @@ func readWeChatCustomParent(roaming string) string {
 		return ""
 	}
 	abs = filepath.Clean(abs)
-	if strings.EqualFold(filepath.Base(abs), "WeChat Files") {
+	base := filepath.Base(abs)
+	if strings.EqualFold(base, "WeChat Files") || strings.EqualFold(base, "xwechat_files") {
 		return filepath.Dir(abs)
 	}
 	return abs
+}
+
+func isLocalDriveAbsPath(path string) bool {
+	if len(path) < 3 || strings.HasPrefix(path, `\\`) || strings.HasPrefix(path, `//`) {
+		return false
+	}
+	drive := path[0]
+	isAlpha := (drive >= 'a' && drive <= 'z') || (drive >= 'A' && drive <= 'Z')
+	return isAlpha && path[1] == ':' && (path[2] == '\\' || path[2] == '/')
 }
 
 func windowsAppProbeRoots() (docs, videos, downloads, roaming string) {

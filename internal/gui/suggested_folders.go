@@ -3,6 +3,7 @@ package gui
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -61,7 +62,10 @@ func filterSuggestedFolders(ctx context.Context, g guard.Guard, fsImpl corefs.FS
 		if ctx.Err() != nil {
 			break
 		}
-		if err := g.CheckContext(ctx, folder.Path, false); err != nil {
+		if !suggestedFolderAllowed(ctx, g, fsImpl, folder.Path) {
+			continue
+		}
+		if isSuggestedAncestorWatched(folder.Path, watches, fsImpl) {
 			continue
 		}
 		folder.AlreadyWatched = isSuggestedFolderWatched(folder.Path, watches, fsImpl)
@@ -70,16 +74,100 @@ func filterSuggestedFolders(ctx context.Context, g guard.Guard, fsImpl corefs.FS
 	return out
 }
 
+// suggestedFolderAllowed aligns with lifecycle.watchDirectory: non-recursive
+// Guard bounds + link check + O(1) root/ancestor .git exclusion + persistent ID.
+func suggestedFolderAllowed(ctx context.Context, g guard.Guard, fsImpl corefs.FS, path string) bool {
+	if err := g.CheckContext(ctx, path, true); err != nil {
+		return false
+	}
+	if insideGitDir(path) {
+		return false
+	}
+	if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+		return false
+	}
+	if fsImpl != nil {
+		id, err := fsImpl.Identify(path)
+		if err != nil || id.RequirePersistent() != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func insideGitDir(path string) bool {
+	for cur := filepath.Clean(path); ; cur = filepath.Dir(cur) {
+		if strings.EqualFold(filepath.Base(cur), ".git") {
+			return true
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+	}
+}
+
+func isSuggestedAncestorWatched(path string, watches []ledger.WatchPolicy, fsImpl corefs.FS) bool {
+	if len(watches) == 0 {
+		return false
+	}
+	targets := candidateCompareKeys(path, fsImpl)
+	return slices.ContainsFunc(watches, func(w ledger.WatchPolicy) bool {
+		return watchAncestorsCover(w, targets, fsImpl)
+	})
+}
+
+func watchAncestorsCover(w ledger.WatchPolicy, targets []string, fsImpl corefs.FS) bool {
+	watchKeys := []string{cleanSuggestedKey(w.Path)}
+	if fsImpl != nil && w.Path != "" {
+		if real, err := fsImpl.RealPath(w.Path); err == nil {
+			watchKeys = append(watchKeys, cleanSuggestedKey(real))
+		}
+	}
+	for _, alias := range w.Aliases {
+		if alias != "" {
+			watchKeys = append(watchKeys, cleanSuggestedKey(alias))
+		}
+	}
+	for _, tk := range targets {
+		for _, wk := range watchKeys {
+			if isSuggestedPathInside(tk, wk) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func isSuggestedPathInside(childKey, parentKey string) bool {
+	p := strings.TrimRight(parentKey, `\/`)
+	if p == "" || len(childKey) <= len(p)+1 || !strings.HasPrefix(childKey, p) {
+		return false
+	}
+	sep := childKey[len(p)]
+	return sep == '\\' || sep == '/'
+}
+
+func candidateCompareKeys(path string, fsImpl corefs.FS) []string {
+	keys := []string{cleanSuggestedKey(path)}
+	if fsImpl != nil {
+		if real, err := fsImpl.RealPath(path); err == nil {
+			rk := cleanSuggestedKey(real)
+			if !slices.Contains(keys, rk) {
+				keys = append(keys, rk)
+			}
+		}
+	}
+	return keys
+}
+
 func isSuggestedFolderWatched(path string, watches []ledger.WatchPolicy, fsImpl corefs.FS) bool {
 	if len(watches) == 0 {
 		return false
 	}
-	targets := []string{cleanSuggestedKey(path)}
+	targets := candidateCompareKeys(path, fsImpl)
 	var dirID corefs.Identity
 	if fsImpl != nil {
-		if real, err := fsImpl.RealPath(path); err == nil {
-			targets = append(targets, cleanSuggestedKey(real))
-		}
 		if id, err := fsImpl.Identify(path); err == nil {
 			dirID = id
 		}

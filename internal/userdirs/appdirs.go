@@ -29,6 +29,7 @@ type SuggestedFolder struct {
 	AppKey          string `json:"appKey"`
 	Path            string `json:"path"`
 	RecommendedDays int    `json:"recommendedDays"`
+	RecommendedAge  string `json:"recommendedAge,omitempty"`
 	FileCount       int    `json:"fileCount"`
 	TotalBytes      int64  `json:"totalBytes"`
 	AlreadyWatched  bool   `json:"alreadyWatched"`
@@ -38,6 +39,7 @@ type probeCandidate struct {
 	baseID          string
 	appKey          string
 	recommendedDays int
+	recommendedAge  string
 	root            string
 	segments        []string
 	wildcardDepth   int // -1 for fixed segments, >=0 for immediate-subdir wildcard index
@@ -45,7 +47,7 @@ type probeCandidate struct {
 
 type probeFunc func(context.Context) ([]probeCandidate, error)
 
-type statDirFunc func(context.Context, string) (int, int64, bool, error)
+type statDirFunc func(context.Context, string, string) (int, int64, bool, error)
 
 // DiscoverSuggestedFolders performs a read-only, bounded probe for known
 // IM/recording download subdirectories while strictly excluding chat databases,
@@ -89,7 +91,7 @@ func collectSuggestedFolders(ctx context.Context, candidates []probeCandidate, s
 			if _, dup := seen[key]; dup {
 				continue
 			}
-			count, size, ok, statErr := statDir(ctx, p)
+			count, size, ok, statErr := statDir(ctx, p, c.appKey)
 			if statErr != nil {
 				return assignStableSuggestedIDs(out), statErr
 			}
@@ -97,11 +99,16 @@ func collectSuggestedFolders(ctx context.Context, candidates []probeCandidate, s
 				continue
 			}
 			seen[key] = struct{}{}
+			age := c.recommendedAge
+			if age == "" {
+				age = "first-seen"
+			}
 			out = append(out, SuggestedFolder{
 				ID:              c.baseID,
 				AppKey:          c.appKey,
 				Path:            p,
 				RecommendedDays: c.recommendedDays,
+				RecommendedAge:  age,
 				FileCount:       count,
 				TotalBytes:      size,
 			})
@@ -225,37 +232,113 @@ func pathCompareKey(path string) string {
 	return key
 }
 
-func shallowFolderStats(ctx context.Context, dir string) (int, int64, bool, error) {
+func shallowFolderStats(ctx context.Context, dir, appKey string) (int, int64, bool, error) {
+	if _, gitErr := os.Lstat(filepath.Join(dir, ".git")); gitErr == nil {
+		return 0, 0, false, nil
+	}
+	seen := 0
+	count, total, monthDirs, ok, err := readTopLevelStats(ctx, dir, appKey, &seen)
+	if err != nil || !ok {
+		return 0, 0, false, err
+	}
+	if appKey != "wechat" || len(monthDirs) == 0 {
+		return count, total, true, nil
+	}
+	slices.Sort(monthDirs)
+	for i := len(monthDirs) - 1; i >= 0 && seen < maxShallowEntries; i-- {
+		subCount, subBytes, subErr := readMonthSubdirStats(ctx, dir, monthDirs[i], &seen)
+		if subErr != nil {
+			return count, total, true, subErr
+		}
+		count += subCount
+		total += subBytes
+	}
+	return count, total, true, nil
+}
+
+func readTopLevelStats(ctx context.Context, dir, appKey string, seen *int) (int, int64, []string, bool, error) {
 	f, err := os.Open(dir)
 	if err != nil {
-		return 0, 0, false, nil
+		return 0, 0, nil, false, nil
 	}
 	defer f.Close()
 	var count int
 	var total int64
-	seen := 0
-	for seen < maxShallowEntries {
+	var monthDirs []string
+	for *seen < maxShallowEntries {
 		if err := ctx.Err(); err != nil {
-			return count, total, false, err
+			return count, total, monthDirs, false, err
 		}
 		entries, err := f.ReadDir(256)
 		for _, e := range entries {
-			seen++
+			*seen++
 			if strings.EqualFold(e.Name(), ".git") {
-				return 0, 0, false, nil
+				return 0, 0, nil, false, nil
 			}
 			if e.Type().IsRegular() {
 				if info, infoErr := e.Info(); infoErr == nil {
 					count++
 					total += info.Size()
 				}
+			} else if appKey == "wechat" && e.IsDir() && isYearMonthDir(e.Name()) {
+				monthDirs = append(monthDirs, e.Name())
 			}
 		}
 		if err != nil {
-			return count, total, errors.Is(err, io.EOF), nil
+			return count, total, monthDirs, errors.Is(err, io.EOF), nil
 		}
 	}
-	return count, total, true, nil
+	return count, total, monthDirs, true, nil
+}
+
+func readMonthSubdirStats(ctx context.Context, parent, name string, seen *int) (int, int64, error) {
+	sub := filepath.Join(parent, name)
+	info, err := os.Lstat(sub)
+	if err != nil || !info.IsDir() || isLinkOrReparse(info) {
+		return 0, 0, nil
+	}
+	f, err := os.Open(sub)
+	if err != nil {
+		return 0, 0, nil
+	}
+	defer f.Close()
+	var count int
+	var total int64
+	for *seen < maxShallowEntries {
+		if err := ctx.Err(); err != nil {
+			return count, total, err
+		}
+		entries, err := f.ReadDir(256)
+		for _, e := range entries {
+			*seen++
+			if e.Type().IsRegular() {
+				if fi, infoErr := e.Info(); infoErr == nil {
+					count++
+					total += fi.Size()
+				}
+			}
+		}
+		if err != nil {
+			return count, total, nil
+		}
+	}
+	return count, total, nil
+}
+
+func isYearMonthDir(name string) bool {
+	if len(name) != 7 || name[4] != '-' {
+		return false
+	}
+	for i := range 7 {
+		if i == 4 {
+			continue
+		}
+		if name[i] < '0' || name[i] > '9' {
+			return false
+		}
+	}
+	month := (name[5]-'0')*10 + (name[6] - '0')
+	return month >= 1 && month <= 12
 }
 
 func assignStableSuggestedIDs(items []SuggestedFolder) []SuggestedFolder {
@@ -279,7 +362,7 @@ func shortPathHash(path string) string {
 	return hex.EncodeToString(sum[:3])
 }
 
-func addFixedCandidate(out []probeCandidate, id, appKey string, days int, root string, segs ...string) []probeCandidate {
+func addFixedCandidate(out []probeCandidate, id, appKey string, days int, age, root string, segs ...string) []probeCandidate {
 	if root == "" {
 		return out
 	}
@@ -287,13 +370,14 @@ func addFixedCandidate(out []probeCandidate, id, appKey string, days int, root s
 		baseID:          id,
 		appKey:          appKey,
 		recommendedDays: days,
+		recommendedAge:  age,
 		root:            root,
 		segments:        segs,
 		wildcardDepth:   -1,
 	})
 }
 
-func addWildcardCandidate(out []probeCandidate, id, appKey string, days int, root string, wildcardIdx int, segs ...string) []probeCandidate {
+func addWildcardCandidate(out []probeCandidate, id, appKey string, days int, age, root string, wildcardIdx int, segs ...string) []probeCandidate {
 	if root == "" {
 		return out
 	}
@@ -301,6 +385,7 @@ func addWildcardCandidate(out []probeCandidate, id, appKey string, days int, roo
 		baseID:          id,
 		appKey:          appKey,
 		recommendedDays: days,
+		recommendedAge:  age,
 		root:            root,
 		segments:        segs,
 		wildcardDepth:   wildcardIdx,

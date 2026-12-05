@@ -6,7 +6,7 @@ import { bytes, lifespanText } from "../format";
 import { t } from "../i18n";
 import type { OnboardingState, SuggestedFolder } from "../types";
 import { Button, useToast } from "../ui";
-import { suggestedAppTitle } from "./SuggestedFoldersCard";
+import { suggestedAge, suggestedAppTitle, suggestedSafeNote, isPathInsideDir } from "./SuggestedFoldersCard";
 
 export default function OnboardingWizard({
   container,
@@ -44,6 +44,8 @@ export default function OnboardingWizard({
       setEnableContextMenu((st.defaultContextMenu ?? st.contextMenuSupported) && st.contextMenuSupported);
       setWatchDownloads(st.defaultWatchDownloads && Boolean(st.downloadsPath));
       setWatchDesktop(Boolean(st.defaultWatchDesktop) && Boolean(st.desktopPath));
+      setSelectedSuggested([]);
+      setMoreFoldersOpen(false);
       setOpen(true);
     }, () => {});
     return () => { live = false; };
@@ -70,6 +72,9 @@ export default function OnboardingWizard({
 
   const hasDownloads = Boolean(state.downloadsPath);
   const hasDesktop = Boolean(state.desktopPath);
+  const visibleSuggested = suggested.filter(
+    (f) => !(hasDownloads && watchDownloads && state.downloadsPath && isPathInsideDir(f.path, state.downloadsPath)),
+  );
   const menuReadyTop = state.contextMenuInstalled && state.contextMenuMode === "win11_top_level";
   const menuReadyAny = state.contextMenuInstalled;
   const needsWin11Dev = state.contextMenuSupported && state.isWindows11 && !state.developerMode && !menuReadyTop;
@@ -87,11 +92,11 @@ export default function OnboardingWizard({
       const extraWarnings: string[] = [...(res.warnings ?? [])];
       if (selectedSuggested.length > 0) {
         const fn = api.SetWatchApproved ?? api.SetWatch;
-        for (const folder of suggested) {
+        for (const folder of visibleSuggested) {
           if (!selectedSuggested.includes(folder.path)) continue;
           const days = folder.recommendedDays > 0 ? folder.recommendedDays : 30;
           try {
-            const reply = await fn.call(api, folder.path, `${days}d`, "first-seen");
+            const reply = await fn.call(api, folder.path, `${days}d`, suggestedAge(folder));
             if (reply.error) extraWarnings.push(reply.error);
           } catch (err) {
             extraWarnings.push(errorText(err));
@@ -227,7 +232,13 @@ export default function OnboardingWizard({
                 type="checkbox"
                 checked={hasDownloads && watchDownloads}
                 disabled={busy || !hasDownloads}
-                onChange={(e) => setWatchDownloads(e.target.checked)}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setWatchDownloads(on);
+                  if (on && state.downloadsPath) {
+                    setSelectedSuggested((prev) => prev.filter((p) => !isPathInsideDir(p, state.downloadsPath)));
+                  }
+                }}
               />
               <span className="onb-option-icon"><FolderClock aria-hidden /></span>
               <span className="onb-option-body">
@@ -273,18 +284,18 @@ export default function OnboardingWizard({
             </label>
           </div>
 
-          {suggested.length > 0 ? (
+          {visibleSuggested.length > 0 ? (
             <div className={`onb-menu onb-more-wrap${moreFoldersOpen ? " open" : ""}`}>
               <button type="button" className="onb-menu-toggle" aria-expanded={moreFoldersOpen} onClick={() => setMoreFoldersOpen((v) => !v)}>
                 <FolderPlus className="onb-menu-ico" aria-hidden />
                 <span className="onb-menu-title">{t("suggest.moreTitle")}</span>
-                <span className="tag">{suggested.length}</span>
+                <span className="tag">{visibleSuggested.length}</span>
                 <ChevronDown className="onb-menu-chevron" aria-hidden />
               </button>
               {moreFoldersOpen ? (
                 <div className="onb-more-list">
-                  <span className="onb-safe">{t("suggest.moreHint", suggested.length)}</span>
-                  {suggested.map((folder) => {
+                  <span className="onb-safe">{t("suggest.moreHint", visibleSuggested.length)}</span>
+                  {visibleSuggested.map((folder) => {
                     const checked = selectedSuggested.includes(folder.path);
                     const days = folder.recommendedDays > 0 ? folder.recommendedDays : 30;
                     const stats = folder.fileCount > 0 ? t("suggest.stats", folder.fileCount, bytes(folder.totalBytes)) : t("suggest.statsEmpty");
@@ -306,7 +317,7 @@ export default function OnboardingWizard({
                             <span className="tag">{stats}</span>
                           </span>
                           <span className="onb-path" title={folder.path}>{folder.path}</span>
-                          <span className="onb-safe">{t("suggest.safeNote")}</span>
+                          <span className="onb-safe">{suggestedSafeNote(folder)}</span>
                         </span>
                       </label>
                     );

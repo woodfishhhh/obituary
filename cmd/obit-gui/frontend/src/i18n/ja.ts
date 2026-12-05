@@ -958,8 +958,9 @@ export const ja: Messages = {
 
   // ── 高頻度一時フォルダーの自動検出とワンクリック保護 ────────
   "suggest.title": "高頻度の一時フォルダーを検出しました",
-  "suggest.deck": "よく使われるアプリの受信・録画フォルダーを検出しました。受信ファイルのみを管理し、チャット履歴やアカウント設定には一切触れません。",
-  "suggest.safeNote": "受信ファイルのみを管理し、チャット履歴には触れません",
+  "suggest.deck": "よく使われるアプリの受信・録画フォルダーを検出しました。受信ファイルのみを管理し、チャット履歴やアカウント設定には一切触れません。月別フォルダー等は期限後に確認を求めます。",
+  "suggest.safeNote": "受信ファイルのみ管理しチャット履歴には触れません。通常ファイルは期限後に墓地へ、サブフォルダーは確認後に移動",
+  "suggest.safeNoteWeChat": "月別受信フォルダーのみ追跡しチャット履歴には触れません。30 日間更新のない月に確認通知を出します",
   "suggest.app.wechat": "WeChat 受信ファイル",
   "suggest.app.qq": "QQ 受信ファイル",
   "suggest.app.captures": "システム画面録画",
@@ -968,9 +969,11 @@ export const ja: Messages = {
   "suggest.app.default": "高頻度の一時フォルダー",
   "suggest.stats": (count, size) => `${count} 件 · ${size}`,
   "suggest.statsEmpty": "受信フォルダーを検出",
-  "suggest.enable": (span) => `${span}後に自動整理を設定`,
+  "suggest.enable": (span) => `${span}の自動期限を有効にする`,
+  "suggest.enableWeChat": (span) => `${span}の休止確認を有効にする`,
   "suggest.enabling": "設定中…",
-  "suggest.enabledToast": (name, span) => `「${name}」に ${span}の自動整理を設定しました`,
+  "suggest.enabledToast": (name, span) => `「${name}」に ${span}の自動期限を有効にしました`,
+  "suggest.enabledToastWeChat": (name, span) => `「${name}」に ${span}の休止確認を有効にしました`,
   "suggest.moreTitle": "その他の高頻度フォルダー（WeChat / QQ / 録画）",
-  "suggest.moreHint": (n) => `${n} 件の受信フォルダーを検出しました。必要なものを選択できます`,
+  "suggest.moreHint": (n) => `${n} 件の受信フォルダーを検出しました。必要に応じて選択できます`,
 };

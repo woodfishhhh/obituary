@@ -64,15 +64,55 @@ func TestDiscoverSuggestedFoldersExcludesChatDBsAndIdentifiesReceiveDirs(t *test
 	if err := os.WriteFile(filepath.Join(wechatFile, "report.pdf"), []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// Nested file must not be recursively walked by shallow stat.
-	nestedDir := filepath.Join(wechatFile, "2026-12")
-	if err := os.MkdirAll(nestedDir, 0o700); err != nil {
+	// Real WeChat stores files inside YYYY-MM month subdirs (bounded 1-level scan).
+	monthDir := filepath.Join(wechatFile, "2026-12")
+	if err := os.MkdirAll(monthDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(nestedDir, "nested.bin"), make([]byte, 4096), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(monthDir, "month.bin"), make([]byte, 4096), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// 2 levels deeper inside YYYY-MM must NOT be walked.
+	deepDir := filepath.Join(monthDir, "extracted")
+	if err := os.MkdirAll(deepDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deepDir, "deep.bin"), make([]byte, 8192), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Non-YYYY-MM subdir in WeChat must NOT be walked.
+	nonMonthDir := filepath.Join(wechatFile, "Misc")
+	if err := os.MkdirAll(nonMonthDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nonMonthDir, "ignored.bin"), make([]byte, 2048), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Symlink/junction YYYY-MM subdir must be skipped.
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "leak.bin"), make([]byte, 16384), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_ = createTestDirLink(t, filepath.Join(wechatFile, "2026-11"), outside)
+
+	// New WeChat YYYY-MM month dir (zero top-level files).
+	xmonthDir := filepath.Join(xwechatFile, "2026-12")
+	if err := os.MkdirAll(xmonthDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(xmonthDir, "doc.docx"), []byte("1234567890"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := os.WriteFile(filepath.Join(qqFileRecv, "archive.zip"), []byte("12345678"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// QQ subdir must NOT be walked (only WeChat YYYY-MM gets 1-level subdir scan).
+	qqSub := filepath.Join(qqFileRecv, "2026-12")
+	if err := os.MkdirAll(qqSub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(qqSub, "nested.zip"), make([]byte, 1024), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -103,11 +143,15 @@ func TestDiscoverSuggestedFoldersExcludesChatDBsAndIdentifiesReceiveDirs(t *test
 	}
 
 	wf := byPath[wechatFile]
-	if wf.AppKey != "wechat" || wf.RecommendedDays != 30 || wf.FileCount != 1 || wf.TotalBytes != 5 {
-		t.Fatalf("unexpected wechat stats (must be shallow): %+v", wf)
+	if wf.AppKey != "wechat" || wf.RecommendedDays != 30 || wf.RecommendedAge != "modified" || wf.FileCount != 2 || wf.TotalBytes != 5+4096 {
+		t.Fatalf("unexpected wechat stats (must count 1-level YYYY-MM only): %+v", wf)
+	}
+	xwf := byPath[xwechatFile]
+	if xwf.AppKey != "wechat" || xwf.RecommendedAge != "modified" || xwf.FileCount != 1 || xwf.TotalBytes != 10 {
+		t.Fatalf("unexpected xwechat stats: %+v", xwf)
 	}
 	qf := byPath[qqFileRecv]
-	if qf.ID != "qq-filerecv" || qf.AppKey != "qq" || qf.FileCount != 1 || qf.TotalBytes != 8 {
+	if qf.ID != "qq-filerecv" || qf.AppKey != "qq" || qf.RecommendedAge != "first-seen" || qf.FileCount != 1 || qf.TotalBytes != 8 {
 		t.Fatalf("unexpected qq stats: %+v", qf)
 	}
 }
@@ -122,11 +166,28 @@ func TestDiscoverSuggestedFoldersWindowsCustomWeChatConfig(t *testing.T) {
 	if err := os.MkdirAll(iniDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	customWeChatFile := filepath.Join(customRoot, "WeChat Files", "wxid_custom", "FileStorage", "File")
-	if err := os.MkdirAll(customWeChatFile, 0o700); err != nil {
+	iniPath := filepath.Join(iniDir, "3ebffe94.ini")
+
+	// Reject UNC path in 3ebffe94.ini even when it aliases an existing local directory.
+	xwechatBase := filepath.Join(customRoot, "xwechat_files")
+	xwechatFile := filepath.Join(xwechatBase, "wxid_custom", "msg", "file")
+	if err := os.MkdirAll(xwechatFile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(iniDir, "3ebffe94.ini"), []byte("\xef\xbb\xbf"+customRoot+"\r\n"), 0o600); err != nil {
+	uncPath := `\\localhost\` + strings.ToUpper(xwechatBase[:1]) + `$` + xwechatBase[2:]
+	if err := os.WriteFile(iniPath, []byte(uncPath), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	uncGot, err := DiscoverSuggestedFolders(context.Background())
+	if err != nil {
+		t.Fatalf("DiscoverSuggestedFolders(UNC): %v", err)
+	}
+	if len(uncGot) != 0 {
+		t.Fatalf("UNC path in 3ebffe94.ini must be rejected, got %+v", uncGot)
+	}
+
+	// Accept trailing xwechat_files and strip to parent.
+	if err := os.WriteFile(iniPath, []byte("\xef\xbb\xbf"+xwechatBase+"\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -134,8 +195,8 @@ func TestDiscoverSuggestedFoldersWindowsCustomWeChatConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DiscoverSuggestedFolders: %v", err)
 	}
-	if len(got) != 1 || got[0].Path != customWeChatFile {
-		t.Fatalf("expected custom WeChat Files path %q, got %+v", customWeChatFile, got)
+	if len(got) != 1 || got[0].Path != xwechatFile {
+		t.Fatalf("expected custom xwechat_files path %q, got %+v", xwechatFile, got)
 	}
 }
 
@@ -213,12 +274,13 @@ func TestDiscoverSuggestedFoldersRespectsTimeoutAndSkipsGit(t *testing.T) {
 				baseID:          "telegram",
 				appKey:          "telegram",
 				recommendedDays: 30,
+				recommendedAge:  "first-seen",
 				root:            home,
 				segments:        []string{"Downloads", "Telegram Desktop"},
 				wildcardDepth:   -1,
 			}}, nil
 		},
-		func(ctx context.Context, _ string) (int, int64, bool, error) {
+		func(ctx context.Context, _, _ string) (int, int64, bool, error) {
 			<-ctx.Done()
 			return 0, 0, false, ctx.Err()
 		},

@@ -967,8 +967,9 @@ export const zhTW: Messages = {
 
   // ── 高頻暫存資料夾智慧辨識與一鍵託管 ────────────────────
   "suggest.title": "偵測到高頻暫存資料夾",
-  "suggest.deck": "智慧辨識常見軟體的檔案接收與螢幕錄製資料夾，僅管理接收的檔案，絕不觸碰聊天紀錄與帳號設定。",
-  "suggest.safeNote": "僅管理接收的檔案，不碰聊天紀錄",
+  "suggest.deck": "智慧辨識常見軟體的檔案接收與螢幕錄製資料夾，僅管理接收的檔案，絕不觸碰聊天紀錄與帳號設定；按月資料夾或子資料夾到期後會提醒你確認。",
+  "suggest.safeNote": "僅管理接收的檔案，不碰聊天紀錄；一般檔案到期先入墓地，子資料夾先提醒確認",
+  "suggest.safeNoteWeChat": "僅追蹤按月接收資料夾，不碰聊天紀錄；靜置 30 天無新檔案後提醒確認再移入墓地",
   "suggest.app.wechat": "WeChat 接收檔案",
   "suggest.app.qq": "QQ 接收檔案",
   "suggest.app.captures": "系統螢幕錄製",
@@ -977,9 +978,11 @@ export const zhTW: Messages = {
   "suggest.app.default": "高頻暫存資料夾",
   "suggest.stats": (count, size) => `${count} 個檔案 · ${size}`,
   "suggest.statsEmpty": "已偵測到接收資料夾",
-  "suggest.enable": (span) => `設為 ${span}自動清理`,
+  "suggest.enable": (span) => `開啟 ${span} 自動保存期限`,
+  "suggest.enableWeChat": (span) => `開啟 ${span} 靜置提醒`,
   "suggest.enabling": "正在開啟…",
-  "suggest.enabledToast": (name, span) => `已為「${name}」開啟 ${span}自動清理`,
+  "suggest.enabledToast": (name, span) => `已為「${name}」開啟 ${span} 自動保存期限`,
+  "suggest.enabledToastWeChat": (name, span) => `已為「${name}」開啟 ${span} 靜置確認提醒`,
   "suggest.moreTitle": "更多高頻資料夾（WeChat / QQ / 錄影）",
-  "suggest.moreHint": (n) => `已偵測到 ${n} 個常見接收資料夾，按需勾選後一併開啟`,
+  "suggest.moreHint": (n) => `已偵測到 ${n} 個常見接收資料夾，依需求勾選後一併開啟`,
 };

@@ -970,8 +970,9 @@ export const zh = {
 
   // ── 高频临时目录智能识别与一键托管 ──────────────────────
   "suggest.title": "检测到高频临时文件夹",
-  "suggest.deck": "智能识别常见软件的文件接收与录屏目录，仅处理接收的文件，绝不触碰聊天记录与账号配置。",
-  "suggest.safeNote": "仅管理接收的文件，不碰聊天记录",
+  "suggest.deck": "智能识别常见软件的文件接收与录屏目录，仅管理接收的文件，绝不触碰聊天记录与账号配置；按月文件夹或子目录到期后会提醒你确认。",
+  "suggest.safeNote": "仅管理接收的文件，不碰聊天记录；普通文件到期先进墓地，子目录先提醒确认",
+  "suggest.safeNoteWeChat": "仅跟踪按月接收目录，不碰聊天记录；静置 30 天无新文件后提醒确认再移入墓地",
   "suggest.app.wechat": "微信接收文件",
   "suggest.app.qq": "QQ 接收文件",
   "suggest.app.captures": "系统录屏",
@@ -980,9 +981,11 @@ export const zh = {
   "suggest.app.default": "高频临时目录",
   "suggest.stats": (count: number, size: string) => `${count} 个文件 · ${size}`,
   "suggest.statsEmpty": "已检测到接收目录",
-  "suggest.enable": (span: string) => `设为 ${span}自动清理`,
+  "suggest.enable": (span: string) => `开启 ${span} 自动保质期`,
+  "suggest.enableWeChat": (span: string) => `开启 ${span} 静置提醒`,
   "suggest.enabling": "正在开启…",
-  "suggest.enabledToast": (name: string, span: string) => `已为「${name}」开启 ${span}自动清理`,
+  "suggest.enabledToast": (name: string, span: string) => `已为「${name}」开启 ${span} 自动保质期`,
+  "suggest.enabledToastWeChat": (name: string, span: string) => `已为「${name}」开启 ${span} 静置确认提醒`,
   "suggest.moreTitle": "更多高频目录（微信 / QQ / 录屏）",
   "suggest.moreHint": (n: number) => `已检测到 ${n} 个常见接收目录，按需勾选后一并开启`,
 };

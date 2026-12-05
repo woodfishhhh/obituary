@@ -47,7 +47,7 @@ func TestSuggestedFoldersMergesWatchesAndFiltersGuardRefusals(t *testing.T) {
 	}
 
 	// Enable one-click policy via SetWatchApproved and confirm AlreadyWatched flips.
-	watchReply, err := a.SetWatchApproved(wechatFile, "30d", "first-seen")
+	watchReply, err := a.SetWatchApproved(wechatFile, "30d", "modified")
 	if err != nil || watchReply.Error != "" {
 		t.Fatalf("SetWatchApproved: %+v %v", watchReply, err)
 	}
@@ -69,6 +69,75 @@ func TestSuggestedFoldersMergesWatchesAndFiltersGuardRefusals(t *testing.T) {
 	}
 	if watchedCount != 1 {
 		t.Fatalf("expected wechat folder in reply, got %+v", reply.Folders)
+	}
+}
+
+func TestSuggestedFoldersAllowsNestedGitInsideReceiveArchive(t *testing.T) {
+	a, root := fixture(t)
+	userHome := filepath.Join(root, "user")
+	t.Setenv("OBIT_USER_HOME", userHome)
+
+	wechatFile := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
+	qqRecv := filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	// Received extracted repo inside a month folder must NOT hide WeChat or block QQ.
+	nestedGit := filepath.Join(wechatFile, "2025-11", "demo", ".git")
+	for _, dir := range []string{nestedGit, qqRecv} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.deps.Service.Guard = guard.DefaultGuard(a.deps.Service.Store.Home).WithCanonical(winfs.Canonical)
+
+	reply, err := a.SuggestedFolders()
+	if err != nil {
+		t.Fatalf("SuggestedFolders: %v", err)
+	}
+	if len(reply.Folders) != 2 {
+		t.Fatalf("expected both WeChat and QQ folders even with nested .git, got %+v", reply.Folders)
+	}
+}
+
+func TestSuggestedFoldersExcludesNestedChildrenOfWatchedDownloads(t *testing.T) {
+	a, root := fixture(t)
+	userHome := filepath.Join(root, "user")
+	t.Setenv("OBIT_USER_HOME", userHome)
+
+	downloads := filepath.Join(userHome, "Downloads")
+	telegram := filepath.Join(downloads, "Telegram Desktop")
+	feishu := filepath.Join(downloads, "Feishu")
+	qqRecv := filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	for _, dir := range []string{telegram, feishu, qqRecv} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g := guard.DefaultGuard(a.deps.Service.Store.Home, downloads).WithCanonical(winfs.Canonical)
+	g.WatchAllowed = []string{downloads}
+	a.deps.Service.Guard = g
+
+	watchReply, err := a.SetWatchApproved(downloads, "30d", "first-seen")
+	if err != nil || watchReply.Error != "" {
+		t.Fatalf("SetWatchApproved(downloads): %+v %v", watchReply, err)
+	}
+
+	reply, err := a.SuggestedFolders()
+	if err != nil {
+		t.Fatalf("SuggestedFolders: %v", err)
+	}
+	if len(reply.Folders) != 1 || reply.Folders[0].Path != qqRecv {
+		t.Fatalf("expected only QQ (Downloads children must be excluded when Downloads is watched), got %+v", reply.Folders)
+	}
+
+	// Removing Downloads watch restores Telegram & Feishu as available.
+	if _, err := a.RemoveWatch(downloads); err != nil {
+		t.Fatalf("RemoveWatch: %v", err)
+	}
+	reply, err = a.SuggestedFolders()
+	if err != nil {
+		t.Fatalf("SuggestedFolders after RemoveWatch: %v", err)
+	}
+	if len(reply.Folders) != 3 {
+		t.Fatalf("expected all 3 folders after removing Downloads watch, got %+v", reply.Folders)
 	}
 }
 

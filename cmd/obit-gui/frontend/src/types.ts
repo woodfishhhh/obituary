@@ -181,6 +181,7 @@ export interface SuggestedFolder {
   appKey: "wechat" | "qq" | "captures" | "telegram" | "feishu" | string;
   path: string;
   recommendedDays: number;
+  recommendedAge?: "first-seen" | "modified" | string;
   fileCount: number;
   totalBytes: number;
   alreadyWatched: boolean;

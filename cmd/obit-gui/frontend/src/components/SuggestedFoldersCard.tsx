@@ -9,13 +9,33 @@ import { Button, useToast } from "../ui";
 import "./SuggestedFoldersCard.css";
 
 function normDir(p?: string) {
-  return (p ?? "").trim().replace(/[\\/]+$/, "").toLowerCase();
+  return (p ?? "").trim().replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+}
+
+export function isPathInsideDir(childPath?: string, parentPath?: string): boolean {
+  const nc = normDir(childPath);
+  const np = normDir(parentPath);
+  return Boolean(nc && np && nc.startsWith(`${np}/`));
 }
 
 export function isPolicyCoveringPath(policies: WatchPolicy[], target: string): boolean {
   const nt = normDir(target);
   if (!nt) return false;
-  return policies.some((p) => normDir(p.path) === nt || Boolean(p.aliases?.some((a) => normDir(a) === nt)));
+  return policies.some((p) => {
+    if (normDir(p.path) === nt || isPathInsideDir(target, p.path)) return true;
+    return Boolean(p.aliases?.some((a) => normDir(a) === nt || isPathInsideDir(target, a)));
+  });
+}
+
+export function suggestedAge(folder: SuggestedFolder): string {
+  if (folder.recommendedAge === "modified" || folder.recommendedAge === "first-seen") {
+    return folder.recommendedAge;
+  }
+  return folder.appKey === "wechat" ? "modified" : "first-seen";
+}
+
+export function suggestedSafeNote(folder: SuggestedFolder): string {
+  return folder.appKey === "wechat" ? t("suggest.safeNoteWeChat") : t("suggest.safeNote");
 }
 
 export function suggestedAppTitle(appKey: string): string {
@@ -65,17 +85,21 @@ export default function SuggestedFoldersCard({ policies }: { policies: WatchPoli
     if (busyPath) return;
     const days = folder.recommendedDays > 0 ? folder.recommendedDays : 30;
     const lifespan = `${days}d`;
+    const age = suggestedAge(folder);
     const title = suggestedAppTitle(folder.appKey);
+    const spanText = lifespanText(lifespan);
     setBusyPath(folder.path);
     try {
       const fn = api.SetWatchApproved ?? api.SetWatch;
-      const reply = await fn.call(api, folder.path, lifespan, "first-seen");
+      const reply = await fn.call(api, folder.path, lifespan, age);
+      if (reply.policy?.id) {
+        bump();
+      }
       if (reply.error) {
         toast(reply.error, "error");
         return;
       }
-      toast(t("suggest.enabledToast", title, lifespanText(lifespan)));
-      bump();
+      toast(folder.appKey === "wechat" ? t("suggest.enabledToastWeChat", title, spanText) : t("suggest.enabledToast", title, spanText));
     } catch (error) {
       toast(errorText(error), "error");
     } finally {
@@ -101,6 +125,7 @@ export default function SuggestedFoldersCard({ policies }: { policies: WatchPoli
           const spanText = lifespanText(`${days}d`);
           const statsText = folder.fileCount > 0 ? t("suggest.stats", folder.fileCount, bytes(folder.totalBytes)) : t("suggest.statsEmpty");
           const isBusy = busyPath === folder.path;
+          const enableText = folder.appKey === "wechat" ? t("suggest.enableWeChat", spanText) : t("suggest.enable", spanText);
           return (
             <div key={folder.id} className="sf-card">
               <div className="sf-card-head">
@@ -114,12 +139,12 @@ export default function SuggestedFoldersCard({ policies }: { policies: WatchPoli
                 <span className="sf-card-path" title={folder.path}>{folder.path}</span>
                 <span className="sf-card-safe">
                   <ShieldCheck aria-hidden />
-                  {t("suggest.safeNote")}
+                  {suggestedSafeNote(folder)}
                 </span>
               </div>
               <div className="sf-card-foot">
                 <Button kind="primary" disabled={busyPath !== null} onClick={() => enableSuggested(folder)}>
-                  {isBusy ? t("suggest.enabling") : t("suggest.enable", spanText)}
+                  {isBusy ? t("suggest.enabling") : enableText}
                 </Button>
               </div>
             </div>
