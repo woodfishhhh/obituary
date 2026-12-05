@@ -255,7 +255,7 @@ Usage: `obit config [flags]`
 | `--create` | none | `false` | write a config file with the defaults |
 | `--dry-run` | none | `false` | preview what --max-size would change and purge without modifying files |
 | `--help` | `-h` | `false` | help for config |
-| `--language` | none | `""` | set the language: auto, en or zh-CN |
+| `--language` | none | `""` | set the language: auto, en, zh-CN, zh-TW or ja |
 | `--max-size` | none | `""` | set graveyard capacity limit (e.g. 5GB, 500MB, 0 or unlimited to disable) |
 | `--yes` | none | `false` | apply a lower --max-size and purge oldest graves without prompting (agents: ask the user first) |
 
@@ -1113,8 +1113,8 @@ Usage: `obit update [flags]`
 | `--apply` | none | `false` | download, verify and install the cached newer stable release (a manual install replaces only FileTomb's own programs) |
 | `--check` | none | `false` | check GitHub now, including when automatic checks are disabled |
 | `--help` | `-h` | `false` | help for update |
-| `--relaunch-gui` | none | `false` | reopen the desktop window after updating (Windows) |
-| `--wait-pid` | none | `0` | wait for this process to exit before updating (Windows) |
+| `--relaunch-gui` | none | `false` | reopen the desktop window after updating (Windows and macOS desktop app) |
+| `--wait-pid` | none | `0` | wait for this process to exit before updating (Windows and macOS desktop app) |
 
 ### `obit watch`
 

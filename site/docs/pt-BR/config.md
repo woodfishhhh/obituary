@@ -17,9 +17,14 @@ O diretório de configuração é `%APPDATA%\obituary` no Windows, `~/Library/Ap
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | um inteiro de 1 a 1048576 (MiB) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | não definida | uma tabela: nome do agente = `bash` ou `powershell` |
@@ -49,7 +54,11 @@ As configurações `explorer.*` controlam as datas no nome exibido pelo Explorad
 
 ## Interface
 
-`ui.language` define o idioma da linha de comando, da janela, do ícone da bandeja e do menu de contexto. Por enquanto só existem `en` e `zh-CN`. `auto` consulta a variável de ambiente `OBIT_LANG`, depois `LC_ALL`, `LC_MESSAGES` e `LANG` e, por fim, o idioma da interface do sistema. `ui.tray` mostra ou oculta o ícone da bandeja (o ícone da barra de menus no macOS); oculto, a limpeza em segundo plano e as verificações de atualização continuam. `ui.taskbar` vale só para o Windows e decide se a janela ocupa um botão na barra de tarefas enquanto estiver aberta.
+`ui.language` define o idioma da linha de comando, da janela, do ícone da bandeja e do menu de contexto. Atualmente há suporte para `en`, `zh-CN`, `zh-TW` e `ja`. `auto` consulta a variável de ambiente `OBIT_LANG`, depois `LC_ALL`, `LC_MESSAGES` e `LANG` e, por fim, o idioma da interface do sistema. `ui.tray` mostra ou oculta o ícone da bandeja (o ícone da barra de menus no macOS); oculto, a limpeza em segundo plano e as verificações de atualização continuam. `ui.taskbar` vale só para o Windows e decide se a janela ocupa um botão na barra de tarefas enquanto estiver aberta.
+
+## Notificações em segundo plano
+
+`notifications.enabled` é a chave geral das notificações discretas e silenciosas em segundo plano. `notifications.upcoming_digest` envia, no máximo uma vez a cada 24 horas, um resumo dos itens que vencem nas próximas 24 horas. `notifications.attention_alerts` envia avisos sem duplicação quando surgem decisões pendentes ou alertas de recuperação. `notifications.space_milestones` e `notifications.space_milestone_mb` celebram cada marco de espaço recuperado no cemitério em MiB (padrão `500`, de 1 a 1048576), no máximo uma vez a cada 24 horas.
 
 ## Verificação de atualizações e estatísticas de uso
 
@@ -81,7 +90,7 @@ Um valor fora do intervalo é relatado do mesmo jeito, com a configuração e o 
 ```powershell
 obit config                  # local do arquivo, diretório de dados e os valores em vigor
 obit config --create         # escreve o arquivo padrão comentado
-obit config --language en    # salva o idioma da interface: auto, en ou zh-CN
+obit config --language en    # salva o idioma da interface: auto, en, zh-CN, zh-TW ou ja
 obit config --max-size 5GB   # define o limite de capacidade do cemitério (--dry-run prévia, --yes confirma)
 obit config telemetry off    # desativa as estatísticas de uso (on volta a ativá-las)
 ```

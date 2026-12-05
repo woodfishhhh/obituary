@@ -17,9 +17,14 @@
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | целое число от 1 до 1048576 (МиБ) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | не задана | таблица: имя агента = `bash` или `powershell` |
@@ -49,7 +54,11 @@
 
 ## Интерфейс
 
-`ui.language` задаёт язык командной строки, окна, значка в области уведомлений и контекстного меню. Пока есть только `en` и `zh-CN`. Значение `auto` смотрит на переменную окружения `OBIT_LANG`, затем на `LC_ALL`, `LC_MESSAGES` и `LANG`, и наконец на язык интерфейса системы. `ui.tray` показывает или скрывает значок в области уведомлений (в macOS это значок в строке меню); если он скрыт, фоновая очистка и проверка обновлений продолжают работать. `ui.taskbar` действует только в Windows и определяет, будет ли у открытого окна кнопка на панели задач.
+`ui.language` задаёт язык командной строки, окна, значка в области уведомлений и контекстного меню. Сейчас поддерживаются `en`, `zh-CN`, `zh-TW` и `ja`. Значение `auto` смотрит на переменную окружения `OBIT_LANG`, затем на `LC_ALL`, `LC_MESSAGES` и `LANG`, и наконец на язык интерфейса системы. `ui.tray` показывает или скрывает значок в области уведомлений (в macOS это значок в строке меню); если он скрыт, фоновая очистка и проверка обновлений продолжают работать. `ui.taskbar` действует только в Windows и определяет, будет ли у открытого окна кнопка на панели задач.
+
+## Фоновые уведомления
+
+`notifications.enabled` — общий переключатель для тихих фоновых уведомлений. `notifications.upcoming_digest` не чаще раза в 24 часа отправляет сводку объектов, срок которых истекает в ближайшие 24 часа. `notifications.attention_alerts` отправляет напоминания без повторов при появлении ожидающих решений или предупреждений восстановления. `notifications.space_milestones` и `notifications.space_milestone_mb` отмечают освобождённое на кладбище место каждые указанные МиБ (по умолчанию `500`, от 1 до 1048576), не чаще раза в 24 часа.
 
 ## Проверка обновлений и статистика использования
 
@@ -81,7 +90,7 @@ obit: config file has errors: …\config.toml:2: unknown key "graveyard.retentio
 ```powershell
 obit config                  # расположение файла, каталог данных и действующие значения
 obit config --create         # записать файл по умолчанию с комментариями
-obit config --language en    # сохранить язык интерфейса: auto, en или zh-CN
+obit config --language en    # сохранить язык интерфейса: auto, en, zh-CN, zh-TW или ja
 obit config --max-size 5GB   # задать предел объёма кладбища (--dry-run предпросмотр, --yes подтвердить)
 obit config telemetry off    # выключить статистику использования (on включает её снова)
 ```

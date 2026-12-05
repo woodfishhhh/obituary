@@ -17,9 +17,14 @@ Le répertoire de configuration est `%APPDATA%\obituary` sous Windows, `~/Librar
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | un entier de 1 à 1048576 (MiB) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | non définie | une table : nom de l’agent = `bash` ou `powershell` |
@@ -49,7 +54,11 @@ Les réglages `explorer.*` contrôlent la date dans le nom affiché par l’Expl
 
 ## Interface
 
-`ui.language` définit la langue de la ligne de commande, de la fenêtre, de l’icône de notification et du menu contextuel. Seules `en` et `zh-CN` existent pour l’instant. `auto` consulte la variable d’environnement `OBIT_LANG`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, et enfin la langue d’interface du système. `ui.tray` affiche ou masque l’icône de notification (l’icône de la barre des menus sous macOS) ; masquée, elle laisse le nettoyage en arrière-plan et les vérifications de mise à jour se poursuivre. `ui.taskbar` ne s’applique qu’à Windows et décide si la fenêtre occupe un bouton de la barre des tâches tant qu’elle est ouverte.
+`ui.language` définit la langue de la ligne de commande, de la fenêtre, de l’icône de notification et du menu contextuel. Les langues prises en charge sont `en`, `zh-CN`, `zh-TW` et `ja`. `auto` consulte la variable d’environnement `OBIT_LANG`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, et enfin la langue d’interface du système. `ui.tray` affiche ou masque l’icône de notification (l’icône de la barre des menus sous macOS) ; masquée, elle laisse le nettoyage en arrière-plan et les vérifications de mise à jour se poursuivre. `ui.taskbar` ne s’applique qu’à Windows et décide si la fenêtre occupe un bouton de la barre des tâches tant qu’elle est ouverte.
+
+## Notifications en arrière-plan
+
+`notifications.enabled` est l’interrupteur général des notifications discrètes et silencieuses en arrière-plan. `notifications.upcoming_digest` envoie, au plus une fois toutes les 24 heures, un résumé des éléments expirant dans les prochaines 24 heures. `notifications.attention_alerts` envoie des rappels dédupliqués lorsque des décisions en attente ou des alertes de récupération apparaissent. `notifications.space_milestones` et `notifications.space_milestone_mb` signalent chaque palier d’espace récupéré dans le cimetière en MiB (`500` par défaut, de 1 à 1048576), au plus une fois toutes les 24 heures.
 
 ## Vérification des mises à jour et statistiques d’utilisation
 
@@ -81,7 +90,7 @@ Une valeur hors limites est signalée de la même façon, avec le réglage et ce
 ```powershell
 obit config                  # emplacement du fichier, répertoire de données et valeurs en vigueur
 obit config --create         # écrit le fichier par défaut commenté
-obit config --language en    # enregistre la langue de l’interface : auto, en ou zh-CN
+obit config --language en    # enregistre la langue de l’interface : auto, en, zh-CN, zh-TW ou ja
 obit config --max-size 5GB   # définit la limite de capacité du cimetière (--dry-run aperçu, --yes confirmation)
 obit config telemetry off    # désactive les statistiques d’utilisation (on les réactive)
 ```

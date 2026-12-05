@@ -17,9 +17,14 @@
 | `explorer.enabled` | `true` | `true`、`false` |
 | `explorer.everywhere` | `false` | `true`、`false` |
 | `explorer.in_git` | `false` | `true`、`false` |
-| `ui.language` | `auto` | `auto`、`en`、`zh-CN` |
+| `ui.language` | `auto` | `auto`、`en`、`zh-CN`、`zh-TW`、`ja` |
 | `ui.tray` | `true` | `true`、`false` |
 | `ui.taskbar` | `true` | `true`、`false` |
+| `notifications.enabled` | `true` | `true`、`false` |
+| `notifications.upcoming_digest` | `true` | `true`、`false` |
+| `notifications.attention_alerts` | `true` | `true`、`false` |
+| `notifications.space_milestones` | `true` | `true`、`false` |
+| `notifications.space_milestone_mb` | `500` | 1 到 1048576 的整数（MiB） |
 | `update.check` | `true` | `true`、`false` |
 | `telemetry.enabled` | `true` | `true`、`false` |
 | `agent_shells` | 未设置 | 表，键是 agent 名，值是 `bash` 或 `powershell` |
@@ -49,7 +54,11 @@ Windows 在资源管理器的显示名旁标出日期；Finder 和 Dolphin 使�
 
 ## 界面
 
-`ui.language` 管命令行、小窗口、托盘和右键菜单的语言，目前只有 `en` 和 `zh-CN`；`auto` 依次看环境变量 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 和系统界面语言。`ui.tray` 控制托盘图标（macOS 上是菜单栏图标）的显示，隐藏之后后台清理和更新检查照常进行。`ui.taskbar` 只对 Windows 有效，决定小窗口打开时是否在任务栏占一个按钮。
+`ui.language` 管命令行、小窗口、托盘和右键菜单的语言，目前支持 `en`、`zh-CN`、`zh-TW` 和 `ja`；`auto` 依次看环境变量 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 和系统界面语言。`ui.tray` 控制托盘图标（macOS 上是菜单栏图标）的显示，隐藏之后后台清理和更新检查照常进行。`ui.taskbar` 只对 Windows 有效，决定小窗口打开时是否在任务栏占一个按钮。
+
+## 后台通知
+
+`notifications.enabled` 是轻柔静默后台通知的总开关。`notifications.upcoming_digest` 开启后，每 24 小时最多发送一次未来 24 小时内到期项的汇总。`notifications.attention_alerts` 在出现待处理决策或需要恢复的告警时发送去重提醒。`notifications.space_milestones` 和 `notifications.space_milestone_mb` 控制每当墓地新释放达到指定 MiB 数（默认 `500`，范围 1 到 1048576）时发送一次空间里程碑提示（每 24 小时最多一次）。
 
 ## 更新检查和使用统计
 
@@ -81,7 +90,7 @@ obit: 配置文件有错误：…\config.toml:2: unknown key "graveyard.retentio
 ```powershell
 obit config                  # 文件位置、数据目录和当前生效的值
 obit config --create         # 写出带注释的默认文件
-obit config --language en    # 把界面语言写进配置：auto、en 或 zh-CN
+obit config --language en    # 把界面语言写进配置：auto、en、zh-CN、zh-TW 或 ja
 obit config --max-size 5GB   # 设置墓地容量上限（--dry-run 预演，--yes 非交互确认）
 obit config telemetry off    # 关闭使用统计（on 重新打开）
 ```

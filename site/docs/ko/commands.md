@@ -246,7 +246,7 @@ zsh 셸용 자동 완성 스크립트를 생성합니다.
 | `--create` | 없음 | `false` | 기본값으로 설정 파일을 만듭니다 |
 | `--dry-run` | 없음 | `false` | 파일을 수정하지 않고 --max-size 변경 내용과 영구 삭제될 묘지 항목을 미리 봅니다 |
 | `--help` | `-h` | `false` | config 도움말 |
-| `--language` | 없음 | `""` | 언어를 설정합니다: auto, en 또는 zh-CN |
+| `--language` | 없음 | `""` | 언어를 설정합니다: auto, en, zh-CN, zh-TW 또는 ja |
 | `--max-size` | 없음 | `""` | 묘지 용량 상한을 설정합니다(예: 5GB, 500MB, 0 또는 unlimited는 제한 없음) |
 | `--yes` | 없음 | `false` | 확인 없이 더 낮은 --max-size를 적용하고 가장 오래된 묘지를 영구 삭제합니다(에이전트는 먼저 사용자에게 확인하세요) |
 
@@ -1104,8 +1104,8 @@ FileTomb 연동과 백그라운드 서비스를 제거합니다. 기본적으로
 | `--apply` | 없음 | `false` | 캐시된 최신 안정 버전을 다운로드하고 검증한 뒤 설치합니다(수동 설치는 FileTomb 자체 프로그램만 교체합니다) |
 | `--check` | 없음 | `false` | 지금 바로 GitHub를 확인합니다(자동 확인이 꺼져 있어도 확인) |
 | `--help` | `-h` | `false` | update 도움말 |
-| `--relaunch-gui` | 없음 | `false` | 업데이트 후 작은 창을 다시 엽니다(Windows) |
-| `--wait-pid` | 없음 | `0` | 업데이트 전에 이 프로세스가 종료되기를 기다립니다(Windows) |
+| `--relaunch-gui` | 없음 | `false` | 업데이트 후 작은 창을 다시 엽니다(Windows 및 macOS 데스크톱 앱) |
+| `--wait-pid` | 없음 | `0` | 업데이트 전에 이 프로세스가 종료되기를 기다립니다(Windows 및 macOS 데스크톱 앱) |
 
 ### `obit watch`
 

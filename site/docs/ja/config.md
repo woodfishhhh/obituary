@@ -17,9 +17,14 @@ FileTomb の設定は、設定ディレクトリにある `config.toml` に書�
 | `explorer.enabled` | `true` | `true`、`false` |
 | `explorer.everywhere` | `false` | `true`、`false` |
 | `explorer.in_git` | `false` | `true`、`false` |
-| `ui.language` | `auto` | `auto`、`en`、`zh-CN` |
+| `ui.language` | `auto` | `auto`、`en`、`zh-CN`、`zh-TW`、`ja` |
 | `ui.tray` | `true` | `true`、`false` |
 | `ui.taskbar` | `true` | `true`、`false` |
+| `notifications.enabled` | `true` | `true`、`false` |
+| `notifications.upcoming_digest` | `true` | `true`、`false` |
+| `notifications.attention_alerts` | `true` | `true`、`false` |
+| `notifications.space_milestones` | `true` | `true`、`false` |
+| `notifications.space_milestone_mb` | `500` | 1 から 1048576 までの整数（MiB） |
 | `update.check` | `true` | `true`、`false` |
 | `telemetry.enabled` | `true` | `true`、`false` |
 | `agent_shells` | 未設定 | テーブル。キーはエージェント名、値は `bash` または `powershell` |
@@ -49,7 +54,11 @@ Windows と Linux では `graveyard.mode = "recycle"` でシステムのごみ�
 
 ## インターフェース
 
-`ui.language` は、コマンドライン、小窓、トレイ、コンテキストメニューの言語を決めます。今のところ `en` と `zh-CN` だけです。`auto` は、環境変数 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` の順に見て、最後にシステムの表示言語を見ます。`ui.tray` は、トレイアイコン（macOS ではメニューバーのアイコン）の表示を切り替えます。非表示にしても、バックグラウンドのクリーンアップと更新確認は続きます。`ui.taskbar` は Windows だけで有効で、小窓を開いている間にタスクバーのボタンを出すかどうかを決めます。
+`ui.language` は、コマンドライン、小窓、トレイ、コンテキストメニューの言語を決めます。現在は `en`、`zh-CN`、`zh-TW`、`ja` に対応しています。`auto` は、環境変数 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` の順に見て、最後にシステムの表示言語を見ます。`ui.tray` は、トレイアイコン（macOS ではメニューバーのアイコン）の表示を切り替えます。非表示にしても、バックグラウンドのクリーンアップと更新確認は続きます。`ui.taskbar` は Windows だけで有効で、小窓を開いている間にタスクバーのボタンを出すかどうかを決めます。
+
+## バックグラウンド通知
+
+`notifications.enabled` は、控えめで静かなバックグラウンド通知のマスタースイッチです。`notifications.upcoming_digest` は、次の 24 時間以内に期限を迎える項目の一覧を 24 時間に最大 1 回通知します。`notifications.attention_alerts` は、判断待ちの項目や復旧に関する警告が出たときに重複を除いて知らせます。`notifications.space_milestones` と `notifications.space_milestone_mb` は、墓地で新たに解放された容量が指定の MiB 数（既定は `500`、範囲は 1 から 1048576）に達するたびにマイルストーン通知を送ります（24 時間に最大 1 回）。
 
 ## 更新確認と使用統計
 
@@ -81,7 +90,7 @@ obit: config file has errors: …\config.toml:2: unknown key "graveyard.retentio
 ```powershell
 obit config                  # ファイルの場所、データディレクトリ、有効な値
 obit config --create         # コメント付きの既定ファイルを書き出す
-obit config --language en    # 表示言語を保存する: auto、en、zh-CN
+obit config --language en    # 表示言語を保存する: auto、en、zh-CN、zh-TW、ja
 obit config --max-size 5GB   # 墓地の容量上限を設定（--dry-run でプレビュー、--yes で確認省略）
 obit config telemetry off    # 使用統計をオフにする（on で再びオン）
 ```

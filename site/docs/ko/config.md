@@ -17,9 +17,14 @@ FileTomb의 설정은 설정 디렉터리에 있는 `config.toml`에 씁니다. 
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | 1에서 1048576 사이의 정수(MiB) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | 지정 안 됨 | 테이블. 키는 에이전트 이름, 값은 `bash` 또는 `powershell` |
@@ -49,7 +54,11 @@ Windows와 Linux에서는 `graveyard.mode = "recycle"`로 시스템 휴지통을
 
 ## 인터페이스
 
-`ui.language`는 명령줄, 작은 창, 트레이, 컨텍스트 메뉴의 언어를 정합니다. 지금은 `en`과 `zh-CN`만 있습니다. `auto`는 환경 변수 `OBIT_LANG`, 그다음 `LC_ALL`, `LC_MESSAGES`, `LANG`, 마지막으로 시스템 표시 언어를 차례로 봅니다. `ui.tray`는 트레이 아이콘(macOS에서는 메뉴 막대 아이콘)을 보이거나 숨깁니다. 숨겨도 백그라운드 정리와 업데이트 확인은 계속됩니다. `ui.taskbar`는 Windows에서만 적용되며, 작은 창이 열려 있는 동안 작업 표시줄에 버튼을 둘지를 정합니다.
+`ui.language`는 명령줄, 작은 창, 트레이, 컨텍스트 메뉴의 언어를 정합니다. 현재 `en`, `zh-CN`, `zh-TW`, `ja`를 지원합니다. `auto`는 환경 변수 `OBIT_LANG`, 그다음 `LC_ALL`, `LC_MESSAGES`, `LANG`, 마지막으로 시스템 표시 언어를 차례로 봅니다. `ui.tray`는 트레이 아이콘(macOS에서는 메뉴 막대 아이콘)을 보이거나 숨깁니다. 숨겨도 백그라운드 정리와 업데이트 확인은 계속됩니다. `ui.taskbar`는 Windows에서만 적용되며, 작은 창이 열려 있는 동안 작업 표시줄에 버튼을 둘지를 정합니다.
+
+## 백그라운드 알림
+
+`notifications.enabled`는 조용하고 절제된 백그라운드 알림의 전체 스위치입니다. `notifications.upcoming_digest`는 향후 24시간 안에 만료되는 항목 요약을 24시간마다 최대 한 번 보냅니다. `notifications.attention_alerts`는 결정 대기 항목이나 복구 경고가 생길 때 중복을 제거해 알립니다. `notifications.space_milestones`와 `notifications.space_milestone_mb`는 묘지에서 새로 회수한 공간이 지정한 MiB(기본값 `500`, 범위 1~1048576)에 도달할 때마다 24시간마다 최대 한 번 알림을 보냅니다.
 
 ## 업데이트 확인과 사용 통계
 
@@ -81,7 +90,7 @@ obit: config file has errors: …\config.toml:2: unknown key "graveyard.retentio
 ```powershell
 obit config                  # 파일 위치, 데이터 디렉터리, 현재 적용 중인 값
 obit config --create         # 주석 달린 기본 파일 만들기
-obit config --language en    # 표시 언어 저장: auto, en, zh-CN
+obit config --language en    # 표시 언어 저장: auto, en, zh-CN, zh-TW, ja
 obit config --max-size 5GB   # 묘지 용량 한도 설정(--dry-run 미리 보기, --yes 비대화형 확인)
 obit config telemetry off    # 사용 통계 끄기(on이면 다시 켜기)
 ```

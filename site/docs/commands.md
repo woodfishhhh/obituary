@@ -255,7 +255,7 @@ obit add report.zip --at "2026-12-01 18:00"
 | `--create` | 无 | `false` | 按默认值写出配置文件 |
 | `--dry-run` | 无 | `false` | 预演 --max-size 会改动什么及将火化哪些墓地，不修改任何文件 |
 | `--help` | `-h` | `false` | config 的帮助 |
-| `--language` | 无 | `""` | 设置语言：auto、en 或 zh-CN |
+| `--language` | 无 | `""` | 设置语言：auto、en、zh-CN、zh-TW 或 ja |
 | `--max-size` | 无 | `""` | 设置墓地容量上限（如 5GB、500MB；0 或 unlimited 表示不限制） |
 | `--yes` | 无 | `false` | 不提示确认即应用更低的 --max-size 并火化最早的墓地（agent 请先征得用户同意） |
 
@@ -1113,8 +1113,8 @@ obit mktemp 2h --name screenshots
 | `--apply` | 无 | `false` | 下载、校验并安装已缓存的较新正式版（手动安装只替换文件墓碑自己的程序） |
 | `--check` | 无 | `false` | 立即检查 GitHub，自动检查被关闭时也会检查 |
 | `--help` | `-h` | `false` | update 的帮助 |
-| `--relaunch-gui` | 无 | `false` | 更新后重新打开小窗口（Windows） |
-| `--wait-pid` | 无 | `0` | 等待该进程退出后再更新（Windows） |
+| `--relaunch-gui` | 无 | `false` | 更新后重新打开小窗口（Windows 和 macOS 桌面应用） |
+| `--wait-pid` | 无 | `0` | 等待该进程退出后再更新（Windows 和 macOS 桌面应用） |
 
 ### `obit watch`
 

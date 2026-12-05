@@ -595,17 +595,17 @@
       }
     },
     "--language": {
-      "source": "set the language: auto, en or zh-CN",
+      "source": "set the language: auto, en, zh-CN, zh-TW or ja",
       "translations": {
-        "zh": "设置语言：auto、en 或 zh-CN",
-        "zh-TW": "設定語言：auto、en 或 zh-CN",
-        "ja": "言語を設定する：auto、en、zh-CN のいずれか",
-        "ko": "언어를 설정합니다: auto, en 또는 zh-CN",
-        "es": "Establecer el idioma: auto, en o zh-CN",
-        "fr": "Définir la langue : auto, en ou zh-CN",
-        "de": "Die Sprache festlegen: auto, en oder zh-CN",
-        "pt-BR": "Definir o idioma: auto, en ou zh-CN",
-        "ru": "Задать язык: auto, en или zh-CN"
+        "zh": "设置语言：auto、en、zh-CN、zh-TW 或 ja",
+        "zh-TW": "設定語言：auto、en、zh-CN、zh-TW 或 ja",
+        "ja": "言語を設定する：auto、en、zh-CN、zh-TW、ja のいずれか",
+        "ko": "언어를 설정합니다: auto, en, zh-CN, zh-TW 또는 ja",
+        "es": "Establecer el idioma: auto, en, zh-CN, zh-TW o ja",
+        "fr": "Définir la langue : auto, en, zh-CN, zh-TW ou ja",
+        "de": "Die Sprache festlegen: auto, en, zh-CN, zh-TW oder ja",
+        "pt-BR": "Definir o idioma: auto, en, zh-CN, zh-TW ou ja",
+        "ru": "Задать язык: auto, en, zh-CN, zh-TW или ja"
       }
     },
     "--max-size": {
@@ -4315,31 +4315,31 @@
       }
     },
     "--relaunch-gui": {
-      "source": "reopen the desktop window after updating (Windows)",
+      "source": "reopen the desktop window after updating (Windows and macOS desktop app)",
       "translations": {
-        "zh": "更新后重新打开小窗口（Windows）",
-        "zh-TW": "更新後重新開啟小視窗（Windows）",
-        "ja": "更新後に小ウィンドウを開き直す（Windows）",
-        "ko": "업데이트 후 작은 창을 다시 엽니다(Windows)",
-        "es": "Reabrir la ventana tras actualizar (Windows)",
-        "fr": "Rouvrir la petite fenêtre après la mise à jour (Windows)",
-        "de": "Das kleine Fenster nach dem Update wieder öffnen (Windows)",
-        "pt-BR": "Reabrir a janela depois de atualizar (Windows)",
-        "ru": "Снова открыть небольшое окно после обновления (Windows)"
+        "zh": "更新后重新打开小窗口（Windows 和 macOS 桌面应用）",
+        "zh-TW": "更新後重新開啟小視窗（Windows 與 macOS 桌面應用程式）",
+        "ja": "更新後に小ウィンドウを開き直す（Windows・macOS デスクトップアプリ）",
+        "ko": "업데이트 후 작은 창을 다시 엽니다(Windows 및 macOS 데스크톱 앱)",
+        "es": "Reabrir la ventana tras actualizar (aplicación de escritorio para Windows y macOS)",
+        "fr": "Rouvrir la petite fenêtre après la mise à jour (application de bureau Windows et macOS)",
+        "de": "Das kleine Fenster nach dem Update wieder öffnen (Windows- und macOS-Desktop-App)",
+        "pt-BR": "Reabrir a janela depois de atualizar (aplicativo de desktop para Windows e macOS)",
+        "ru": "Снова открыть небольшое окно после обновления (десктопное приложение для Windows и macOS)"
       }
     },
     "--wait-pid": {
-      "source": "wait for this process to exit before updating (Windows)",
+      "source": "wait for this process to exit before updating (Windows and macOS desktop app)",
       "translations": {
-        "zh": "等待该进程退出后再更新（Windows）",
-        "zh-TW": "等待該程序結束後再更新（Windows）",
-        "ja": "更新の前に、このプロセスが終了するのを待つ（Windows）",
-        "ko": "업데이트 전에 이 프로세스가 종료되기를 기다립니다(Windows)",
-        "es": "Esperar a que termine este proceso antes de actualizar (Windows)",
-        "fr": "Attendre la fin de ce processus avant la mise à jour (Windows)",
-        "de": "Vor dem Update warten, bis dieser Prozess beendet ist (Windows)",
-        "pt-BR": "Esperar este processo terminar antes de atualizar (Windows)",
-        "ru": "Перед обновлением дождаться завершения этого процесса (Windows)"
+        "zh": "等待该进程退出后再更新（Windows 和 macOS 桌面应用）",
+        "zh-TW": "等待該程序結束後再更新（Windows 與 macOS 桌面應用程式）",
+        "ja": "更新の前に、このプロセスが終了するのを待つ（Windows・macOS デスクトップアプリ）",
+        "ko": "업데이트 전에 이 프로세스가 종료되기를 기다립니다(Windows 및 macOS 데스크톱 앱)",
+        "es": "Esperar a que termine este proceso antes de actualizar (aplicación de escritorio para Windows y macOS)",
+        "fr": "Attendre la fin de ce processus avant la mise à jour (application de bureau Windows et macOS)",
+        "de": "Vor dem Update warten, bis dieser Prozess beendet ist (Windows- und macOS-Desktop-App)",
+        "pt-BR": "Esperar este processo terminar antes de atualizar (aplicativo de desktop para Windows e macOS)",
+        "ru": "Перед обновлением дождаться завершения этого процесса (десктопное приложение для Windows и macOS)"
       }
     }
   },

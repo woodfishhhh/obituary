@@ -255,7 +255,7 @@ Uso: `obit config [flags]`
 | `--create` | nenhum | `false` | Gravar um arquivo de configuração com os valores padrão |
 | `--dry-run` | nenhum | `false` | Pré-visualizar o que --max-size alteraria e excluiria permanentemente sem modificar arquivos |
 | `--help` | `-h` | `false` | Ajuda de config |
-| `--language` | nenhum | `""` | Definir o idioma: auto, en ou zh-CN |
+| `--language` | nenhum | `""` | Definir o idioma: auto, en, zh-CN, zh-TW ou ja |
 | `--max-size` | nenhum | `""` | Definir o limite de capacidade do cemitério (ex.: 5GB, 500MB, 0 ou unlimited para desativar) |
 | `--yes` | nenhum | `false` | Aplicar um --max-size menor e excluir permanentemente as sepulturas mais antigas sem confirmar (agentes: perguntem primeiro ao usuário) |
 
@@ -1113,8 +1113,8 @@ Uso: `obit update [flags]`
 | `--apply` | nenhum | `false` | Baixar, verificar e instalar a versão estável mais recente que está em cache (uma instalação manual substitui apenas os programas do próprio FileTomb) |
 | `--check` | nenhum | `false` | Verificar o GitHub agora, inclusive quando as verificações automáticas estão desativadas |
 | `--help` | `-h` | `false` | Ajuda de update |
-| `--relaunch-gui` | nenhum | `false` | Reabrir a janela depois de atualizar (Windows) |
-| `--wait-pid` | nenhum | `0` | Esperar este processo terminar antes de atualizar (Windows) |
+| `--relaunch-gui` | nenhum | `false` | Reabrir a janela depois de atualizar (aplicativo de desktop para Windows e macOS) |
+| `--wait-pid` | nenhum | `0` | Esperar este processo terminar antes de atualizar (aplicativo de desktop para Windows e macOS) |
 
 ### `obit watch`
 

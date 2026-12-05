@@ -17,9 +17,14 @@ Das Konfigurationsverzeichnis ist unter Windows `%APPDATA%\obituary`, unter macO
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | eine ganze Zahl von 1 bis 1048576 (MiB) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | nicht gesetzt | eine Tabelle: Agentenname = `bash` oder `powershell` |
@@ -49,7 +54,11 @@ Die Einstellungen `explorer.*` steuern die Datumsanzeige im Windows-Explorer und
 
 ## Oberfläche
 
-`ui.language` legt die Sprache der Befehlszeile, des Fensters, des Infobereichs-Symbols und des Kontextmenüs fest. Bisher gibt es nur `en` und `zh-CN`. `auto` sieht zuerst in die Umgebungsvariable `OBIT_LANG`, dann in `LC_ALL`, `LC_MESSAGES` und `LANG` und zuletzt auf die Oberflächensprache des Systems. `ui.tray` blendet das Symbol im Infobereich (unter macOS das Symbol in der Menüleiste) ein oder aus; ist es ausgeblendet, laufen die Bereinigung im Hintergrund und die Update-Prüfungen weiter. `ui.taskbar` gilt nur für Windows und bestimmt, ob das Fenster, solange es offen ist, eine Schaltfläche in der Taskleiste bekommt.
+`ui.language` legt die Sprache der Befehlszeile, des Fensters, des Infobereichs-Symbols und des Kontextmenüs fest. Derzeit werden `en`, `zh-CN`, `zh-TW` und `ja` unterstützt. `auto` sieht zuerst in die Umgebungsvariable `OBIT_LANG`, dann in `LC_ALL`, `LC_MESSAGES` und `LANG` und zuletzt auf die Oberflächensprache des Systems. `ui.tray` blendet das Symbol im Infobereich (unter macOS das Symbol in der Menüleiste) ein oder aus; ist es ausgeblendet, laufen die Bereinigung im Hintergrund und die Update-Prüfungen weiter. `ui.taskbar` gilt nur für Windows und bestimmt, ob das Fenster, solange es offen ist, eine Schaltfläche in der Taskleiste bekommt.
+
+## Hintergrundbenachrichtigungen
+
+`notifications.enabled` ist der Hauptschalter für dezente, lautlose Hintergrundbenachrichtigungen. `notifications.upcoming_digest` sendet höchstens einmal alle 24 Stunden eine Zusammenfassung der Einträge, die in den nächsten 24 Stunden ablaufen. `notifications.attention_alerts` sendet deduplizierte Hinweise bei offenen Entscheidungen oder Wiederherstellungswarnungen. `notifications.space_milestones` und `notifications.space_milestone_mb` melden alle neu freigegebenen MiB auf dem Friedhof (Standard `500`, Bereich 1 bis 1048576), höchstens einmal alle 24 Stunden.
 
 ## Update-Prüfung und Nutzungsstatistik
 
@@ -81,7 +90,7 @@ Ein Wert außerhalb des Bereichs wird genauso gemeldet, mit der Einstellung und 
 ```powershell
 obit config                  # Dateispeicherort, Datenverzeichnis und die geltenden Werte
 obit config --create         # schreibt die kommentierte Standarddatei
-obit config --language en    # speichert die Oberflächensprache: auto, en oder zh-CN
+obit config --language en    # speichert die Oberflächensprache: auto, en, zh-CN, zh-TW oder ja
 obit config --max-size 5GB   # legt eine Kapazitätsgrenze für den Friedhof fest (--dry-run Vorschau, --yes bestätigen)
 obit config telemetry off    # schaltet die Nutzungsstatistik aus (on schaltet sie wieder ein)
 ```

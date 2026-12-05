@@ -17,9 +17,14 @@ The configuration directory is `%APPDATA%\obituary` on Windows, `~/Library/Appli
 | `explorer.enabled` | `true` | `true`, `false` |
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
-| `ui.language` | `auto` | `auto`, `en`, `zh-CN` |
+| `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
+| `notifications.enabled` | `true` | `true`, `false` |
+| `notifications.upcoming_digest` | `true` | `true`, `false` |
+| `notifications.attention_alerts` | `true` | `true`, `false` |
+| `notifications.space_milestones` | `true` | `true`, `false` |
+| `notifications.space_milestone_mb` | `500` | an integer from 1 to 1048576 (MiB) |
 | `update.check` | `true` | `true`, `false` |
 | `telemetry.enabled` | `true` | `true`, `false` |
 | `agent_shells` | unset | a table: agent name = `bash` or `powershell` |
@@ -49,7 +54,11 @@ The `explorer.*` settings control Explorer display names on Windows and native d
 
 ## Interface
 
-`ui.language` sets the language of the command line, the window, the tray and the context menu. Only `en` and `zh-CN` exist so far. `auto` looks at the environment variable `OBIT_LANG`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally the system's interface language. `ui.tray` shows or hides the tray icon (the menu bar icon on macOS); when it is hidden, background cleanup and update checks carry on. `ui.taskbar` applies to Windows only and decides whether the window takes a taskbar button while it is open.
+`ui.language` sets the language of the command line, the window, the tray and the context menu. Currently `en`, `zh-CN`, `zh-TW` and `ja` are supported. `auto` looks at the environment variable `OBIT_LANG`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally the system's interface language. `ui.tray` shows or hides the tray icon (the menu bar icon on macOS); when it is hidden, background cleanup and update checks carry on. `ui.taskbar` applies to Windows only and decides whether the window takes a taskbar button while it is open.
+
+## Background notifications
+
+`notifications.enabled` is the master switch for gentle, silent background notifications. `notifications.upcoming_digest` sends a summary of items due within the next 24 hours at most once every 24 hours. `notifications.attention_alerts` sends deduplicated reminders when pending decisions or recovery alerts appear. `notifications.space_milestones` and `notifications.space_milestone_mb` celebrate newly reclaimed graveyard space every configured number of MiB (default `500`, from 1 to 1048576), at most once every 24 hours.
 
 ## Update checks and usage statistics
 
@@ -81,7 +90,7 @@ A value out of range is reported the same way, with the setting and what it allo
 ```powershell
 obit config                  # file location, data directory and the values in force
 obit config --create         # write the commented default file
-obit config --language en    # save the interface language: auto, en or zh-CN
+obit config --language en    # save the interface language: auto, en, zh-CN, zh-TW or ja
 obit config --max-size 5GB   # set a graveyard capacity limit (--dry-run previews, --yes confirms)
 obit config telemetry off    # turn usage statistics off (on turns them back on)
 ```
