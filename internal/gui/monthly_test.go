@@ -116,3 +116,75 @@ func TestDismissMonthlyBannerRejectsInvalidMonthKey(t *testing.T) {
 		}
 	}
 }
+
+func TestMonthlyReviewDegradesAndSelfHealsCorruptPrefsFile(t *testing.T) {
+	a, _ := fixture(t)
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
+
+	evLine, err := json.Marshal(ledger.Event{
+		Time:   time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC),
+		Action: ledger.ActionPurged,
+		ID:     3,
+		Path:   `C:\Users\demo\Downloads\old.tmp`,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(a.deps.Service.Store.Home, "audit.jsonl"), string(evLine)+"\n")
+
+	// Write corrupt / truncated JSON into monthly-review.json.
+	write(t, a.monthlyPrefsPath(), `{"version":1,"reminderEnabled":tr`)
+
+	// Both read APIs must degrade gracefully to defaults without error.
+	latest, err := a.LatestMonthlyReview()
+	if err != nil {
+		t.Fatalf("LatestMonthlyReview failed on corrupt prefs: %v", err)
+	}
+	if !latest.ReminderEnabled || latest.DismissedMonth != "" || !latest.ShouldShowBanner {
+		t.Fatalf("expected default prefs fallback on corrupt file: %+v", latest)
+	}
+	nov, err := a.MonthlyReview(2026, 11)
+	if err != nil {
+		t.Fatalf("MonthlyReview failed on corrupt prefs: %v", err)
+	}
+	if !nov.ReminderEnabled || nov.Review.MonthKey != "2026-11" {
+		t.Fatalf("unexpected MonthlyReview on corrupt prefs: %+v", nov)
+	}
+
+	// DismissMonthlyBanner must self-heal the corrupt file atomically.
+	dismissed, err := a.DismissMonthlyBanner("2026-11")
+	if err != nil {
+		t.Fatalf("DismissMonthlyBanner failed on corrupt prefs: %v", err)
+	}
+	if dismissed.ShouldShowBanner || dismissed.DismissedMonth != "2026-11" || !dismissed.ReminderEnabled {
+		t.Fatalf("unexpected dismissed state after self-heal: %+v", dismissed)
+	}
+	raw, err := os.ReadFile(a.monthlyPrefsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var healed monthlyReviewPrefs
+	if err := json.Unmarshal(raw, &healed); err != nil || healed.DismissedMonth != "2026-11" || !healed.ReminderEnabled {
+		t.Fatalf("prefs file not healed to valid JSON: %s err=%v", raw, err)
+	}
+
+	// Corrupt again and verify SetMonthlyReminderEnabled also self-heals.
+	write(t, a.monthlyPrefsPath(), "<<<garbage bytes>>>")
+	muted, err := a.SetMonthlyReminderEnabled(false)
+	if err != nil {
+		t.Fatalf("SetMonthlyReminderEnabled failed on corrupt prefs: %v", err)
+	}
+	if muted.ReminderEnabled || muted.ShouldShowBanner {
+		t.Fatalf("expected muted state after self-heal: %+v", muted)
+	}
+	raw, err = os.ReadFile(a.monthlyPrefsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var healedMute monthlyReviewPrefs
+	if err := json.Unmarshal(raw, &healedMute); err != nil || healedMute.ReminderEnabled {
+		t.Fatalf("prefs file not healed after mute: %s err=%v", raw, err)
+	}
+}

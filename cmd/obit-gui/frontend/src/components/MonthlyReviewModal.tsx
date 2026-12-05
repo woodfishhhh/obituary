@@ -1,11 +1,14 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, FileCode2, ShieldCheck, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText, useApi } from "../api";
 import { lang, t } from "../i18n";
 import {
+  BLOB_REVOKE_DELAY_MS,
   buildMonthlyCardSvg,
+  createRequestTracker,
   formatMonthlyShareText,
+  mergeMonthlyPrefsState,
   monthlyFontStackFor,
   parseMonthKey,
   sanitizeMonthlyReview,
@@ -57,7 +60,12 @@ function triggerLocalDownload(url: string, filename: string, revoke: boolean) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  if (revoke) setTimeout(() => URL.revokeObjectURL(url), 1000);
+  if (revoke) setTimeout(() => URL.revokeObjectURL(url), BLOB_REVOKE_DELAY_MS);
+}
+
+function downloadSvgLocal(svgMarkup: string, monthKey: string) {
+  const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
+  triggerLocalDownload(URL.createObjectURL(blob), `filetomb-monthly-${monthKey}.svg`, true);
 }
 
 function buildLabels(year: number, month: number): MonthlyCardLabels {
@@ -103,38 +111,65 @@ export default function MonthlyReviewModal({
   const [state, setState] = useState<MonthlyReviewState | null>(initialState ?? null);
   const [loading, setLoading] = useState(false);
   const [savingPref, setSavingPref] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [fallbackText, setFallbackText] = useState<string | null>(null);
 
+  const reqTrackerRef = useRef(createRequestTracker());
+  const openRef = useRef(open);
+  openRef.current = open;
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (initialState) setState(initialState);
+    return () => {
+      reqTrackerRef.current.invalidate();
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  // Merge preference updates from parent without clobbering the user's selected month.
+  useEffect(() => {
+    if (!initialState) return;
+    setState((prev) => (prev ? mergeMonthlyPrefsState(prev, initialState) : initialState));
   }, [initialState]);
 
   useEffect(() => {
     if (!open) {
+      reqTrackerRef.current.invalidate();
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+      setLoading(false);
       setCopied(false);
       setFallbackText(null);
       setError(null);
       return;
     }
     if (!api.LatestMonthlyReview) return;
-    let active = true;
+    const seq = reqTrackerRef.current.next();
     setLoading(true);
     setError(null);
     api.LatestMonthlyReview()
       .then((next) => {
-        if (!active) return;
+        if (!openRef.current || !reqTrackerRef.current.isCurrent(seq)) return;
         setState(next);
         onStateChange?.(next);
       })
       .catch((err) => {
-        if (active) setError(errorText(err));
+        if (openRef.current && reqTrackerRef.current.isCurrent(seq)) {
+          setError(errorText(err));
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (openRef.current && reqTrackerRef.current.isCurrent(seq)) {
+          setLoading(false);
+        }
       });
-    return () => { active = false; };
   }, [open, api, onStateChange]);
 
   const cleanReview = useMemo(() => (state ? sanitizeMonthlyReview(state.review) : null), [state]);
@@ -156,19 +191,25 @@ export default function MonthlyReviewModal({
   );
 
   async function selectMonth(monthKey?: string) {
-    if (!monthKey || !api.MonthlyReview || loading) return;
+    if (!monthKey || !api.MonthlyReview) return;
     const parsed = parseMonthKey(monthKey);
     if (!parsed) return;
+    const seq = reqTrackerRef.current.next();
     setLoading(true);
     setError(null);
     try {
       const next = await api.MonthlyReview(parsed.year, parsed.month);
+      if (!openRef.current || !reqTrackerRef.current.isCurrent(seq)) return;
       setState(next);
       onStateChange?.(next);
     } catch (err) {
-      setError(errorText(err));
+      if (openRef.current && reqTrackerRef.current.isCurrent(seq)) {
+        setError(errorText(err));
+      }
     } finally {
-      setLoading(false);
+      if (openRef.current && reqTrackerRef.current.isCurrent(seq)) {
+        setLoading(false);
+      }
     }
   }
 
@@ -177,11 +218,13 @@ export default function MonthlyReviewModal({
     setSavingPref(true);
     try {
       const next = await api.SetMonthlyReminderEnabled(!state.reminderEnabled);
-      setState(next);
+      if (!openRef.current) return;
+      // Preserve the month currently being inspected; only update preference fields.
+      setState((prev) => mergeMonthlyPrefsState(prev, next));
       onStateChange?.(next);
       toast(next.reminderEnabled ? t("monthly.reminderEnabled") : t("monthly.reminderMuted"));
     } catch (err) {
-      toast(errorText(err), "error");
+      if (openRef.current) toast(errorText(err), "error");
     } finally {
       setSavingPref(false);
     }
@@ -190,11 +233,16 @@ export default function MonthlyReviewModal({
   async function handleCopyText() {
     if (!shareText) return;
     const ok = await copyTextLocal(shareText);
+    if (!openRef.current) return;
     if (ok) {
       setCopied(true);
       setFallbackText(null);
       toast(t("monthly.copiedText"));
-      setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        if (openRef.current) setCopied(false);
+      }, 2000);
     } else {
       setFallbackText(shareText);
       toast(t("monthly.copyFallback"), "error");
@@ -202,18 +250,21 @@ export default function MonthlyReviewModal({
   }
 
   function handleSaveSvg() {
-    if (!svgMarkup || !cleanReview) return;
+    if (exporting || !svgMarkup || !cleanReview) return;
+    setExporting(true);
     try {
-      const blob = new Blob([svgMarkup], { type: "image/svg+xml;charset=utf-8" });
-      triggerLocalDownload(URL.createObjectURL(blob), `filetomb-monthly-${cleanReview.monthKey}.svg`, true);
+      downloadSvgLocal(svgMarkup, cleanReview.monthKey);
       toast(t("monthly.savedSvg"));
     } catch {
       toast(t("monthly.saveFailed"), "error");
+    } finally {
+      setExporting(false);
     }
   }
 
   async function handleSavePng() {
-    if (!svgDataUri || !cleanReview) return;
+    if (exporting || !svgDataUri || !svgMarkup || !cleanReview) return;
+    setExporting(true);
     try {
       const img = new Image();
       await new Promise<void>((resolve, reject) => {
@@ -243,9 +294,17 @@ export default function MonthlyReviewModal({
       } else {
         triggerLocalDownload(canvas.toDataURL("image/png"), `filetomb-monthly-${cleanReview.monthKey}.png`, false);
       }
-      toast(t("monthly.savedPng"));
+      if (openRef.current) toast(t("monthly.savedPng"));
     } catch {
-      toast(t("monthly.saveFailed"), "error");
+      // Gracefully fall back to pure-local SVG download when Canvas PNG export fails.
+      try {
+        downloadSvgLocal(svgMarkup, cleanReview.monthKey);
+        if (openRef.current) toast(t("monthly.savedSvg"));
+      } catch {
+        if (openRef.current) toast(t("monthly.saveFailed"), "error");
+      }
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -274,7 +333,7 @@ export default function MonthlyReviewModal({
                 className="monthly-nav-btn"
                 aria-label={t("monthly.prevMonth")}
                 title={t("monthly.prevMonth")}
-                disabled={loading || !cleanReview.prevMonthKey}
+                disabled={!cleanReview.prevMonthKey}
                 onClick={() => void selectMonth(cleanReview.prevMonthKey)}
               >
                 <ChevronLeft size={16} aria-hidden />
@@ -285,7 +344,7 @@ export default function MonthlyReviewModal({
                 className="monthly-nav-btn"
                 aria-label={t("monthly.nextMonth")}
                 title={t("monthly.nextMonth")}
-                disabled={loading || !cleanReview.nextMonthKey}
+                disabled={!cleanReview.nextMonthKey}
                 onClick={() => void selectMonth(cleanReview.nextMonthKey)}
               >
                 <ChevronRight size={16} aria-hidden />
@@ -349,10 +408,10 @@ export default function MonthlyReviewModal({
                 <Button icon={copied ? Check : Copy} onClick={handleCopyText}>
                   {t("monthly.copyText")}
                 </Button>
-                <Button icon={FileCode2} onClick={handleSaveSvg}>
+                <Button icon={FileCode2} disabled={exporting} onClick={handleSaveSvg}>
                   {t("monthly.saveSvg")}
                 </Button>
-                <Button kind="primary" icon={Download} onClick={handleSavePng}>
+                <Button kind="primary" icon={Download} disabled={exporting} onClick={() => void handleSavePng()}>
                   {t("monthly.savePng")}
                 </Button>
               </div>

@@ -182,6 +182,84 @@ func TestMonthlyReviewRejectsInvalidDates(t *testing.T) {
 	}
 }
 
+func TestMonthlyReviewDeduplicatesOutboxReplaysWhilePreservingDistinctItems(t *testing.T) {
+	home := t.TempDir()
+	loc := time.UTC
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, loc)
+	svc := &core.Service{
+		Store: ledger.Store{Home: home},
+		Now:   func() time.Time { return now },
+	}
+
+	sharedPath := `C:\Users\demo\Downloads\report.zip`
+	t1 := time.Date(2026, 11, 3, 10, 0, 0, 0, loc)
+	t2 := time.Date(2026, 11, 10, 10, 0, 0, 0, loc)
+	t3 := time.Date(2026, 11, 12, 10, 0, 0, 0, loc)
+	t4 := time.Date(2026, 11, 18, 10, 0, 0, 0, loc)
+
+	// audit.jsonl.1 holds original events; audit.jsonl repeats them (outbox replay
+	// across rotation boundary) plus a second distinct item (ID 102) on the same path.
+	rotated := []ledger.Event{
+		{Time: t1, Action: ledger.ActionAdded, ID: 101, Path: sharedPath},
+		{Time: t1.Add(time.Hour), Action: ledger.ActionBuried, ID: 101, Path: sharedPath, Detail: "grave-101"},
+		{Time: t2, Action: ledger.ActionPurged, ID: 101, Path: sharedPath, Detail: "grave-101"},
+		{Time: t2.Add(time.Minute), Action: ledger.ActionExtended, ID: 103, Path: sharedPath, Detail: "24h"},
+	}
+	current := []ledger.Event{
+		// Exact outbox replays across rotation boundary:
+		{Time: t1, Action: ledger.ActionAdded, ID: 101, Path: sharedPath},
+		{Time: t1.Add(time.Hour), Action: ledger.ActionBuried, ID: 101, Path: sharedPath, Detail: "grave-101"},
+		{Time: t1.Add(2 * time.Hour), Action: ledger.ActionRecycled, ID: 101, Path: sharedPath, Detail: "replayed"},
+		{Time: t2, Action: ledger.ActionPurged, ID: 101, Path: sharedPath, Detail: "grave-101"},
+		{Time: t2.Add(5 * time.Second), Action: ledger.ActionPurged, ID: 101, Path: sharedPath, Detail: "confirmed after an unconfirmed commit"},
+		// Exact outbox replay of extended + one distinct later extension:
+		{Time: t2.Add(time.Minute), Action: ledger.ActionExtended, ID: 103, Path: sharedPath, Detail: "24h"},
+		{Time: t2.Add(24 * time.Hour), Action: ledger.ActionExtended, ID: 103, Path: sharedPath, Detail: "48h"},
+		// Distinct item (ID 102) at the exact same path must be counted independently:
+		{Time: t3, Action: ledger.ActionAdded, ID: 102, Path: sharedPath},
+		{Time: t3.Add(time.Hour), Action: ledger.ActionBuried, ID: 102, Path: sharedPath, Detail: "grave-102"},
+		{Time: t4, Action: ledger.ActionPurged, ID: 102, Path: sharedPath, Detail: "grave-102"},
+		// Replayed resurrection on ID 104:
+		{Time: t4, Action: ledger.ActionResurrected, ID: 104, Path: sharedPath},
+		{Time: t4.Add(time.Second), Action: ledger.ActionResurrected, ID: 104, Path: sharedPath, Detail: "confirmed after an unconfirmed commit"},
+	}
+	writeAuditFile(t, filepath.Join(home, "audit.jsonl.1"), rotated)
+	writeAuditFile(t, filepath.Join(home, "audit.jsonl"), current)
+
+	// Lifetime stats has 4 total purges (2 in Nov, 2 in earlier months) totaling 400 MiB.
+	// If outbox replays had inflated Nov PurgedCount to 4, FreedBytes would falsely become 400 MiB.
+	if err := svc.Store.Update(func(st *ledger.State) error {
+		st.Stats.Purged = 4
+		st.Stats.PurgedBytes = 400 << 20
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rev, err := svc.MonthlyReview(2026, 11, core.CategoryHints{})
+	if err != nil {
+		t.Fatalf("MonthlyReview: %v", err)
+	}
+	if rev.TrackedCount != 2 {
+		t.Fatalf("TrackedCount=%d, want 2 (IDs 101 and 102)", rev.TrackedCount)
+	}
+	if rev.BuriedCount != 2 {
+		t.Fatalf("BuriedCount=%d, want 2 (IDs 101 and 102)", rev.BuriedCount)
+	}
+	if rev.PurgedCount != 2 {
+		t.Fatalf("PurgedCount=%d, want 2 (IDs 101 and 102)", rev.PurgedCount)
+	}
+	if rev.ResurrectedCount != 1 {
+		t.Fatalf("ResurrectedCount=%d, want 1 (ID 104)", rev.ResurrectedCount)
+	}
+	if rev.ExtendedCount != 2 {
+		t.Fatalf("ExtendedCount=%d, want 2 (two distinct timestamps on ID 103)", rev.ExtendedCount)
+	}
+	if !rev.FreedBytesEstimated || rev.FreedBytes != 200<<20 {
+		t.Fatalf("FreedBytes=%d estimated=%t, want 200MiB estimated (must not inflate from replays)", rev.FreedBytes, rev.FreedBytesEstimated)
+	}
+}
+
 func writeAuditFile(t *testing.T, path string, events []ledger.Event) {
 	t.Helper()
 	var buf strings.Builder

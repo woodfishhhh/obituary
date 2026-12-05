@@ -1,5 +1,39 @@
 import { bytes } from "./bytes.ts";
-import type { MonthlyCategory, MonthlyCategoryKey, MonthlyReview } from "./types.ts";
+import type { MonthlyCategory, MonthlyCategoryKey, MonthlyReview, MonthlyReviewState } from "./types.ts";
+
+export const BLOB_REVOKE_DELAY_MS = 10_000;
+
+export interface RequestTracker {
+  next(): number;
+  invalidate(): number;
+  isCurrent(seq: number): boolean;
+}
+
+// Monotonic sequence guard used to drop stale out-of-order async replies.
+export function createRequestTracker(): RequestTracker {
+  let seq = 0;
+  return {
+    next: () => ++seq,
+    invalidate: () => ++seq,
+    isCurrent: (id: number) => id === seq,
+  };
+}
+
+// Merges updated preference/banner fields without overriding the month the
+// user is currently inspecting in the dialog.
+export function mergeMonthlyPrefsState(
+  current: MonthlyReviewState | null,
+  next: MonthlyReviewState,
+): MonthlyReviewState {
+  if (!current) return next;
+  return {
+    ...current,
+    reminderEnabled: next.reminderEnabled,
+    dismissedMonth: next.dismissedMonth,
+    bannerMonthKey: next.bannerMonthKey,
+    shouldShowBanner: next.shouldShowBanner,
+  };
+}
 
 export const ALLOWED_MONTHLY_CATEGORIES: readonly MonthlyCategoryKey[] = [
   "downloads",

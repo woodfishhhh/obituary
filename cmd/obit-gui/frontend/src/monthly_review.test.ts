@@ -6,14 +6,17 @@ import { zh } from "./i18n/zh-CN.ts";
 import { zhTW } from "./i18n/zh-TW.ts";
 import { createMockApi } from "./mock.ts";
 import {
+  BLOB_REVOKE_DELAY_MS,
   buildMonthlyCardSvg,
+  createRequestTracker,
   formatMonthlyShareText,
+  mergeMonthlyPrefsState,
   monthlyFontStackFor,
   parseMonthKey,
   sanitizeMonthlyReview,
   type MonthlyCardLabels,
 } from "./monthly_review.ts";
-import type { MonthlyCategoryKey, MonthlyReview } from "./types.ts";
+import type { MonthlyCategoryKey, MonthlyReview, MonthlyReviewState } from "./types.ts";
 
 function labelsFrom(table: typeof zh | typeof en | typeof zhTW | typeof ja, langCode: string, year: number, month: number): MonthlyCardLabels {
   const monthLabel = table["monthly.monthLabel"](year, month);
@@ -182,4 +185,83 @@ test("mock API banner dismiss and permanent mute lifecycle", async () => {
   const emptyState = await emptyApi.LatestMonthlyReview!();
   assert.equal(emptyState.review.isEmpty, true);
   assert.equal(emptyState.shouldShowBanner, false);
+});
+
+test("monotonic request tracker drops out-of-order month replies and dismiss-race replies", async () => {
+  const tracker = createRequestTracker();
+  let selectedMonth = "2026-11";
+  let bannerVisible = true;
+
+  // Simulate slow request for 2026-10 followed by fast request for 2026-09.
+  const seqOct = tracker.next();
+  const slowOct = new Promise<string>((resolve) => setTimeout(() => resolve("2026-10"), 30));
+
+  const seqSep = tracker.next();
+  const fastSep = Promise.resolve("2026-09");
+
+  const sepResult = await fastSep;
+  if (tracker.isCurrent(seqSep)) selectedMonth = sepResult;
+  assert.equal(selectedMonth, "2026-09");
+
+  const octResult = await slowOct;
+  if (tracker.isCurrent(seqOct)) selectedMonth = octResult;
+  assert.equal(selectedMonth, "2026-09", "stale slower month reply must not bounce selection back");
+
+  // Simulate in-flight LatestMonthlyReview returning after user dismissed banner.
+  const loadSeq = tracker.next();
+  const inFlightLoad = new Promise<boolean>((resolve) => setTimeout(() => resolve(true), 20));
+  bannerVisible = false;
+  tracker.invalidate();
+  const staleBanner = await inFlightLoad;
+  if (tracker.isCurrent(loadSeq)) bannerVisible = staleBanner;
+  assert.equal(bannerVisible, false, "in-flight load must not resurrect dismissed banner");
+});
+
+test("toggling reminder preference preserves historical month being viewed", () => {
+  const octState: MonthlyReviewState = {
+    review: {
+      year: 2026,
+      month: 10,
+      monthKey: "2026-10",
+      isEmpty: false,
+      trackedCount: 18,
+      buriedCount: 12,
+      purgedCount: 8,
+      sparedCount: 1,
+      resurrectedCount: 1,
+      extendedCount: 2,
+      freedBytes: 512_000_000,
+      recoverableBytes: 64_000_000,
+      lifetimeFreedBytes: 2_000_000_000,
+      categories: [{ key: "downloads", count: 10, percent: 100 }],
+      availableMonths: ["2026-12", "2026-11", "2026-10"],
+      prevMonthKey: "2026-09",
+      nextMonthKey: "2026-11",
+    },
+    reminderEnabled: true,
+    bannerMonthKey: "2026-11",
+    shouldShowBanner: true,
+  };
+
+  // Backend SetMonthlyReminderEnabled returns the latest month (2026-11) with reminderEnabled=false.
+  const backendReply: MonthlyReviewState = {
+    review: {
+      ...octState.review,
+      month: 11,
+      monthKey: "2026-11",
+      trackedCount: 42,
+    },
+    reminderEnabled: false,
+    dismissedMonth: "2026-11",
+    bannerMonthKey: "2026-11",
+    shouldShowBanner: false,
+  };
+
+  const merged = mergeMonthlyPrefsState(octState, backendReply);
+  assert.equal(merged.review.monthKey, "2026-10", "historical month must remain displayed");
+  assert.equal(merged.review.trackedCount, 18);
+  assert.equal(merged.reminderEnabled, false);
+  assert.equal(merged.shouldShowBanner, false);
+  assert.equal(merged.dismissedMonth, "2026-11");
+  assert.ok(BLOB_REVOKE_DELAY_MS >= 10_000, "blob URL revoke delay must allow slow save dialogs");
 });

@@ -146,6 +146,19 @@ func normalizeMatchPath(raw string) string {
 	return strings.ToLower(cleaned)
 }
 
+type exactAuditKey struct {
+	action   string
+	id       int64
+	timeNano int64
+	path     string
+	detail   string
+}
+
+type itemActionKey struct {
+	id     int64
+	action string
+}
+
 type monthlyAccumulator struct {
 	start, end       time.Time
 	loc              *time.Location
@@ -157,6 +170,8 @@ type monthlyAccumulator struct {
 	resurrectedCount int
 	extendedCount    int
 	recoverableBytes int64
+	seenExact        map[exactAuditKey]bool
+	seenItemActions  map[itemActionKey]bool
 	seenTrackedIDs   map[int64]bool
 	seenBuriedIDs    map[int64]bool
 	categories       map[string]int
@@ -165,14 +180,16 @@ type monthlyAccumulator struct {
 
 func newMonthlyAccumulator(start, end time.Time, loc *time.Location, hints normalizedHints) *monthlyAccumulator {
 	return &monthlyAccumulator{
-		start:          start,
-		end:            end,
-		loc:            loc,
-		hints:          hints,
-		seenTrackedIDs: make(map[int64]bool),
-		seenBuriedIDs:  make(map[int64]bool),
-		categories:     make(map[string]int),
-		months:         make(map[string]struct{}),
+		start:           start,
+		end:             end,
+		loc:             loc,
+		hints:           hints,
+		seenExact:       make(map[exactAuditKey]bool),
+		seenItemActions: make(map[itemActionKey]bool),
+		seenTrackedIDs:  make(map[int64]bool),
+		seenBuriedIDs:   make(map[int64]bool),
+		categories:      make(map[string]int),
+		months:          make(map[string]struct{}),
 	}
 }
 
@@ -209,13 +226,40 @@ func (a *monthlyAccumulator) scanOneAuditFile(path string) error {
 	return scanner.Err()
 }
 
+func (a *monthlyAccumulator) isDuplicateEvent(ev Event) bool {
+	exact := exactAuditKey{
+		action:   ev.Action,
+		id:       ev.ID,
+		timeNano: ev.Time.UTC().UnixNano(),
+		path:     ev.Path,
+		detail:   ev.Detail,
+	}
+	if a.seenExact[exact] {
+		return true
+	}
+	a.seenExact[exact] = true
+	if ev.ID == 0 || ev.Action == ActionExtended {
+		return false
+	}
+	normAction := ev.Action
+	if normAction == ActionRecycled {
+		normAction = ActionBuried
+	}
+	key := itemActionKey{id: ev.ID, action: normAction}
+	if a.seenItemActions[key] {
+		return true
+	}
+	a.seenItemActions[key] = true
+	return false
+}
+
 func (a *monthlyAccumulator) consumeEvent(ev Event) {
 	if ev.Time.IsZero() || !isMonthlyAction(ev.Action) {
 		return
 	}
 	at := ev.Time.In(a.loc)
 	a.months[formatMonthKey(at.Year(), int(at.Month()))] = struct{}{}
-	if at.Before(a.start) || !at.Before(a.end) {
+	if at.Before(a.start) || !at.Before(a.end) || a.isDuplicateEvent(ev) {
 		return
 	}
 	cat := classifyMonthlyCategory(ev.Path, a.hints)

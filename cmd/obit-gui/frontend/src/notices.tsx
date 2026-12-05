@@ -2,12 +2,12 @@
 // top bar (or sidebar), so they never cover the page. Placement B in
 // docs/playground/notice-placement.html, chosen by the owner on 2026-11-14.
 import { ArrowUpCircle, BarChart3, Inbox, PauseCircle, X } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "./api";
 import "./components/MonthlyReviewModal.css";
 import { useLoad } from "./hooks";
 import { t } from "./i18n";
-import { parseMonthKey } from "./monthly_review";
+import { createRequestTracker, parseMonthKey } from "./monthly_review";
 import { skippedUpdate, skipUpdate } from "./prefs";
 import type { ShellProps } from "./shell";
 import type { MonthlyReviewState } from "./types";
@@ -34,24 +34,38 @@ function MonthlyChip() {
   const api = useApi();
   const [state, setState] = useState<MonthlyReviewState | null>(null);
   const [open, setOpen] = useState(false);
+  const reqTrackerRef = useRef(createRequestTracker());
+  const dismissedKeysRef = useRef(new Set<string>());
+
+  const applyLocalDismissal = useCallback((res: MonthlyReviewState): MonthlyReviewState => {
+    if (res.bannerMonthKey && dismissedKeysRef.current.has(res.bannerMonthKey)) {
+      return { ...res, shouldShowBanner: false, dismissedMonth: res.bannerMonthKey };
+    }
+    return res;
+  }, []);
 
   useEffect(() => {
     if (!api.LatestMonthlyReview) return;
     let active = true;
+    const tracker = reqTrackerRef.current;
+    const seq = tracker.next();
     const timer = setTimeout(() => {
       api.LatestMonthlyReview?.().then((res) => {
-        if (active) setState(res);
+        if (!active || !tracker.isCurrent(seq)) return;
+        setState(applyLocalDismissal(res));
       }, () => {});
     }, 150);
     return () => {
       active = false;
+      tracker.invalidate();
       clearTimeout(timer);
     };
-  }, [api]);
+  }, [api, applyLocalDismissal]);
 
   const handleStateChange = useCallback((next: MonthlyReviewState) => {
-    setState(next);
-  }, []);
+    reqTrackerRef.current.invalidate();
+    setState(applyLocalDismissal(next));
+  }, [applyLocalDismissal]);
 
   if (!api.LatestMonthlyReview) return null;
 
@@ -60,20 +74,27 @@ function MonthlyChip() {
   const showBanner = Boolean(state?.shouldShowBanner && bannerParsed);
 
   async function dismissBanner() {
-    if (!bannerKey || !api.DismissMonthlyBanner) return;
+    if (!bannerKey) return;
+    // Immediately hide locally and invalidate any in-flight LatestMonthlyReview
+    // so a stale response can never resurrect the dismissed chip.
+    dismissedKeysRef.current.add(bannerKey);
+    const seq = reqTrackerRef.current.next();
+    setState((prev) => (prev ? { ...prev, shouldShowBanner: false, dismissedMonth: bannerKey } : prev));
+    if (!api.DismissMonthlyBanner) return;
     try {
       const next = await api.DismissMonthlyBanner(bannerKey);
-      setState(next);
+      if (reqTrackerRef.current.isCurrent(seq)) {
+        setState(applyLocalDismissal(next));
+      }
     } catch {
-      // Quietly hide locally if persistence fails.
-      setState((prev) => (prev ? { ...prev, shouldShowBanner: false } : prev));
+      // Already hidden locally.
     }
   }
 
   function openModal() {
     setOpen(true);
-    if (showBanner && bannerKey && api.DismissMonthlyBanner) {
-      void api.DismissMonthlyBanner(bannerKey).then((next) => setState(next), () => {});
+    if (showBanner && bannerKey) {
+      void dismissBanner();
     }
   }
 

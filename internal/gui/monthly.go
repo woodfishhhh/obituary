@@ -185,12 +185,17 @@ func (a *API) readMonthlyPrefs() (monthlyReviewPrefs, error) {
 	if err != nil {
 		return def, err
 	}
-	var prefs monthlyReviewPrefs
+	prefs := def
 	if err := json.Unmarshal(data, &prefs); err != nil {
-		return def, err
+		// Corrupted or truncated preference JSON degrades gracefully to defaults
+		// so monthly review reads never break and subsequent writes self-heal.
+		return def, nil
 	}
 	if prefs.Version == 0 {
 		prefs.Version = 1
+	}
+	if prefs.DismissedMonth != "" && !monthKeyPattern.MatchString(prefs.DismissedMonth) {
+		prefs.DismissedMonth = ""
 	}
 	return prefs, nil
 }
