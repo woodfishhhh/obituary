@@ -98,3 +98,7 @@ export function shouldPreventExternalDrop(types: readonly string[]): boolean {
 export function isExternalFileDragTypes(types: readonly string[]): boolean {
   return !types.includes(INTERNAL_CARD_DRAG_MIME) && types.includes("Files");
 }
+
+export function canAcceptExternalDrop(types: readonly string[], ingestEnabled: boolean, blockedByModal: boolean): boolean {
+  return ingestEnabled && !blockedByModal && isExternalFileDragTypes(types);
+}

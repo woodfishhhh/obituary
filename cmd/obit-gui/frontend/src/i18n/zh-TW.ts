@@ -427,6 +427,7 @@ export const zhTW: Messages = {
   "upd.channel.homebrew": "透過 Homebrew 安裝",
   "upd.channel.script": "透過安裝腳本安裝",
   "upd.channel.installer": "Windows 安裝程式",
+  "upd.channel.appbundle": "macOS 應用程式套件",
   "upd.channel.other": "手動安裝",
   "upd.check": "檢查更新",
   "upd.checking": "正在檢查",

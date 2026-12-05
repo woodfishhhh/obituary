@@ -26,7 +26,7 @@ func TestConfigShowsUpdateCheck(t *testing.T) {
 func TestConfigSetsLanguage(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("OBIT_CONFIG_DIR", dir)
-	for _, language := range []string{"en", "zh-CN", "auto"} {
+	for _, language := range []string{"en", "zh-CN", "zh-TW", "ja", "auto"} {
 		out, _, err := clitest.Execute(t, NewCmd(), "--language", language)
 		data, readErr := os.ReadFile(filepath.Join(dir, "config.toml"))
 		if err != nil || readErr != nil || !strings.Contains(string(data), "language = \""+language+"\"") || !strings.Contains(out, "language = \""+language+"\"") {
@@ -59,6 +59,22 @@ func TestConfigShowsWatchStableWindow(t *testing.T) {
 		if err != nil || !strings.Contains(out, "[watch]\nstable_window = \""+value+"\"") {
 			t.Fatalf("config omitted watch stable window: %s %v", out, err)
 		}
+	}
+}
+
+func TestConfigShowsNotifications(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OBIT_CONFIG_DIR", dir)
+	out, _, err := clitest.Execute(t, NewCmd())
+	wantDefault := "[notifications]\nenabled = true\nupcoming_digest = true\nattention_alerts = true\nspace_milestones = true\nspace_milestone_mb = 500\n"
+	if err != nil || !strings.Contains(out, wantDefault) {
+		t.Fatalf("default config omitted notifications: %s %v", out, err)
+	}
+	clitest.WriteFixture(t, filepath.Join(dir, "config.toml"), "[notifications]\nenabled = false\nupcoming_digest = false\nattention_alerts = true\nspace_milestones = false\nspace_milestone_mb = 1024\n")
+	out, _, err = clitest.Execute(t, NewCmd())
+	wantCustom := "[notifications]\nenabled = false\nupcoming_digest = false\nattention_alerts = true\nspace_milestones = false\nspace_milestone_mb = 1024\n"
+	if err != nil || !strings.Contains(out, wantCustom) {
+		t.Fatalf("custom config omitted notifications: %s %v", out, err)
 	}
 }
 

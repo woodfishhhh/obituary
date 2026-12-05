@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   INTERNAL_CARD_DRAG_MIME,
+  canAcceptExternalDrop,
   classifyBuryOutcome,
   compareFiniteTimes,
   isExternalFileDragTypes,
@@ -76,4 +77,8 @@ test("drag classification prevents external web drops while allowing internal ca
   assert.equal(isExternalFileDragTypes(["Files"]), true);
   assert.equal(isExternalFileDragTypes(["text/uri-list"]), false);
   assert.equal(isExternalFileDragTypes(["Files", INTERNAL_CARD_DRAG_MIME]), false);
+  assert.equal(canAcceptExternalDrop(["Files"], true, false), true);
+  assert.equal(canAcceptExternalDrop(["Files"], true, true), false);
+  assert.equal(canAcceptExternalDrop(["Files"], false, false), false);
+  assert.equal(canAcceptExternalDrop(["Files", INTERNAL_CARD_DRAG_MIME], true, false), false);
 });

@@ -115,6 +115,8 @@ func showConfig() error {
 	fmt.Printf("\n[telemetry]\nenabled = %t\n", cfg.Telemetry.Enabled)
 	fmt.Printf("\n[watch]\nstable_window = %q\nfile_expiry = %q\n", cfg.Watch.StableWindow, cfg.Watch.FileExpiry)
 	fmt.Printf("\n[ui]\nlanguage = %q\neffective_language = %q\n", cfg.UI.Language, config.UILanguage())
+	fmt.Printf("\n[notifications]\nenabled = %t\nupcoming_digest = %t\nattention_alerts = %t\nspace_milestones = %t\nspace_milestone_mb = %d\n",
+		cfg.Notifications.Enabled, cfg.Notifications.UpcomingDigest, cfg.Notifications.AttentionAlerts, cfg.Notifications.SpaceMilestones, cfg.Notifications.SpaceMilestoneMB)
 	fmt.Printf(cmdutil.Text("cli.config.hooks_list_expiring_items_and_recent_burials"), cfg.Hooks.SessionSummary, cfg.Hooks.SessionCleanup)
 	fmt.Printf(cmdutil.Text("cli.config.proposals_off_nothing_goes_in_by_itself"), cfg.Proposals.Mode)
 	if len(cfg.AgentShells) > 0 {

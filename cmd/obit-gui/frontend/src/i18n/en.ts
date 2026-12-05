@@ -424,6 +424,7 @@ export const en: Messages = {
   "upd.channel.homebrew": "Installed with Homebrew",
   "upd.channel.script": "Installed with the install script",
   "upd.channel.installer": "Windows Installer",
+  "upd.channel.appbundle": "macOS App Bundle",
   "upd.channel.other": "Installed by hand",
   "upd.check": "Check for updates",
   "upd.checking": "Checking",

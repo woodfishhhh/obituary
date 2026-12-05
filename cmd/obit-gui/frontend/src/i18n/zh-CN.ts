@@ -430,6 +430,7 @@ export const zh = {
   "upd.channel.homebrew": "用 Homebrew 安装",
   "upd.channel.script": "用安装脚本安装",
   "upd.channel.installer": "Windows 安装程序",
+  "upd.channel.appbundle": "macOS 应用包",
   "upd.channel.other": "手动安装",
   "upd.check": "检查更新",
   "upd.checking": "正在检查",

@@ -28,11 +28,11 @@ obit watch --remove C:\Users\你\Downloads    # 移除策略，它登记过的�
 
 ## 切换语言
 
-文件墓碑支持 English 和简体中文。命令行、托盘、小窗口和资源管理器菜单共用同一个语言设置。
+文件墓碑支持 English（`en`）、简体中文（`zh-CN`）、繁體中文（`zh-TW`）和日本語（`ja`）。命令行、托盘、小窗口和文件管理器右键菜单共用同一个语言设置。
 
-- 临时切换：设置环境变量 OBIT_LANG=en 或 OBIT_LANG=zh-CN 后运行命令；auto 或删除变量时按配置、LC_ALL、LC_MESSAGES、LANG 和系统界面语言选择。
-- 保存设置：运行 obit config --language en、obit config --language zh-CN 或 obit config --language auto。
-- 查看当前设置：运行 obit config；其中 ui.language 是保存值，effective_language 是本次运行实际使用的语言。
+- 临时切换：设置环境变量 `OBIT_LANG=en`、`OBIT_LANG=zh-CN`、`OBIT_LANG=zh-TW` 或 `OBIT_LANG=ja` 后运行命令；`auto` 或删除变量时按配置、`LC_ALL`、`LC_MESSAGES`、`LANG` 和系统界面语言选择。
+- 保存设置：运行 `obit config --language en`、`obit config --language zh-CN`、`obit config --language zh-TW`、`obit config --language ja` 或 `obit config --language auto`。
+- 查看当前设置：运行 `obit config`；其中 `ui.language` 是保存值，`effective_language` 是本次运行实际使用的语言。
 
 ## 接入 Claude Code
 

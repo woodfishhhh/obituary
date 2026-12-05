@@ -230,15 +230,8 @@ func inspectWin11Active(st WindowsMenuStatus, reg Registry, executable string, l
 		return st, err
 	}
 	problems := win11Problems(st, wantExt, aumidOK)
-	if len(problems) == 0 {
-		st.Current = true
-		st.Detail = localizeOrDefault(l, "cli.context_menu.win11_active",
-			fmt.Sprintf("Win11 top-level menu active (Sparse Package, developer mode); pointing to %s", wantExt),
-			map[string]any{"Dir": wantExt})
-		return st, nil
-	}
-	if !aumidOK && len(problems) == 1 {
-		detail, mismatch, err := win11AUMIDLanguageMismatch(reg, language, l)
+	if len(problems) == 0 || (!aumidOK && len(problems) == 1) {
+		detail, mismatch, err := win11LanguageMismatch(reg, p, language, aumidOK, l)
 		if err != nil {
 			return st, err
 		}
@@ -248,10 +241,49 @@ func inspectWin11Active(st WindowsMenuStatus, reg Registry, executable string, l
 			return st, nil
 		}
 	}
+	if len(problems) == 0 {
+		st.Current = true
+		st.Detail = localizeOrDefault(l, "cli.context_menu.win11_active",
+			fmt.Sprintf("Win11 top-level menu active (Sparse Package, developer mode); pointing to %s", wantExt),
+			map[string]any{"Dir": wantExt})
+		return st, nil
+	}
 	st.Detail = localizeOrDefault(l, "cli.context_menu.win11_needs_repair",
 		fmt.Sprintf("Win11 top-level menu needs repair (%s); run obit init --context-menu --yes", strings.Join(problems, "; ")),
 		map[string]any{"Problems": strings.Join(problems, "; ")})
 	return st, nil
+}
+
+func win11LanguageMismatch(reg Registry, p windowsPlatform, language i18n.Language, aumidOK bool, l *i18n.Localizer) (string, bool, error) {
+	shellLang, err := p.readShellLang()
+	if err != nil {
+		return "", false, err
+	}
+	if installed, ok := explicitMismatchedShellLang(shellLang, desiredShellLanguage(p.uiLangSetting(), language), language); ok {
+		if !aumidOK {
+			// Confirm AUMID is a valid alternate language rather than missing/corrupted.
+			if _, valid, err := win11AUMIDLanguageMismatch(reg, language, l); err != nil || !valid {
+				return "", false, err
+			}
+		}
+		return labelLanguageMismatchNote(l, installed, language), true, nil
+	}
+	if aumidOK {
+		return "", false, nil
+	}
+	return win11AUMIDLanguageMismatch(reg, language, l)
+}
+
+func explicitMismatchedShellLang(raw, desired string, current i18n.Language) (i18n.Language, bool) {
+	shellLang := strings.TrimSpace(raw)
+	if shellLang == "" || shellLang == i18n.Auto || shellLang == desired {
+		return "", false
+	}
+	installed := i18n.Language(shellLang)
+	if !i18n.IsSupported(installed) || installed == current {
+		return "", false
+	}
+	return installed, true
 }
 
 func win11AUMIDLanguageMismatch(reg Registry, language i18n.Language, l *i18n.Localizer) (string, bool, error) {

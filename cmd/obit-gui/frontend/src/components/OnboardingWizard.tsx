@@ -6,7 +6,15 @@ import { t } from "../i18n";
 import type { OnboardingState } from "../types";
 import { Button, useToast } from "../ui";
 
-export default function OnboardingWizard({ container, onDone }: { container?: HTMLElement | null; onDone: () => void }) {
+export default function OnboardingWizard({
+  container,
+  onDone,
+  onOpenChange,
+}: {
+  container?: HTMLElement | null;
+  onDone: () => void;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const api = useApi();
   const toast = useToast();
   const [state, setState] = useState<OnboardingState | null>(null);
@@ -35,6 +43,13 @@ export default function OnboardingWizard({ container, onDone }: { container?: HT
     }, () => {});
     return () => { live = false; };
   }, [onb]);
+
+  useEffect(() => {
+    onOpenChange?.(open);
+    return () => {
+      onOpenChange?.(false);
+    };
+  }, [open, onOpenChange]);
 
   if (!open || !state || !onb) return null;
 

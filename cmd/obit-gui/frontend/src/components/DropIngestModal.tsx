@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Archive, File, FilePlus2, Folder, FolderPlus, ShieldAlert, Upload, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
-import { classifyBuryOutcome, isExternalFileDragTypes, shouldPreventExternalDrop } from "../daily_ux";
+import { canAcceptExternalDrop, classifyBuryOutcome, isExternalFileDragTypes, shouldPreventExternalDrop } from "../daily_ux";
 import { splitPath } from "../format";
 import { useRefresh } from "../hooks";
 import { t } from "../i18n";
@@ -84,7 +84,17 @@ function uniquePaths(paths: string[]): string[] {
   return out;
 }
 
-export function DropIngestProvider({ container, children }: { container: HTMLElement | null; children: ReactNode }) {
+function hasOtherModalOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  const modals = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [data-modal-open="true"]');
+  for (const el of Array.from(modals)) {
+    if (el.hasAttribute("data-drop-ingest-dialog")) continue;
+    return true;
+  }
+  return false;
+}
+
+export function DropIngestProvider({ container, blocked = false, children }: { container: HTMLElement | null; blocked?: boolean; children: ReactNode }) {
   const api = useApi();
   const { bump } = useRefresh();
   const toast = useToast();
@@ -99,6 +109,16 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
   const [outcome, setOutcome] = useState<OutcomeSummary | null>(null);
   const dragDepth = useRef(0);
   const busyRef = useRef(false);
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
+
+  const isDropBlocked = useCallback(() => blockedRef.current || hasOtherModalOpen(), []);
+
+  useEffect(() => {
+    if (!blocked) return;
+    dragDepth.current = 0;
+    setDragging(false);
+  }, [blocked]);
 
   const openPaths = useCallback((incoming: string[]) => {
     if (busyRef.current) return;
@@ -119,6 +139,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
     rt.OnFileDrop((_x, _y, dropped) => {
       dragDepth.current = 0;
       setDragging(false);
+      if (isDropBlocked()) return;
       if (Array.isArray(dropped) && dropped.length > 0) {
         openPaths(dropped);
       }
@@ -126,7 +147,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
     return () => {
       rt.OnFileDropOff?.();
     };
-  }, [api.Add, openPaths]);
+  }, [api.Add, isDropBlocked, openPaths]);
 
   // Global anti-navigation guard on window: with DisableWebViewDrop=false,
   // prevent external links/images/HTML/files from navigating the WebView away
@@ -142,7 +163,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       if (!shouldPreventExternalDrop(types)) return;
       e.preventDefault();
       if (e.dataTransfer) {
-        e.dataTransfer.dropEffect = api.Add && isExternalFileDragTypes(types) ? "copy" : "none";
+        e.dataTransfer.dropEffect = canAcceptExternalDrop(types, Boolean(api.Add), isDropBlocked()) ? "copy" : "none";
       }
     };
     const onWindowDrop = (e: DragEvent) => {
@@ -151,7 +172,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       if (!shouldPreventExternalDrop(types)) return;
       e.preventDefault();
       // In browser dev preview (no Wails runtime), fall back to dropped file names for mock preview.
-      if (api.Add && !window.runtime?.OnFileDrop && isExternalFileDragTypes(types) && e.dataTransfer?.files?.length) {
+      if (!window.runtime?.OnFileDrop && canAcceptExternalDrop(types, Boolean(api.Add), isDropBlocked()) && e.dataTransfer?.files?.length) {
         const names = Array.from(e.dataTransfer.files).map((f) => f.name).filter(Boolean);
         if (names.length) openPaths(names);
       }
@@ -171,7 +192,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       window.removeEventListener("blur", resetDrag);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [api.Add, openPaths]);
+  }, [api.Add, isDropBlocked, openPaths]);
 
   // Show translucent squircle drop overlay while dragging external files over the window.
   useEffect(() => {
@@ -179,12 +200,23 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
     const onEnter = (e: DragEvent) => {
       if (!isFileDrag(e) || busyRef.current) return;
       e.preventDefault();
+      if (isDropBlocked()) {
+        dragDepth.current = 0;
+        setDragging(false);
+        return;
+      }
       dragDepth.current += 1;
       setDragging(true);
     };
     const onOver = (e: DragEvent) => {
       if (!isFileDrag(e) || busyRef.current) return;
       e.preventDefault();
+      if (isDropBlocked()) {
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+        dragDepth.current = 0;
+        setDragging(false);
+        return;
+      }
       if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
       setDragging(true);
     };
@@ -201,7 +233,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       container.removeEventListener("dragover", onOver);
       container.removeEventListener("dragleave", onLeave);
     };
-  }, [api.Add, container]);
+  }, [api.Add, container, isDropBlocked]);
 
   const pickFiles = useCallback(async () => {
     if (!api.PickFiles) return;
@@ -349,7 +381,7 @@ export function DropIngestProvider({ container, children }: { container: HTMLEle
       <Dialog.Root open={paths.length > 0} onOpenChange={(o) => { if (!o) close(); }}>
         <Dialog.Portal container={container ?? undefined}>
           <Dialog.Overlay className="overlay" />
-          <Dialog.Content className="dialog ingest-dialog" aria-describedby="ingest-sub">
+          <Dialog.Content className="dialog ingest-dialog" data-drop-ingest-dialog="true" aria-describedby="ingest-sub">
             <div className="dialog-body">
               <div className="ingest-head">
                 <Dialog.Title asChild><h3>{t("drop.title", paths.length)}</h3></Dialog.Title>

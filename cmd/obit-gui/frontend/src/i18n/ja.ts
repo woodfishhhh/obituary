@@ -418,6 +418,7 @@ export const ja: Messages = {
   "upd.channel.homebrew": "Homebrew でインストール",
   "upd.channel.script": "スクリプトでインストール",
   "upd.channel.installer": "Windows インストーラー",
+  "upd.channel.appbundle": "macOS アプリバンドル",
   "upd.channel.other": "手動インストール",
   "upd.check": "更新を確認",
   "upd.checking": "確認中",

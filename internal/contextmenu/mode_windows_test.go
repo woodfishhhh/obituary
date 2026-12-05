@@ -697,18 +697,25 @@ func TestWin11AUMIDFourLanguageMismatch(t *testing.T) {
 		current   i18n.Language
 		wantSub   string
 	}{
+		// Cross-group transitions report the exact Shell\Language rather than AUMID order.
 		{"en_to_zhTW", i18n.English, i18n.TraditionalChinese, "右鍵選單標籤為英文，目前介面為繁體中文"},
-		{"ja_to_zhTW", i18n.Japanese, i18n.TraditionalChinese, "右鍵選單標籤為英文，目前介面為繁體中文"},
+		{"ja_to_zhTW", i18n.Japanese, i18n.TraditionalChinese, "右鍵選單標籤為日語，目前介面為繁體中文"},
 		{"zhCN_to_ja", i18n.Chinese, i18n.Japanese, "右クリックメニューのラベルは簡体字中国語、現在の表示言語は日本語"},
-		{"zhTW_to_ja", i18n.TraditionalChinese, i18n.Japanese, "右クリックメニューのラベルは簡体字中国語、現在の表示言語は日本語"},
-		{"zhTW_to_en", i18n.TraditionalChinese, i18n.English, "Menu labels are in Chinese; the interface is in English."},
-		{"ja_to_zhCN", i18n.Japanese, i18n.Chinese, "右键菜单的标签是英文，当前界面是中文"},
+		{"zhTW_to_ja", i18n.TraditionalChinese, i18n.Japanese, "右クリックメニューのラベルは繁体字中国語、現在の表示言語は日本語"},
+		{"zhTW_to_en", i18n.TraditionalChinese, i18n.English, "Menu labels are in Traditional Chinese; the interface is in English."},
+		{"ja_to_zhCN", i18n.Japanese, i18n.Chinese, "右键菜单的标签是日语，当前界面是简体中文"},
+		// Same-AUMID pairs (zh-CN <-> zh-TW share "文件墓碑 FileTomb", en <-> ja share "FileTomb").
+		{"zhCN_to_zhTW", i18n.Chinese, i18n.TraditionalChinese, "右鍵選單標籤為簡體中文，目前介面為繁體中文"},
+		{"zhTW_to_zhCN", i18n.TraditionalChinese, i18n.Chinese, "右键菜单的标签是繁体中文，当前界面是简体中文"},
+		{"en_to_ja", i18n.English, i18n.Japanese, "右クリックメニューのラベルは英語、現在の表示言語は日本語"},
+		{"ja_to_en", i18n.Japanese, i18n.English, "Menu labels are in Japanese; the interface is in English."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			reg := &lockedRegistry{trees: map[string]Tree{}}
 			be, sl := newFakeSparseBackend(), &fakeShellLang{}
 			p, _ := newTestPlatform(t, true, true, true, be, sl)
+			p.uiLangSetting = func() string { return string(tc.installed) }
 			installPlan, err := planWindowsMenuWith(reg, exe, false, tc.installed, p)
 			if err != nil {
 				t.Fatal(err)
@@ -716,7 +723,11 @@ func TestWin11AUMIDFourLanguageMismatch(t *testing.T) {
 			if _, err := installPlan.Apply(); err != nil {
 				t.Fatal(err)
 			}
-			sl.value = string(tc.current)
+			if sl.value != string(tc.installed) {
+				t.Fatalf("expected Shell\\Language=%q after install, got %q", tc.installed, sl.value)
+			}
+			// Switch configured UI language without refreshing the context menu.
+			p.uiLangSetting = func() string { return string(tc.current) }
 			l := i18n.NewLocalizer(tc.current)
 			st, err := inspectWindowsMenuWith(reg, exe, tc.current, l, p)
 			if err != nil {
@@ -730,6 +741,60 @@ func TestWin11AUMIDFourLanguageMismatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWin11ShellLanguageFallbackAndIntegrity(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "obit.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// When Shell\Language is empty or "auto", fall back to AUMID DisplayName comparison.
+	for _, shellVal := range []string{"", i18n.Auto} {
+		t.Run("fallback_"+shellVal, func(t *testing.T) {
+			reg := &lockedRegistry{trees: map[string]Tree{}}
+			be, sl := newFakeSparseBackend(), &fakeShellLang{}
+			p, _ := newTestPlatform(t, true, true, true, be, sl)
+			installPlan, err := planWindowsMenuWith(reg, exe, false, i18n.Chinese, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := installPlan.Apply(); err != nil {
+				t.Fatal(err)
+			}
+			sl.value = shellVal
+			st, err := inspectWindowsMenuWith(reg, exe, i18n.English, i18n.NewLocalizer(i18n.English), p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !st.LabelLanguageMismatch || st.Current || !strings.Contains(st.Detail, "Menu labels are in Chinese; the interface is in English.") {
+				t.Fatalf("expected AUMID fallback mismatch, got %+v", st)
+			}
+		})
+	}
+	// Missing AUMID must still require repair even when Shell\Language differs.
+	t.Run("missing_aumid_still_needs_repair", func(t *testing.T) {
+		reg := &lockedRegistry{trees: map[string]Tree{}}
+		be, sl := newFakeSparseBackend(), &fakeShellLang{}
+		p, _ := newTestPlatform(t, true, true, true, be, sl)
+		p.uiLangSetting = func() string { return string(i18n.Japanese) }
+		installPlan, err := planWindowsMenuWith(reg, exe, false, i18n.Japanese, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := installPlan.Apply(); err != nil {
+			t.Fatal(err)
+		}
+		delete(reg.trees, `AppUserModelId\`+AppID)
+		p.uiLangSetting = func() string { return string(i18n.TraditionalChinese) }
+		st, err := inspectWindowsMenuWith(reg, exe, i18n.TraditionalChinese, i18n.NewLocalizer(i18n.TraditionalChinese), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.LabelLanguageMismatch || st.Current {
+			t.Fatalf("missing AUMID must not report benign language mismatch: %+v", st)
+		}
+	})
 }
 
 func TestWinRTFindPackagesReadOnlySmoke(t *testing.T) {

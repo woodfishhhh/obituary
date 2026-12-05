@@ -43,6 +43,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   }, [api]);
   const [version, setVersion] = useState(0);
   const [onbKey, setOnbKey] = useState(0);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   const bump = useCallback(() => setVersion((n) => n + 1), []);
   const refresh = useMemo(() => ({ version, bump }), [version, bump]);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
@@ -72,11 +73,11 @@ export default function App({ variant, page: forced, style }: { variant: Variant
               {/* Keyed by language: the shell's memoised labels are rebuilt on a switch. */}
               <NavProvider value={setPage}>
                 <ReopenOnboardingProvider value={reopenOnboarding}>
-                  <DropIngestProvider container={frame}>
+                  <DropIngestProvider container={frame} blocked={onboardingOpen}>
                     <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
                       <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
                     </PageBoundary>
-                    <OnboardingWizard key={onbKey} container={frame} onDone={bump} />
+                    <OnboardingWizard key={onbKey} container={frame} onDone={bump} onOpenChange={setOnboardingOpen} />
                   </DropIngestProvider>
                 </ReopenOnboardingProvider>
               </NavProvider>

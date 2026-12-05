@@ -113,8 +113,8 @@ for style in light dark; do
   snap "$style-calendar-and-menu-bar"
 done
 
-svc="gui/$(id -u)/site.woodfish.obituary.tray"
-plist="$HOME/Library/LaunchAgents/site.woodfish.obituary.tray.plist"
+svc="gui/$(id -u)/site.woodfish.obituary.tray.supervised"
+plist="$HOME/Library/LaunchAgents/site.woodfish.obituary.tray.supervised.plist"
 launchctl print "$svc" >/dev/null || echo "initial launchctl exit=$?"
 pkill -TERM -x obit-gui
 sleep 2

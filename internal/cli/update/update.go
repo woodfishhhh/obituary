@@ -64,8 +64,8 @@ func newCmd(checker *update.Checker) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "check GitHub now, including when automatic checks are disabled")
 	cmd.Flags().BoolVar(&apply, "apply", false, "download, verify and install the cached newer stable release (a manual install replaces only FileTomb's own programs)")
-	cmd.Flags().IntVar(&waitPID, "wait-pid", 0, "wait for this process to exit before updating (Windows)")
-	cmd.Flags().BoolVar(&relaunch, "relaunch-gui", false, "reopen the desktop window after updating (Windows)")
+	cmd.Flags().IntVar(&waitPID, "wait-pid", 0, "wait for this process to exit before updating (Windows and macOS desktop app)")
+	cmd.Flags().BoolVar(&relaunch, "relaunch-gui", false, "reopen the desktop window after updating (Windows and macOS desktop app)")
 	return cmd
 }
 
