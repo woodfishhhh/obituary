@@ -47,7 +47,6 @@ part of a website or product, but not sold or redistributed on their own.
 - `landing/src/components/reactbits/Dock.tsx` (used only by the logo-wall playground, `landing/playground/`)
 - `landing/src/components/reactbits/ElectricBorder.tsx`
 - `landing/src/components/reactbits/SpotlightCard.tsx` (used only by the logo-wall playground)
-- `landing/src/components/reactbits/StarBorder.tsx`
 
 ```
 MIT + Commons Clause License Condition v1.0
