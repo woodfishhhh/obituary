@@ -353,3 +353,26 @@ func TestSummaryRefsMustLandOnTableRows(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreUpdateRestoresGraveyardIndexOnStateReplace(t *testing.T) {
+	store := snapshotTestStore(t)
+	before, err := store.ReadHot()
+	if err != nil || before.GraveyardIndex == nil || len(before.GraveyardIndex.Keys) == 0 {
+		t.Fatalf("before: %+v %v", before.GraveyardIndex, err)
+	}
+	wantKeys := append([]uint64(nil), before.GraveyardIndex.Keys...)
+	if err := store.UpdateGraveyard(func(st *State) error {
+		st.GraveyardIndex.Keys = nil
+		st.NextID++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := store.ReadHot()
+	if err != nil || after.GraveyardIndex == nil {
+		t.Fatalf("after: %+v %v", after.GraveyardIndex, err)
+	}
+	if !reflect.DeepEqual(after.GraveyardIndex.Keys, wantKeys) {
+		t.Fatalf("GraveyardIndex.Keys mutated: got %v, want %v", after.GraveyardIndex.Keys, wantKeys)
+	}
+}

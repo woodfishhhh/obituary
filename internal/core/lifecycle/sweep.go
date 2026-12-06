@@ -90,7 +90,7 @@ func (s *Service) sweep(dryRun bool, blocked map[int64]bool) (outcomes []Outcome
 	var auditErr error
 	var roots []resolvedGraveyardRoot
 	var cachedState *State
-	var cachedMod time.Time
+	var cachedStamp FileStamp
 	if !dryRun {
 		r, err := s.recoverManifests()
 		if commitFailed(err) {
@@ -101,11 +101,11 @@ func (s *Service) sweep(dryRun bool, blocked map[int64]bool) (outcomes []Outcome
 		}
 		outcomes, auditErr = r.outcomes, err
 		roots = r.locations
-		cachedState, cachedMod = r.state, r.stateModTime
+		cachedState, cachedStamp = r.state, r.stateStamp
 	}
 	var state State
 	var err error
-	if cachedState != nil && !cachedMod.IsZero() && s.Store.ModTime().Equal(cachedMod) {
+	if cachedState != nil && cachedStamp.Valid && s.Store.StateStamp() == cachedStamp {
 		state = *cachedState
 	} else {
 		state, err = s.Store.Read()

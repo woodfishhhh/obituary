@@ -38,6 +38,7 @@ var (
 
 type (
 	Store                  = ledger.Store
+	FileStamp              = ledger.FileStamp
 	GraveyardReference     = ledger.GraveyardReference
 	ObservationQueueStatus = ledger.ObservationQueueStatus
 	Event                  = ledger.Event

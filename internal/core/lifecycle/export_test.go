@@ -120,6 +120,11 @@ func SetAfterManifest(s *Service, fn func()) func() {
 	})
 }
 
+func RecoverManifestsCachedState(s *Service) (*State, error) {
+	r, err := s.recoverManifests()
+	return r.state, err
+}
+
 func PrepareRestoreParent(s *Service, b Burial) (*restoreParentChain, error) {
 	return s.prepareRestoreParent(b, b.Path)
 }

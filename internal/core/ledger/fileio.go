@@ -17,9 +17,16 @@ func tryLockFile(path string, exclusive bool) (func(), bool, error) {
 func lockFileContext(ctx context.Context, path string, exclusive bool) (func(), error) {
 	return fileio.LockFileContext(ctx, path, exclusive)
 }
-func replaceFile(src, dst string) error           { return fileio.ReplaceFile(src, dst) }
-func readShared(path string) ([]byte, error)      { return fileio.ReadShared(path) }
+func replaceFile(src, dst string) error        { return fileio.ReplaceFile(src, dst) }
+func readShared(path string) ([]byte, error)   { return fileio.ReadShared(path) }
+func statStamp(path string) (FileStamp, error) { return fileio.StatStamp(path) }
+func readSharedWithStamp(path string) ([]byte, FileStamp, error) {
+	return fileio.ReadSharedWithStamp(path)
+}
 func writeDurably(path string, data []byte) error { return fileio.WriteDurably(path, data) }
+
+type FileStamp = fileio.FileStamp
+
 func replaceDurably(root *os.Root, tmp, name string, file *os.File) error {
 	return fileio.ReplaceDurably(root, tmp, name, file)
 }

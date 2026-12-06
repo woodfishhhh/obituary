@@ -719,6 +719,8 @@ func TestMCPMutations(t *testing.T) {
 		{"recycle-description", "internal/cli/mcp/tools.go", "if svc.Mode == lifecycle.ModeRecycle {", "if false && svc.Mode == lifecycle.ModeRecycle {",
 			"./internal/cli/mcp", "TestMCPRecycleModeDescriptionAndReceipt", "recycle description promises wrong recovery"},
 		{"doctor-skip-volume-recovery", "internal/cli/doctor/volume.go", `const dir = "graveyard/docker-volumes"`, `const dir = "graveyard/no-volume-entries"`, "./internal/cli/doctor", "TestDoctorVolumeRecovery", "volume recovery warnings"},
+		{"notice-cache-ignores-identity", "internal/core/ledger/grave_notice_index.go", "if ok && stamp.Valid && entry.stamp == stamp {", "if ok && entry.stamp.Size == stamp.Size && entry.stamp.ModTick == stamp.ModTick {", "./internal/core/ledger", "TestGraveNoticeCacheInvalidatesOnSameTickSameSizeReplacement", "cache returned stale index after same-tick equal-size atomic replacement"},
+		{"recover-reuses-stale-same-modtime", "internal/core/lifecycle/recovery.go", "if len(pending) == 0 && len(r.blocked) == 0 && stampBefore.Valid && s.Store.StateStamp() == stampBefore {", "if len(pending) == 0 && len(r.blocked) == 0 && stampBefore.Valid && s.Store.StateStamp().ModTick == stampBefore.ModTick {", "./internal/core/lifecycle", "TestRecoverManifestsDoesNotCacheStaleStateOnSameModTimeReplacement", "recoverManifests cached stale state"},
 	} {
 		if !testenv.InMutationShard(t, i) {
 			continue

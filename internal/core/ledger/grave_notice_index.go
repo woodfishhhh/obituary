@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"time"
 )
 
 // The disposable path index is only a negative filter for hook notices. A hit
@@ -25,36 +24,38 @@ type graveNoticeIndex struct {
 }
 
 type cachedNoticeIndex struct {
-	size  int64
-	mod   time.Time
+	stamp FileStamp
 	exact map[string][]int64
 	dirs  []graveNoticePath
 }
 
 var noticeCache = struct {
 	sync.RWMutex
+	epoch  uint64
 	byFile map[string]cachedNoticeIndex
 }{byFile: make(map[string]cachedNoticeIndex)}
 
 func invalidateNoticeCache(name string) {
 	noticeCache.Lock()
+	noticeCache.epoch++
 	delete(noticeCache.byFile, name)
 	noticeCache.Unlock()
 }
 
 func loadNoticeCache(name string) (cachedNoticeIndex, bool) {
-	info, err := os.Stat(name)
+	stamp, err := statStamp(name)
 	if err != nil {
 		invalidateNoticeCache(name)
 		return cachedNoticeIndex{}, false
 	}
 	noticeCache.RLock()
+	gen := noticeCache.epoch
 	entry, ok := noticeCache.byFile[name]
 	noticeCache.RUnlock()
-	if ok && entry.size == info.Size() && entry.mod.Equal(info.ModTime()) {
+	if ok && stamp.Valid && entry.stamp == stamp {
 		return entry, true
 	}
-	data, err := readShared(name)
+	data, readStamp, err := readSharedWithStamp(name)
 	if err != nil {
 		return cachedNoticeIndex{}, false
 	}
@@ -62,25 +63,45 @@ func loadNoticeCache(name string) (cachedNoticeIndex, bool) {
 	if json.Unmarshal(data, &idx) != nil {
 		return cachedNoticeIndex{}, false
 	}
+	built := buildNoticeIndex(readStamp, idx.Paths)
+	storeNoticeCache(name, gen, built)
+	return built, true
+}
+
+func buildNoticeIndex(stamp FileStamp, paths []graveNoticePath) cachedNoticeIndex {
 	built := cachedNoticeIndex{
-		size:  info.Size(),
-		mod:   info.ModTime(),
-		exact: make(map[string][]int64, len(idx.Paths)),
+		stamp: stamp,
+		exact: make(map[string][]int64, len(paths)),
 	}
-	for _, p := range idx.Paths {
+	for _, p := range paths {
 		cleaned := filepath.Clean(p.Path)
 		built.exact[cleaned] = append(built.exact[cleaned], p.ID)
 		if p.Directory {
 			built.dirs = append(built.dirs, graveNoticePath{ID: p.ID, Path: cleaned, Directory: true})
 		}
 	}
-	noticeCache.Lock()
-	if len(noticeCache.byFile) >= 32 {
-		clear(noticeCache.byFile)
+	return built
+}
+
+func storeNoticeCache(name string, gen uint64, built cachedNoticeIndex) {
+	if !built.stamp.Valid {
+		return
 	}
-	noticeCache.byFile[name] = built
+	// Re-verify the path still resolves to the exact handle we read so a
+	// concurrent replacement cannot be overwritten with stale bytes.
+	cur, err := statStamp(name)
+	if err != nil || cur != built.stamp {
+		return
+	}
+	noticeCache.Lock()
+	if noticeCache.epoch == gen {
+		if len(noticeCache.byFile) >= 32 {
+			clear(noticeCache.byFile)
+		}
+		noticeCache.epoch++
+		noticeCache.byFile[name] = built
+	}
 	noticeCache.Unlock()
-	return built, true
 }
 
 func (c cachedNoticeIndex) matchesUnseen(path string, seen []int64) bool {

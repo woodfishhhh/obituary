@@ -537,3 +537,70 @@ func TestFailingBurialStopsRetryingUntilAsked(t *testing.T) {
 		t.Fatalf("retried burial: %+v", out)
 	}
 }
+
+type mutateStoreOnRealPathFS struct {
+	*testFS
+	target string
+	once   bool
+	mutate func()
+}
+
+func (m *mutateStoreOnRealPathFS) RealPath(path string) (string, error) {
+	if !m.once && m.mutate != nil && samePath(path, m.target) {
+		m.once = true
+		m.mutate()
+	}
+	return m.testFS.RealPath(path)
+}
+
+// A concurrent commit replacing store.json within the same filesystem mtime
+// tick (while recoverManifestBatch scans graveyard roots) must never return a
+// cached stale State snapshot.
+func TestRecoverManifestsDoesNotCacheStaleStateOnSameModTimeReplacement(t *testing.T) {
+	f := newFixture(t)
+	duePath := f.file("concurrent-due.txt")
+	initFile := f.file("init-graveyard.txt")
+	if rows, err := f.svc.Bury([]string{initFile}, true, ""); err != nil || core.GraveFailed(rows) {
+		t.Fatalf("init bury: %+v %v", rows, err)
+	}
+	seed := f.file("not-due-yet.txt")
+	f.add(seed, 24*time.Hour)
+	graveyardRoot := core.GraveyardRoot(f.svc, seed)
+	storePath := filepath.Join(f.svc.Store.Home, "store.json")
+	infoBefore, err := os.Stat(storePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var addErr error
+	var fired bool
+	f.svc.FS = &mutateStoreOnRealPathFS{
+		testFS: f.fs,
+		target: graveyardRoot,
+		mutate: func() {
+			fired = true
+			var rows []core.Result
+			rows, addErr = f.svc.Add([]string{duePath}, core.AddOptions{ExpiresAt: f.clock.Add(time.Second)})
+			if addErr == nil && core.Failed(rows) {
+				addErr = fmt.Errorf("add failed: %+v", rows)
+			}
+			if addErr == nil {
+				// Pin store.json's ModTime back to the pre-scan tick to simulate
+				// a same-tick NTFS/POSIX replacement.
+				addErr = os.Chtimes(storePath, infoBefore.ModTime(), infoBefore.ModTime())
+			}
+		},
+	}
+	cached, err := core.RecoverManifestsCachedState(f.svc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fired {
+		t.Fatal("test hook did not fire during recoverManifestBatch")
+	}
+	if addErr != nil {
+		t.Fatalf("concurrent add failed: %v", addErr)
+	}
+	if cached != nil {
+		t.Fatalf("recoverManifests cached stale state (items=%d) after same-mtime store replacement", len(cached.Items))
+	}
+}

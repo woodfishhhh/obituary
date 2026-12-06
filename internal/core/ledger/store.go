@@ -139,6 +139,14 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 		originalRef, originalPrevious := copyGraveyardReference(state.Graveyard), copyGraveyardReference(state.PreviousGraveyard)
 		originalDigest := state.graveyardOriginal
 		originalCursor := state.GraveyardGCCursor
+		var originalIndex *graveyardIndex
+		if state.GraveyardIndex != nil {
+			cp := *state.GraveyardIndex
+			if cp.Keys != nil {
+				cp.Keys = append([]uint64(nil), cp.Keys...)
+			}
+			originalIndex = &cp
+		}
 		if err := fn(&state); err != nil {
 			return err
 		}
@@ -147,6 +155,7 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 		state.Graveyard, state.PreviousGraveyard = originalRef, originalPrevious
 		state.graveyardOriginal = originalDigest
 		state.GraveyardGCCursor = originalCursor
+		state.GraveyardIndex = originalIndex
 		coldChanged, err := graveyardChanged(state)
 		if err != nil {
 			return err
@@ -189,6 +198,16 @@ func (s Store) ModTime() time.Time {
 		return time.Time{}
 	}
 	return info.ModTime()
+}
+
+// StateStamp identifies the current state file by object identity, size and
+// timestamps. Returns an invalid stamp when the file is absent or unidentifiable.
+func (s Store) StateStamp() FileStamp {
+	stamp, err := statStamp(s.statePath())
+	if err != nil {
+		return FileStamp{}
+	}
+	return stamp
 }
 
 func (s Store) withLock(name string, exclusive bool, fn func() error) error {
