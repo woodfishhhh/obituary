@@ -10,29 +10,13 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/woodfishhhh/obituary/internal/core/ledger"
-	"github.com/woodfishhhh/obituary/internal/runkey"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
 
-const daemonName = "obitd"
-
 func DesktopSession() bool {
 	return os.Getenv("SSH_CONNECTION") == "" && userTrayLaunchctl("print", trayLaunchdDomain()) == nil
-}
-
-func stopPath(home string) string { return filepath.Join(home, "obitd.stop") }
-
-func Running(home string) bool {
-	release, ok, err := ledger.TryLockExclusive(filepath.Join(home, "obitd.lock"))
-	if err != nil || !ok {
-		return err == nil && !ok
-	}
-	release()
-	return false
 }
 
 func ResidentEnabled(home string) bool {
@@ -96,22 +80,6 @@ func startAt(home, path string) error {
 	return waitFor(func() bool { return Running(home) }, 5*time.Second, "daemon did not start")
 }
 
-func Stop(home string) error {
-	if !Running(home) {
-		if err := cancelPendingRestart(home); err != nil {
-			return err
-		}
-		return clearStopRequest(home)
-	}
-	if err := os.WriteFile(stopPath(home), nil, 0o600); err != nil {
-		return err
-	}
-	if err := waitFor(func() bool { return !Running(home) }, 10*time.Second, "daemon did not stop"); err != nil {
-		return err
-	}
-	return clearStopRequest(home)
-}
-
 func cancelPendingRestart(home string) error {
 	if Running(home) {
 		return nil
@@ -137,79 +105,13 @@ func cancelPendingRestart(home string) error {
 	return unloadTrayLaunchd()
 }
 
-func clearStopRequest(home string) error {
-	err := os.Remove(stopPath(home))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
 func DaemonPath() (string, error) {
-	exe, err := os.Executable()
+	path, err := daemonPathUnix()
 	if err != nil {
 		return "", err
-	}
-	path := filepath.Join(filepath.Dir(exe), daemonName)
-	info, err := os.Stat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
-		return "", fmt.Errorf("%s is not executable", path)
 	}
 	return filepath.EvalSymlinks(path)
 }
-
-func daemonArgs(home string) []string {
-	args := []string{"--home", home}
-	if config, err := userdirs.Config(); err == nil {
-		args = append(args, "--config-dir", config)
-	}
-	return args
-}
-
-func RunOnce(home string) error { return runDaemonFlag(home, "--once") }
-
-func runDaemonFlag(home, flag string) error {
-	path, err := DaemonPath()
-	if err != nil {
-		return err
-	}
-	return spawn(path, append([]string{flag}, daemonArgs(home)...)...)
-}
-
-func SpawnSelf(args ...string) error {
-	path, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	return spawn(path, args...)
-}
-
-func spawn(path string, args ...string) error {
-	cmd := exec.Command(path, args...)
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
-}
-
-func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
-
-func waitFor(cond func() bool, limit time.Duration, msg string) error {
-	deadline := time.Now().Add(limit)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	return errors.New(msg)
-}
-
-type RunRegistry = runkey.Registry
 
 type AutostartPlan struct {
 	Name, Before, After string

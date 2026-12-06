@@ -12,8 +12,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// RunRegistry is injected in unit tests; subprocess tests use a disposable key.
-type RunRegistry = runkey.Registry
+// RunRegistry is declared in daemon_common.go; unit tests inject a mock,
+// subprocess tests use a disposable key.
 
 func startupName(home string) string {
 	sum := sha256.Sum256([]byte(strings.ToUpper(filepath.Clean(home))))

@@ -90,7 +90,7 @@ func PreviewScheduleRemovalFor(l *i18n.Localizer, daemon, home, config string) s
 		return fmt.Sprintf(l.HostText("query failed for scheduled task %q: %v"), TaskName, err)
 	}
 	if ownedSchedule(definition, daemon, home, config) {
-	return fmt.Sprintf(l.HostText("remove scheduled task %q (independent fallback)\n    %s"), TaskName, scheduleDefinitionTarget(definition))
+		return fmt.Sprintf(l.HostText("remove scheduled task %q (independent fallback)\n    %s"), TaskName, scheduleDefinitionTarget(definition))
 	}
 	return fmt.Sprintf(l.HostText("preserve scheduled task %q: task belongs to another installation (path, home, config)\n    %s"), TaskName, scheduleDefinitionTarget(definition))
 }
