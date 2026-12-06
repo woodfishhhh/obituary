@@ -4,12 +4,10 @@ package podman
 
 import (
 	"context"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
-	"slices"
 	"strings"
 	"time"
 
@@ -46,9 +44,7 @@ type Identity struct {
 }
 
 func (id Identity) Valid() bool {
-	decoded, err := hex.DecodeString(id.ID)
-	return err == nil && len(decoded) == 32 && id.ID == strings.ToLower(id.ID) &&
-		!id.Created.IsZero() && (id.Target == nil || id.Target.Valid())
+	return containercli.ValidFullID(id.ID) && !id.Created.IsZero() && (id.Target == nil || id.Target.Valid())
 }
 
 func (id Identity) Display() string { return "podman:" + id.Name + " (" + id.ShortID + ")" }
@@ -279,23 +275,7 @@ func (c CLI) List(ctx context.Context) ([]Container, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rows []Container
-	for batch := range slices.Chunk(ids, 100) {
-		got, err := bound.inspectAll(ctx, batch)
-		if err != nil {
-			return nil, err
-		}
-		if len(got) != len(batch) {
-			return nil, ErrIdentity
-		}
-		for i, row := range got {
-			if row.ID != batch[i] {
-				return nil, ErrIdentity
-			}
-		}
-		rows = append(rows, got...)
-	}
-	return rows, nil
+	return containercli.ListBatched(ctx, ids, bound.inspectAll, func(row Container) string { return row.ID }, ErrIdentity)
 }
 
 func (c CLI) verified(ctx context.Context, want Identity) (Container, error) {
@@ -312,35 +292,46 @@ func (c CLI) verified(ctx context.Context, want Identity) (Container, error) {
 	return got, nil
 }
 
+func (c CLI) lifecycleOps(ctx context.Context, want Identity) containercli.LifecycleOps[Container] {
+	return containercli.LifecycleOps[Container]{
+		ID:         want.ID,
+		ErrNotSent: ErrNotSent,
+		ListIDs:    func() ([]string, error) { return c.listIDs(ctx) },
+		Verify:     func() (Container, error) { return c.verified(ctx, want) },
+		Admit: func(got Container) error {
+			if got.InPod() {
+				return ErrPodMember
+			}
+			if got.AutoRemove {
+				return ErrAutoRemove
+			}
+			return nil
+		},
+		Reclaimed:   func(got Container) (bool, error) { return got.Reclaimed(want) },
+		NoCollision: func() error { return c.noNameCollision(ctx, want) },
+		RunStop: func(got Container, pre func() error) error {
+			_, err := c.forStop(got).runBefore(ctx, pre, "stop", "--", want.ID)
+			return err
+		},
+		RunStart: func() error {
+			_, err := c.run(ctx, "start", "--", want.ID)
+			return err
+		},
+		RunRemove: func(pre func() error) error {
+			_, err := c.runBefore(ctx, pre, "rm", "--", want.ID)
+			return err
+		},
+		AfterAction: func(removed bool, err error) error { return c.afterAction(ctx, want, removed, err) },
+		CheckRem:    func(before, after []string) error { return CheckRemoval(before, after, want.ID) },
+	}
+}
+
 func (c CLI) Stop(ctx context.Context, want Identity, beforeSend func(Container) error) error {
 	bound, err := c.bind(WithTarget(ctx, want.Target))
 	if err != nil {
 		return errors.Join(ErrNotSent, err)
 	}
-	got, err := bound.verified(ctx, want)
-	if err != nil {
-		return errors.Join(ErrNotSent, err)
-	}
-	if got.InPod() {
-		return errors.Join(ErrNotSent, ErrPodMember)
-	}
-	if got.AutoRemove {
-		return errors.Join(ErrNotSent, ErrAutoRemove)
-	}
-	if err := bound.noNameCollision(ctx, want); err != nil {
-		return errors.Join(ErrNotSent, err)
-	}
-	stop := bound.forStop(got)
-	_, err = stop.runBefore(ctx, func() error {
-		if beforeSend != nil {
-			return beforeSend(got)
-		}
-		return nil
-	}, "stop", "--", want.ID)
-	if errors.Is(err, ErrNotSent) {
-		return err
-	}
-	return bound.afterAction(ctx, want, false, err)
+	return containercli.RunStop(bound.lifecycleOps(ctx, want), beforeSend)
 }
 
 func (c CLI) Start(ctx context.Context, want Identity) error {
@@ -348,21 +339,7 @@ func (c CLI) Start(ctx context.Context, want Identity) error {
 	if err != nil {
 		return err
 	}
-	got, err := bound.verified(ctx, want)
-	if err != nil {
-		return err
-	}
-	if got.InPod() {
-		return ErrPodMember
-	}
-	if got.AutoRemove {
-		return ErrAutoRemove
-	}
-	if err := bound.noNameCollision(ctx, want); err != nil {
-		return err
-	}
-	_, err = bound.run(ctx, "start", "--", want.ID)
-	return bound.afterAction(ctx, want, false, err)
+	return containercli.RunStart(bound.lifecycleOps(ctx, want))
 }
 
 func (c CLI) Remove(ctx context.Context, want Identity, beforeSend func([]string) error) (bool, error) {
@@ -370,40 +347,5 @@ func (c CLI) Remove(ctx context.Context, want Identity, beforeSend func([]string
 	if err != nil {
 		return false, err
 	}
-	before, err := bound.listIDs(ctx)
-	if err != nil {
-		return false, err
-	}
-	got, err := bound.verified(ctx, want)
-	if err != nil {
-		return false, err
-	}
-	if got.InPod() {
-		return false, ErrPodMember
-	}
-	if got.AutoRemove {
-		return false, ErrAutoRemove
-	}
-	if reclaimed, err := got.Reclaimed(want); reclaimed || err != nil {
-		return reclaimed, err
-	}
-	if err := bound.noNameCollision(ctx, want); err != nil {
-		return false, err
-	}
-	_, err = bound.runBefore(ctx, func() error {
-		if beforeSend != nil {
-			return beforeSend(before)
-		}
-		return nil
-	}, "rm", "--", want.ID)
-	if errors.Is(err, ErrNotSent) {
-		return false, err
-	}
-	// Podman itself refuses a concurrent start: rm never receives --force or --volumes.
-	err = bound.afterAction(ctx, want, true, err)
-	after, listErr := bound.listIDs(ctx)
-	if listErr == nil {
-		listErr = CheckRemoval(before, after, want.ID)
-	}
-	return false, errors.Join(err, listErr)
+	return containercli.RunRemove(bound.lifecycleOps(ctx, want), beforeSend)
 }
