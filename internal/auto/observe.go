@@ -418,8 +418,3 @@ func (e *Engine) freshLeftovers(root string, snap snapshot, list func() ([]strin
 	}
 	return fresh, nil
 }
-
-func isDirectory(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.IsDir()
-}

@@ -45,10 +45,6 @@ type trayWindowHook struct {
 // Subclassing our own process's SystrayClass window lets left double-click open
 // the window and NIN_BALLOONUSERCLICK open the latest notification's page while
 // right-click continues opening the native popup menu.
-func installDoubleClickHook(onDoubleClick func()) (func(), error) {
-	return installTrayHook(onDoubleClick, nil)
-}
-
 func installTrayHook(onDoubleClick, onBalloonClick func()) (func(), error) {
 	hwnd, err := desktop.OwnWindow("SystrayClass")
 	if err != nil {

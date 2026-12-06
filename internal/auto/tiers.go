@@ -115,24 +115,6 @@ func bornAfter(path string, start time.Time) bool {
 
 var errNotCreated = errors.New("not created during the session")
 
-// within reports whether path equals or lies below an entry of set, whose
-// keys are lower-case clean paths.
-func within(set map[string]bool, path string) bool {
-	if len(set) == 0 {
-		return false
-	}
-	for p := strings.ToLower(filepath.Clean(path)); ; {
-		if set[p] {
-			return true
-		}
-		parent := filepath.Dir(p)
-		if parent == p {
-			return false
-		}
-		p = parent
-	}
-}
-
 // settleNotice registers what the mode lets in from a proposal just made or
 // grown. The notice survives only while candidates remain pending.
 func (e *Engine) settleNotice(n Notice, err error) (*Notice, error) {
