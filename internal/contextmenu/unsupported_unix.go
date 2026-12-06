@@ -48,48 +48,11 @@ func RunFromStdin([]string, io.Reader, func(string, []string) ([]byte, error), f
 	return unsupported()
 }
 
-// WindowsMenuMode and related stubs let cross-platform CLI/GUI callers compile cleanly on Unix.
-type WindowsMenuMode string
-
-const (
-	MenuModeNone          WindowsMenuMode = "none"
-	MenuModeClassic       WindowsMenuMode = "classic"
-	MenuModeWin11TopLevel WindowsMenuMode = "win11_top_level"
-)
-
-type FallbackReason string
-
-const (
-	FallbackNone             FallbackReason = ""
-	FallbackWin10            FallbackReason = "win10"
-	FallbackDeveloperModeOff FallbackReason = "developer_mode_off"
-	FallbackMissingDLL       FallbackReason = "missing_dll"
-)
-
 const (
 	DeveloperSettingsURI = "ms-settings:developers"
 	SparsePackageName    = "FileTomb.ShellExtension"
 	ShellRegKey          = `Software\FileTomb\Shell`
 )
-
-type WindowsMenuStatus struct {
-	Mode                  WindowsMenuMode `json:"mode"`
-	Installed             bool            `json:"installed"`
-	Current               bool            `json:"current"`
-	IsWindows11           bool            `json:"isWindows11"`
-	DeveloperMode         bool            `json:"developerMode"`
-	ShellExtPresent       bool            `json:"shellExtPresent"`
-	ShellExtPath          string          `json:"shellExtPath,omitempty"`
-	SparseRegistered      bool            `json:"sparseRegistered"`
-	SparsePackageFullName string          `json:"sparsePackageFullName,omitempty"`
-	SparseExternalPath    string          `json:"sparseExternalPath,omitempty"`
-	LegacyMenuDetected    bool            `json:"legacyMenuDetected"`
-	ClassicResidual       bool            `json:"classicResidual"`
-	LabelLanguageMismatch bool            `json:"labelLanguageMismatch"`
-	FallbackReason        FallbackReason  `json:"fallbackReason,omitempty"`
-	DeveloperSettingsURI  string          `json:"developerSettingsUri"`
-	Detail                string          `json:"detail"`
-}
 
 type WindowsMenuPlan struct {
 	TargetMode       WindowsMenuMode

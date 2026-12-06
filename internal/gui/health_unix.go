@@ -13,44 +13,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func platformHealthHooks() HealthHooks {
-	return HealthHooks{
-		DaemonSupported:   app.DesktopSession,
-		DaemonRunning:     app.Running,
-		StartDaemon:       app.Start,
-		StopDaemon:        app.Stop,
-		SupervisorProblem: app.SupervisorProblem,
-		ResidentAutostart: app.ResidentEnabled,
-		TraySupported:     app.DesktopSession,
-		TrayRunning:       app.Running,
-		ProbeVault:        defaultProbeVault,
-		OpenDir:           openDirectoryOS,
-	}
-}
+func defaultTrayRunning(home string) bool { return app.Running(home) }
 
-func defaultProbeVault(home, graveyard string) VaultHealth {
-	target, display, err := resolveVaultProbeTarget(home, graveyard)
-	res := VaultHealth{Path: display, Writable: true}
-	if err != nil {
-		res.Writable = false
-		res.Error = err.Error()
-		return res
-	}
-	if err := checkUnixVaultWritable(home, graveyard, target); err != nil {
-		res.Writable = false
-		res.Error = err.Error()
-		return res
-	}
-	var st unix.Statfs_t
-	if err := unix.Statfs(target, &st); err == nil && st.Bsize > 0 {
-		block := uint64(st.Bsize)
-		res.FreeBytes = uint64(st.Bavail) * block
-		res.TotalBytes = uint64(st.Blocks) * block
-	}
-	return res
-}
-
-func checkUnixVaultWritable(home, graveyard, fallbackTarget string) error {
+func checkPlatformVaultWritable(home, graveyard, fallbackTarget string) error {
 	if err := unix.Access(fallbackTarget, unix.W_OK|unix.X_OK); err != nil {
 		return &os.PathError{Op: "check vault access", Path: fallbackTarget, Err: err}
 	}
@@ -71,6 +36,15 @@ func checkUnixVaultWritable(home, graveyard, fallbackTarget string) error {
 		}
 	}
 	return nil
+}
+
+func queryPlatformDiskSpace(target string) (uint64, uint64, error) {
+	var st unix.Statfs_t
+	if err := unix.Statfs(target, &st); err != nil || st.Bsize <= 0 {
+		return 0, 0, errors.New("statfs unavailable")
+	}
+	block := uint64(st.Bsize)
+	return uint64(st.Bavail) * block, uint64(st.Blocks) * block, nil
 }
 
 func openDirectoryOS(path string) error {

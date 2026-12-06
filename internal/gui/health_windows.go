@@ -14,21 +14,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func platformHealthHooks() HealthHooks {
-	return HealthHooks{
-		DaemonSupported:   app.DesktopSession,
-		DaemonRunning:     app.Running,
-		StartDaemon:       app.Start,
-		StopDaemon:        app.Stop,
-		SupervisorProblem: app.SupervisorProblem,
-		ResidentAutostart: app.ResidentEnabled,
-		TraySupported:     app.DesktopSession,
-		TrayRunning:       defaultTrayRunning,
-		ProbeVault:        defaultProbeVault,
-		OpenDir:           openDirectoryOS,
-	}
-}
-
 func defaultTrayRunning(home string) bool {
 	if !app.Running(home) {
 		return false
@@ -41,28 +26,7 @@ func defaultTrayRunning(home string) bool {
 	return desktop.HasWindowForPID("SystrayClass", pid)
 }
 
-func defaultProbeVault(home, graveyard string) VaultHealth {
-	target, display, err := resolveVaultProbeTarget(home, graveyard)
-	res := VaultHealth{Path: display, Writable: true}
-	if err != nil {
-		res.Writable = false
-		res.Error = err.Error()
-		return res
-	}
-	if err := checkWindowsVaultWritable(home, graveyard, target); err != nil {
-		res.Writable = false
-		res.Error = err.Error()
-		return res
-	}
-	free, total, err := queryWindowsDiskSpace(target)
-	if err == nil {
-		res.FreeBytes = free
-		res.TotalBytes = total
-	}
-	return res
-}
-
-func checkWindowsVaultWritable(home, graveyard, fallbackTarget string) error {
+func checkPlatformVaultWritable(home, graveyard, fallbackTarget string) error {
 	targets := []struct {
 		path   string
 		access uint32
@@ -105,7 +69,7 @@ func checkWindowsAccess(path string, access, flags uint32, required bool) error 
 	return nil
 }
 
-func queryWindowsDiskSpace(path string) (freeBytes, totalBytes uint64, err error) {
+func queryPlatformDiskSpace(path string) (freeBytes, totalBytes uint64, err error) {
 	ptr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return 0, 0, err
