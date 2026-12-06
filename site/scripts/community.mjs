@@ -67,7 +67,7 @@ console.log(`community: ${data.contributors.length} contributors, ${data.stars} 
 
 // Also snapshot the latest release's asset names so the built HTML starts with verified, non-404
 // download links on both GitHub Pages and the mainland China mirror. Falls back gracefully offline.
-const fallbackVersion = "2.3.1";
+const fallbackVersion = "2.4.0";
 const fallbackAssets = [
   "checksums.txt",
   `FileTomb-Setup-${fallbackVersion}-windows-amd64.exe`,

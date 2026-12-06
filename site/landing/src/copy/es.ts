@@ -117,7 +117,7 @@ export const es: Strings = {
       },
       graveyard: {
         title: "Radar de Espacio de solo lectura y 7 días en el cementerio",
-        line: "Ejecuta el Radar de Espacio de solo lectura para revisar archivos grandes, instaladores antiguos y elementos %TEMP% sin uso durante 7 días, y asigna 7 días de plazo o entiérralos en un clic con restauración intacta durante 7 días.",
+        line: "Abre el Radar de Espacio de solo lectura desde el inicio o la bandeja para revisar archivos grandes, instaladores antiguos, carpetas de recepción (WeChat, QQ, grabaciones, Telegram, Feishu), archivos comprimidos ya descomprimidos y %TEMP% sin uso durante 7 días: asigna 7 días o entiérralos en un clic, restaurables intactos durante 7 días.",
         sampleFile: "captura_reunion.png",
         buriedTag: "Cementerio · 6 d rest.",
         restoredTag: "Restaurado en su sitio",
@@ -213,7 +213,7 @@ export const es: Strings = {
     lookLabel: "Aspecto",
     pageLabel: "Página",
     notes: {
-      calendar: "Una columna por día: suelta archivos o carpetas para fijar su vida útil, busca, filtra o selecciona un día completo. Incluye Radar de Espacio de solo lectura (con revisión opcional de %TEMP% inactivo 7 días), Resumen Mensual anonimizado sin red (exportación SVG/PNG y aviso silenciable), arranque en frío más rápido y bandeja más ligera.",
+      calendar: "Una columna por día: suelta archivos o carpetas para fijar su vida útil, busca, filtra o selecciona un día completo. Incluye Radar de Espacio de solo lectura (carpetas de apps, archivos ya descomprimidos y %TEMP% inactivo 7 días), autorreparación residente en un clic y Resumen Mensual anonimizado sin red (exportación SVG/PNG).",
       palette: "Una línea de entrada, todo desde el teclado: busca y filtra archivos, pulsa Intro para resucitar, ampliar o perdonar.",
     } as Record<LookId, string>,
     pageNotes: {

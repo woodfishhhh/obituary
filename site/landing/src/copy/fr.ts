@@ -117,7 +117,7 @@ export const fr: Strings = {
       },
       graveyard: {
         title: "Radar d’espace en lecture seule et 7 jours au cimetière",
-        line: "Lancez le Radar d’espace en lecture seule sur les gros fichiers, anciens installeurs et éléments %TEMP% inactifs depuis 7 jours pour fixer 7 jours de délai ou enterrer en un clic, restaurables intacts pendant 7 jours.",
+        line: "Ouvrez le Radar d’espace en lecture seule depuis l’accueil ou la barre système pour examiner gros fichiers, anciens installeurs, dossiers d’applications (WeChat, QQ, enregistrements, Telegram, Feishu), archives déjà décompressées et %TEMP% inactif 7 jours : fixez 7 jours ou enterrez en un clic, restaurables intacts pendant 7 jours.",
         sampleFile: "capture_reunion.png",
         buriedTag: "Cimetière · 6 j rest.",
         restoredTag: "Remis à sa place",
@@ -213,7 +213,7 @@ export const fr: Strings = {
     lookLabel: "Aspect",
     pageLabel: "Page",
     notes: {
-      calendar: "Une colonne par jour : déposez fichiers ou dossiers pour fixer leur durée de vie, cherchez, filtrez ou sélectionnez une journée entière. Inclut le Radar d’espace en lecture seule (avec contrôle optionnel de %TEMP% inactif 7 jours), le Bilan mensuel anonymisé sans réseau (export SVG/PNG, rappel désactivable), un démarrage plus rapide et une barre système plus légère.",
+      calendar: "Une colonne par jour : déposez fichiers ou dossiers pour fixer leur durée de vie, cherchez, filtrez ou sélectionnez une journée entière. Inclut le Radar d’espace en lecture seule (dossiers d’apps, archives déjà décompressées et %TEMP% inactif 7 jours), l’autoréparation résidente en un clic et le Bilan mensuel anonymisé sans réseau (export SVG/PNG).",
       palette: "Une ligne de saisie, tout au clavier : cherchez et filtrez un fichier, puis Entrée pour ressusciter, prolonger ou épargner.",
     } as Record<LookId, string>,
     pageNotes: {

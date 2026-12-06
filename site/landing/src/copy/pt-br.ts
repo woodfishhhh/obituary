@@ -117,7 +117,7 @@ export const ptBR: Strings = {
       },
       graveyard: {
         title: "Radar de Espaço somente leitura e 7 dias no cemitério",
-        line: "Use o Radar de Espaço somente leitura em arquivos grandes, instaladores antigos e itens %TEMP% parados há 7 dias para definir 7 dias de prazo ou enterrar em um clique, restauráveis intactos por 7 dias.",
+        line: "Abra o Radar de Espaço somente leitura da tela inicial ou da bandeja para verificar arquivos grandes, instaladores antigos, pastas de apps (WeChat, QQ, gravações, Telegram, Feishu), arquivos compactados já extraídos e %TEMP% parado há 7 dias — defina 7 dias ou enterre em um clique, restauráveis intactos por 7 dias.",
         sampleFile: "captura_reuniao.png",
         buriedTag: "Cemitério · 6 d rest.",
         restoredTag: "Restaurado no lugar",
@@ -213,7 +213,7 @@ export const ptBR: Strings = {
     lookLabel: "Visual",
     pageLabel: "Página",
     notes: {
-      calendar: "Uma coluna por dia: solte arquivos ou pastas para definir a vida útil, pesquise, filtre ou selecione um dia inteiro. Traz Radar de Espaço somente leitura (com checagem opcional de %TEMP% parado há 7 dias), Resumo Mensal anonimizado sem rede (exportação SVG/PNG, lembrete silenciável), inicialização mais rápida e bandeja mais leve.",
+      calendar: "Uma coluna por dia: solte arquivos ou pastas para definir a vida útil, pesquise, filtre ou selecione um dia inteiro. Traz Radar de Espaço somente leitura (pastas de apps, arquivos já extraídos e %TEMP% parado há 7 dias), autorreparo residente em um clique e Resumo Mensal anonimizado sem rede (exportação SVG/PNG).",
       palette: "Uma linha de entrada, tudo pelo teclado: pesquise e filtre arquivos, aperte Enter para ressuscitar, prolongar ou poupar.",
     } as Record<LookId, string>,
     pageNotes: {

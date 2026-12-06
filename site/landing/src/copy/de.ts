@@ -117,7 +117,7 @@ export const de: Strings = {
       },
       graveyard: {
         title: "Schreibgeschützter Speicher-Radar & 7-Tage-Friedhof",
-        line: "Prüfe mit dem schreibgeschützten Speicher-Radar große Dateien, alte Installer und optional 7 Tage ungenutzte %TEMP%-Einträge — per Klick 7 Tage Lebensdauer geben oder auf den 7-Tage-Friedhof verschieben, ohne neuere Dateien zu überschreiben.",
+        line: "Öffne den schreibgeschützten Speicher-Radar über Startansicht oder Tray für große Dateien, alte Installer, App-Empfangsordner (WeChat, QQ, Aufnahmen, Telegram, Feishu), bereits entpackte Archive und optional 7 Tage ungenutztes %TEMP% — per Klick 7 Tage Lebensdauer geben oder auf den 7-Tage-Friedhof schicken.",
         sampleFile: "whiteboard_entwurf.png",
         buriedTag: "Friedhof · 6 T. übrig",
         restoredTag: "Wieder am alten Platz",
@@ -213,7 +213,7 @@ export const de: Strings = {
     lookLabel: "Ansicht",
     pageLabel: "Seite",
     notes: {
-      calendar: "Eine Spalte pro Tag: Dateien oder Ordner direkt hineinziehen für eine Lebensdauer, suchen, filtern oder ganze Tage auswählen. Mit schreibgeschütztem Speicher-Radar (inkl. optionalem 7-Tage-%TEMP%-Check), netzwerkfreiem anonymisiertem Monatsrückblick (SVG/PNG-Export, stummschaltbar), schnellerem Kaltstart und leichterem Tray-Speicher.",
+      calendar: "Eine Spalte pro Tag: Dateien oder Ordner direkt hineinziehen für eine Lebensdauer, suchen, filtern oder ganze Tage auswählen. Mit schreibgeschütztem Speicher-Radar (App-Ordner, bereits entpackte Archive und optionales 7-Tage-%TEMP%), Selbstheilung im Hintergrund per Ein-Klick-Reparatur und netzwerkfreiem Monatsrückblick (SVG/PNG-Export).",
       palette: "Eine Eingabezeile, alles per Tastatur: Dateien suchen und filtern, mit Enter wiederbeleben, verlängern oder schonen.",
     } as Record<LookId, string>,
     pageNotes: {

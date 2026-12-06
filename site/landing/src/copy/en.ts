@@ -116,7 +116,7 @@ export const en: Strings = {
       },
       graveyard: {
         title: "Read-only Space Radar & 7-day graveyard undo",
-        line: "Run the read-only Space Radar checkup on large files, stale installers, and opt-in 7-day stale %TEMP% items to set a 7-day lifespan or bury in one click. Quiet reminders stay out of your way, and buried files restore untouched for 7 days.",
+        line: "Open the read-only Space Radar from home or the tray to scan large files, stale installers, app receive folders (WeChat, QQ, Captures, Telegram, Feishu), extracted archives, and opt-in 7-day stale %TEMP% items — set a 7-day lifespan or bury in one click, restorable untouched for 7 days.",
         sampleFile: "whiteboard_draft.png",
         buriedTag: "In graveyard · 6d left",
         restoredTag: "Restored in place",
@@ -212,7 +212,7 @@ export const en: Strings = {
     lookLabel: "Look",
     pageLabel: "Page",
     notes: {
-      calendar: "A column per day: drop files or folders in to set a lifespan, search and filter, drag to extend, or select a day for batch actions. Includes the read-only Space Radar checkup (with opt-in 7-day stale %TEMP% scan), a zero-network redacted Monthly Review (SVG/PNG export, muteable reminder), faster cold start, and lighter idle tray memory.",
+      calendar: "A column per day: drop files or folders in to set a lifespan, search and filter, drag to extend, or select a day for batch actions. Includes the read-only Space Radar checkup (app folders, extracted archives, and opt-in 7-day stale %TEMP%), resident self-heal one-click recovery when the daemon or tray needs attention, and a zero-network redacted Monthly Review (SVG/PNG export).",
       palette: "One line of input, all from the keyboard: search and filter files, press Enter to resurrect, extend or spare.",
     },
     pageNotes: {

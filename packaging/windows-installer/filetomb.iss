@@ -2,10 +2,10 @@
 ; 默认安装目录：%LOCALAPPDATA%\Programs\obituary（与 install.ps1 和 1.x 100% 兼容）
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.3.1-dev"
+  #define MyAppVersion "2.4.0-dev"
 #endif
 #ifndef MyNumericVersion
-  #define MyNumericVersion "2.3.1.0"
+  #define MyNumericVersion "2.4.0.0"
 #endif
 #ifndef MySourceDir
   #define MySourceDir "..\..\bin\release"
