@@ -1,5 +1,14 @@
 # Changelog / 更新日志
 
+## 2.3.1 - 2026-12-06
+
+- 修复：全安装渠道定向释放 Windows 11 COM 代理进程，解决静默升级替换 `filetomb-shell.dll` 的文件占用。Inno Setup 安装器（`filetomb.iss`）、`install.ps1`、Scoop `pre_uninstall` 与应用内手动升级（`internal/update`）统一按大小写不敏感精确匹配 `/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}` 与 `/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}` 的 `DllHost.exe` 进程并温和释放（绝不误杀其他 `DllHost.exe`），非管理员权限可安全静默执行，避免升级或卸载时因资源管理器右键扩展 DLL 被占用而需手动杀进程或重启。
+- Fix: targeted release of FileTomb's Windows 11 COM surrogate across every install channel so silent upgrades replace `filetomb-shell.dll` without file-in-use friction. Aligns the Inno Setup installer (`filetomb.iss`), `install.ps1`, Scoop `pre_uninstall`, and manual in-app updates (`internal/update`) on the same case-insensitive `/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}` and `/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}` filter for `DllHost.exe` (never touching unrelated `DllHost.exe` instances), running safely without elevation and never blocking install, upgrade, or uninstall on failure.
+- 修复：清理安装器重启守护进程后的陈旧停止原因，消除 `obit doctor` 的 `tray-startup` 误报。受监督尝试重新打开时清除旧 `Reason` 并以 `obitd.attempt.lock` 串行保护写入，非受监督直启后台正常就绪时也清理陈旧的主动停止标记，同时保留崩溃预算耗尽的诊断信息。
+- Fix: clear stale intentional-stop reasons when the resident restarts cleanly after an installer upgrade, eliminating false `tray-startup` warnings in `obit doctor`. Clears stale `Reason` on active supervision attempts (serialized with `obitd.attempt.lock`) and on clean direct Windows resident starts while preserving crash-budget exhaustion diagnostics.
+- 改进：官网着陆页点击下载按钮自动平滑展开对应操作系统的未签名放行引导。首屏加载时继续保持默认折叠以维持极简视觉；在首屏下载区与手动直接下载区点击 Windows（`.exe` / `.zip`）或 macOS（`.dmg` / `.tar.gz`）安装包时，自动展开并高亮对应系统的 SmartScreen / Gatekeeper 两步放行指引（Linux 下载不误触）。
+- Improvement: auto-expand the matching OS unsigned-app security guide on the landing page when clicking a download button. Keeps the guide cleanly collapsed on initial load, and smoothly expands and highlights the Windows SmartScreen or macOS Gatekeeper two-step walkthrough when downloading Windows (`.exe` / `.zip`) or macOS (`.dmg` / `.tar.gz`) packages in both the Hero and Install direct-download sections (leaving Linux downloads untouched).
+
 ## 2.3.0 - 2026-12-06
 
 - 新增：高频应用接收目录智能识别与一键托管。只读探测微信（3.x `FileStorage/File`、4.x `xwechat_files/*/msg/file`）、QQ `FileRecv`、系统录屏（`Captures`）、Telegram Desktop 与飞书/Lark 等接收下载子目录，内置 1.5s 超时护栏与符号链接/联接点（symlink/junction）逃逸防护，并硬排除所有聊天数据库、账号配置与缓存；针对微信 `YYYY-MM` 按月目录采用修改时间与按月确认语义，在「设置 → 文件夹策略」及首次启动引导（默认折叠）中均可一键托管。
