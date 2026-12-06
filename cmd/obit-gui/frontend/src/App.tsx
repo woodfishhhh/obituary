@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { onboardingApi, useApi } from "./api";
 import { DropIngestProvider, ReopenOnboardingProvider } from "./components/DropIngestModal";
+import HealthGuardBanner from "./components/HealthGuardBanner";
+import { HealthGuardProvider } from "./components/HealthGuardContext";
+import { applyNavigationToDialogFlags, resolveAllModalVisibility } from "./components/health_guard_state";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { SpaceRadarProvider } from "./components/SpaceRadarContext";
-import { applyNavigationToUiState } from "./components/space_radar_state";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang, toTag } from "./i18n";
 import type { PageId } from "./shell";
@@ -25,18 +27,29 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   navRef.current = nav;
   const [chosen, setPage] = useState<PageId | null>(null);
   const [radarOpen, setRadarOpen] = useState(false);
+  const [healthOpen, setHealthOpen] = useState(false);
+  const handleRadarOpenChange = useCallback((next: boolean) => {
+    setRadarOpen(next);
+    if (next) setHealthOpen(false);
+  }, []);
+  const handleHealthOpenChange = useCallback((next: boolean) => {
+    setHealthOpen(next);
+    if (next) setRadarOpen(false);
+  }, []);
   const openRadar = useCallback(() => {
-    if (api.ScanSpaceRadar) setRadarOpen(true);
-  }, [api]);
+    if (api.ScanSpaceRadar) handleRadarOpenChange(true);
+  }, [api, handleRadarOpenChange]);
   useEffect(() => {
     let active = true;
     const applyPage = (raw: unknown) => {
       if (!active) return;
-      const next = applyNavigationToUiState({ page: null, radarOpen: false }, raw, navRef.current, Boolean(api.ScanSpaceRadar));
+      const next = applyNavigationToDialogFlags({ page: null, radarOpen: false, healthOpen: false }, raw, navRef.current, Boolean(api.ScanSpaceRadar));
       if (next.page) {
         setPage(next.page as PageId);
         setRadarOpen(false);
+        setHealthOpen(false);
       } else if (next.radarOpen) {
+        setHealthOpen(false);
         setRadarOpen(true);
       }
     };
@@ -55,6 +68,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const reopenOnboarding = useCallback(async () => {
     setRadarOpen(false);
+    setHealthOpen(false);
     await api.ResetOnboarding?.();
     await onboardingApi()?.Reset?.();
     setOnbKey((k) => k + 1);
@@ -70,6 +84,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
     : language === "ja"
       ? { ...baseTokens, "--font": cjkJa, ...(usesSerif ? { "--display": serifJa } : {}) }
       : baseTokens;
+  const dialogs = resolveAllModalVisibility(false, radarOpen, healthOpen);
 
   return (
     <div className="obit" ref={setFrame} data-nav={variant.nav} data-variant={variant.id} data-dark={variant.dark} data-lang={language} lang={toTag(language)} style={{ ...(tokens as CSSProperties), ...style, position: "relative" }}>
@@ -80,19 +95,28 @@ export default function App({ variant, page: forced, style }: { variant: Variant
               {/* Keyed by language: the shell's memoised labels are rebuilt on a switch. */}
               <NavProvider value={setPage}>
                 <ReopenOnboardingProvider value={reopenOnboarding}>
-                  <DropIngestProvider container={frame} blocked={onboardingOpen || radarOpen}>
-                    <SpaceRadarProvider open={radarOpen} onOpenChange={setRadarOpen}>
-                      <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
-                        <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
-                      </PageBoundary>
-                      <OnboardingWizard
-                        key={onbKey}
-                        container={frame}
-                        suppressed={radarOpen}
-                        onDone={bump}
+                  <DropIngestProvider container={frame} blocked={onboardingOpen || dialogs.showRadar || dialogs.showHealth}>
+                    <SpaceRadarProvider open={dialogs.showRadar} onOpenChange={handleRadarOpenChange}>
+                      <HealthGuardProvider
+                        detailsOpen={dialogs.showHealth}
+                        onDetailsOpenChange={handleHealthOpenChange}
                         onOpenRadar={api.ScanSpaceRadar ? openRadar : undefined}
-                        onOpenChange={setOnboardingOpen}
-                      />
+                      >
+                        <HealthGuardBanner />
+                        <div className="obit-stage">
+                          <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
+                            <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
+                          </PageBoundary>
+                        </div>
+                        <OnboardingWizard
+                          key={onbKey}
+                          container={frame}
+                          suppressed={dialogs.showRadar || dialogs.showHealth}
+                          onDone={bump}
+                          onOpenRadar={api.ScanSpaceRadar ? openRadar : undefined}
+                          onOpenChange={setOnboardingOpen}
+                        />
+                      </HealthGuardProvider>
                     </SpaceRadarProvider>
                   </DropIngestProvider>
                 </ReopenOnboardingProvider>

@@ -21,6 +21,19 @@ var visibleWindow = user32.NewProc("IsWindowVisible")
 
 // OwnWindow checks the PID as window class names are shared across processes.
 func OwnWindow(class string) (windows.Handle, error) {
+	return windowForPID(class, uint32(os.Getpid()))
+}
+
+// HasWindowForPID reports whether pid currently owns a top-level window of class.
+func HasWindowForPID(class string, pid uint32) bool {
+	if pid == 0 {
+		return false
+	}
+	_, err := windowForPID(class, pid)
+	return err == nil
+}
+
+func windowForPID(class string, targetPID uint32) (windows.Handle, error) {
 	name, err := windows.UTF16PtrFromString(class)
 	if err != nil {
 		return 0, err
@@ -33,7 +46,7 @@ func OwnWindow(class string) (windows.Handle, error) {
 		}
 		var pid uint32
 		windowPID.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
-		if pid == uint32(os.Getpid()) {
+		if pid == targetPID {
 			return windows.Handle(hwnd), nil
 		}
 		after = hwnd

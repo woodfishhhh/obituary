@@ -156,6 +156,16 @@ func verifyDaemonExit(home string, p daemonProcess, h windows.Handle) error {
 	return nil
 }
 
+// ResidentPID returns the verified live resident PID for home when its process
+// receipt exists and matches the running process's creation time.
+func ResidentPID(home string) (uint32, bool) {
+	p, err := residentProcessAlive(home)
+	if err != nil || p.PID == 0 {
+		return 0, false
+	}
+	return p.PID, true
+}
+
 // residentProcessAlive verifies that obitd.process.json names a live resident
 // process whose creation time matches the receipt (preventing PID reuse false positives).
 func residentProcessAlive(home string) (daemonProcess, error) {

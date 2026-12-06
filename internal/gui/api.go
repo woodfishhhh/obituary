@@ -32,10 +32,15 @@ type Dependencies struct {
 	SystemLanguage func() string
 	UpdateChecker  *update.Checker
 	Shortcuts      shortcut.Codec
+	Health         *HealthHooks
 }
 
 type API struct {
 	deps Dependencies
+	// healthMu serializes health probes and one-click repairs without blocking
+	// unrelated read-only queries while a daemon starts. Always lock healthMu
+	// before mu when both are needed.
+	healthMu sync.Mutex
 	// Wails calls methods concurrently. Serialize access to the service's
 	// mutable configuration and to the one confirmation currently displayed.
 	mu           sync.Mutex

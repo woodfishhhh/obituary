@@ -474,6 +474,56 @@ export interface RecoveryDiagnostics {
   error?: string;
 }
 
+export type HealthIssueId =
+  | "daemon_stopped"
+  | "autostart_disabled"
+  | "tray_stopped"
+  | "missing_watch_dirs"
+  | "vault_warning"
+  | string;
+
+export interface MissingWatchDir {
+  id: number;
+  path: string;
+  reason?: string;
+}
+
+export interface HealthIssue {
+  id: HealthIssueId;
+  severity: "error" | "warning" | string;
+  actionId?: string;
+  canAutoRepair: boolean;
+  reasonCode?: "readonly" | "quota_tight" | "low_disk_space" | "store_error" | "supervision" | string;
+  detail?: string;
+  path?: string;
+  paths?: string[];
+  missingWatches?: MissingWatchDir[];
+  freeBytes?: number;
+  usedBytes?: number;
+  limitBytes?: number;
+}
+
+export interface HealthSummary {
+  healthy: boolean;
+  daemonRunning: boolean;
+  autostartEnabled: boolean;
+  traySupported: boolean;
+  trayRunning: boolean;
+  vaultPath: string;
+  issues: HealthIssue[];
+  checkedAt: string;
+}
+
+export interface HealthRepairResult {
+  actionId: string;
+  repaired: boolean;
+  changed: boolean;
+  removedPaths?: string[];
+  message?: string;
+  error?: string;
+  health: HealthSummary;
+}
+
 export type MonthlyCategoryKey = "downloads" | "desktop" | "screenshots" | "temp" | "containers" | "other";
 
 export interface MonthlyCategory {
@@ -584,6 +634,9 @@ export interface Api {
   ForcePurgeInternalHardlink?(id: number): Promise<BatchReply<GraveResult>>;
   ResurrectStuckBurial?(id: number): Promise<BatchReply<GraveResult>>;
   DismissExplorerConflict?(dir: string): Promise<ExplorerDismissResult>;
+  // Desktop daemon/tray/watch/vault health diagnostics & one-click safe self-heal.
+  HealthSummary?(): Promise<HealthSummary>;
+  RepairHealthAction?(actionId: string): Promise<HealthRepairResult>;
   InitialPage?(): Promise<string>;
   UpdateNotifications?(next: NotificationSettings): Promise<NotificationSettings>;
   MonthlyReview?(year: number, month: number): Promise<MonthlyReviewState>;
