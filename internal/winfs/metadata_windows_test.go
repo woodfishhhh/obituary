@@ -4,7 +4,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 )
 
 func TestMetadataDistinguishesReplacementWithSameSizeAndTime(t *testing.T) {
@@ -75,6 +78,52 @@ func TestMetadataFollowsJunction(t *testing.T) {
 	want, wantErr := metadataByHandle(real)
 	if err != nil || wantErr != nil || got != want {
 		t.Fatalf("metadata observed reparse object instead of target: %+v %+v %v %v", got, want, err, wantErr)
+	}
+}
+
+func TestAtExpectedPathRejectsJunctionAncestorAndInvalidIdentity(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires child process for junction creation")
+	}
+	t.Parallel()
+	var fs FS
+	base, err := fs.RealPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	realDir := filepath.Join(base, "real")
+	linkDir := filepath.Join(base, "link")
+	if err := os.Mkdir(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(realDir, "tracked.txt")
+	if err := os.WriteFile(file, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd", "/c", "mklink", "/J", linkDir, realDir).CombinedOutput(); err != nil {
+		t.Fatalf("junction: %s %v", out, err)
+	}
+	id, err := fs.Identify(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fs.AtExpectedPath(file, id) {
+		t.Skip("GetFileInformationByName unavailable or TempDir has a reparse ancestor")
+	}
+	if fs.AtExpectedPath(filepath.Join(linkDir, "tracked.txt"), id) {
+		t.Fatal("AtExpectedPath accepted target reached through a directory junction")
+	}
+	wrongVol := id
+	wrongVol.Volume = `Z:\`
+	if strings.EqualFold(id.Volume, wrongVol.Volume) {
+		wrongVol.Volume = `Y:\`
+	}
+	if fs.AtExpectedPath(file, wrongVol) {
+		t.Fatal("AtExpectedPath accepted identity with mismatched volume")
+	}
+	zeroID := corefs.Identity{Serial: id.Serial, FileID: strings.Repeat("0", 32), Volume: id.Volume}
+	if validExpectedID(zeroID) {
+		t.Fatal("validExpectedID accepted all-zero 128-bit FileID")
 	}
 }
 

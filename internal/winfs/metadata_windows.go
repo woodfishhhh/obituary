@@ -3,6 +3,8 @@ package winfs
 import (
 	"encoding/hex"
 	"errors"
+	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -107,16 +109,57 @@ func metadataByName(path string) (MetadataStamp, bool, error) {
 	return metadataStamp(info.VolumeSerialNumber, info.FileID128, uint64(info.EndOfFile), stamp.Nanoseconds(), info.FileAttributes), true, nil
 }
 
-// AtExpectedPath reports true only when path on local disk is a non-reparse,
-// single-linked object whose 128-bit identity matches want, avoiding a 7-syscall
-// OpenFileById Locate when the tracked object never moved.
-func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
-	p := metadataByNameProc()
-	if p == nil || len(want.FileID) != 32 {
-		return false
+func decodeExpectedID(want corefs.Identity) ([16]byte, bool) {
+	if len(want.FileID) != 32 {
+		return [16]byte{}, false
 	}
 	var wantID [16]byte
-	if _, err := hex.Decode(wantID[:], []byte(want.FileID)); err != nil {
+	if _, err := hex.Decode(wantID[:], []byte(want.FileID)); err != nil || wantID == ([16]byte{}) {
+		return [16]byte{}, false
+	}
+	return wantID, true
+}
+
+func validExpectedID(want corefs.Identity) bool {
+	_, ok := decodeExpectedID(want)
+	return ok
+}
+
+func noAncestorReparsePoints(path string) bool {
+	for dir := filepath.Dir(path); ; {
+		ptr, err := windows.UTF16PtrFromString(dir)
+		if err != nil {
+			return false
+		}
+		attrs, err := windows.GetFileAttributes(ptr)
+		if err != nil || attrs&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+			return false
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return true
+		}
+		dir = parent
+	}
+}
+
+// AtExpectedPath reports true only when path on local disk is a canonical,
+// non-reparse, single-linked object with no reparse-point ancestors whose
+// non-zero 128-bit identity and volume match want, avoiding OpenFileById
+// Locate when the tracked object never moved.
+func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
+	p := metadataByNameProc()
+	if p == nil {
+		return false
+	}
+	wantID, ok := decodeExpectedID(want)
+	if !ok || !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, '~') {
+		return false
+	}
+	if want.Volume != "" && !strings.EqualFold(volumeRoot(path), want.Volume) {
+		return false
+	}
+	if !noAncestorReparsePoints(path) {
 		return false
 	}
 	name, err := windows.UTF16PtrFromString(path)
@@ -125,7 +168,7 @@ func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
 	}
 	var info fileStatBasicInformation
 	r, _, _ := p.Call(uintptr(unsafe.Pointer(name)), 3, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
-	if r == 0 || info.DeviceType != 7 || info.DeviceCharacteristics&0x10 != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+	if r == 0 || info.DeviceType != 7 || info.DeviceCharacteristics&0x10 != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || info.FileID128 == ([16]byte{}) {
 		return false
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && info.NumberOfLinks > 1 {

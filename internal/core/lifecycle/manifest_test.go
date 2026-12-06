@@ -925,3 +925,46 @@ func TestChildManifestKeepsOnlyIdentityAndReadsLegacySnapshot(t *testing.T) {
 		t.Fatal("legacy snapshot rebuilt canceled lifespan")
 	}
 }
+
+type aliasedFastSkipFS struct {
+	*testFS
+	aliasDir  string
+	graveRoot string
+	located   string
+}
+
+func (a *aliasedFastSkipFS) RealPath(path string) (string, error) {
+	if samePath(path, a.aliasDir) {
+		return a.graveRoot, nil
+	}
+	return a.testFS.RealPath(path)
+}
+
+func (a *aliasedFastSkipFS) Locate(core.Identity) (string, error) { return a.located, nil }
+
+func (a *aliasedFastSkipFS) AtExpectedPath(string, core.Identity) bool { return true }
+
+func TestPendingGravesFastSkipChecksParentRealPath(t *testing.T) {
+	f := newFixture(t)
+	file := f.file(filepath.Join("alias", "secret.txt"))
+	f.add(file, 24*time.Hour)
+	graveRoot := core.GraveyardRoot(f.svc, file)
+	if err := os.MkdirAll(graveRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	buried := filepath.Join(graveRoot, "secret.txt")
+	if err := os.Rename(file, buried); err != nil {
+		t.Fatal(err)
+	}
+	f.svc.FS = &aliasedFastSkipFS{testFS: f.fs, aliasDir: filepath.Dir(file), graveRoot: graveRoot, located: buried}
+	pending, err := f.svc.PendingGraves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range pending {
+		if p.Status == "unverifiable" && strings.Contains(p.Error, "tracked object is in the graveyard without a matching manifest") {
+			return
+		}
+	}
+	t.Fatalf("fastSkipItems skipped tracked item whose parent RealPath resolves into graveyard: %+v", pending)
+}

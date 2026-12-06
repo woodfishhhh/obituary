@@ -422,12 +422,29 @@ func fastSkipItems(fast fastExpectedPathFS, hasFast bool, s *Service, roots []re
 	if !hasFast || len(items) == 0 {
 		return nil
 	}
-	// Resolve any missing roots once before concurrent read-only checks.
+	// Resolve each unique parent once so junctions, symlinks or 8.3 aliases
+	// pointing into a graveyard never bypass Locate.
+	type resolvedParent struct {
+		real string
+		ok   bool
+	}
+	parents := make(map[string]resolvedParent, 16)
 	candidates := make([]int, 0, len(items))
 	for i, it := range items {
-		if !it.IsExternal() && it.Identity != nil && !s.insideGraveyard(roots, it.Path) {
-			candidates = append(candidates, i)
+		if it.IsExternal() || it.Identity == nil || s.insideGraveyard(roots, it.Path) {
+			continue
 		}
+		dir := filepath.Dir(it.Path)
+		p, seen := parents[dir]
+		if !seen {
+			realDir, err := s.FS.RealPath(dir)
+			p = resolvedParent{real: realDir, ok: err == nil && !s.insideGraveyard(roots, realDir)}
+			parents[dir] = p
+		}
+		if !p.ok || s.insideGraveyard(roots, filepath.Join(p.real, filepath.Base(it.Path))) {
+			continue
+		}
+		candidates = append(candidates, i)
 	}
 	skip := make([]bool, len(items))
 	if len(candidates) < 64 {
