@@ -1,28 +1,16 @@
 //go:build darwin && desktop
 
-// Package tray is the macOS presentation layer. Actions live in app and can
-// be exercised without creating an icon or starting a desktop application.
 package tray
 
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"log"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"fyne.io/systray"
-	"github.com/woodfishhhh/obituary/internal/app"
-	"github.com/woodfishhhh/obituary/internal/buildinfo"
-	"github.com/woodfishhhh/obituary/internal/config"
-	"github.com/woodfishhhh/obituary/internal/core/ledger"
-	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/i18n"
-	"github.com/woodfishhhh/obituary/internal/update"
 )
 
 // Embedded PNG icon used as a template for the macOS menu bar.
@@ -30,272 +18,45 @@ import (
 //go:embed obituary.png
 var icon []byte
 
-type menu struct {
-	resident                        *app.Resident
-	gui                             menuItem
-	update                          menuItem
-	radar                           menuItem
-	decisions                       menuItem
-	openGUI                         guiAction
-	status, recent, upcoming, pause menuItem
-	open, quit                      menuItem
-	rows                            []menuItem
-	ui                              menuUI
-	language                        i18n.Language
-	loadLanguage                    func() i18n.Language
-	rowCancel                       context.CancelFunc
-	actions                         chan func() error
-}
+const (
+	localizeSetsPaused = false
+	refreshAfterPause  = true
+)
 
-// Run keeps the native loop on the main thread to meet its threading contract;
-// menu callbacks and the background service use Go goroutines.
-func Run(svc *lifecycle.Service, logger *log.Logger) error {
-	if !watcherAvailable() {
-		return app.Serve(svc, logger)
-	}
-	r, err := app.NewResident(svc, logger)
-	if err != nil || r == nil {
-		return err
-	}
-	defer r.Close()
-	app.SetNotifier(newTrayNotifier(deliverNotification))
-	defer app.SetNotifier(nil)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	tuner := NewMemoryTuner()
-	tuner.ApplyDefaults()
-	changed := make(chan struct{}, 1)
-	r.Changed = func() {
+func watcherAvailable() bool                               { return true }
+func setTrayIcon()                                         { systray.SetTemplateIcon(icon, icon) }
+func prepareTrayRun() (func(), chan struct{})              { return func() {}, nil }
+func trayLoopCancel(context.CancelFunc) context.CancelFunc { return nil }
+
+func onTrayReady(ctx context.Context, cancel context.CancelFunc, m *menu, _ *log.Logger) {
+	// systray drops clicks with no receiver. Quit must work during a menu refresh.
+	go func() {
 		select {
-		case changed <- struct{}{}:
-		default:
+		case <-ctx.Done():
+		case <-m.quit.clicks():
+			cancel()
 		}
-	}
-	done := make(chan error, 1)
-	systray.Run(func() {
-		m := newMenu(r)
-		// systray drops clicks with no receiver. Quit must work during a menu refresh.
-		go func() {
-			select {
-			case <-ctx.Done():
-			case <-m.quit.clicks():
-				cancel()
-			}
-		}()
-		tuner.StartIdleLoop(ctx, defaultFreeOSInterval)
-		go func() { done <- r.Run(ctx); systray.Quit() }()
-		go m.run(ctx, changed, logger)
-	}, cancel)
-	cancel()
-	return <-done
-}
-
-func watcherAvailable() bool {
-	return true
-}
-
-func newMenu(r *app.Resident) *menu {
-	systray.SetTemplateIcon(icon, icon)
-	exe, err := os.Executable()
-	gui := newGUIAction(exe, startGUI)
-	if err != nil {
-		gui.enabled, gui.detail = false, err.Error()
-	}
-	return makeMenu(r, gui, menuUI{
-		addItem:      func(title, tooltip string) menuItem { return nativeItem{systray.AddMenuItem(title, tooltip)} },
-		addSeparator: systray.AddSeparator,
-		tooltip:      systray.SetTooltip,
-		notify:       showBalloon,
-	}, config.UILanguage)
+	}()
 }
 
 func (m *menu) run(ctx context.Context, changed <-chan struct{}, logger *log.Logger) {
-	m.refresh(ctx)
-	defer m.rowCancel()
-	for {
-		var err error
-		select {
-		case <-ctx.Done():
-			return
-		case <-m.open.clicks():
-			err = openDirectory(m.resident.Service.Store.Home)
-		case <-m.gui.clicks():
-			err = m.openGUI.open()
-		case <-m.update.clicks():
-			err = m.openGUI.open()
-		case <-m.radar.clicks():
-			err = m.openGUI.openPage("radar")
-		case <-m.decisions.clicks():
-			err = m.openGUI.openPage("decisions")
-		case <-m.pause.clicks():
-			err = m.togglePause()
-			m.refresh(ctx)
-		case action := <-m.actions:
-			err = action()
-			m.refresh(ctx)
-		case <-changed:
-			m.refresh(ctx)
+	m.runLoop(ctx, nil, changed, logger)
+}
+
+func guiBinaryPath(daemon string) string {
+	return filepath.Join(darwinAppGUIDir(daemon), "obit-gui")
+}
+
+func startGUI(path string, args ...string) error {
+	cmd := exec.Command(path, args...)
+	if bundle, ok := strings.CutSuffix(path, "/Contents/MacOS/obit-gui"); ok && filepath.Ext(bundle) == ".app" {
+		// Let the GUI route by ledger; Launch Services otherwise reuses any running bundle.
+		openArgs := []string{"-n", bundle}
+		if len(args) > 0 {
+			openArgs = append(openArgs, "--args")
+			openArgs = append(openArgs, args...)
 		}
-		if err != nil {
-			text := fmt.Sprintf(m.language.Text(i18n.Incomplete), err)
-			m.status.SetTitle(label(text))
-			logger.Printf("tray: %v", err)
-			m.tell(i18n.NotCompleted, err.Error())
-		}
-	}
-}
-
-func (m *menu) togglePause() error {
-	home := m.resident.Service.Store.Home
-	paused, err := app.Paused(home)
-	if err != nil {
-		return err
-	}
-	return app.SetPaused(home, !paused)
-}
-
-func (m *menu) refresh(ctx context.Context) {
-	m.localize()
-	m.refreshUpdate()
-	m.refreshDecisions()
-	if m.rowCancel != nil {
-		m.rowCancel()
-	}
-	for _, row := range m.rows {
-		row.Remove()
-	}
-	m.rows = nil
-	ctx, m.rowCancel = context.WithCancel(ctx)
-	m.status.SetTitle(label(m.summary()))
-	if err := m.recentRows(ctx); err != nil {
-		m.status.SetTitle(label(fmt.Sprintf(m.language.Text(i18n.ReadGravesFailed), err)))
-	}
-	if err := m.upcomingRows(ctx); err != nil {
-		m.status.SetTitle(label(fmt.Sprintf(m.language.Text(i18n.ReadUpcomingFailed), err)))
-	}
-}
-
-// summary is the status row: what happens next and what can be resurrected.
-func (m *menu) summary() string {
-	paused, err := app.Paused(m.resident.Service.Store.Home)
-	if err != nil {
-		return err.Error()
-	}
-	m.showPaused(paused)
-	due, graves, err := m.resident.Counts(time.Now())
-	if err != nil {
-		return fmt.Sprintf(m.language.Text(i18n.ReadGravesFailed), err)
-	}
-	if paused {
-		return fmt.Sprintf(m.language.Text(i18n.SummaryPaused), graves)
-	}
-	return fmt.Sprintf(m.language.Text(i18n.Summary), due, graves)
-}
-
-func (m *menu) refreshUpdate() {
-	state, err := update.Read(m.resident.Service.Store.Home)
-	if err != nil || !update.Newer(buildinfo.Version, state.Latest.Version) {
-		m.update.Hide()
-		return
-	}
-	m.update.SetTitle(fmt.Sprintf(m.language.Text(i18n.UpdateAvailable), state.Latest.Version))
-	m.update.SetTooltip(m.openGUI.tooltip)
-	m.update.Show()
-}
-
-func (m *menu) recentRows(ctx context.Context) error {
-	rows, err := m.resident.RecentBurials()
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		m.addInfo(m.recent, m.language.Text(i18n.NoGraves))
-	}
-	now := time.Now()
-	for _, burial := range rows {
-		row := m.recent.AddSubMenuItem(label(rowTitle(m.language, burial.Path, burial.BuriedAt, now)), burial.Path)
-		m.rows = append(m.rows, row)
-		id := burial.ID
-		go m.listen(ctx, row, func() error {
-			result, err := m.resident.Restore(id)
-			if result.Action == ledger.ActionResurrected {
-				m.tell(i18n.Resurrected, strings.TrimSpace(result.Path+" "+result.Warning))
-			}
-			return err
-		})
-	}
-	m.addOpenPageSubItem(ctx, m.recent, openGraveyardLabel(m.language), "graveyard")
-	return nil
-}
-
-// tell shows a click's outcome after the menu has closed. It is best effort:
-// a failure also stays in the status row until the next refresh. The
-// notification's header already names Obituary, so the title is the outcome.
-func (m *menu) tell(outcome i18n.Key, detail string) {
-	_ = m.ui.notify(m.language.Text(outcome), detail)
-}
-
-func (m *menu) upcomingRows(ctx context.Context) error {
-	now := time.Now()
-	rows, err := m.resident.Upcoming(now)
-	if err != nil {
-		return err
-	}
-	if len(rows) == 0 {
-		m.addInfo(m.upcoming, m.language.Text(i18n.NoUpcoming))
-	}
-	for _, item := range rows {
-		// A row opens the window, where it can be extended or spared.
-		row := m.upcoming.AddSubMenuItem(label(rowTitle(m.language, item.Path, item.ExpiresAt, now)), item.Path)
-		m.rows = append(m.rows, row)
-		if !m.openGUI.enabled {
-			row.Disable()
-			continue
-		}
-		go m.listen(ctx, row, func() error { return m.openGUI.openPage("upcoming") })
-	}
-	m.addOpenPageSubItem(ctx, m.upcoming, openUpcomingLabel(m.language), "upcoming")
-	return nil
-}
-
-// rowTitle reads as a day and time, the name, then the folder it is in.
-func rowTitle(language i18n.Language, path string, at, now time.Time) string {
-	title := dayTime(language, at.Local(), now.Local()) + "   " + filepath.Base(path)
-	if dir := filepath.Dir(path); dir != "." && dir != path {
-		title += "  ·  " + filepath.Base(dir)
-	}
-	return title
-}
-
-func dayTime(language i18n.Language, at, now time.Time) string {
-	clock := at.Format("15:04")
-	day := func(t time.Time) time.Time { y, m, d := t.Date(); return time.Date(y, m, d, 0, 0, 0, 0, t.Location()) }
-	// Rounding keeps a 23- or 25-hour daylight-saving day a whole day.
-	switch day(at).Sub(day(now)).Round(24*time.Hour) / (24 * time.Hour) {
-	case -1:
-		return fmt.Sprintf(language.Text(i18n.YesterdayAt), clock)
-	case 0:
-		return fmt.Sprintf(language.Text(i18n.TodayAt), clock)
-	case 1:
-		return fmt.Sprintf(language.Text(i18n.TomorrowAt), clock)
-	}
-	return at.Format("01-02 15:04")
-}
-
-func (m *menu) addInfo(parent menuItem, title string) {
-	row := parent.AddSubMenuItem(label(title), "")
-	row.Disable()
-	m.rows = append(m.rows, row)
-}
-
-func label(value string) string {
-	return strings.NewReplacer("&", "&&", "\r", " ", "\n", " ", "\t", " ").Replace(value)
-}
-
-func openDirectory(path string) error {
-	cmd, err := directoryCommand(path)
-	if err != nil {
-		return err
+		cmd = exec.Command("/usr/bin/open", openArgs...)
 	}
 	if err := cmd.Start(); err != nil {
 		return err

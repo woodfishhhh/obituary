@@ -1,12 +1,10 @@
-//go:build linux && desktop
+//go:build windows || ((darwin || linux) && desktop)
 
 package tray
 
 import (
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 
 	"github.com/woodfishhhh/obituary/internal/i18n"
 )
@@ -22,7 +20,7 @@ type guiAction struct {
 
 // The launcher is injected so tray tests never create a desktop process.
 func newGUIAction(daemon string, start func(string, ...string) error) guiAction {
-	path := filepath.Join(filepath.Dir(daemon), "obit-gui")
+	path := guiBinaryPath(daemon)
 	action := guiAction{path: path, enabled: true, start: start}
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
@@ -56,12 +54,4 @@ func (a guiAction) openPage(page string) error {
 		return a.start(a.path, "--page", page)
 	}
 	return a.start(a.path)
-}
-
-func startGUI(path string, args ...string) error {
-	cmd := exec.Command(path, args...)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	return cmd.Process.Release()
 }
