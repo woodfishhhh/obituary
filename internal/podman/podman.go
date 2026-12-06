@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/containercli"
 	"github.com/woodfishhhh/obituary/internal/core/extres"
 )
 
@@ -114,7 +115,7 @@ func (c CLI) runBefore(ctx context.Context, beforeSend func() error, args ...str
 	} else {
 		cmd.Env = cleanEmptyTargetEnv()
 	}
-	hideWindow(cmd)
+	containercli.HideWindow(cmd)
 	cmd.WaitDelay = time.Second
 	if beforeSend != nil {
 		if err := beforeSend(); err != nil {

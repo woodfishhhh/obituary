@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/containercli"
 )
 
 const Timeout = 5 * time.Second
@@ -93,7 +95,7 @@ func (c CLI) runBefore(ctx context.Context, beforeSend func() error, args ...str
 	if c.target != nil {
 		cmd.Env = targetEnvironment()
 	}
-	hideWindow(cmd)
+	containercli.HideWindow(cmd)
 	cmd.WaitDelay = time.Second
 	if beforeSend != nil {
 		if err := beforeSend(); err != nil {

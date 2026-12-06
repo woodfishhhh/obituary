@@ -5,8 +5,9 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"strings"
+
+	"github.com/woodfishhhh/obituary/internal/containercli"
 )
 
 type psEntry struct {
@@ -73,14 +74,5 @@ func (c CLI) listEntries(ctx context.Context) ([]psEntry, error) {
 
 // CheckRemoval detects collateral disappearance across pre- and post-rm inventories.
 func CheckRemoval(before, after []string, target string) error {
-	present := make(map[string]bool, len(after))
-	for _, id := range after {
-		present[id] = true
-	}
-	for _, id := range before {
-		if id != target && !present[id] {
-			return fmt.Errorf("%w: another container disappeared during rm: %s", ErrAmbiguousAction, id)
-		}
-	}
-	return nil
+	return containercli.CheckRemoval(before, after, target, ErrAmbiguousAction)
 }

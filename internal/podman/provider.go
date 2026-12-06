@@ -2,42 +2,20 @@ package podman
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"fmt"
 
+	"github.com/woodfishhhh/obituary/internal/containercli"
 	"github.com/woodfishhhh/obituary/internal/core/extres"
 )
 
-// EncodeContainerCredential serializes a Podman container identity into an
-// immutable extres.Credential without dropping any identity or target fields.
 func EncodeContainerCredential(id Identity) extres.Credential {
-	payload, _ := json.Marshal(id)
-	return extres.Credential{
-		Kind:    KindContainer,
-		Key:     id.Key(),
-		Display: id.Display(),
-		Payload: payload,
-	}
+	return containercli.EncodeCredential(KindContainer, id.Key(), id.Display(), id)
 }
 
-// DecodeContainerCredential restores a Podman container identity from cred.
 func DecodeContainerCredential(cred extres.Credential) (Identity, error) {
-	if cred.Kind != "" && cred.Kind != KindContainer || len(cred.Payload) == 0 {
-		return Identity{}, ErrIdentity
-	}
-	var id Identity
-	if err := json.Unmarshal(cred.Payload, &id); err != nil {
-		return Identity{}, fmt.Errorf("%w: %w", ErrIdentity, err)
-	}
-	return id, nil
+	return containercli.DecodeCredential[Identity](cred, KindContainer, ErrIdentity)
 }
 
-// ContainerProvider adapts a podman.Client to extres.Provider and optional
-// lifecycle, discovery, and diagnostic capabilities for standalone non-Pod containers.
-type ContainerProvider struct {
-	client Client
-}
+type ContainerProvider struct{ client Client }
 
 var (
 	_ extres.Provider           = (*ContainerProvider)(nil)
@@ -47,64 +25,51 @@ var (
 	_ extres.AvailabilityScoper = (*ContainerProvider)(nil)
 )
 
-// NewContainerProvider wraps client as an extres.Provider for standalone Podman containers.
 func NewContainerProvider(client Client) *ContainerProvider {
 	return &ContainerProvider{client: client}
 }
-
-// Client returns the wrapped Podman client.
 func (p *ContainerProvider) Client() Client {
 	if p == nil {
 		return nil
 	}
 	return p.client
 }
-
-// Kind implements extres.Provider.
-func (p *ContainerProvider) Kind() string { return KindContainer }
-
-// RequireElapsedRetention implements extres.RetentionPolicy.
+func (p *ContainerProvider) Kind() string                  { return KindContainer }
 func (p *ContainerProvider) RequireElapsedRetention() bool { return true }
+func (p *ContainerProvider) ExcludeFromRecycleMode() bool  { return true }
 
-// ExcludeFromRecycleMode implements extres.RetentionPolicy.
-func (p *ContainerProvider) ExcludeFromRecycleMode() bool { return true }
-
-// Validate checks in memory that cred carries a valid 64-hex container ID and target.
 func (p *ContainerProvider) Validate(cred extres.Credential) error {
 	id, err := DecodeContainerCredential(cred)
-	if err != nil || !id.Valid() {
-		return ErrIdentity
-	}
-	if cred.Key != "" && cred.Key != id.Key() {
+	if err != nil || !id.Valid() || cred.Key != "" && cred.Key != id.Key() {
 		return ErrIdentity
 	}
 	return nil
 }
 
-// SameIdentity implements extres.IdentityMatcher across mutable display or StartedAt updates.
 func (p *ContainerProvider) SameIdentity(a, b extres.Credential) bool {
-	left, err := DecodeContainerCredential(a)
-	if err != nil || !left.Valid() {
-		return false
-	}
-	right, err := DecodeContainerCredential(b)
-	if err != nil || !right.Valid() {
-		return false
-	}
-	return left.Same(right)
+	left, err1 := DecodeContainerCredential(a)
+	right, err2 := DecodeContainerCredential(b)
+	return err1 == nil && err2 == nil && left.Valid() && right.Valid() && left.Same(right)
 }
 
-// AvailabilityScope implements extres.AvailabilityScoper so proposal views cache
-// probes per pinned Podman target.
 func (p *ContainerProvider) AvailabilityScope(cred extres.Credential) string {
-	id, err := DecodeContainerCredential(cred)
-	if err != nil || id.Target == nil {
-		return ""
+	if id, err := DecodeContainerCredential(cred); err == nil && id.Target != nil {
+		return id.Target.ScopeKey()
 	}
-	return id.Target.ScopeKey()
+	return ""
 }
 
-// Inspect resolves ref on the active Podman engine and rejects Pod members and --rm containers.
+func (p *ContainerProvider) resolve(saved extres.Credential) (Identity, error) {
+	want, err := DecodeContainerCredential(saved)
+	if err != nil || !want.Valid() {
+		return Identity{}, ErrIdentity
+	}
+	if p == nil || p.client == nil {
+		return Identity{}, ErrUnavailable
+	}
+	return want, nil
+}
+
 func (p *ContainerProvider) Inspect(ctx context.Context, ref string) (extres.Credential, error) {
 	if p == nil || p.client == nil {
 		return extres.Credential{}, ErrUnavailable
@@ -125,36 +90,18 @@ func (p *ContainerProvider) Inspect(ctx context.Context, ref string) (extres.Cre
 	return EncodeContainerCredential(got.Identity), nil
 }
 
-// Verify re-inspects saved on its pinned target and classifies its live state.
 func (p *ContainerProvider) Verify(ctx context.Context, saved extres.Credential) (extres.Observation, error) {
-	want, err := DecodeContainerCredential(saved)
-	if err != nil || !want.Valid() {
-		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: ErrIdentity.Error()}, ErrIdentity
-	}
-	if p == nil || p.client == nil {
-		return extres.Observation{Verdict: extres.VerdictUnavailable, Detail: ErrUnavailable.Error()}, ErrUnavailable
+	want, err := p.resolve(saved)
+	if err != nil {
+		return containercli.ClassifyError(err, ErrNotFound, ErrIdentity)
 	}
 	got, err := p.client.Inspect(WithTarget(ctx, want.Target), want.ID)
 	if err != nil {
-		return classifyContainerError(err)
+		return containercli.ClassifyError(err, ErrNotFound, ErrIdentity)
 	}
 	if !got.Same(want) {
 		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: ErrIdentity.Error()}, ErrIdentity
 	}
-	return observeContainer(want, got)
-}
-
-func classifyContainerError(err error) (extres.Observation, error) {
-	if errors.Is(err, ErrNotFound) {
-		return extres.Observation{Verdict: extres.VerdictNotFound, Detail: err.Error()}, nil
-	}
-	if errors.Is(err, ErrIdentity) {
-		return extres.Observation{Verdict: extres.VerdictIdentity, Detail: err.Error()}, err
-	}
-	return extres.Observation{Verdict: extres.VerdictUnavailable, Detail: err.Error()}, err
-}
-
-func observeContainer(want Identity, got Container) (extres.Observation, error) {
 	updated := EncodeContainerCredential(got.Identity)
 	if got.InPod() {
 		return extres.Observation{Verdict: extres.VerdictIdentity, Active: got.Running, Detail: ErrPodMember.Error(), Updated: &updated}, ErrPodMember
@@ -168,14 +115,10 @@ func observeContainer(want Identity, got Container) (extres.Observation, error) 
 	return extres.Observation{Verdict: extres.VerdictPresent, Active: got.Running, Updated: &updated}, nil
 }
 
-// Bury stops the pinned standalone container, forwarding pre-send evidence through hooks.
 func (p *ContainerProvider) Bury(ctx context.Context, saved extres.Credential, hooks extres.MutateHooks) (extres.GraveArtifact, error) {
-	want, err := DecodeContainerCredential(saved)
-	if err != nil || !want.Valid() {
-		return extres.GraveArtifact{}, ErrIdentity
-	}
-	if p == nil || p.client == nil {
-		return extres.GraveArtifact{}, ErrUnavailable
+	want, err := p.resolve(saved)
+	if err != nil {
+		return extres.GraveArtifact{}, err
 	}
 	var beforeSend func(Container) error
 	if hooks.BeforeSend != nil {
@@ -184,55 +127,26 @@ func (p *ContainerProvider) Bury(ctx context.Context, saved extres.Credential, h
 			if got.StartedAt != "" {
 				next.StartedAt = got.StartedAt
 			}
-			updated := EncodeContainerCredential(next)
-			raw, marshalErr := json.Marshal(extres.StopEvidence{
-				StartedAt:   got.StartedAt,
-				Running:     got.Running,
-				StopTimeout: got.StopTimeout,
-				StopWait:    got.StopWait(),
-				Updated:     &updated,
-			})
-			if marshalErr != nil {
-				return marshalErr
-			}
-			return hooks.BeforeSend("stop", raw)
+			return containercli.EmitStopEvidence(got.StartedAt, got.Running, got.StopTimeout, got.StopWait(), EncodeContainerCredential(next), hooks.BeforeSend)
 		}
 	}
 	return extres.GraveArtifact{}, p.client.Stop(ctx, want, beforeSend)
 }
 
-// Resurrect starts the pinned standalone container on its original Podman target.
 func (p *ContainerProvider) Resurrect(ctx context.Context, saved extres.Credential, _ extres.GraveArtifact, _ extres.MutateHooks) error {
-	want, err := DecodeContainerCredential(saved)
-	if err != nil || !want.Valid() {
-		return ErrIdentity
-	}
-	if p == nil || p.client == nil {
-		return ErrUnavailable
+	want, err := p.resolve(saved)
+	if err != nil {
+		return err
 	}
 	return p.client.Start(ctx, want)
 }
 
-// Purge removes the pinned stopped container, recording pre-removal IDs via hooks.
 func (p *ContainerProvider) Purge(ctx context.Context, saved extres.Credential, _ extres.GraveArtifact, hooks extres.MutateHooks) error {
-	want, err := DecodeContainerCredential(saved)
-	if err != nil || !want.Valid() {
-		return ErrIdentity
+	want, err := p.resolve(saved)
+	if err != nil {
+		return err
 	}
-	if p == nil || p.client == nil {
-		return ErrUnavailable
-	}
-	var beforeSend func([]string) error
-	if hooks.BeforeSend != nil {
-		beforeSend = func(ids []string) error {
-			raw, marshalErr := json.Marshal(extres.RemovalEvidence{IDs: ids})
-			if marshalErr != nil {
-				return marshalErr
-			}
-			return hooks.BeforeSend("rm", raw)
-		}
-	}
-	reclaimed, err := p.client.Remove(ctx, want, beforeSend)
+	reclaimed, err := p.client.Remove(ctx, want, containercli.RemovalBeforeSend(hooks))
 	if err != nil {
 		return err
 	}
@@ -242,14 +156,10 @@ func (p *ContainerProvider) Purge(ctx context.Context, saved extres.Credential, 
 	return nil
 }
 
-// CheckRemoval implements extres.RemovalVerifier for post-crash collateral verification.
 func (p *ContainerProvider) CheckRemoval(ctx context.Context, saved extres.Credential, beforeIDs []string) error {
-	want, err := DecodeContainerCredential(saved)
-	if err != nil || !want.Valid() {
-		return ErrIdentity
-	}
-	if p == nil || p.client == nil {
-		return ErrUnavailable
+	want, err := p.resolve(saved)
+	if err != nil {
+		return err
 	}
 	after, err := p.client.ListIDs(WithTarget(ctx, want.Target))
 	if err != nil {

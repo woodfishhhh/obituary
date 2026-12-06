@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/containercli"
 )
 
 // VolumeClient is the small Docker surface used by the volume lifecycle.
@@ -264,7 +266,7 @@ func (c CLI) runStream(ctx context.Context, input io.Reader, output io.Writer, a
 	if c.target != nil {
 		cmd.Env = targetEnvironment()
 	}
-	hideWindow(cmd)
+	containercli.HideWindow(cmd)
 	cmd.WaitDelay = time.Second
 	cmd.Stdin, cmd.Stdout = input, output
 	var stderr limitedBuffer
@@ -294,12 +296,3 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 func (b *limitedBuffer) String() string { return strings.TrimSpace(string(b.data)) }
-
-func archiveDigest(r io.Reader, out io.Writer) (VolumeArchive, error) {
-	hash := sha256.New()
-	n, err := io.Copy(io.MultiWriter(out, hash), r)
-	if err != nil {
-		return VolumeArchive{}, err
-	}
-	return VolumeArchive{Digest: hex.EncodeToString(hash.Sum(nil)), Bytes: n}, nil
-}

@@ -18,7 +18,9 @@ func TestVolumeIdentityAndRestoreOwnership(t *testing.T) {
 	}
 	otherContext := v
 	otherContext.Target.Context = "another-context"
-	if v.Same(otherContext) {t.Fatal("volume identity accepted a different registration context")}
+	if v.Same(otherContext) {
+		t.Fatal("volume identity accepted a different registration context")
+	}
 	for _, change := range []func(*Volume){func(x *Volume) { x.Name = "CACHE" }, func(x *Volume) { x.CreatedAt = x.CreatedAt.Add(time.Second) }, func(x *Volume) { x.Labels = map[string]string{"project": "other"} }, func(x *Volume) { x.Target.DaemonID = "other" }, func(x *Volume) { x.Driver = "plugin" }, func(x *Volume) { x.Options = map[string]string{"type": "tmpfs"} }} {
 		x := v
 		change(&x)
