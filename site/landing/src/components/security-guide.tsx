@@ -1,10 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDownIcon, ShieldCheckIcon } from "lucide-react";
 import type { Copy, Os } from "@/copy";
 import { siteLink } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
-type GuideTab = "windows" | "macos";
+export type GuideTab = "windows" | "macos";
+
+export interface SecurityGuideTrigger {
+  tab: GuideTab;
+  seq: number;
+}
+
+export function securityGuideTabForFile(fileName: string): GuideTab | null {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith(".exe") || (lower.endsWith(".zip") && lower.includes("windows"))) {
+    return "windows";
+  }
+  if (lower.endsWith(".dmg") || (lower.endsWith(".tar.gz") && lower.includes("darwin"))) {
+    return "macos";
+  }
+  return null;
+}
 
 function WinStepOneSvg({ title, moreInfo }: { title: string; moreInfo: string }) {
   return (
@@ -87,89 +103,155 @@ function MacStepTwoSvg({ pathLabel, openAnyway }: { pathLabel: string; openAnywa
   );
 }
 
-export function SecurityGuide({ c, os }: { c: Copy; os: Os }) {
+export interface SecurityGuideProps {
+  c: Copy;
+  os: Os;
+  trigger?: SecurityGuideTrigger | null;
+  className?: string;
+}
+
+export function SecurityGuide({ c, os, trigger = null, className }: SecurityGuideProps) {
   const g = c.hero.security;
-  const [tab, setTab] = useState<GuideTab>("windows");
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<GuideTab>(() => (os === "macos" ? "macos" : "windows"));
+  const [highlighted, setHighlighted] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerId = useId();
+  const panelId = useId();
 
   useEffect(() => {
     if (os === "macos") setTab("macos");
     else if (os === "windows") setTab("windows");
   }, [os]);
 
+  useEffect(() => {
+    if (!trigger) return;
+    setTab(trigger.tab);
+    setOpen(true);
+    setHighlighted(true);
+    const highlightTimer = window.setTimeout(() => setHighlighted(false), 1800);
+    const scrollTimer = window.setTimeout(() => {
+      const el = rootRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+      }
+    }, 220);
+    return () => {
+      window.clearTimeout(highlightTimer);
+      window.clearTimeout(scrollTimer);
+    };
+  }, [trigger]);
+
   const active = g[tab];
 
   return (
-    <details className="group mx-auto mt-6 w-full max-w-[44rem] rounded-2xl border border-line bg-paper/90 text-left shadow-sm backdrop-blur transition-colors open:border-glint open:shadow-card">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-medium text-ink select-none sm:px-5 [&::-webkit-details-marker]:hidden">
+    <div
+      ref={rootRef}
+      data-open={open ? "true" : undefined}
+      className={cn(
+        "mx-auto mt-6 w-full max-w-[44rem] rounded-2xl border border-line bg-paper/90 text-left shadow-sm backdrop-blur transition-[border-color,box-shadow] duration-300",
+        open && "border-glint shadow-card",
+        highlighted && "border-cobalt/55 ring-2 ring-cobalt/15",
+        className,
+      )}
+    >
+      <button
+        id={triggerId}
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left text-sm font-medium text-ink select-none sm:px-5"
+      >
         <span className="flex min-w-0 items-center gap-2.5 leading-snug">
           <ShieldCheckIcon className="size-4.5 shrink-0 text-cobalt" aria-hidden="true" />
           <span>{g.summary}</span>
         </span>
         <ChevronDownIcon
-          className="size-4 shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+          className={cn(
+            "size-4 shrink-0 text-muted transition-transform duration-300 ease-out-soft",
+            open && "rotate-180 text-cobalt",
+          )}
           aria-hidden="true"
         />
-      </summary>
+      </button>
 
-      <div className="border-t border-line px-4 pt-4 pb-5 sm:px-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs leading-relaxed text-muted sm:text-sm">{g.intro}</p>
-          <div role="tablist" aria-label={g.tabLabel} className="inline-flex rounded-full border border-line bg-paper-2 p-0.5 text-xs">
-            {(["windows", "macos"] as const).map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={tab === id}
-                onClick={() => setTab(id)}
-                className={cn(
-                  "min-h-8 rounded-full px-3 font-medium whitespace-nowrap transition-colors",
-                  tab === id ? "bg-cobalt text-white shadow-xs" : "text-ink-2 hover:text-ink",
-                )}
+      <div
+        id={panelId}
+        role="region"
+        aria-labelledby={triggerId}
+        aria-hidden={!open}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-300 ease-out-soft",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="border-t border-line px-4 pt-4 pb-5 sm:px-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-xs leading-relaxed text-muted sm:text-sm">{g.intro}</p>
+              <div role="tablist" aria-label={g.tabLabel} className="inline-flex rounded-full border border-line bg-paper-2 p-0.5 text-xs">
+                {(["windows", "macos"] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === id}
+                    onClick={() => setTab(id)}
+                    className={cn(
+                      "min-h-8 rounded-full px-3 font-medium whitespace-nowrap transition-colors",
+                      tab === id ? "bg-cobalt text-white shadow-xs" : "text-ink-2 hover:text-ink",
+                    )}
+                  >
+                    {g.tabs[id]}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {active.steps.map((step, idx) => (
+                <li key={step.title} className="flex flex-col gap-2.5 rounded-2xl border border-line bg-paper-2/70 p-3">
+                  {tab === "windows" ? (
+                    idx === 0 ? (
+                      <WinStepOneSvg title={g.windows.svgTitle} moreInfo={g.windows.svgMoreInfo} />
+                    ) : (
+                      <WinStepTwoSvg title={g.windows.svgTitle} runAnyway={g.windows.svgRunAnyway} />
+                    )
+                  ) : idx === 0 ? (
+                    <MacStepOneSvg title={g.macos.svgTitle} done={g.macos.svgDone} />
+                  ) : (
+                    <MacStepTwoSvg pathLabel={g.macos.svgPath} openAnyway={g.macos.svgOpenAnyway} />
+                  )}
+                  <div className="px-1">
+                    <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+                      <span className="grid size-5 shrink-0 place-items-center rounded-full bg-soft font-mono text-xs font-semibold text-cobalt">
+                        {idx + 1}
+                      </span>
+                      <span>{step.title}</span>
+                    </div>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-2">{step.line}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
+              <span>{g.note}</span>
+              <a
+                href={siteLink(`${c.docs}code-signing`)}
+                className="font-medium text-cobalt underline-offset-4 hover:underline"
               >
-                {g.tabs[id]}
-              </button>
-            ))}
+                {g.policyLink} →
+              </a>
+            </div>
           </div>
         </div>
-
-        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {active.steps.map((step, idx) => (
-            <li key={step.title} className="flex flex-col gap-2.5 rounded-2xl border border-line bg-paper-2/70 p-3">
-              {tab === "windows" ? (
-                idx === 0 ? (
-                  <WinStepOneSvg title={g.windows.svgTitle} moreInfo={g.windows.svgMoreInfo} />
-                ) : (
-                  <WinStepTwoSvg title={g.windows.svgTitle} runAnyway={g.windows.svgRunAnyway} />
-                )
-              ) : idx === 0 ? (
-                <MacStepOneSvg title={g.macos.svgTitle} done={g.macos.svgDone} />
-              ) : (
-                <MacStepTwoSvg pathLabel={g.macos.svgPath} openAnyway={g.macos.svgOpenAnyway} />
-              )}
-              <div className="px-1">
-                <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-soft font-mono text-xs font-semibold text-cobalt">
-                    {idx + 1}
-                  </span>
-                  <span>{step.title}</span>
-                </div>
-                <p className="mt-1 text-xs leading-relaxed text-ink-2">{step.line}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-muted">
-          <span>{g.note}</span>
-          <a
-            href={siteLink(`${c.docs}code-signing`)}
-            className="font-medium text-cobalt underline-offset-4 hover:underline"
-          >
-            {g.policyLink} →
-          </a>
-        </div>
       </div>
-    </details>
+    </div>
   );
 }

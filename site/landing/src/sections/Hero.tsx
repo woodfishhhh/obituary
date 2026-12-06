@@ -1,9 +1,10 @@
+import { useState } from "react";
 import { ArrowDownIcon, DownloadIcon, TerminalSquareIcon } from "lucide-react";
 import { Rise } from "@/components/ui/rise";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { RotatingTagline } from "@/components/ui/rotating-word";
 import { ShimmerLink } from "@/components/ui/shimmer-link";
-import { SecurityGuide } from "@/components/security-guide";
+import { SecurityGuide, securityGuideTabForFile, type SecurityGuideTrigger } from "@/components/security-guide";
 import { Window } from "@/components/window";
 import { isMirror } from "@/config";
 import type { Copy } from "@/copy";
@@ -31,10 +32,16 @@ function Swap({ texts, active }: { texts: readonly string[]; active: number }) {
 export function Hero({ c }: { c: Copy }) {
   const h = c.hero;
   const [os, setOs] = useOs();
+  const [guideTrigger, setGuideTrigger] = useState<SecurityGuideTrigger | null>(null);
   const snap = useRelease();
   const dl = resolveDownload(snap, os);
   const active = osList.indexOf(os);
   const words = h.tagline.words;
+  const triggerGuideForFile = (fileName: string) => {
+    const tab = securityGuideTabForFile(fileName);
+    if (!tab) return;
+    setGuideTrigger((prev) => ({ tab, seq: (prev?.seq ?? 0) + 1 }));
+  };
   const pkgLabel =
     dl.kind === "exe"
       ? h.downloadMeta.winExe
@@ -95,6 +102,7 @@ export function Hero({ c }: { c: Copy }) {
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
             <ShimmerLink
               href={dl.primary.url}
+              onClick={() => triggerGuideForFile(dl.primary.name)}
               background="var(--color-cobalt)"
               shimmerColor={brand.gold}
               shimmerDuration="2.6s"
@@ -128,7 +136,11 @@ export function Hero({ c }: { c: Copy }) {
             {dl.hasWinInstaller && dl.portable ? (
               <>
                 <span aria-hidden="true">·</span>
-                <a href={dl.portable.url} className="text-cobalt underline-offset-4 hover:underline">
+                <a
+                  href={dl.portable.url}
+                  onClick={() => triggerGuideForFile(dl.portable!.name)}
+                  className="text-cobalt underline-offset-4 hover:underline"
+                >
                   {h.downloadMeta.portableZip}
                 </a>
               </>
@@ -153,7 +165,11 @@ export function Hero({ c }: { c: Copy }) {
             {isMirror ? (
               <span className="font-medium text-ok">{h.downloadMeta.mirrorActive}</span>
             ) : (
-              <a href={dl.primary.mirrorUrl} className="font-medium text-cobalt underline-offset-4 hover:underline">
+              <a
+                href={dl.primary.mirrorUrl}
+                onClick={() => triggerGuideForFile(dl.primary.name)}
+                className="font-medium text-cobalt underline-offset-4 hover:underline"
+              >
                 {h.downloadMeta.mirrorFast}
               </a>
             )}
@@ -163,7 +179,7 @@ export function Hero({ c }: { c: Copy }) {
             <Swap texts={osList.map((o) => h.terms[o])} active={active} />
           </p>
 
-          <SecurityGuide c={c} os={os} />
+          <SecurityGuide c={c} os={os} trigger={guideTrigger} />
         </div>
       </div>
 

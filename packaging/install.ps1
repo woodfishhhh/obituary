@@ -450,6 +450,29 @@ function Remove-InstallPath($Receipt, $OwnedNames) {
     $env:PATH = @($env:PATH -split ';' | Where-Object { $_ -cne $Receipt.pathEntry }) -join ';'
 }
 
+function Stop-FileTombShellSurrogate {
+    # Must stay byte-identical to windows/shell-ext/src/clsid.h and AppxManifest.xml.tmpl.
+    $selectionFlag = '/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}'
+    $backgroundFlag = '/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}'
+    $stopped = $false
+    try {
+        Get-CimInstance Win32_Process -Filter "Name='DllHost.exe'" -ErrorAction SilentlyContinue |
+            Where-Object {
+                $_.CommandLine -and (
+                    $_.CommandLine.IndexOf($selectionFlag, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                    $_.CommandLine.IndexOf($backgroundFlag, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+                )
+            } |
+            ForEach-Object {
+                Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+                $stopped = $true
+            }
+    } catch {
+        # Best-effort only: non-admin or WMI errors must never block install or uninstall.
+    }
+    if ($stopped) { Start-Sleep -Milliseconds 350 }
+}
+
 function Uninstall-ReleaseFiles {
     if (-not (Test-Path -LiteralPath $InstallDir)) {
         Write-Output "Installation directory is absent: $InstallDir"
@@ -486,6 +509,9 @@ function Uninstall-ReleaseFiles {
         if (@($owned | Where-Object { $_.Name -ceq 'obit.exe' }).Count -ne 1) { throw 'Owned obit.exe is unavailable; integrations were not removed.' }
         & (Join-Path $InstallDir 'obit.exe') uninstall --yes
         if ($LASTEXITCODE -ne 0) { throw "obit uninstall failed ($LASTEXITCODE); installation files retained." }
+        if ($deferredShellExt -or @($owned | Where-Object { $_.Name -ceq 'filetomb-shell.dll' }).Count -gt 0) {
+            Stop-FileTombShellSurrogate
+        }
         if ($deferredShellExt) {
             $shellPath = Join-Path $InstallDir $deferredShellExt.name
             $shellHandle = [ObituaryInstall]::PinFileWithRetry($shellPath, 8, 250)
@@ -584,6 +610,9 @@ function Install-ReleaseFiles($Expanded, $Names) {
         # old entries. Keep stable executable paths used by PATH and Explorer.
         foreach ($name in $Names) {
             [IO.File]::Copy((Join-Path $Expanded $name), (Join-Path $new $name), $false)
+        }
+        if ($Names -ccontains 'filetomb-shell.dll' -and (Test-Path -LiteralPath (Join-Path $InstallDir 'filetomb-shell.dll') -PathType Leaf)) {
+            Stop-FileTombShellSurrogate
         }
         foreach ($name in $Names) {
             $target = Join-Path $InstallDir $name

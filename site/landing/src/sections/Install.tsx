@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BotIcon, CheckIcon, CopyIcon, DownloadIcon } from "lucide-react";
+import { SecurityGuide, securityGuideTabForFile, type SecurityGuideTrigger } from "@/components/security-guide";
 import { BorderBeam } from "@/components/ui/border-beam";
 import { isMirror, mirrorFiles, urls } from "@/config";
 import { installCode, type Copy, type Method, type Os } from "@/copy";
@@ -87,8 +88,14 @@ function Row({ head, children }: { head: string; children: ReactNode }) {
 
 function DirectDownloads({ c, os }: { c: Copy; os: Os }) {
   const i = c.install;
+  const [guideTrigger, setGuideTrigger] = useState<SecurityGuideTrigger | null>(null);
   const snap = useRelease();
   const dl = resolveDownload(snap, os);
+  const triggerGuideForFile = (fileName: string) => {
+    const tab = securityGuideTabForFile(fileName);
+    if (!tab) return;
+    setGuideTrigger((prev) => ({ tab, seq: (prev?.seq ?? 0) + 1 }));
+  };
   const hrefOf = (file: string) =>
     isMirror
       ? `${urls.machine}download/v${snap.version}/${file}`
@@ -116,6 +123,7 @@ function DirectDownloads({ c, os }: { c: Copy; os: Os }) {
           <li key={d.file}>
             <a
               href={d.url}
+              onClick={() => triggerGuideForFile(d.file)}
               className={cn("inline-flex min-h-11 items-center gap-2 rounded-full border border-line-2 bg-paper px-4 text-sm font-medium text-ink transition-colors hover:bg-paper-3", focusRing)}
             >
               <DownloadIcon className="size-4 text-cobalt" aria-hidden="true" />
@@ -124,6 +132,9 @@ function DirectDownloads({ c, os }: { c: Copy; os: Os }) {
           </li>
         ))}
       </ul>
+      {os !== "linux" ? (
+        <SecurityGuide c={c} os={os} trigger={guideTrigger} className="mx-0 mt-3 max-w-none" />
+      ) : null}
     </Row>
   );
 }

@@ -12,6 +12,8 @@ const zhIslPath = join(dir, 'Languages', 'ChineseSimplified.isl');
 const buildScriptPath = join(dir, 'build-installer.ps1');
 const clsidHeaderPath = join(repoRoot, 'windows', 'shell-ext', 'src', 'clsid.h');
 const appxManifestPath = join(repoRoot, 'windows', 'shell-ext', 'manifest', 'AppxManifest.xml.tmpl');
+const installPs1Path = join(repoRoot, 'packaging', 'install.ps1');
+const scoopManifestPath = join(repoRoot, 'packaging', 'scoop', 'obituary.json');
 
 test('filetomb.iss enforces per-user compatibility, full payload and safe uninstall', () => {
   const raw = readFileSync(issPath);
@@ -196,4 +198,75 @@ test('filetomb.iss DllHost.exe PowerShell filter matches only FileTomb surrogate
   `;
   const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], { encoding: 'utf8' }).trim();
   assert.equal(out, '101,102,103', `unexpected matched surrogate PIDs: ${out}`);
+});
+
+test('install.ps1 and scoop manifest align Win11 COM surrogate release with filetomb.iss', () => {
+  const clsidHeader = readFileSync(clsidHeaderPath, 'utf8');
+  const appxManifest = readFileSync(appxManifestPath, 'utf8');
+  const selectionClsid = '{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}';
+  const backgroundClsid = '{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}';
+  const selectionFlag = `/Processid:${selectionClsid}`;
+  const backgroundFlag = `/Processid:${backgroundClsid}`;
+
+  assert.ok(clsidHeader.includes(selectionClsid));
+  assert.ok(clsidHeader.includes(backgroundClsid));
+  assert.ok(appxManifest.includes(`Id="${selectionClsid.slice(1, -1)}"`));
+  assert.ok(appxManifest.includes(`Id="${backgroundClsid.slice(1, -1)}"`));
+
+  const ps1Text = readFileSync(installPs1Path, 'utf8');
+  assert.doesNotMatch(ps1Text, /[^\x00-\x7f]/, 'install.ps1 must stay pure ASCII for Windows PowerShell 5.1');
+  const stopFnMatch = ps1Text.match(/function Stop-FileTombShellSurrogate\s*\{[\s\S]*?^\}/m);
+  assert.ok(stopFnMatch, 'install.ps1 must define Stop-FileTombShellSurrogate');
+  const stopFn = stopFnMatch[0];
+  assert.ok(stopFn.includes(selectionFlag), 'install.ps1 must match selection CLSID /Processid');
+  assert.ok(stopFn.includes(backgroundFlag), 'install.ps1 must match background CLSID /Processid');
+  assert.ok(stopFn.includes(`Name='DllHost.exe'`), 'install.ps1 must filter Win32_Process by DllHost.exe');
+  assert.ok(stopFn.includes('$_.CommandLine -and'), 'install.ps1 must require CommandLine before matching');
+  assert.ok(stopFn.includes('[System.StringComparison]::OrdinalIgnoreCase) -ge 0'), 'install.ps1 must match /Processid case-insensitively');
+  assert.ok(stopFn.includes('Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue'), 'install.ps1 must stop only matched PIDs silently');
+  assert.doesNotMatch(stopFn, /taskkill\b.*dllhost/i);
+  assert.doesNotMatch(stopFn, /Stop-Process\s+-Name\s+['"]?dllhost/i);
+
+  const uninstallFnMatch = ps1Text.match(/function Uninstall-ReleaseFiles\s*\{[\s\S]*?^\}/m);
+  const installFnMatch = ps1Text.match(/function Install-ReleaseFiles[\s\S]*?^\}/m);
+  assert.ok(uninstallFnMatch?.[0].includes('Stop-FileTombShellSurrogate'), 'Uninstall-ReleaseFiles must invoke Stop-FileTombShellSurrogate');
+  assert.ok(installFnMatch?.[0].includes('Stop-FileTombShellSurrogate'), 'Install-ReleaseFiles must invoke Stop-FileTombShellSurrogate');
+
+  const scoopManifest = JSON.parse(readFileSync(scoopManifestPath, 'utf8'));
+  assert.ok(Array.isArray(scoopManifest.pre_uninstall), 'scoop manifest pre_uninstall must be an array');
+  const preUninstall = scoopManifest.pre_uninstall.join('\n');
+  assert.ok(preUninstall.includes(selectionFlag), 'scoop pre_uninstall must match selection CLSID /Processid');
+  assert.ok(preUninstall.includes(backgroundFlag), 'scoop pre_uninstall must match background CLSID /Processid');
+  assert.ok(preUninstall.includes(`Name='DllHost.exe'`), 'scoop pre_uninstall must filter Win32_Process by DllHost.exe');
+  assert.ok(preUninstall.includes('$_.CommandLine -and'), 'scoop pre_uninstall must require CommandLine before matching');
+  assert.ok(preUninstall.includes('[System.StringComparison]::OrdinalIgnoreCase) -ge 0'), 'scoop pre_uninstall must match /Processid case-insensitively');
+  assert.ok(preUninstall.includes('Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue'), 'scoop pre_uninstall must stop only matched PIDs silently');
+  assert.doesNotMatch(preUninstall, /taskkill\b.*dllhost/i);
+  assert.doesNotMatch(preUninstall, /Stop-Process\s+-Name\s+['"]?dllhost/i);
+});
+
+test('install.ps1 and scoop pre_uninstall pass PowerShell syntax parser without errors', { skip: process.platform !== 'win32' }, () => {
+  const scoopManifest = JSON.parse(readFileSync(scoopManifestPath, 'utf8'));
+  const preUninstall = scoopManifest.pre_uninstall.join('\n');
+
+  execFileSync('powershell.exe', [
+    '-NoProfile', '-NonInteractive', '-Command',
+    `
+    $errors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseFile($env:INSTALL_PS1, [ref]$null, [ref]$errors)
+    if ($errors -and $errors.Count -gt 0) {
+      $errors | ForEach-Object { Write-Error $_.Message }
+      exit 1
+    }
+    $scoopErrors = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseInput($env:SCOOP_PRE_UNINSTALL, [ref]$null, [ref]$scoopErrors)
+    if ($scoopErrors -and $scoopErrors.Count -gt 0) {
+      $scoopErrors | ForEach-Object { Write-Error $_.Message }
+      exit 1
+    }
+    `,
+  ], {
+    encoding: 'utf8',
+    env: { ...process.env, INSTALL_PS1: installPs1Path, SCOOP_PRE_UNINSTALL: preUninstall },
+  });
 });

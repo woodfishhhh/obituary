@@ -14,6 +14,11 @@ import (
 // rename is os.Rename; tests replace it to fail a step part-way.
 var rename = os.Rename
 
+// releaseShellSurrogate stops FileTomb's own Win11 COM surrogate DllHost.exe
+// processes before replacing filetomb-shell.dll; tests replace it to stay off
+// host desktop processes.
+var releaseShellSurrogate = defaultReleaseShellSurrogate
+
 // swap is the transaction for replacing a manual install's programs. It lives
 // in a folder of its own beside them (a rename never leaves the volume):
 //
@@ -121,6 +126,9 @@ func (p plan) installManual(ctx context.Context, s session) (installed string, e
 	}
 	if err := s.stop(); err != nil {
 		return "", err
+	}
+	if slices.Contains(extracted, shellExtName) {
+		releaseShellSurrogate(ctx, s.log)
 	}
 	fmt.Fprintf(s.log, "Updating the programs in %s from %s to %s: %v\n", tx.dir, s.current, p.version, extracted)
 	s.progress.phase(PhaseInstalling)

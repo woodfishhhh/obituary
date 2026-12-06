@@ -1,8 +1,10 @@
 package update
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -386,11 +388,20 @@ func TestManualUpdateRefusesAnInstallThatCannotUpdate(t *testing.T) {
 	}
 }
 
+func stubShellSurrogateRelease(t *testing.T, fn func(context.Context, io.Writer)) {
+	t.Helper()
+	previous := releaseShellSurrogate
+	releaseShellSurrogate = fn
+	t.Cleanup(func() { releaseShellSurrogate = previous })
+}
+
 func TestManualUpdateHandlesOptionalWindowsShellExtDLL(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("filetomb-shell.dll is Windows-only")
 	}
 	t.Run("1x_without_dll_upgrades_to_2x_with_dll", func(t *testing.T) {
+		var released int
+		stubShellSurrogateRelease(t, func(context.Context, io.Writer) { released++ })
 		f := newInstall(t, "version=1.8.0")
 		files := map[string][]byte{shellExtName: []byte("dll-v2")}
 		for _, p := range programs(runtime.GOOS, runtime.GOARCH) {
@@ -400,6 +411,9 @@ func TestManualUpdateHandlesOptionalWindowsShellExtDLL(t *testing.T) {
 		res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "1.8.0", "2.0.0", (&recorder{}).hooks(), fakeRun(t), fixedSources(src))
 		if err != nil || !res.Success {
 			t.Fatalf("result=%+v err=%v", res, err)
+		}
+		if released != 1 {
+			t.Fatalf("surrogate release calls = %d, want 1", released)
 		}
 		got, err := os.ReadFile(filepath.Join(f.dir, shellExtName))
 		if err != nil || string(got) != "dll-v2" {
@@ -412,14 +426,38 @@ func TestManualUpdateHandlesOptionalWindowsShellExtDLL(t *testing.T) {
 		if err := os.WriteFile(dllPath, []byte("dll-v2.0.0"), 0o600); err != nil {
 			t.Fatal(err)
 		}
+		rec := &recorder{}
+		var events []string
+		stubShellSurrogateRelease(t, func(context.Context, io.Writer) {
+			events = append(events, "surrogate")
+		})
+		previousRename := rename
+		rename = func(oldpath, newpath string) error {
+			if len(events) == 0 || events[len(events)-1] != "rename" {
+				events = append(events, "rename")
+			}
+			return previousRename(oldpath, newpath)
+		}
+		t.Cleanup(func() { rename = previousRename })
+
+		hooks := rec.hooks()
+		origStop := hooks.Stop
+		hooks.Stop = func() error {
+			events = append(events, "stop")
+			return origStop()
+		}
+
 		files := map[string][]byte{shellExtName: []byte("dll-v2.0.1")}
 		for _, p := range programs(runtime.GOOS, runtime.GOARCH) {
 			files[p] = fakeProgram("version=2.0.1")
 		}
 		src, _ := release{version: "2.0.1", files: files}.serve(t, nil)
-		res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "2.0.0", "2.0.1", (&recorder{}).hooks(), fakeRun(t), fixedSources(src))
+		res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "2.0.0", "2.0.1", hooks, fakeRun(t), fixedSources(src))
 		if err != nil || !res.Success {
 			t.Fatalf("result=%+v err=%v", res, err)
+		}
+		if got := strings.Join(events, " "); got != "stop surrogate rename" {
+			t.Fatalf("event order = %q, want %q", got, "stop surrogate rename")
 		}
 		got, err := os.ReadFile(dllPath)
 		if err != nil || string(got) != "dll-v2.0.1" {
@@ -434,4 +472,18 @@ func TestManualUpdateHandlesOptionalWindowsShellExtDLL(t *testing.T) {
 			t.Fatalf("old dll=%q err=%v", oldDLL, err)
 		}
 	})
+}
+
+func TestManualUpdateSkipsShellSurrogateReleaseWithoutDLL(t *testing.T) {
+	var released int
+	stubShellSurrogateRelease(t, func(context.Context, io.Writer) { released++ })
+	f := newInstall(t, "version=1.4.3")
+	src, _ := release{version: "1.4.4"}.serve(t, newProgramsAre("1.4.4"))
+	res, err := applyFrom(t.Context(), t.TempDir(), f.exe, "1.4.3", "1.4.4", (&recorder{}).hooks(), fakeRun(t), fixedSources(src))
+	if err != nil || !res.Success {
+		t.Fatalf("result=%+v err=%v", res, err)
+	}
+	if released != 0 {
+		t.Fatalf("surrogate release calls = %d, want 0 when archive has no %s", released, shellExtName)
+	}
 }

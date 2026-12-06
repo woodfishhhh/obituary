@@ -17,7 +17,18 @@
         "            if (-not $_.WaitForExit(5000)) { Write-Warning ('Still running: ' + $exe) }",
         "        }",
         "    } catch { Write-Warning $_ }",
-        "}"
+        "}",
+        "try {",
+        "    $surrogateFlags = @('/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00001}', '/Processid:{6E8C4D21-7B3A-4F91-9A52-F11E70B00002}')",
+        "    $surrogateStopped = $false",
+        "    Get-CimInstance Win32_Process -Filter \"Name='DllHost.exe'\" -ErrorAction SilentlyContinue | Where-Object {",
+        "        $_.CommandLine -and ($_.CommandLine.IndexOf($surrogateFlags[0], [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.CommandLine.IndexOf($surrogateFlags[1], [System.StringComparison]::OrdinalIgnoreCase) -ge 0)",
+        "    } | ForEach-Object {",
+        "        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue",
+        "        $surrogateStopped = $true",
+        "    }",
+        "    if ($surrogateStopped) { Start-Sleep -Milliseconds 350 }",
+        "} catch {}"
     ],
     "notes": [
         "FileTomb checks for updates at most once a day, reading only public release information. You can turn off \"Check for updates automatically\" in Settings or set check = false under [update] in config.toml. Privacy: https://filetomb.woodfish.site/docs/en/privacy",
