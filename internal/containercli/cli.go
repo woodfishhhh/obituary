@@ -65,6 +65,39 @@ func Diagnostic(err error, hints DiagnosticHints) string {
 	return err.Error() + "; " + hint
 }
 
+// Reclaimed compares engine-reported StartedAt timestamps, never local clocks.
+func Reclaimed(running bool, currentStartedAt, stoppedStartedAt, runtimeName string) (bool, error) {
+	if running {
+		return true, nil
+	}
+	if stoppedStartedAt == "" {
+		return currentStartedAt != "", nil
+	}
+	if currentStartedAt == "" {
+		return false, fmt.Errorf("cannot verify %s container start time at burial; container kept; use obit resurrect to reclaim it", runtimeName)
+	}
+	return currentStartedAt != stoppedStartedAt, nil
+}
+
+// StopWait bounds how long a container stop call may run before timeout recovery.
+func StopWait(osType string, stopTimeout *int, baseTimeout time.Duration) time.Duration {
+	seconds := 10
+	if osType != "" && !strings.EqualFold(osType, "linux") {
+		seconds = 30
+	}
+	if stopTimeout != nil {
+		seconds = *stopTimeout
+	}
+	if seconds < 0 {
+		return 24 * time.Hour
+	}
+	maxSeconds := int64((time.Duration(1<<63-1) - baseTimeout) / time.Second)
+	if int64(seconds) > maxSeconds {
+		return time.Duration(1<<63 - 1)
+	}
+	return time.Duration(seconds)*time.Second + baseTimeout
+}
+
 // CheckRemoval detects collateral disappearance across pre- and post-rm inventories.
 func CheckRemoval(before, after []string, target string, errAmbiguous error) error {
 	present := make(map[string]bool, len(after))

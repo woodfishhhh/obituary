@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/containercli"
 	"github.com/woodfishhhh/obituary/internal/core/extres"
 )
 
@@ -28,40 +28,16 @@ func sameTarget(a, b *Target) bool {
 	return a.Endpoint() == b.Endpoint() && a.EngineID == b.EngineID
 }
 
-// Reclaimed compares engine-reported StartedAt timestamps, never local wall clocks.
-// A container that was never started at burial (zero StartedAt) and remains
-// stopped with a zero StartedAt at purge was never reclaimed and may be purged;
-// starting it once (non-zero StartedAt or currently running) marks it reclaimed.
 func (c Container) Reclaimed(stopped Identity) (bool, error) {
-	if c.Running {
-		return true, nil
-	}
-	if stopped.StartedAt == "" {
-		return c.StartedAt != "", nil
-	}
-	if c.StartedAt == "" {
-		return false, errors.New("cannot verify nerdctl container start time at burial; container kept; use obit resurrect to reclaim it")
-	}
-	return c.StartedAt != stopped.StartedAt, nil
+	return containercli.Reclaimed(c.Running, c.StartedAt, stopped.StartedAt, "nerdctl")
 }
 
-// StopWait bounds how long a nerdctl stop call may run before timeout recovery.
 func (c Container) StopWait() time.Duration {
-	seconds := 10
-	if c.Target != nil && c.Target.OSType != "" && !strings.EqualFold(c.Target.OSType, "linux") {
-		seconds = 30
+	osType := ""
+	if c.Target != nil {
+		osType = c.Target.OSType
 	}
-	if c.StopTimeout != nil {
-		seconds = *c.StopTimeout
-	}
-	if seconds < 0 {
-		return 24 * time.Hour
-	}
-	maxSeconds := int64((time.Duration(1<<63-1) - Timeout) / time.Second)
-	if int64(seconds) > maxSeconds {
-		return time.Duration(1<<63 - 1)
-	}
-	return time.Duration(seconds)*time.Second + Timeout
+	return containercli.StopWait(osType, c.StopTimeout, Timeout)
 }
 
 func (c CLI) forStop(got Container) CLI {
