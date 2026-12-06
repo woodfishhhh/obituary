@@ -944,6 +944,14 @@ func (a *aliasedFastSkipFS) Locate(core.Identity) (string, error) { return a.loc
 
 func (a *aliasedFastSkipFS) AtExpectedPath(string, core.Identity) bool { return true }
 
+func (a *aliasedFastSkipFS) AtExpectedPathBatch(paths []string, _ []core.Identity) []bool {
+	hits := make([]bool, len(paths))
+	for i := range hits {
+		hits[i] = true
+	}
+	return hits
+}
+
 func TestPendingGravesFastSkipChecksParentRealPath(t *testing.T) {
 	f := newFixture(t)
 	file := f.file(filepath.Join("alias", "secret.txt"))
