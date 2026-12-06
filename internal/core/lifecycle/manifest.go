@@ -335,12 +335,13 @@ func (s *Service) pendingGraves(st State) ([]PendingGrave, error) {
 			}
 		}
 	}
-	pending = s.appendPendingBurials(pending, pendingIDs, st.Burials)
+	pending = s.appendPendingBurials(pending, pendingIDs, all, st.Burials)
 	pending = s.appendPendingTrackedItems(pending, all, roots, st.Items)
 	return pending, err
 }
 
-func (s *Service) appendPendingBurials(pending []PendingGrave, pendingIDs map[int64]bool, burials []Burial) []PendingGrave {
+func (s *Service) appendPendingBurials(pending []PendingGrave, pendingIDs map[int64]bool, all []PendingGrave, burials []Burial) []PendingGrave {
+	_ = all
 	var checkIdx []int
 	for i := range burials {
 		b := &burials[i]

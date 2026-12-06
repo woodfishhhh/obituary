@@ -62,8 +62,8 @@ func openService(withGuard bool) (*lifecycle.Service, error) {
 		Mode: cfg.Graveyard.Mode, Retention: cfg.Graveyard.Retention(), GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
 		WatchStableWindow: cfg.Watch.Stability(), WatchFileProposals: cfg.Watch.FileExpiry == "propose", SessionSummary: cfg.Hooks.SessionSummary,
 		SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,
-		AfterChange: syncCurrentExplorer,
 	}
+	svc.AfterChange = syncCurrentExplorer
 	if withGuard {
 		svc.Docker = docker.CLI{}
 		svc.Providers = DefaultProviders()

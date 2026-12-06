@@ -27,8 +27,8 @@ func prepareGraveNotices(store ledger.Store, ev Event, d *delivery) {
 		return
 	}
 	paths := absentReferences(ev)
-	paths = slices.DeleteFunc(paths, func(p string) bool { return !store.MightHaveBurial(p) })
 	pending := readGraveSession(store.Home, ev)
+	paths = store.FilterMightHaveBurial(paths, pending.Seen)
 	if len(paths) == 0 && (ev.Name == "PreToolUse" || len(pending.Pending) == 0) {
 		return
 	}
