@@ -52,31 +52,17 @@ func (c CLI) noNameCollision(ctx context.Context, want Identity) error {
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		for _, name := range entry.allNames() {
-			if name == want.ID {
-				return fmt.Errorf("%w: %s", ErrNameCollision, want.ID)
-			}
-		}
-	}
-	return nil
+	return containercli.CheckNameCollision(entries, want.ID, ErrNameCollision)
 }
 
 func (c CLI) afterAction(ctx context.Context, want Identity, removed bool, actionErr error) error {
 	ctx = WithTarget(ctx, want.Target)
-	bound, err := c.bind(ctx)
-	if err != nil {
-		return errors.Join(actionErr, err)
-	}
-	got, err := bound.inspect(ctx, want.ID)
-	if errors.Is(err, ErrNotFound) && removed {
-		return actionErr
-	}
-	if err == nil && !got.Same(want) {
-		return errors.Join(actionErr, ErrAmbiguousAction)
-	}
-	if err != nil {
-		return errors.Join(actionErr, err)
-	}
-	return actionErr
+	return containercli.AfterAction(func() (bool, error) {
+		bound, err := c.bind(ctx)
+		if err != nil {
+			return false, err
+		}
+		got, err := bound.inspect(ctx, want.ID)
+		return err == nil && got.Same(want), err
+	}, removed, ErrNotFound, ErrAmbiguousAction, actionErr)
 }
