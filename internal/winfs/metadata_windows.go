@@ -126,7 +126,11 @@ func validExpectedID(want corefs.Identity) bool {
 }
 
 func noAncestorReparsePoints(path string) bool {
-	for dir := filepath.Dir(path); ; {
+	return noReparseDirChain(filepath.Dir(path))
+}
+
+func noReparseDirChain(dir string) bool {
+	for {
 		ptr, err := windows.UTF16PtrFromString(dir)
 		if err != nil {
 			return false
@@ -148,6 +152,56 @@ func noAncestorReparsePoints(path string) bool {
 // non-zero 128-bit identity and volume match want, avoiding OpenFileById
 // Locate when the tracked object never moved.
 func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
+	if !noAncestorReparsePoints(path) {
+		return false
+	}
+	return atExpectedPathTarget(path, want)
+}
+
+// AtExpectedPathBatch checks each (paths[i], wants[i]) with the same contract
+// as AtExpectedPath, deduplicating ancestor reparse checks per unique parent
+// directory within this call.
+func (FS) AtExpectedPathBatch(paths []string, wants []corefs.Identity) []bool {
+	out := make([]bool, len(paths))
+	if metadataByNameProc() == nil || len(paths) == 0 || len(paths) != len(wants) {
+		return out
+	}
+	dirOK := make(map[string]bool, 16)
+	validIdx := make([]int, 0, len(paths))
+	for i, path := range paths {
+		dir := filepath.Dir(path)
+		ok, seen := dirOK[dir]
+		if !seen {
+			ok = noReparseDirChain(dir)
+			dirOK[dir] = ok
+		}
+		if ok {
+			validIdx = append(validIdx, i)
+		}
+	}
+	if len(validIdx) < 64 {
+		for _, i := range validIdx {
+			out[i] = atExpectedPathTarget(paths[i], wants[i])
+		}
+		return out
+	}
+	const workers = 4
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := range workers {
+		go func(start int) {
+			defer wg.Done()
+			for k := start; k < len(validIdx); k += workers {
+				i := validIdx[k]
+				out[i] = atExpectedPathTarget(paths[i], wants[i])
+			}
+		}(w)
+	}
+	wg.Wait()
+	return out
+}
+
+func atExpectedPathTarget(path string, want corefs.Identity) bool {
 	p := metadataByNameProc()
 	if p == nil {
 		return false
@@ -157,9 +211,6 @@ func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
 		return false
 	}
 	if want.Volume != "" && !strings.EqualFold(volumeRoot(path), want.Volume) {
-		return false
-	}
-	if !noAncestorReparsePoints(path) {
 		return false
 	}
 	name, err := windows.UTF16PtrFromString(path)

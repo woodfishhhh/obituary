@@ -125,6 +125,13 @@ func TestAtExpectedPathRejectsJunctionAncestorAndInvalidIdentity(t *testing.T) {
 	if validExpectedID(zeroID) {
 		t.Fatal("validExpectedID accepted all-zero 128-bit FileID")
 	}
+	batch := fs.AtExpectedPathBatch(
+		[]string{file, filepath.Join(linkDir, "tracked.txt"), file, file},
+		[]corefs.Identity{id, id, wrongVol, zeroID},
+	)
+	if len(batch) != 4 || !batch[0] || batch[1] || batch[2] || batch[3] {
+		t.Fatalf("AtExpectedPathBatch unexpected results: %v", batch)
+	}
 }
 
 func BenchmarkReadMetadata(b *testing.B) {

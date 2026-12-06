@@ -322,6 +322,10 @@ type fastExpectedPathFS interface {
 	AtExpectedPath(path string, want Identity) bool
 }
 
+type fastExpectedPathBatchFS interface {
+	AtExpectedPathBatch(paths []string, wants []Identity) []bool
+}
+
 func (s *Service) pendingGraves(st State) ([]PendingGrave, error) {
 	roots := s.resolveGraveyardRoots(st)
 	all, err := s.scanGraveyardRoots(st, roots)
@@ -418,10 +422,7 @@ func (s *Service) appendPendingTrackedItems(pending, all []PendingGrave, roots [
 	return pending
 }
 
-func fastSkipItems(fast fastExpectedPathFS, hasFast bool, s *Service, roots []resolvedGraveyardRoot, items []Item) []bool {
-	if !hasFast || len(items) == 0 {
-		return nil
-	}
+func fastSkipCandidates(s *Service, roots []resolvedGraveyardRoot, items []Item) []int {
 	// Resolve each unique parent once so junctions, symlinks or 8.3 aliases
 	// pointing into a graveyard never bypass Locate.
 	type resolvedParent struct {
@@ -446,7 +447,27 @@ func fastSkipItems(fast fastExpectedPathFS, hasFast bool, s *Service, roots []re
 		}
 		candidates = append(candidates, i)
 	}
+	return candidates
+}
+
+func fastSkipItems(fast fastExpectedPathFS, hasFast bool, s *Service, roots []resolvedGraveyardRoot, items []Item) []bool {
+	if !hasFast || len(items) == 0 {
+		return nil
+	}
+	candidates := fastSkipCandidates(s, roots, items)
 	skip := make([]bool, len(items))
+	if batch, ok := s.FS.(fastExpectedPathBatchFS); ok {
+		paths := make([]string, len(candidates))
+		wants := make([]Identity, len(candidates))
+		for k, idx := range candidates {
+			paths[k], wants[k] = items[idx].Path, *items[idx].Identity
+		}
+		hits := batch.AtExpectedPathBatch(paths, wants)
+		for k, idx := range candidates {
+			skip[idx] = hits[k]
+		}
+		return skip
+	}
 	if len(candidates) < 64 {
 		for _, i := range candidates {
 			skip[i] = fast.AtExpectedPath(items[i].Path, *items[i].Identity)
