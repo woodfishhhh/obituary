@@ -1149,7 +1149,7 @@ export const en: Messages = {
   "health.severity.warning": "Recommended",
   "health.modal.title": "Protection Health",
   "health.modal.sub": "Checks background guard, launch at sign-in, tray status, watched folders, and graveyard storage with one-click safe recovery.",
-  "health.modal.issueCount": (n) => `${plural(n, "1 issue", `${n} issues`)} need attention`,
+  "health.modal.issueCount": (n) => plural(n, "1 issue needs attention", `${n} issues need attention`),
   "health.modal.healthyTitle": "All protection checks are healthy",
   "health.modal.healthyDesc": "Background guard, launch at sign-in, tray status, and graveyard storage all passed live verification.",
   "health.modal.safetyNote": "All repairs are safe and never permanently delete your personal files or graves.",

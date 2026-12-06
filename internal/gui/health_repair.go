@@ -15,6 +15,11 @@ import (
 
 const trayReadyWait = 3 * time.Second
 
+var (
+	daemonTrayReadyWait    = 800 * time.Millisecond
+	daemonTrayPollInterval = 100 * time.Millisecond
+)
+
 // RepairHealthAction runs one safe, user-initiated self-heal action, verifies
 // the real post-repair state, and returns the updated HealthSummary.
 // Unknown or malformed action IDs always return a non-nil error.
@@ -77,12 +82,29 @@ func (a *API) repairDaemonStopped(hooks HealthHooks) (HealthRepairResult, error)
 		err := errors.New("background daemon did not confirm running after start")
 		return a.failedRepairResult(HealthDaemonStopped, err), err
 	}
+	waitTrayReadyAfterDaemonStart(home, hooks)
 	return HealthRepairResult{
 		ActionID: HealthDaemonStopped,
 		Repaired: true,
 		Changed:  true,
 		Health:   a.inspectHealthLocked(),
 	}, nil
+}
+
+// waitTrayReadyAfterDaemonStart gives systray.Run a brief bounded window to
+// create its native tray window after obitd finishes resident startup, so
+// slower hosts do not emit a transient tray_stopped right after starting obitd.
+func waitTrayReadyAfterDaemonStart(home string, hooks HealthHooks) {
+	if !hooks.TraySupported() || hooks.TrayRunning(home) {
+		return
+	}
+	deadline := time.Now().Add(daemonTrayReadyWait)
+	for time.Now().Before(deadline) {
+		time.Sleep(daemonTrayPollInterval)
+		if hooks.TrayRunning(home) {
+			return
+		}
+	}
 }
 
 func (a *API) repairAutostartDisabled(hooks HealthHooks) (HealthRepairResult, error) {

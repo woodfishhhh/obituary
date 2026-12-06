@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/runkey"
 	"github.com/woodfishhhh/obituary/internal/testenv"
@@ -541,5 +542,58 @@ func TestDefaultProbeVaultHandlesWritableAndNonDir(t *testing.T) {
 	want := []string{HealthDaemonStopped, HealthAutostartDisabled, HealthMissingWatchDirs}
 	if !slices.Equal(order, want) {
 		t.Fatalf("order=%v want=%v", order, want)
+	}
+}
+
+func TestHealthRepairDaemonWaitsBrieflyForTrayReady(t *testing.T) {
+	oldWait, oldPoll := daemonTrayReadyWait, daemonTrayPollInterval
+	daemonTrayReadyWait = 60 * time.Millisecond
+	daemonTrayPollInterval = 2 * time.Millisecond
+	t.Cleanup(func() {
+		daemonTrayReadyWait, daemonTrayPollInterval = oldWait, oldPoll
+	})
+
+	a, _, env := fixtureWithHealth(t)
+	env.daemonRunning = false
+	env.trayRunning = false
+
+	var trayChecks atomic.Int32
+	hooks := env.hooks()
+	hooks.StartDaemon = func(string) error {
+		env.mu.Lock()
+		env.daemonRunning = true
+		env.mu.Unlock()
+		return nil
+	}
+	hooks.TrayRunning = func(string) bool {
+		if !env.daemonRunning {
+			return false
+		}
+		return trayChecks.Add(1) >= 3
+	}
+	a.deps.Health = hooks
+
+	res, err := a.RepairHealthAction(HealthDaemonStopped)
+	if err != nil || !res.Repaired || !res.Changed || !res.Health.Healthy || !res.Health.TrayRunning {
+		t.Fatalf("expected daemon repair to wait briefly for tray readiness, got res=%+v err=%v", res, err)
+	}
+}
+
+func TestHealthCheckAutostartDoesNotHoldServiceMutex(t *testing.T) {
+	a, _, env := fixtureWithHealth(t)
+	hooks := env.hooks()
+	hooks.ResidentAutostart = func(string) bool {
+		// Calling Summary() requires a.mu; if checkAutostartStatus held a.mu
+		// across ResidentAutostart, this call would deadlock immediately.
+		if _, err := a.Summary(); err != nil {
+			t.Errorf("Summary() during ResidentAutostart failed: %v", err)
+		}
+		return true
+	}
+	a.deps.Health = hooks
+
+	summary, err := a.HealthSummary()
+	if err != nil || !summary.Healthy || !summary.AutostartEnabled {
+		t.Fatalf("unexpected health summary: %+v %v", summary, err)
 	}
 }

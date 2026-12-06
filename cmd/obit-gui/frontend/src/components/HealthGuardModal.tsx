@@ -126,8 +126,8 @@ export default function HealthGuardModal({
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!isBusy) onOpenChange(next); }}>
       <Dialog.Portal container={frame ?? undefined}>
-        <Dialog.Overlay className="modal-back" />
-        <Dialog.Content className="modal health-dialog" aria-describedby="health-modal-sub">
+        <Dialog.Overlay className="overlay" />
+        <Dialog.Content className="dialog health-dialog" aria-describedby="health-modal-sub">
           <div className="health-head">
             <div className="health-title-wrap">
               <div className="health-title-row">
@@ -219,7 +219,12 @@ export default function HealthGuardModal({
                             const itemBusy = state.busyAction === itemAction;
                             return (
                               <li key={w.id} className="health-watch-row">
-                                <span className="health-watch-path" title={w.path}>{w.path}</span>
+                                <div className="health-watch-meta">
+                                  <span className="health-watch-path" title={w.path}>{w.path}</span>
+                                  {w.reason ? (
+                                    <span className="health-watch-reason" title={w.reason}>{w.reason}</span>
+                                  ) : null}
+                                </div>
                                 <Button
                                   kind="ghost"
                                   disabled={isBusy}

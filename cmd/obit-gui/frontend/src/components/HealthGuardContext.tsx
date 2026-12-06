@@ -65,13 +65,8 @@ export function HealthGuardProvider({
 
   const recheck = useCallback(async () => {
     if (!api.HealthSummary) return;
-    let seq = 0;
-    setState((prev) => {
-      const started = beginHealthFetch(prev);
-      seq = started.seq;
-      seqRef.current = seq;
-      return started.state;
-    });
+    const seq = ++seqRef.current;
+    setState((prev) => beginHealthFetch(prev, seq).state);
     try {
       const summary = await api.HealthSummary();
       if (!mountedRef.current || seq !== seqRef.current) return;
@@ -88,11 +83,8 @@ export function HealthGuardProvider({
 
   const repair = useCallback(async (actionId: string) => {
     if (!api.RepairHealthAction) return;
-    setState((prev) => {
-      const next = beginHealthRepair(prev, actionId);
-      seqRef.current = next.fetchSeq;
-      return next;
-    });
+    const seq = ++seqRef.current;
+    setState((prev) => beginHealthRepair(prev, actionId, seq));
     try {
       const result = await api.RepairHealthAction(actionId);
       if (!mountedRef.current) return;

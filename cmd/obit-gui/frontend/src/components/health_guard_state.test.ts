@@ -117,6 +117,45 @@ test("repair state machine discards stale fetches and never fakes success on fai
   assert.equal(shouldShowHealthBanner(st.summary), false);
 });
 
+test("R1 P1-2: synchronous seq allocation survives React 19 deferred setState updaters and concurrent repair races", () => {
+  const broken = makeSummary([
+    { id: "daemon_stopped", severity: "error", actionId: "daemon_stopped", canAutoRepair: true },
+  ]);
+  const healthy = makeSummary([]);
+
+  // Simulate React 19 queued updaters: API resolves before React flushes the
+  // initial beginHealthFetch updater, so both updaters flush back-to-back.
+  let seqRef = 0;
+  const queued: Array<(prev: ReturnType<typeof initialHealthGuardState>) => ReturnType<typeof initialHealthGuardState>> = [];
+  const fastSeq = ++seqRef;
+  queued.push((prev) => beginHealthFetch(prev, fastSeq).state);
+  // Fast IPC resolves immediately while seqRef === fastSeq.
+  if (fastSeq === seqRef) {
+    queued.push((prev) => finishHealthFetch(prev, fastSeq, broken));
+  }
+  let st = queued.reduce((acc, fn) => fn(acc), initialHealthGuardState());
+  assert.equal(st.checking, false);
+  assert.equal(st.fetchSeq, fastSeq);
+  assert.equal(shouldShowHealthBanner(st.summary), true);
+
+  // Concurrent race: a slower fetch starts (seq 2), then repair starts (seq 3)
+  // before React flushes seq 2's updaters; late seq 2 result must be ignored.
+  const slowSeq = ++seqRef;
+  const repairSeq = ++seqRef;
+  const raceQueue: Array<(prev: ReturnType<typeof initialHealthGuardState>) => ReturnType<typeof initialHealthGuardState>> = [
+    (prev) => beginHealthFetch(prev, slowSeq).state,
+    (prev) => beginHealthRepair(prev, "daemon_stopped", repairSeq),
+    // Even if a stale finishHealthFetch(slowSeq) were queued, fetchSeq is repairSeq.
+    (prev) => finishHealthFetch(prev, slowSeq, healthy),
+  ];
+  st = raceQueue.reduce((acc, fn) => fn(acc), st);
+  assert.equal(st.fetchSeq, repairSeq);
+  assert.equal(st.busyAction, "daemon_stopped");
+  assert.equal(shouldShowHealthBanner(st.summary), true);
+  assert.equal(en["health.modal.issueCount"](1), "1 issue needs attention");
+  assert.equal(en["health.modal.issueCount"](2), "2 issues need attention");
+});
+
 test("strict single role=dialog mutual exclusion across onboarding, radar, and health modals", () => {
   for (const onboardingWanted of [false, true]) {
     for (const radarOpen of [false, true]) {

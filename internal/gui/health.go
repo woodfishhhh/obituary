@@ -251,13 +251,15 @@ func buildDaemonIssue(home string, hooks HealthHooks) HealthIssue {
 }
 
 func (a *API) checkAutostartStatus(hooks HealthHooks) (supported, enabled bool, detail string, repairable bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	home := a.deps.Service.Store.Home
+	a.mu.Lock()
 	plan, err := app.PlanAutostart(a.deps.RunKey, a.deps.Daemon, home, a.deps.ConfigDir, false)
+	a.mu.Unlock()
 	if errors.Is(err, corefs.ErrUnsupported) {
 		return false, false, "", false
 	}
+	// Query OS scheduled-task / systemd autostart outside a.mu so subprocess
+	// calls never stall unrelated Wails API reads; a.healthMu serializes health.
 	resident := hooks.ResidentAutostart != nil && hooks.ResidentAutostart(home)
 	if err != nil {
 		if resident {

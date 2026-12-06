@@ -98,8 +98,11 @@ export function selectBannerQuickAction(
   return { kind: "none" };
 }
 
-export function beginHealthFetch(state: HealthGuardState): { state: HealthGuardState; seq: number } {
-  const seq = state.fetchSeq + 1;
+export function beginHealthFetch(
+  state: HealthGuardState,
+  explicitSeq?: number,
+): { state: HealthGuardState; seq: number } {
+  const seq = explicitSeq ?? state.fetchSeq + 1;
   return {
     seq,
     state: {
@@ -137,12 +140,17 @@ export function finishHealthFetchError(
 
 // Starting a repair invalidates any older in-flight background fetch so stale
 // pre-repair data can never overwrite the verified post-repair snapshot.
-export function beginHealthRepair(state: HealthGuardState, actionId: string): HealthGuardState {
+export function beginHealthRepair(
+  state: HealthGuardState,
+  actionId: string,
+  explicitSeq?: number,
+): HealthGuardState {
+  const seq = explicitSeq ?? state.fetchSeq + 1;
   return {
     ...state,
     busyAction: actionId,
     lastError: null,
-    fetchSeq: state.fetchSeq + 1,
+    fetchSeq: seq,
   };
 }
 
