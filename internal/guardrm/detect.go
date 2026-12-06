@@ -33,7 +33,7 @@ func Deletion(command string, shell Shell) string {
 func maybeDeletionText(s string) bool {
 	for i := range len(s) {
 		c := s[i]
-		if c == '\'' || c == '"' || c == '`' || c == '\\' || c == '$' || c == '\r' || c == '\n' {
+		if c >= 0x80 || c == '^' || c == '%' || c == '\'' || c == '"' || c == '`' || c == '\\' || c == '$' || c == '\r' || c == '\n' {
 			return true
 		}
 		if i+1 >= len(s) {

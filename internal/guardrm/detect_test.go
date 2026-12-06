@@ -221,3 +221,25 @@ func TestEmbeddedDeletionReadsQuotedHeredoc(t *testing.T) {
 		t.Fatalf("EmbeddedDeletion = %q, want find -delete", got)
 	}
 }
+
+func TestDeletionPrefilterDoesNotBypassQuotesOrCarets(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		shell   Shell
+		command string
+		want    string
+	}{
+		{"ps-curly-double-rm", PowerShell, "r\u201c\u201dm foo.txt", "Remove-Item"},
+		{"ps-curly-single-del", PowerShell, "d\u2018\u2019e\u2018\u2019l foo.txt", "Remove-Item"},
+		{"ps-curly-double-ri", PowerShell, "r\u201c\u201di foo.txt", "Remove-Item"},
+		{"ps-curly-remove-item", PowerShell, "R\u201c\u201demove-Item foo.txt", "Remove-Item"},
+		{"cmd-caret-wsl-unregister", CMD, "w^s^l.exe --u^n^r^e^g^i^s^t^e^r Arch", "wsl --unregister Arch"},
+		{"cmd-caret-docker-volume-rm", CMD, "d^o^c^k^e^r v^o^l^u^m^e r^m db", "docker volume rm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Deletion(tc.command, tc.shell); got != tc.want {
+				t.Fatalf("Deletion(%q, %s) = %q, want %q", tc.command, tc.shell, got, tc.want)
+			}
+		})
+	}
+}
