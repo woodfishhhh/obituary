@@ -73,6 +73,11 @@ func (s *Service) ledgerKey() string {
 	return hex.EncodeToString(sum[:6])
 }
 
+func isPlainDriveRoot(root string) bool {
+	return len(root) == 3 && root[1] == ':' && root[2] == '\\' &&
+		(root[0] >= 'A' && root[0] <= 'Z' || root[0] >= 'a' && root[0] <= 'z')
+}
+
 // graveyardRoot is the graveyard on the same volume as path, so a burial is
 // always a rename and never a copy: inside the data directory on its own
 // volume, `<volume>\.obituary\graveyard\<ledger>` elsewhere.
@@ -80,11 +85,15 @@ func (s *Service) graveyardRoot(path string) string {
 	sourceRoot, homeRoot := pathutil.VolumeRoot(path), pathutil.VolumeRoot(s.Store.Home)
 	// Abs is Win32 string normalization, not an object/volume probe. It also
 	// accepts the equivalent extended roots found in older ledger spellings.
-	if plain, err := pathutil.Abs(sourceRoot); err == nil {
-		sourceRoot = plain
+	if !isPlainDriveRoot(sourceRoot) {
+		if plain, err := pathutil.Abs(sourceRoot); err == nil {
+			sourceRoot = plain
+		}
 	}
-	if plain, err := pathutil.Abs(homeRoot); err == nil {
-		homeRoot = plain
+	if !isPlainDriveRoot(homeRoot) {
+		if plain, err := pathutil.Abs(homeRoot); err == nil {
+			homeRoot = plain
+		}
 	}
 	if strings.EqualFold(sourceRoot, homeRoot) {
 		return filepath.Join(s.Store.Home, "graveyard")
@@ -211,6 +220,20 @@ func (s *Service) verifyGrave(b Burial) (string, error) {
 	dir, err := s.graveDir(b)
 	if err != nil {
 		return "", err
+	}
+	return s.verifyGraveAt(b, dir)
+}
+
+func (s *Service) verifyGraveAt(b Burial, dir string) (string, error) {
+	if b.IdentityMismatch != "" {
+		return "", fmt.Errorf("#%d: identity mismatch; never purge: %s: %w", b.ID, b.IdentityMismatch, ErrUnsafe)
+	}
+	for _, id := range []*Identity{b.Identity, b.GraveID} {
+		if id != nil {
+			if err := id.RequirePersistent(); err != nil {
+				return "", err
+			}
+		}
 	}
 	if b.GraveID == nil || b.Identity == nil {
 		return "", fmt.Errorf("#%d: the burial record lacks the identities needed to verify its grave", b.ID)
@@ -365,41 +388,53 @@ func (s *Service) insideGraveyard(roots []resolvedGraveyardRoot, path string) bo
 
 func (s *Service) graveyardRoots(st State, paths ...string) []string {
 	roots := []string{filepath.Join(s.Store.Home, "graveyard")}
+	seenVols := make(map[string]struct{}, 8)
+	addPath := func(path string) {
+		if path == "" {
+			return
+		}
+		if vol := pathutil.VolumeRoot(path); vol != "" {
+			if _, ok := seenVols[vol]; ok {
+				return
+			}
+			seenVols[vol] = struct{}{}
+			path = vol
+		}
+		abs, err := pathutil.Abs(path)
+		if err != nil {
+			return // an invalid input is reported by its command/ledger lookup
+		}
+		root := s.graveyardRoot(abs)
+		for _, known := range roots {
+			if samePath(root, known) {
+				return
+			}
+		}
+		roots = append(roots, root)
+	}
 	if st.GraveyardIndex != nil {
 		paths = append(paths, st.GraveyardIndex.Volumes...)
+	}
+	for _, p := range paths {
+		addPath(p)
 	}
 	for _, it := range st.Items {
 		if it.IsExternal() {
 			continue
 		}
-		paths = append(paths, it.Path)
+		addPath(it.Path)
 		if it.Identity != nil {
-			paths = append(paths, it.Identity.Volume)
+			addPath(it.Identity.Volume)
 		}
 	}
 	for _, b := range st.Burials {
-		if b.IsExternal() {
-			continue
+		if !b.IsExternal() {
+			addPath(b.Path)
 		}
-		paths = append(paths, b.Path)
 	}
 	for _, c := range st.RestoreCleanups {
 		if c.Burial.Grave != "" {
-			paths = append(paths, c.Burial.Path)
-		}
-	}
-	for _, path := range paths {
-		abs, err := pathutil.Abs(path)
-		if err != nil {
-			continue // an invalid input is reported by its command/ledger lookup
-		}
-		root := s.graveyardRoot(abs)
-		found := false
-		for _, known := range roots {
-			found = found || samePath(root, known)
-		}
-		if !found {
-			roots = append(roots, root)
+			addPath(c.Burial.Path)
 		}
 	}
 	return roots

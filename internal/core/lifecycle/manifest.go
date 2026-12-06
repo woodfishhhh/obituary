@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // A manifest is independent of Item: normal lifespan mutations cannot destroy
@@ -115,15 +116,13 @@ func (s *Service) scanGraveyardRoots(st State, roots []resolvedGraveyardRoot) ([
 			}
 			continue
 		}
-		entries, err := os.ReadDir(root)
+		names, err := readJSONManifestNames(root)
 		if err != nil {
 			fail(root, err)
 			continue
 		}
-		for _, entry := range entries {
-			if strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
-				pending = append(pending, s.inspectManifest(root, filepath.Join(root, entry.Name()), st))
-			}
+		for _, name := range names {
+			pending = append(pending, s.inspectManifest(root, filepath.Join(root, name), st))
 		}
 	}
 	return s.appendCleanupReceipts(pending, st), scanErr
@@ -319,51 +318,144 @@ func (s *Service) PendingGraves() ([]PendingGrave, error) {
 	return s.pendingGraves(st)
 }
 
+type fastExpectedPathFS interface {
+	AtExpectedPath(path string, want Identity) bool
+}
+
 func (s *Service) pendingGraves(st State) ([]PendingGrave, error) {
 	roots := s.resolveGraveyardRoots(st)
 	all, err := s.scanGraveyardRoots(st, roots)
 	pending := make([]PendingGrave, 0, len(all))
+	pendingIDs := make(map[int64]bool, len(all))
 	for _, p := range all {
 		if p.Status != "recorded" {
 			pending = append(pending, p)
+			if id := p.Number(); id > 0 {
+				pendingIDs[id] = true
+			}
 		}
 	}
-	for _, b := range st.Burials {
-		if b.IsExternal() {
-			continue
-		}
-		if slices.ContainsFunc(pending, func(p PendingGrave) bool { return p.Number() == b.ID }) {
+	pending = s.appendPendingBurials(pending, pendingIDs, st.Burials)
+	pending = s.appendPendingTrackedItems(pending, all, roots, st.Items)
+	return pending, err
+}
+
+func (s *Service) appendPendingBurials(pending []PendingGrave, pendingIDs map[int64]bool, burials []Burial) []PendingGrave {
+	var checkIdx []int
+	for i := range burials {
+		b := &burials[i]
+		if b.IsExternal() || pendingIDs[b.ID] {
 			continue
 		}
 		if b.IdentityMismatch != "" {
-			pending = append(pending, PendingGrave{Manifest: filepath.Dir(b.Grave), Burial: &b, id: b.ID, Status: "identity-mismatch", Error: b.IdentityMismatch})
+			cp := *b
+			pending = append(pending, PendingGrave{Manifest: filepath.Dir(b.Grave), Burial: &cp, id: b.ID, Status: "identity-mismatch", Error: b.IdentityMismatch})
 			continue
 		}
 		if b.PurgeIntent != nil {
-			pending = append(pending, PendingGrave{Manifest: filepath.Dir(b.Grave), Burial: &b, id: b.ID, Status: "purging", Error: b.LastPurgeError})
+			cp := *b
+			pending = append(pending, PendingGrave{Manifest: filepath.Dir(b.Grave), Burial: &cp, id: b.ID, Status: "purging", Error: b.LastPurgeError})
 			continue
 		}
-		if _, err := os.Lstat(b.Grave); !errors.Is(err, os.ErrNotExist) {
-			continue
-		}
+		checkIdx = append(checkIdx, i)
+	}
+	for _, i := range findMissingGraves(burials, checkIdx) {
+		b := burials[i]
 		if _, checkErr := s.verifyGrave(b); errors.Is(checkErr, errEmptyGrave) {
 			pending = append(pending, PendingGrave{Manifest: filepath.Dir(b.Grave), Burial: &b, id: b.ID, Status: "empty", Error: checkErr.Error()})
 		}
 	}
-	for _, it := range st.Items {
-		if it.IsExternal() || it.Identity == nil {
+	return pending
+}
+
+func findMissingGraves(burials []Burial, checkIdx []int) []int {
+	if len(checkIdx) < 64 {
+		var missing []int
+		for _, i := range checkIdx {
+			if graveFileMissing(burials[i].Grave) {
+				missing = append(missing, i)
+			}
+		}
+		return missing
+	}
+	flags := make([]bool, len(checkIdx))
+	const workers = 4
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := range workers {
+		go func(start int) {
+			defer wg.Done()
+			for k := start; k < len(checkIdx); k += workers {
+				flags[k] = graveFileMissing(burials[checkIdx[k]].Grave)
+			}
+		}(w)
+	}
+	wg.Wait()
+	var missing []int
+	for k, isMissing := range flags {
+		if isMissing {
+			missing = append(missing, checkIdx[k])
+		}
+	}
+	return missing
+}
+
+func (s *Service) appendPendingTrackedItems(pending, all []PendingGrave, roots []resolvedGraveyardRoot, items []Item) []PendingGrave {
+	fast, hasFast := s.FS.(fastExpectedPathFS)
+	skip := fastSkipItems(fast, hasFast, s, roots, items)
+	for i, it := range items {
+		if it.IsExternal() || it.Identity == nil || (skip != nil && skip[i]) {
 			continue
 		}
 		path, locateErr := s.FS.Locate(*it.Identity)
 		if locateErr == nil && s.insideGraveyard(roots, path) {
-			found := false
-			for _, p := range all {
-				found = found || p.id == it.ID || p.Burial != nil && slices.Contains(p.Burial.Contains, it.ID)
-			}
-			if !found {
+			if !manifestCoversItem(all, it.ID) {
 				pending = append(pending, PendingGrave{Manifest: path, id: it.ID, Status: "unverifiable", Error: "tracked object is in the graveyard without a matching manifest"})
 			}
 		}
 	}
-	return pending, err
+	return pending
+}
+
+func fastSkipItems(fast fastExpectedPathFS, hasFast bool, s *Service, roots []resolvedGraveyardRoot, items []Item) []bool {
+	if !hasFast || len(items) == 0 {
+		return nil
+	}
+	// Resolve any missing roots once before concurrent read-only checks.
+	candidates := make([]int, 0, len(items))
+	for i, it := range items {
+		if !it.IsExternal() && it.Identity != nil && !s.insideGraveyard(roots, it.Path) {
+			candidates = append(candidates, i)
+		}
+	}
+	skip := make([]bool, len(items))
+	if len(candidates) < 64 {
+		for _, i := range candidates {
+			skip[i] = fast.AtExpectedPath(items[i].Path, *items[i].Identity)
+		}
+		return skip
+	}
+	const workers = 4
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for w := range workers {
+		go func(start int) {
+			defer wg.Done()
+			for k := start; k < len(candidates); k += workers {
+				idx := candidates[k]
+				skip[idx] = fast.AtExpectedPath(items[idx].Path, *items[idx].Identity)
+			}
+		}(w)
+	}
+	wg.Wait()
+	return skip
+}
+
+func manifestCoversItem(all []PendingGrave, id int64) bool {
+	for _, p := range all {
+		if p.id == id || p.Burial != nil && slices.Contains(p.Burial.Contains, id) {
+			return true
+		}
+	}
+	return false
 }

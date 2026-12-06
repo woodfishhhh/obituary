@@ -11,6 +11,7 @@ type burialRequest struct {
 	index     int
 	candidate *candidate
 	item      Item
+	realPath  string
 }
 
 func (s *Service) buryBatches(paths []string, results []GraveResult, force bool, note, source string, recovery recovery) (finalErr error) {
@@ -48,23 +49,30 @@ func (s *Service) buryBatches(paths []string, results []GraveResult, force bool,
 			}
 			continue
 		}
-		batch = append(batch, burialRequest{index: i, candidate: c})
+		batch = append(batch, burialRequest{index: i, candidate: c, realPath: s.resolvedRealPath(c.path)})
 	}
 	flush()
 	return finalErr
 }
 
+func (s *Service) resolvedRealPath(path string) string {
+	if real, err := s.FS.RealPath(path); err == nil {
+		return real
+	}
+	return path
+}
+
 // Ancestor and alias operands must observe earlier moves, including rmdir
 // becoming empty after its child. Real paths also catch junction aliases.
 func (s *Service) burialOverlap(path string, batch []burialRequest) bool {
-	real, err := s.FS.RealPath(path)
-	if err != nil {
-		real = path
+	if len(batch) == 0 {
+		return false
 	}
+	real := s.resolvedRealPath(path)
 	for _, request := range batch {
-		previous, err := s.FS.RealPath(request.candidate.path)
-		if err != nil {
-			previous = request.candidate.path
+		previous := request.realPath
+		if previous == "" {
+			previous = s.resolvedRealPath(request.candidate.path)
 		}
 		if samePath(real, previous) || isInside(real, previous) || isInside(previous, real) {
 			return true

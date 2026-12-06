@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 )
 
 // Scan the private grave while graveyard.lock excludes recovery and purge. The manifest
@@ -95,12 +96,14 @@ func (s *Service) publishBurial(b *Burial) (checkErr, err error) {
 }
 
 type recovery struct {
-	burials   []Burial
-	blocked   map[int64]bool
-	roots     map[string]string
-	details   map[int64]string
-	outcomes  []Outcome
-	locations []resolvedGraveyardRoot
+	burials      []Burial
+	blocked      map[int64]bool
+	roots        map[string]string
+	details      map[int64]string
+	outcomes     []Outcome
+	locations    []resolvedGraveyardRoot
+	state        *State
+	stateModTime time.Time
 }
 
 // Even rejected content can name parent/child records that need protection.
@@ -174,6 +177,7 @@ func (s *Service) recoverManifests(paths ...string) (recovery, error) {
 }
 
 func (s *Service) recoverManifestBatch(r *recovery, paths []string) (warnings, fatal error) {
+	modBefore := s.Store.ModTime()
 	st, err := s.Store.Read()
 	if commitFailed(err) {
 		return nil, err
@@ -181,6 +185,10 @@ func (s *Service) recoverManifestBatch(r *recovery, paths []string) (warnings, f
 	warnings = errors.Join(warnings, err)
 	r.locations = s.resolveGraveyardRoots(st, paths...)
 	pending, _ := s.scanGraveyardRoots(st, r.locations) // failures have per-root receipts
+	if len(pending) == 0 && len(r.blocked) == 0 && !modBefore.IsZero() && s.Store.ModTime().Equal(modBefore) {
+		r.state, r.stateModTime = &st, modBefore
+		return warnings, nil
+	}
 	for _, p := range pending {
 		result, err := s.recoverManifest(p)
 		if commitFailed(err) {

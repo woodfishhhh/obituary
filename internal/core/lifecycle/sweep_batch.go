@@ -35,7 +35,7 @@ func (s *Service) sweepBurials(state State, roots []resolvedGraveyardRoot, block
 		}
 		if refresh {
 			var err error
-			current, err = s.Store.Read()
+			current, err = s.Store.ReadHot()
 			if err != nil {
 				return outcomes, err
 			}

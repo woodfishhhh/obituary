@@ -1,10 +1,12 @@
 package winfs
 
 import (
+	"encoding/hex"
 	"errors"
 	"sync"
 	"unsafe"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"golang.org/x/sys/windows"
 )
 
@@ -103,4 +105,31 @@ func metadataByName(path string) (MetadataStamp, bool, error) {
 	}
 	stamp := windows.Filetime{LowDateTime: uint32(info.LastWriteTime), HighDateTime: uint32(uint64(info.LastWriteTime) >> 32)}
 	return metadataStamp(info.VolumeSerialNumber, info.FileID128, uint64(info.EndOfFile), stamp.Nanoseconds(), info.FileAttributes), true, nil
+}
+
+// AtExpectedPath reports true only when path on local disk is a non-reparse,
+// single-linked object whose 128-bit identity matches want, avoiding a 7-syscall
+// OpenFileById Locate when the tracked object never moved.
+func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
+	p := metadataByNameProc()
+	if p == nil || len(want.FileID) != 32 {
+		return false
+	}
+	var wantID [16]byte
+	if _, err := hex.Decode(wantID[:], []byte(want.FileID)); err != nil {
+		return false
+	}
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return false
+	}
+	var info fileStatBasicInformation
+	r, _, _ := p.Call(uintptr(unsafe.Pointer(name)), 3, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
+	if r == 0 || info.DeviceType != 7 || info.DeviceCharacteristics&0x10 != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+		return false
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && info.NumberOfLinks > 1 {
+		return false
+	}
+	return info.VolumeSerialNumber == want.Serial && info.FileID128 == wantID
 }

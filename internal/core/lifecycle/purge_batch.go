@@ -147,10 +147,15 @@ func (s *Service) deletePurgePrefix(batch []GraveResult, state State) (processed
 
 func (s *Service) commitPurgeBatch(batch []GraveResult) (auditCount int, err error) {
 	err = s.Store.UpdateGraveyard(func(st *State) error {
+		indexByID := make(map[int64]int, len(st.Burials))
+		for i := range st.Burials {
+			indexByID[st.Burials[i].ID] = i
+		}
+		removed := make([]bool, len(st.Burials))
 		for i := range batch {
 			r, b := &batch[i], batch[i].Burial
-			idx := st.BurialIndex(b.ID)
-			if idx < 0 || !sameBurial(st.Burials[idx], *b) {
+			idx, ok := indexByID[b.ID]
+			if !ok || removed[idx] || !sameBurial(st.Burials[idx], *b) {
 				return ErrUnsafe
 			}
 			if r.Error != "" {
@@ -167,13 +172,20 @@ func (s *Service) commitPurgeBatch(batch []GraveResult) (auditCount int, err err
 			if b.PurgeIntent != nil {
 				r.Action = ActionPurged
 			}
-			st.Burials = append(st.Burials[:idx], st.Burials[idx+1:]...)
+			removed[idx] = true
 			if r.Action == ActionPurged {
 				st.Stats.Purged++
 				st.Stats.PurgedBytes += b.Size
 			}
 			queueAudit(st, Event{Time: s.now(), Action: r.Action, ID: b.ID, Path: b.Path, Detail: b.Grave})
 		}
+		kept := st.Burials[:0]
+		for i := range st.Burials {
+			if !removed[i] {
+				kept = append(kept, st.Burials[i])
+			}
+		}
+		st.Burials = kept
 		auditCount = len(st.PendingAudit)
 		return nil
 	})
@@ -203,7 +215,7 @@ func (s *Service) inspectExpiredPurge(b Burial, state State, blocked string) Gra
 		r.Action = ActionLost
 	} else if _, err := os.Lstat(dir); s.missingOnOnlineVolume(dir, err, burialVolume(b)) {
 		r.Action = ActionLost
-	} else if _, err := s.verifyGrave(b); err != nil {
+	} else if _, err := s.verifyGraveAt(b, dir); err != nil {
 		if !s.inspectEmptyPurge(&r, b, dir, err) {
 			return r
 		}
