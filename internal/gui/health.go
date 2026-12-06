@@ -10,6 +10,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/config"
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/runkey"
 )
 
 const (
@@ -49,6 +50,7 @@ type HealthHooks struct {
 	StartTray         func(home string) error
 	ProbeVault        func(home, graveyard string) VaultHealth
 	OpenDir           func(path string) error
+	planAutostart     func(store runkey.Registry, daemon, home, config string, enabled bool) (*app.AutostartPlan, error)
 }
 
 // MissingWatchDir identifies one configured folder policy whose target
@@ -116,6 +118,9 @@ func (a *API) resolveHealthHooks() HealthHooks {
 			return ensureTrayStarted(home, hooks)
 		}
 	}
+	if hooks.planAutostart == nil {
+		hooks.planAutostart = app.PlanAutostart
+	}
 	return hooks
 }
 
@@ -152,6 +157,9 @@ func overlayHealthHooks(dst, src *HealthHooks) {
 	}
 	if src.OpenDir != nil {
 		dst.OpenDir = src.OpenDir
+	}
+	if src.planAutostart != nil {
+		dst.planAutostart = src.planAutostart
 	}
 }
 
@@ -250,14 +258,19 @@ func buildDaemonIssue(home string, hooks HealthHooks) HealthIssue {
 	return issue
 }
 
+func resolvePlanAutostart(hooks HealthHooks) func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+	if hooks.planAutostart != nil {
+		return hooks.planAutostart
+	}
+	return app.PlanAutostart
+}
+
 func (a *API) checkAutostartStatus(hooks HealthHooks) (supported, enabled bool, detail string, repairable bool) {
 	home := a.deps.Service.Store.Home
+	planFn := resolvePlanAutostart(hooks)
 	a.mu.Lock()
-	plan, err := app.PlanAutostart(a.deps.RunKey, a.deps.Daemon, home, a.deps.ConfigDir, false)
+	plan, err := planFn(a.deps.RunKey, a.deps.Daemon, home, a.deps.ConfigDir, false)
 	a.mu.Unlock()
-	if errors.Is(err, corefs.ErrUnsupported) {
-		return false, false, "", false
-	}
 	// Query OS scheduled-task / systemd autostart outside a.mu so subprocess
 	// calls never stall unrelated Wails API reads; a.healthMu serializes health.
 	resident := hooks.ResidentAutostart != nil && hooks.ResidentAutostart(home)
@@ -265,9 +278,12 @@ func (a *API) checkAutostartStatus(hooks HealthHooks) (supported, enabled bool, 
 		if resident {
 			return true, true, "", true
 		}
+		if errors.Is(err, corefs.ErrUnsupported) {
+			return false, false, "", false
+		}
 		return true, false, err.Error(), false
 	}
-	return true, plan.Before != "" || resident, "", true
+	return true, (plan != nil && plan.Before != "") || resident, "", true
 }
 
 func (a *API) checkMissingWatchesIssue(watches []ledger.WatchPolicy) (HealthIssue, bool) {

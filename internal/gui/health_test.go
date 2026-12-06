@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/app"
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/runkey"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 )
@@ -595,5 +597,44 @@ func TestHealthCheckAutostartDoesNotHoldServiceMutex(t *testing.T) {
 	summary, err := a.HealthSummary()
 	if err != nil || !summary.Healthy || !summary.AutostartEnabled {
 		t.Fatalf("unexpected health summary: %+v %v", summary, err)
+	}
+}
+
+func TestHealthCheckAutostartUnsupportedPlanUsesResidentAutostart(t *testing.T) {
+	a, _, env := fixtureWithHealth(t)
+	hooks := env.hooks()
+	hooks.planAutostart = func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+		return nil, corefs.ErrUnsupported
+	}
+	hooks.ResidentAutostart = func(string) bool {
+		if _, err := a.Summary(); err != nil {
+			t.Errorf("Summary() during ResidentAutostart failed: %v", err)
+		}
+		env.mu.Lock()
+		defer env.mu.Unlock()
+		return env.residentAutostart
+	}
+	a.deps.Health = hooks
+
+	// Resident autostart active: must report supported+enabled and repair is an idempotent no-op.
+	env.residentAutostart = true
+	summary, err := a.HealthSummary()
+	if err != nil || !summary.Healthy || !summary.AutostartEnabled || len(summary.Issues) != 0 {
+		t.Fatalf("expected healthy resident autostart summary, got summary=%+v err=%v", summary, err)
+	}
+	res, err := a.RepairHealthAction(HealthAutostartDisabled)
+	if err != nil || !res.Repaired || res.Changed || !res.Health.AutostartEnabled || !res.Health.Healthy {
+		t.Fatalf("expected idempotent autostart repair when resident autostart active, got res=%+v err=%v", res, err)
+	}
+
+	// Resident autostart inactive with unsupported PlanAutostart: autostart stays unsupported (no false issue).
+	env.residentAutostart = false
+	summary, err = a.HealthSummary()
+	if err != nil || !summary.Healthy || summary.AutostartEnabled || len(summary.Issues) != 0 {
+		t.Fatalf("expected unsupported autostart summary with 0 issues, got summary=%+v err=%v", summary, err)
+	}
+	res, err = a.RepairHealthAction(HealthAutostartDisabled)
+	if !errors.Is(err, corefs.ErrUnsupported) || res.Repaired || res.Health.AutostartEnabled {
+		t.Fatalf("expected ErrUnsupported from autostart repair when unsupported, got res=%+v err=%v", res, err)
 	}
 }

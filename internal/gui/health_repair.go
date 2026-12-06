@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/woodfishhhh/obituary/internal/app"
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 )
 
@@ -121,7 +120,7 @@ func (a *API) repairAutostartDisabled(hooks HealthHooks) (HealthRepairResult, er
 			Health:   a.inspectHealthLocked(),
 		}, nil
 	}
-	if err := a.applyAutostartEnable(); err != nil {
+	if err := a.applyAutostartEnable(hooks); err != nil {
 		return a.failedRepairResult(HealthAutostartDisabled, err), err
 	}
 	if _, enabledNow, _, _ := a.checkAutostartStatus(hooks); !enabledNow {
@@ -136,13 +135,13 @@ func (a *API) repairAutostartDisabled(hooks HealthHooks) (HealthRepairResult, er
 	}, nil
 }
 
-func (a *API) applyAutostartEnable() error {
+func (a *API) applyAutostartEnable(hooks HealthHooks) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if _, err := os.Stat(a.deps.Daemon); err != nil {
 		return err
 	}
-	plan, err := app.PlanAutostart(a.deps.RunKey, a.deps.Daemon, a.deps.Service.Store.Home, a.deps.ConfigDir, true)
+	plan, err := resolvePlanAutostart(hooks)(a.deps.RunKey, a.deps.Daemon, a.deps.Service.Store.Home, a.deps.ConfigDir, true)
 	if err != nil {
 		return err
 	}
