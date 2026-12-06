@@ -129,7 +129,7 @@ func (deepseekAdapter) Encode(ev Event, result Result) ([]byte, error) {
 		out.HookSpecificOutput.AdditionalContext = capContext(result.Context)
 		return EncodeJSON(out)
 	}
-	return (traeAdapter{}).Encode(ev, result)
+	return encodeClaudeCompat(ev, result, true, false, true, true, false)
 }
 
 func (deepseekAdapter) Fallback(Event) []byte { return nil }
