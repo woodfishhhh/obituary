@@ -336,7 +336,7 @@ func (s *Service) pendingGraves(st State) ([]PendingGrave, error) {
 		}
 	}
 	pending = s.appendPendingBurials(pending, pendingIDs, all, st.Burials)
-	pending = s.appendPendingTrackedItems(pending, all, roots, st.Items)
+	pending = s.appendPendingTrackedItems(pending, all, roots, st)
 	return pending, err
 }
 
@@ -401,10 +401,10 @@ func findMissingGraves(burials []Burial, checkIdx []int) []int {
 	return missing
 }
 
-func (s *Service) appendPendingTrackedItems(pending, all []PendingGrave, roots []resolvedGraveyardRoot, items []Item) []PendingGrave {
+func (s *Service) appendPendingTrackedItems(pending, all []PendingGrave, roots []resolvedGraveyardRoot, st State) []PendingGrave {
 	fast, hasFast := s.FS.(fastExpectedPathFS)
-	skip := fastSkipItems(fast, hasFast, s, roots, items)
-	for i, it := range items {
+	skip := fastSkipItems(fast, hasFast, s, roots, st.Items)
+	for i, it := range st.Items {
 		if it.IsExternal() || it.Identity == nil || (skip != nil && skip[i]) {
 			continue
 		}
