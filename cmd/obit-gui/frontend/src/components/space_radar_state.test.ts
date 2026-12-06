@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { zhTW } from "../i18n/zh-TW.ts";
 import type { BuryPathsReply, SpaceRadarReport } from "../types.ts";
 import {
+  applyNavigationToUiState,
   beginRadarScan,
   canSubmitRadarAction,
   classifyRadarBuryToast,
@@ -15,6 +16,7 @@ import {
   initialRadarState,
   openRadarModal,
   pruneProcessedRadarItems,
+  resolveModalVisibility,
   resolveNavigationTarget,
   resolveRadarDeleteMode,
   selectRadarCategory,
@@ -290,6 +292,42 @@ test("v2.4: app category filtering, pruning, and radar navigation deep link", ()
   assert.deepEqual(resolveNavigationTarget("decisions", classicNav), { kind: "page", page: "decisions" });
   assert.deepEqual(resolveNavigationTarget("upcoming", ["horizon", "decisions", "settings", "logs"]), { kind: "page", page: "horizon" });
   assert.deepEqual(resolveNavigationTarget("unknown", classicNav), { kind: "none" });
+});
+
+test("R1 P1-2: tab navigation closes open radar modal and onboarding/radar dialogs stay mutually exclusive", () => {
+  const classicNav = ["upcoming", "graveyard", "decisions", "settings", "logs"];
+  const horizonNav = ["horizon", "decisions", "settings", "logs"];
+
+  // Opening via --page radar sets radarOpen=true when capability is present.
+  let ui = applyNavigationToUiState({ page: null, radarOpen: false }, "radar", classicNav, true);
+  assert.deepEqual(ui, { page: null, radarOpen: true });
+
+  // Without ScanSpaceRadar capability, --page radar leaves modal closed.
+  assert.deepEqual(
+    applyNavigationToUiState({ page: "upcoming", radarOpen: false }, "radar", classicNav, false),
+    { page: "upcoming", radarOpen: false },
+  );
+
+  // Explicit tray tab navigation while radar is open must close SpaceRadarModal.
+  for (const target of ["decisions", "graveyard", "upcoming", "settings"]) {
+    const next = applyNavigationToUiState({ page: "upcoming", radarOpen: true }, target, classicNav, true);
+    assert.deepEqual(next, { page: target, radarOpen: false }, `navigating to ${target} must dismiss radar`);
+  }
+  assert.deepEqual(
+    applyNavigationToUiState({ page: "decisions", radarOpen: true }, "graveyard", horizonNav, true),
+    { page: "horizon", radarOpen: false },
+  );
+
+  // Unknown navigation payload preserves current state.
+  ui = applyNavigationToUiState({ page: "upcoming", radarOpen: true }, "bogus", classicNav, true);
+  assert.deepEqual(ui, { page: "upcoming", radarOpen: true });
+
+  // Mutual exclusion: OnboardingWizard and SpaceRadarModal can never both be visible.
+  assert.deepEqual(resolveModalVisibility(true, true), { showOnboarding: false, showRadar: true });
+  assert.deepEqual(resolveModalVisibility(false, true), { showOnboarding: false, showRadar: true });
+  // Once SpaceRadarModal closes, an incomplete OnboardingWizard resumes cleanly.
+  assert.deepEqual(resolveModalVisibility(true, false), { showOnboarding: true, showRadar: false });
+  assert.deepEqual(resolveModalVisibility(false, false), { showOnboarding: false, showRadar: false });
 });
 
 test("P1 i18n guard: zh-TW radar.* strings contain zero Simplified Chinese characters", () => {

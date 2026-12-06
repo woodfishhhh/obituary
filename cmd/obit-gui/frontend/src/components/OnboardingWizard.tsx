@@ -6,15 +6,18 @@ import { bytes, lifespanText } from "../format";
 import { t } from "../i18n";
 import type { OnboardingState, Settings, SuggestedFolder } from "../types";
 import { Button, useToast } from "../ui";
+import { resolveModalVisibility } from "./space_radar_state";
 import { suggestedAge, suggestedAppTitle, suggestedSafeNote, isPathInsideDir } from "./SuggestedFoldersCard";
 
 export default function OnboardingWizard({
   container,
+  suppressed = false,
   onDone,
   onOpenRadar,
   onOpenChange,
 }: {
   container?: HTMLElement | null;
+  suppressed?: boolean;
   onDone: () => void;
   onOpenRadar?: () => void;
   onOpenChange?: (open: boolean) => void;
@@ -53,24 +56,26 @@ export default function OnboardingWizard({
     return () => { live = false; };
   }, [onb]);
 
+  const { showOnboarding } = resolveModalVisibility(open && Boolean(state && onb), suppressed);
+
   useEffect(() => {
-    if (!open) return;
+    if (!showOnboarding) return;
     let live = true;
     listSuggestedFolders(api).then((list) => {
       if (!live) return;
       setSuggested(list.filter((f) => !f.alreadyWatched));
     }, () => {});
     return () => { live = false; };
-  }, [api, open]);
+  }, [api, showOnboarding]);
 
   useEffect(() => {
-    onOpenChange?.(open);
+    onOpenChange?.(showOnboarding);
     return () => {
       onOpenChange?.(false);
     };
-  }, [open, onOpenChange]);
+  }, [showOnboarding, onOpenChange]);
 
-  if (!open || !state || !onb) return null;
+  if (!showOnboarding || !state || !onb) return null;
 
   const hasDownloads = Boolean(state.downloadsPath);
   const hasDesktop = Boolean(state.desktopPath);

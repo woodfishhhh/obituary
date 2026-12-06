@@ -42,11 +42,18 @@ func TestScanAppRootsWeChatMonthLimitAndChatDBExclusion(t *testing.T) {
 	createAgedFile(t, filepath.Join(wechatRoot, "2026-13", "bad-month.mkv"), 150<<20, old40)
 	createAgedFile(t, filepath.Join(wechatRoot, "2026-11", "design-pack", "inside.exe"), 30<<20, old40)
 
-	// QQ FileRecv valid candidate + blocked DB subdir.
+	// QQ FileRecv valid candidate + blocked DB subdirs & SQLite journals.
 	qqInstaller := filepath.Join(qqRoot, "old-tool.exe")
 	createAgedFile(t, qqInstaller, 15<<20, old20)
 	createAgedFile(t, filepath.Join(qqRoot, "db_storage", "chat.mkv"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "nt_db", "chat.mkv"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "tdata", "session.mkv"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "xwechat_files", "leak.mkv"), 200<<20, old40)
 	createAgedFile(t, filepath.Join(qqRoot, "msg.db"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "chat.sqlite-journal"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "chat.sqlite3-wal"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "chat.sqlite3-shm"), 200<<20, old40)
+	createAgedFile(t, filepath.Join(qqRoot, "chat.sqlite3-journal"), 200<<20, old40)
 
 	// Telegram Desktop inside Downloads must be attributed to app:telegram without duplication.
 	tgVideo := filepath.Join(telegramRoot, "demo-recording.mp4")

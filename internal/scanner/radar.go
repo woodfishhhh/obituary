@@ -453,7 +453,7 @@ func isInstallerExt(ext string) bool {
 
 func isArchiveExt(ext string) bool {
 	switch ext {
-	case ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".xz", ".bz2":
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".xz", ".bz2", ".zst":
 		return true
 	default:
 		return false

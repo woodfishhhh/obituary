@@ -23,6 +23,8 @@ func TestArchiveStemAndPlatformNameKey(t *testing.T) {
 		{"src.tgz", "src", true},
 		{"pkg.tar.xz", "pkg", true},
 		{"data.tar.bz2", "data", true},
+		{"foo.tar.zst", "foo", true},
+		{"FOO.TAR.ZST", "FOO", true},
 		{".zip", "", false},
 		{".tar.gz", "", false},
 		{"..zip", "", false},
@@ -63,6 +65,10 @@ func TestScanDetectsExtractedArchivesAndEnforcesSafetyBounds(t *testing.T) {
 	tarGzFile := filepath.Join(downloads, "release-v2.tar.gz")
 	createAgedFile(t, tarGzFile, 3<<20, fresh)
 	createAgedFile(t, filepath.Join(downloads, "release-v2", "bin", "app"), 128, fresh)
+
+	tarZstFile := filepath.Join(downloads, "foo.tar.zst")
+	createAgedFile(t, tarZstFile, 2<<20, fresh)
+	createAgedFile(t, filepath.Join(downloads, "foo", "payload.bin"), 64, fresh)
 
 	// Archive with sibling dir containing a .git repo is still non-empty.
 	gitBundle := filepath.Join(downloads, "repo-drop.7z")
@@ -120,6 +126,7 @@ func TestScanDetectsExtractedArchivesAndEnforcesSafetyBounds(t *testing.T) {
 	wantPaths := []string{
 		filepath.Clean(zipFile),
 		filepath.Clean(tarGzFile),
+		filepath.Clean(tarZstFile),
 		filepath.Clean(gitBundle),
 	}
 	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {

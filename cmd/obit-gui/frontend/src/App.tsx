@@ -3,7 +3,7 @@ import { onboardingApi, useApi } from "./api";
 import { DropIngestProvider, ReopenOnboardingProvider } from "./components/DropIngestModal";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { SpaceRadarProvider } from "./components/SpaceRadarContext";
-import { resolveNavigationTarget } from "./components/space_radar_state";
+import { applyNavigationToUiState } from "./components/space_radar_state";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang, toTag } from "./i18n";
 import type { PageId } from "./shell";
@@ -32,10 +32,11 @@ export default function App({ variant, page: forced, style }: { variant: Variant
     let active = true;
     const applyPage = (raw: unknown) => {
       if (!active) return;
-      const action = resolveNavigationTarget(raw, navRef.current);
-      if (action.kind === "page") {
-        setPage(action.page as PageId);
-      } else if (action.kind === "radar" && api.ScanSpaceRadar) {
+      const next = applyNavigationToUiState({ page: null, radarOpen: false }, raw, navRef.current, Boolean(api.ScanSpaceRadar));
+      if (next.page) {
+        setPage(next.page as PageId);
+        setRadarOpen(false);
+      } else if (next.radarOpen) {
         setRadarOpen(true);
       }
     };
@@ -53,6 +54,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const refresh = useMemo(() => ({ version, bump }), [version, bump]);
   const [frame, setFrame] = useState<HTMLElement | null>(null);
   const reopenOnboarding = useCallback(async () => {
+    setRadarOpen(false);
     await api.ResetOnboarding?.();
     await onboardingApi()?.Reset?.();
     setOnbKey((k) => k + 1);
@@ -86,6 +88,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
                       <OnboardingWizard
                         key={onbKey}
                         container={frame}
+                        suppressed={radarOpen}
                         onDone={bump}
                         onOpenRadar={api.ScanSpaceRadar ? openRadar : undefined}
                         onOpenChange={setOnboardingOpen}

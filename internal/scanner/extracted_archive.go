@@ -22,6 +22,7 @@ var compoundArchiveSuffixes = []string{
 	".tar.gz",
 	".tar.xz",
 	".tar.bz2",
+	".tar.zst",
 }
 
 var singleArchiveSuffixes = []string{

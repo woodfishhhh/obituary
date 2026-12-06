@@ -343,3 +343,41 @@ export function resolveNavigationTarget(raw: unknown, nav: readonly string[]): N
   }
   return { kind: "none" };
 }
+
+export interface AppModalUiState {
+  page: string | null;
+  radarOpen: boolean;
+}
+
+// Applies an initial or second-instance navigation target to window page and
+// radar modal state. Explicit tab navigation closes SpaceRadarModal so the
+// target tab is never hidden behind the modal overlay.
+export function applyNavigationToUiState(
+  state: AppModalUiState,
+  raw: unknown,
+  nav: readonly string[],
+  canOpenRadar: boolean,
+): AppModalUiState {
+  const action = resolveNavigationTarget(raw, nav);
+  if (action.kind === "page") {
+    return { page: action.page, radarOpen: false };
+  }
+  if (action.kind === "radar") {
+    if (!canOpenRadar) return state;
+    return { ...state, radarOpen: true };
+  }
+  return state;
+}
+
+// Guarantees OnboardingWizard and SpaceRadarModal never mount overlapping
+// role="dialog" layers at the same time. While SpaceRadarModal is open,
+// onboarding stays suspended and resumes once the radar dialog closes.
+export function resolveModalVisibility(
+  onboardingWanted: boolean,
+  radarOpen: boolean,
+): { showOnboarding: boolean; showRadar: boolean } {
+  if (radarOpen) {
+    return { showOnboarding: false, showRadar: true };
+  }
+  return { showOnboarding: onboardingWanted, showRadar: false };
+}

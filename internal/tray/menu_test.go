@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,24 +21,88 @@ import (
 	"github.com/woodfishhhh/obituary/internal/i18n"
 )
 
+type fakeItemSnapshot struct {
+	title, tooltip            string
+	disabled, removed, hidden bool
+}
+
 type fakeItem struct {
+	mu                        sync.Mutex
 	title, tooltip            string
 	disabled, removed, hidden bool
 	children                  []*fakeItem
 	clicked                   chan struct{}
 }
 
-func (f *fakeItem) SetTitle(title string)     { f.title = title }
-func (f *fakeItem) SetTooltip(tooltip string) { f.tooltip = tooltip }
-func (f *fakeItem) Disable()                  { f.disabled = true }
-func (f *fakeItem) Remove()                   { f.removed = true }
-func (f *fakeItem) Hide()                     { f.hidden = true }
-func (f *fakeItem) Show()                     { f.hidden = false }
-func (f *fakeItem) clicks() <-chan struct{}   { return f.clicked }
+func (f *fakeItem) SetTitle(title string) {
+	f.mu.Lock()
+	f.title = title
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) SetTooltip(tooltip string) {
+	f.mu.Lock()
+	f.tooltip = tooltip
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) Disable() {
+	f.mu.Lock()
+	f.disabled = true
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) Remove() {
+	f.mu.Lock()
+	f.removed = true
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) Hide() {
+	f.mu.Lock()
+	f.hidden = true
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) Show() {
+	f.mu.Lock()
+	f.hidden = false
+	f.mu.Unlock()
+}
+
+func (f *fakeItem) clicks() <-chan struct{} { return f.clicked }
+
 func (f *fakeItem) AddSubMenuItem(title, tooltip string) menuItem {
 	child := &fakeItem{title: title, tooltip: tooltip, clicked: make(chan struct{})}
+	f.mu.Lock()
 	f.children = append(f.children, child)
+	f.mu.Unlock()
 	return child
+}
+
+func (f *fakeItem) snapshot() fakeItemSnapshot {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return fakeItemSnapshot{
+		title:    f.title,
+		tooltip:  f.tooltip,
+		disabled: f.disabled,
+		removed:  f.removed,
+		hidden:   f.hidden,
+	}
+}
+
+func (f *fakeItem) liveChildren() []*fakeItem {
+	f.mu.Lock()
+	children := append([]*fakeItem(nil), f.children...)
+	f.mu.Unlock()
+	var out []*fakeItem
+	for _, c := range children {
+		if !c.snapshot().removed {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
@@ -61,7 +126,7 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 		pausedSummary                         string
 	}{
 		{"zh-CN", []string{"打开文件墓碑", "空间体检", "24 小时内下葬 0 项 · 墓地 0 座", "最近下葬的（点一条复活）", "即将下葬的（24 小时内）", "暂停", "打开数据目录", "退出"}, "暂无墓地记录", "24 小时内没有要下葬的", "文件墓碑 FileTomb（已暂停）", "继续", "文件墓碑 FileTomb", "已暂停，不会自动下葬 · 墓地 0 座"},
-		{"zh-TW", []string{"開啟文件墓碑", "空間體檢", "24 小時內下葬 0 項 · 墓地 0 座", "最近下葬的（點一筆復活）", "即將下葬的（24 小時內）", "暫停", "開啟資料夾", "結束"}, "目前沒有墓地記錄", "24 小時內沒有要下葬的項目", "文件墓碑 FileTomb（已暫停）", "繼續", "文件墓碑 FileTomb", "已暫停，不會自動下葬 · 墓地 0 座"},
+		{"zh-TW", []string{"開啟文件墓碑", "空間健檢", "24 小時內下葬 0 項 · 墓地 0 座", "最近下葬的（點一筆復活）", "即將下葬的（24 小時內）", "暫停", "開啟資料夾", "結束"}, "目前沒有墓地記錄", "24 小時內沒有要下葬的項目", "文件墓碑 FileTomb（已暫停）", "繼續", "文件墓碑 FileTomb", "已暫停，不會自動下葬 · 墓地 0 座"},
 		{"ja", []string{"FileTomb を開く", "容量診断", "24 時間以内に埋葬 0 件 · 墓地 0 件", "最近の埋葬（クリックで復活）", "まもなく埋葬（24 時間以内）", "一時停止", "データフォルダーを開く", "終了"}, "墓地に記録はありません", "24 時間以内に埋葬予定の項目はありません", "FileTomb（一時停止中）", "再開", "FileTomb", "一時停止中（自動埋葬オフ） · 墓地 0 件"},
 		{"en", []string{"Open FileTomb", "Space checkup", "Next 24 hours: 0 to bury · 0 in the graveyard", "Recently buried (click one to resurrect)", "Expiring soon (within 24 hours)", "Pause", "Open data directory", "Quit"}, "No graveyard records", "No items expire within 24 hours", "FileTomb (paused)", "Resume", "FileTomb", "Paused, nothing is buried · 0 in the graveyard"},
 	} {
@@ -167,66 +232,63 @@ func TestTrayDecisionsBadgeAndPageDeepLinks(t *testing.T) {
 		}
 	}
 
-	// Wait for initial refresh in m.run via barrier action.
-	initDone := make(chan struct{})
-	m.actions <- func() error { close(initDone); return nil }
-	select {
-	case <-initDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for initial refresh")
+	// inspect runs inside m.run's single-goroutine loop after the previous
+	// refresh has fully completed and before the next refresh begins.
+	inspect := func(fn func()) {
+		t.Helper()
+		doneCh := make(chan struct{})
+		m.actions <- func() error {
+			fn()
+			close(doneCh)
+			return nil
+		}
+		select {
+		case <-doneCh:
+		case <-time.After(2 * time.Second):
+			t.Fatal("timed out waiting for menu loop inspection")
+		}
 	}
-	if m.decisions.(*fakeItem).hidden || !strings.Contains(m.decisions.(*fakeItem).title, "待你决定 (2") || !strings.Contains(m.decisions.(*fakeItem).title, "1 项异常") {
-		t.Fatalf("zh-CN decisions badge = %+v", m.decisions.(*fakeItem))
+
+	var decSnap, radarSnap fakeItemSnapshot
+	inspect(func() {
+		decSnap = m.decisions.(*fakeItem).snapshot()
+		radarSnap = m.radar.(*fakeItem).snapshot()
+	})
+	if decSnap.hidden || !strings.Contains(decSnap.title, "待你决定 (2") || !strings.Contains(decSnap.title, "1 项异常") {
+		t.Fatalf("zh-CN decisions badge = %+v", decSnap)
 	}
 
 	m.decisions.(*fakeItem).clicked <- struct{}{}
 	waitOpen("decisions")
 
-	if m.radar.(*fakeItem).title != "空间体检" || m.radar.(*fakeItem).tooltip == "" {
-		t.Fatalf("zh-CN radar item = %+v", m.radar.(*fakeItem))
+	if radarSnap.title != "空间体检" || radarSnap.tooltip == "" {
+		t.Fatalf("zh-CN radar item = %+v", radarSnap)
 	}
 	m.radar.(*fakeItem).clicked <- struct{}{}
 	waitOpen("radar")
 
-	// Switch to English inside the menu loop and wait until refresh finishes.
-	refreshed := make(chan struct{})
+	// Switch to English inside the menu loop, let its trailing m.refresh(ctx)
+	// finish, then capture a consistent snapshot on the next loop turn.
 	m.actions <- func() error { lang = i18n.English; return nil }
-	m.actions <- func() error { close(refreshed); return nil }
-	select {
-	case <-refreshed:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for menu refresh")
+	var recentChildren []*fakeItem
+	inspect(func() {
+		decSnap = m.decisions.(*fakeItem).snapshot()
+		recentChildren = m.recent.(*fakeItem).liveChildren()
+	})
+	if !strings.Contains(decSnap.title, "Needs attention (2") || !strings.Contains(decSnap.title, "1 recovery") {
+		t.Fatalf("en decisions badge = %+v", decSnap)
 	}
-	if !strings.Contains(m.decisions.(*fakeItem).title, "Needs attention (2") || !strings.Contains(m.decisions.(*fakeItem).title, "1 recovery") {
-		t.Fatalf("en decisions badge = %+v", m.decisions.(*fakeItem))
-	}
-
-	// Pick live (non-removed) submenu items from the latest refresh.
-	liveChildren := func(parent *fakeItem) []*fakeItem {
-		var out []*fakeItem
-		for _, c := range parent.children {
-			if !c.removed {
-				out = append(out, c)
-			}
-		}
-		return out
-	}
-	recentChildren := liveChildren(m.recent.(*fakeItem))
 	if len(recentChildren) == 0 {
 		t.Fatalf("expected graveyard submenu row")
 	}
 	recentChildren[len(recentChildren)-1].clicked <- struct{}{}
 	waitOpen("graveyard")
 
-	// Wait for the post-click m.refresh(ctx) to rebuild upcoming rows before clicking one.
-	rebuilt := make(chan struct{})
-	m.actions <- func() error { close(rebuilt); return nil }
-	select {
-	case <-rebuilt:
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for rebuild")
-	}
-	upcomingChildren := liveChildren(m.upcoming.(*fakeItem))
+	// Wait for the post-click m.refresh(ctx) to rebuild upcoming rows, then inspect.
+	var upcomingChildren []*fakeItem
+	inspect(func() {
+		upcomingChildren = m.upcoming.(*fakeItem).liveChildren()
+	})
 	if len(upcomingChildren) == 0 {
 		t.Fatalf("expected upcoming submenu rows")
 	}

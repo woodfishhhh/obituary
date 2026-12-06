@@ -292,7 +292,8 @@ func isChatDatabaseFile(name string) bool {
 	lower := strings.ToLower(name)
 	for _, suf := range []string{
 		".db", ".db-wal", ".db-shm", ".db-journal",
-		".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm",
+		".sqlite", ".sqlite3", ".sqlite-wal", ".sqlite-shm", ".sqlite-journal",
+		".sqlite3-wal", ".sqlite3-shm", ".sqlite3-journal",
 		".sql", ".ldb", ".sst", ".dat", ".ini", ".cfg", ".key",
 	} {
 		if strings.HasSuffix(lower, suf) {
@@ -304,8 +305,9 @@ func isChatDatabaseFile(name string) bool {
 
 func isBlockedAppSubdir(name string) bool {
 	switch strings.ToLower(name) {
-	case "msg", "micromsg", "db_storage", "database", "databases",
-		"config", "cache", "backup", "all users", "all_users", "applet", "wmpf":
+	case "msg", "micromsg", "db_storage", "nt_db", "tdata", "xwechat_files",
+		"database", "databases", "config", "cache", "backup",
+		"all users", "all_users", "applet", "wmpf":
 		return true
 	default:
 		return false
