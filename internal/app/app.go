@@ -38,6 +38,17 @@ func DefaultProviders() map[string]extres.Provider {
 
 // Open builds the service for the current user's data directory.
 func Open() (*lifecycle.Service, error) {
+	return openService(true)
+}
+
+// OpenReadOnly builds a lightweight service without resolving Windows Known
+// Folders or container providers, suitable for read-only commands (list, stats,
+// graveyard).
+func OpenReadOnly() (*lifecycle.Service, error) {
+	return openService(false)
+}
+
+func openService(withGuard bool) (*lifecycle.Service, error) {
 	home, err := userdirs.Data()
 	if err != nil {
 		return nil, err
@@ -47,16 +58,21 @@ func Open() (*lifecycle.Service, error) {
 		return nil, err
 	}
 	svc := &lifecycle.Service{
-		Docker:    docker.CLI{},
-		Providers: DefaultProviders(),
-		Store:     ledger.Store{Home: home}, Guard: Guard(home), FS: winfs.FS{},
+		Store: ledger.Store{Home: home}, FS: winfs.FS{},
 		Mode: cfg.Graveyard.Mode, Retention: cfg.Graveyard.Retention(), GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
 		WatchStableWindow: cfg.Watch.Stability(), WatchFileProposals: cfg.Watch.FileExpiry == "propose", SessionSummary: cfg.Hooks.SessionSummary,
 		SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,
-		Owner: auto.Owner, OwnerBatch: auto.OwnerBatch, PrepareOwners: auto.PrepareOwners,
+		AfterChange: syncCurrentExplorer,
 	}
-	svc.Recheck = Engine(svc).RecheckRules
-	svc.AfterChange = syncCurrentExplorer
+	if withGuard {
+		svc.Docker = docker.CLI{}
+		svc.Providers = DefaultProviders()
+		svc.Guard = Guard(home)
+		svc.Owner = auto.Owner
+		svc.OwnerBatch = auto.OwnerBatch
+		svc.PrepareOwners = auto.PrepareOwners
+		svc.Recheck = Engine(svc).RecheckRules
+	}
 	return svc, nil
 }
 

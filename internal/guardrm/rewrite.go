@@ -48,6 +48,9 @@ func SuggestWithSummary(command string, context Context) (equivalent, summary, w
 }
 
 func suggest(command string, context Context, summary *string) (string, string) {
+	if !context.WSL && context.Shell != CMD && context.Shell != Uncertain && isPlainSafeNonDeletion(command) {
+		return command, "no supported deletion command"
+	}
 	segments, why := parseSuggestion(command, context)
 	if why != "" {
 		return command, why
@@ -92,6 +95,20 @@ func suggest(command string, context Context, summary *string) (string, string) 
 		executable = "obit"
 	}
 	return applyReplacements(command, changes, executable)
+}
+
+func isPlainSafeNonDeletion(s string) bool {
+	if s == "" || maybeDeletionText(s) {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if c >= 0x80 || c == 0 || c == '|' || c == '&' || c == ';' || c == '<' || c == '>' ||
+			c == '(' || c == ')' || c == '{' || c == '}' || c == '=' || c == '#' || c == ',' || c == '*' || c == '?' || c == '[' {
+			return false
+		}
+	}
+	return true
 }
 
 func replacementSummary(name string) string {

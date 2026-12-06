@@ -18,7 +18,7 @@ func NewCmd() *cobra.Command {
 		Short:   "What FileTomb has done: tracked, buried, space reclaimed, resurrections",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			svc, err := cmdutil.Open()
+			svc, err := cmdutil.OpenReadOnly()
 			if err != nil {
 				return err
 			}

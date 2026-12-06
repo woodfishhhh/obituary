@@ -65,9 +65,21 @@ func newRoot(args []string) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	if len(args) > 0 && args[0] == "hook" {
-		root.AddCommand(hookcmd.NewCmd())
-		return root
+	if len(args) > 0 {
+		switch args[0] {
+		case "hook":
+			root.AddCommand(hookcmd.NewCmd())
+			return root
+		case "list", "ls":
+			root.AddCommand(listcmd.NewCmd())
+			return root
+		case "stats", "eulogy":
+			root.AddCommand(statscmd.NewCmd())
+			return root
+		case "graveyard", "graves":
+			root.AddCommand(graveyardcmd.NewCmd())
+			return root
+		}
 	}
 	root.AddCommand(
 		addcmd.NewCmd(), listcmd.NewCmd(), extendcmd.NewCmd(), cancelcmd.NewCmd(),

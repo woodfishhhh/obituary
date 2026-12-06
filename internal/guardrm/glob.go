@@ -11,7 +11,7 @@ import (
 // The scan only avoids denying a preview/error caused by option-shaped names.
 // Original and suggested commands receive the same shell-expanded argv, so an
 // incomplete scan must keep the denial; only a confirmed dash entry skips it.
-func checkLeadingGlob(cwd string) string {
+func checkLeadingGlobScan(cwd string) string {
 	started := time.Now()
 	f, err := os.Open(cwd)
 	if err != nil {

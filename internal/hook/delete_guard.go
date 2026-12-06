@@ -5,10 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/woodfishhhh/obituary/internal/guardrm"
 )
@@ -159,13 +159,21 @@ func suggestDeletion(ev Event, context guardrm.Context) (equivalent, summary, wh
 
 var resolveDeleteExecutable = deleteGuardExecutable
 
-func deleteGuardExecutable(context guardrm.Context) (string, string) {
+var resolvedSelfExecutable = sync.OnceValues(func() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return "", "hook executable unavailable: " + err.Error()
+		return "", err
 	}
 	if real, err := filepath.EvalSymlinks(self); err == nil {
 		self = real
+	}
+	return self, nil
+})
+
+func deleteGuardExecutable(context guardrm.Context) (string, string) {
+	self, err := resolvedSelfExecutable()
+	if err != nil {
+		return "", "hook executable unavailable: " + err.Error()
 	}
 	return deleteGuardPath(context, self)
 }
@@ -190,7 +198,7 @@ func deleteGuardPath(context guardrm.Context, self string) (string, string) {
 }
 
 func obitOnPATHIsSelf(self string) bool {
-	candidate, err := exec.LookPath("obit")
+	candidate, err := lookupObitOnPATH()
 	if err != nil || !filepath.IsAbs(candidate) {
 		return false
 	}

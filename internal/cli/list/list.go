@@ -68,7 +68,7 @@ func printedByResident(asJSON bool) (bool, error) {
 }
 
 func printLocally(asJSON bool) error {
-	svc, err := cmdutil.Open()
+	svc, err := cmdutil.OpenReadOnly()
 	if err != nil {
 		return err
 	}

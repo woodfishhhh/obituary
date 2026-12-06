@@ -2,9 +2,20 @@ package guardrm
 
 import (
 	"strings"
+	"sync"
 
 	"mvdan.cc/sh/v3/syntax"
 )
+
+var bashParserPool = sync.Pool{
+	New: func() any { return syntax.NewParser(syntax.Variant(syntax.LangBash)) },
+}
+
+func parseBash(s string) (*syntax.File, error) {
+	p := bashParserPool.Get().(*syntax.Parser)
+	defer bashParserPool.Put(p)
+	return p.Parse(strings.NewReader(s), "")
+}
 
 // lexBash uses shfmt's parser (mvdan/sh syntax/example_test.go) for shell
 // structure and byte positions. Only our existing subset is eligible; parsing
@@ -28,7 +39,7 @@ func lexBash(s string) ([][]word, string) {
 		return nil, "nesting is too deep"
 	}
 	// Parsers are reusable but not concurrent; each call owns its parser.
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(s), "")
+	f, err := parseBash(s)
 	if err != nil {
 		return nil, "invalid bash syntax"
 	}

@@ -13,6 +13,9 @@ import (
 // Bash find and xargs actions), or returns "". Unlike Suggest it accepts
 // compound syntax: denying runs nothing. Text and previews do not count.
 func Deletion(command string, shell Shell) string {
+	if !maybeDeletionText(command) {
+		return ""
+	}
 	switch shell {
 	case Bash:
 		return bashDeletion(command)
@@ -22,6 +25,57 @@ func Deletion(command string, shell Shell) string {
 		return cmdLineWSLDeletion(command, 0)
 	}
 	return ""
+}
+
+// maybeDeletionText is a zero-alloc conservative prefilter: any command that
+// contains quoting, escaping, substitutions, line breaks, or any 2-byte seed of
+// a recognized deletion/wrapper token falls through to full parsing.
+func maybeDeletionText(s string) bool {
+	for i := range len(s) {
+		c := s[i]
+		if c == '\'' || c == '"' || c == '`' || c == '\\' || c == '$' || c == '\r' || c == '\n' {
+			return true
+		}
+		if i+1 >= len(s) {
+			continue
+		}
+		a, b := asciiLower(c), asciiLower(s[i+1])
+		if isDeletionSeed(a, b) {
+			return true
+		}
+	}
+	return false
+}
+
+func asciiLower(b byte) byte {
+	if b >= 'A' && b <= 'Z' {
+		return b + ('a' - 'A')
+	}
+	return b
+}
+
+func isDeletionSeed(a, b byte) bool {
+	switch a {
+	case 'r':
+		return b == 'm' || b == 'i' || b == 'd' || b == 'e'
+	case 'd':
+		return b == 'e' || b == 'o'
+	case 'e':
+		return b == 'r'
+	case 'c':
+		return b == 'l' || b == 'm'
+	case 'p':
+		return b == 'r' || b == 'w' || b == 'o'
+	case 'f':
+		return b == 'i'
+	case 'x':
+		return b == 'a'
+	case 'u':
+		return b == 'n'
+	case 'w':
+		return b == 's'
+	}
+	return false
 }
 
 // EmbeddedDeletion reads every backtick span and $(…) in raw text as code,
@@ -125,7 +179,7 @@ func bashDeletionIn(s string) string {
 	}
 	// Parse, not the streaming Stmts: v3.14.1's iterator panics when its
 	// caller stops at an error.
-	f, err := syntax.NewParser(syntax.Variant(syntax.LangBash)).Parse(strings.NewReader(s), "")
+	f, err := parseBash(s)
 	if err != nil {
 		// Bash runs the lines before a syntax error, and the parser may reject
 		// syntax Bash accepts: check every word instead.
