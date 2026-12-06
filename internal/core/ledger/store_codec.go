@@ -1,9 +1,11 @@
 package ledger
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // Keep the wire representation local to the ledger. Manifests and callers
@@ -68,6 +70,7 @@ type ledgerTables struct {
 	operations map[string]*int
 	volumes    map[ledgerVolume]*int
 	origins    map[ledgerOrigin]*int
+	buf        []byte
 }
 
 // MarshalJSON keeps legacy fixtures/exported snapshots readable by their
@@ -93,8 +96,11 @@ func marshalLedger(st State) ([]byte, error) {
 func packLedger(st State) (ledgerState, error) {
 	wire := ledgerState{plainState: (*plainState)(&st),
 		Burials: make([]ledgerBurial, 0, len(st.Burials)), RestoreCleanups: make([]ledgerCleanup, 0, len(st.RestoreCleanups))}
-	tables := ledgerTables{chains: make(map[string]*int), operations: make(map[string]*int),
-		volumes: make(map[ledgerVolume]*int), origins: make(map[ledgerOrigin]*int)}
+	tables := &ledgerTables{
+		chains: make(map[string]*int), operations: make(map[string]*int),
+		volumes: make(map[ledgerVolume]*int), origins: make(map[ledgerOrigin]*int),
+		buf: make([]byte, 0, 512),
+	}
 	for _, b := range st.Burials {
 		row, err := wire.packBurial(b, tables)
 		if err != nil {
@@ -112,20 +118,17 @@ func packLedger(st State) (ledgerState, error) {
 	return wire, nil
 }
 
-func (wire *ledgerState) packBurial(b Burial, tables ledgerTables) (ledgerBurial, error) {
+func (wire *ledgerState) packBurial(b Burial, tables *ledgerTables) (ledgerBurial, error) {
 	row := ledgerBurial{Burial: b}
 	var err error
 	if b.Parents != nil {
-		row.ParentRef, err = internLedgerValue(b.Parents, &wire.ParentChains, tables.chains)
-		if err != nil {
-			return row, err
-		}
+		row.ParentRef = tables.internParents(b.Parents, &wire.ParentChains)
 	}
 	if b.Operation != nil {
 		if wire.Version < 16 {
 			row.Operation, err = json.Marshal(b.Operation)
 		} else {
-			row.OperationRef, err = internLedgerValue(b.Operation, &wire.Operations, tables.operations)
+			row.OperationRef = tables.internOperation(b.Operation, &wire.Operations)
 		}
 	}
 	if err != nil {
@@ -134,7 +137,7 @@ func (wire *ledgerState) packBurial(b Burial, tables ledgerTables) (ledgerBurial
 	return wire.packBurialMetadata(row, tables)
 }
 
-func (wire *ledgerState) packBurialMetadata(row ledgerBurial, tables ledgerTables) (ledgerBurial, error) {
+func (wire *ledgerState) packBurialMetadata(row ledgerBurial, tables *ledgerTables) (ledgerBurial, error) {
 	var err error
 	row.Identity, err = wire.packIdentity(row.Burial.Identity, tables.volumes)
 	if err != nil {
@@ -184,20 +187,50 @@ func internLedgerFields[T comparable](value T, values *[]*T, refs map[T]*int) *i
 	return &ref
 }
 
-// Full JSON values preserve every field and path spelling. No filesystem
-// normalization or hash collision can merge distinct recovery evidence.
-func internLedgerValue[T any](value T, values *[]T, refs map[string]*int) (*int, error) {
-	key, err := json.Marshal(value)
-	if err != nil {
-		return nil, err
+func appendLenStr(dst []byte, s string) []byte {
+	dst = binary.AppendUvarint(dst, uint64(len(s)))
+	return append(dst, s...)
+}
+
+// Length-prefixed binary encoding is injective across all fields and spellings,
+// avoiding reflection/json.Marshal per burial while preventing any fold or collision.
+func (t *ledgerTables) internParents(parents []BurialParent, values *[][]BurialParent) *int {
+	b := binary.AppendUvarint(t.buf[:0], uint64(len(parents)))
+	for _, p := range parents {
+		b = appendLenStr(b, p.Path)
+		b = appendLenStr(b, p.Identity.Volume)
+		b = binary.LittleEndian.AppendUint64(b, p.Identity.Serial)
+		b = appendLenStr(b, p.Identity.FileID)
+		if p.Reparse {
+			b = append(b, 1)
+		} else {
+			b = append(b, 0)
+		}
 	}
-	if ref, found := refs[string(key)]; found {
-		return ref, nil
+	t.buf = b
+	if ref, found := t.chains[string(b)]; found {
+		return ref
 	}
 	ref := len(*values)
-	refs[string(key)] = &ref
-	*values = append(*values, value)
-	return &ref, nil
+	t.chains[string(b)] = &ref
+	*values = append(*values, parents)
+	return &ref
+}
+
+func (t *ledgerTables) internOperation(op *BurialOperation, values *[]*BurialOperation) *int {
+	b := appendLenStr(t.buf[:0], op.ID)
+	b = op.StartedAt.AppendFormat(b, time.RFC3339Nano)
+	b = append(b, 0)
+	b = appendLenStr(b, op.Session)
+	b = appendLenStr(b, op.Project)
+	t.buf = b
+	if ref, found := t.operations[string(b)]; found {
+		return ref
+	}
+	ref := len(*values)
+	t.operations[string(b)] = &ref
+	*values = append(*values, op)
+	return &ref
 }
 
 func (st *State) UnmarshalJSON(data []byte) error {

@@ -4,9 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -23,32 +23,109 @@ type graveyardIndex struct {
 	ReservedAudit int      `json:"reservedAudit"`
 }
 
-func graveyardKey(kind, value string) uint64 {
-	digest := sha256.Sum256([]byte(kind + ":" + value))
+func hashKeyBytes(data []byte) uint64 {
+	digest := sha256.Sum256(data)
 	return binary.LittleEndian.Uint64(digest[:8])
 }
 
+func graveyardKey(kind, value string) uint64 {
+	var stack [256]byte
+	if len(kind)+1+len(value) <= len(stack) {
+		n := copy(stack[:], kind)
+		stack[n] = ':'
+		n += 1 + copy(stack[n+1:], value)
+		return hashKeyBytes(stack[:n])
+	}
+	h := sha256.New()
+	_, _ = h.Write([]byte(kind))
+	_, _ = h.Write([]byte{':'})
+	_, _ = h.Write([]byte(value))
+	var sum [sha256.Size]byte
+	h.Sum(sum[:0])
+	return binary.LittleEndian.Uint64(sum[:8])
+}
+
+func graveyardIDKey(id int64) uint64 {
+	var buf [32]byte
+	b := append(buf[:0], "id:"...)
+	b = strconv.AppendInt(b, id, 10)
+	return hashKeyBytes(b)
+}
+
 func graveyardPathKey(path string) uint64 {
+	cleaned := filepath.Clean(path)
+	if isASCII(cleaned) {
+		var stack [512]byte
+		if 5+len(cleaned) <= len(stack) {
+			b := append(stack[:0], "path:"...)
+			for i := range len(cleaned) {
+				c := cleaned[i]
+				if c >= 'a' && c <= 'z' {
+					c -= 'a' - 'A'
+				}
+				b = append(b, c)
+			}
+			return hashKeyBytes(b)
+		}
+	}
 	// samePath uses Unicode simple folding for conservative protection. Use
 	// the least rune in each fold cycle so every equivalent spelling hits.
-	path = strings.Map(func(r rune) rune {
+	folded := strings.Map(func(r rune) rune {
 		lowest := r
 		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
 			lowest = min(lowest, next)
 		}
 		return lowest
-	}, filepath.Clean(path))
-	return graveyardKey("path", path)
+	}, cleaned)
+	return graveyardKey("path", folded)
+}
+
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+func appendJSONSafeASCII(dst []byte, s string) ([]byte, bool) {
+	dst = append(dst, '"')
+	for i := range len(s) {
+		c := s[i]
+		if c < 0x20 || c >= 0x80 || c == '"' || c == '<' || c == '>' || c == '&' {
+			return nil, false
+		}
+		if c == '\\' {
+			dst = append(dst, '\\', '\\')
+		} else {
+			dst = append(dst, c)
+		}
+	}
+	return append(dst, '"'), true
 }
 
 func graveyardIdentityKey(id Identity) uint64 {
-	data, _ := json.Marshal(id.Normalized())
+	id = id.Normalized()
+	var stack [256]byte
+	b := append(stack[:0], `identity:{"volume":`...)
+	var ok bool
+	if b, ok = appendJSONSafeASCII(b, id.Volume); ok {
+		b = append(b, `,"serial":`...)
+		b = strconv.AppendUint(b, id.Serial, 10)
+		b = append(b, `,"fileId":`...)
+		if b, ok = appendJSONSafeASCII(b, id.FileID); ok {
+			b = append(b, '}')
+			return hashKeyBytes(b)
+		}
+	}
+	data, _ := json.Marshal(id)
 	return graveyardKey("identity", string(data))
 }
 
 func (idx *graveyardIndex) addID(id int64) {
 	idx.MaxID = max(idx.MaxID, id)
-	idx.Keys = append(idx.Keys, graveyardKey("id", fmt.Sprint(id)))
+	idx.Keys = append(idx.Keys, graveyardIDKey(id))
 }
 
 func (idx *graveyardIndex) add(b Burial) {
@@ -67,6 +144,9 @@ func (idx *graveyardIndex) add(b Burial) {
 
 func buildGraveyardIndex(st State) *graveyardIndex {
 	idx := &graveyardIndex{}
+	if capKeys := (len(st.Burials) + len(st.RestoreCleanups)) * 3; capKeys > 0 {
+		idx.Keys = make([]uint64, 0, capKeys)
+	}
 
 	for _, b := range st.Burials {
 		idx.add(b)
@@ -112,7 +192,7 @@ func (s Store) loadGraveyardForReference(st *State, ref string) error {
 		if err != nil {
 			return err
 		}
-		if _, hit := slices.BinarySearch(st.GraveyardIndex.Keys, graveyardKey("id", fmt.Sprint(id))); !hit {
+		if _, hit := slices.BinarySearch(st.GraveyardIndex.Keys, graveyardIDKey(id)); !hit {
 			return nil
 		}
 	} else if !GraveyardMayMatch(st, ref, nil) {

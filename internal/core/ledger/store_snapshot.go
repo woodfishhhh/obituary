@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"os"
 	"path/filepath"
 	"reflect"
+	"time"
 )
 
 // GraveyardReference binds one immutable snapshot to the hot ledger commit.
@@ -117,7 +120,7 @@ func (s Store) loadGraveyard(st *State) error {
 	if !reflect.DeepEqual(next.GraveyardIndex, buildGraveyardIndex(next)) {
 		return errors.New("graveyard safety index does not match committed snapshot")
 	}
-	next.graveyardOriginal = sha256.Sum256(data)
+	next.graveyardOriginal, err = graveyardFingerprint(next)
 	if normalizeSnapshotIdentities(&next) || st.Version < stateVersion {
 		next.graveyardOriginal, err = graveyardFingerprint(next)
 	}
@@ -238,10 +241,177 @@ func graveyardChanged(st State) (bool, error) {
 }
 
 func graveyardFingerprint(st State) ([32]byte, error) {
-	generation := ""
-	if st.Graveyard != nil {
-		generation = st.Graveyard.Generation
+	cw := coldHasher{h: sha256.New()}
+	cw.str(st.DataID)
+	cw.u64(uint64(len(st.Burials)))
+	for i := range st.Burials {
+		cw.burial(&st.Burials[i])
 	}
-	data, err := marshalGraveyard(st, generation)
-	return sha256.Sum256(append(data, '\n')), err
+	cw.u64(uint64(len(st.RestoreCleanups)))
+	for i := range st.RestoreCleanups {
+		cw.cleanup(&st.RestoreCleanups[i])
+	}
+	cw.flush()
+	var sum [32]byte
+	cw.h.Sum(sum[:0])
+	return sum, nil
+}
+
+type coldHasher struct {
+	h   hash.Hash
+	buf [4096]byte
+	n   int
+}
+
+func (c *coldHasher) flush() {
+	if c.n > 0 {
+		_, _ = c.h.Write(c.buf[:c.n])
+		c.n = 0
+	}
+}
+
+func (c *coldHasher) reserve(need int) {
+	if c.n+need > len(c.buf) {
+		c.flush()
+	}
+}
+
+func (c *coldHasher) u64(v uint64) {
+	c.reserve(8)
+	binary.LittleEndian.PutUint64(c.buf[c.n:c.n+8], v)
+	c.n += 8
+}
+
+func (c *coldHasher) bool(v bool) {
+	c.reserve(1)
+	if v {
+		c.buf[c.n] = 1
+	} else {
+		c.buf[c.n] = 0
+	}
+	c.n++
+}
+
+func (c *coldHasher) str(s string) {
+	c.u64(uint64(len(s)))
+	for len(s) > 0 {
+		if c.n == len(c.buf) {
+			c.flush()
+		}
+		copied := copy(c.buf[c.n:], s)
+		c.n += copied
+		s = s[copied:]
+	}
+}
+
+func (c *coldHasher) ts(t time.Time) {
+	c.reserve(64)
+	start := c.n + 8
+	end := len(t.AppendFormat(c.buf[start:start], time.RFC3339Nano))
+	binary.LittleEndian.PutUint64(c.buf[c.n:start], uint64(end))
+	c.n = start + end
+}
+
+func (c *coldHasher) identity(id *Identity) {
+	c.bool(id != nil)
+	if id != nil {
+		c.str(id.Volume)
+		c.u64(id.Serial)
+		c.str(id.FileID)
+	}
+}
+
+func (c *coldHasher) jsonVal(present bool, v any) {
+	c.bool(present)
+	if present {
+		data, _ := json.Marshal(v)
+		c.u64(uint64(len(data)))
+		c.flush()
+		_, _ = c.h.Write(data)
+	}
+}
+
+func (c *coldHasher) burial(b *Burial) {
+	c.str(b.Kind)
+	c.jsonVal(b.Container != nil, b.Container)
+	c.jsonVal(b.Volume != nil, b.Volume)
+	c.jsonVal(b.External != nil, b.External)
+	c.str(b.VolumeArchiveDigest)
+	c.str(b.VolumeHolderID)
+	c.ts(b.VolumeEventStarted)
+	c.u64(uint64(b.ID))
+	c.str(b.Path)
+	c.str(b.Grave)
+	c.identity(b.GraveID)
+	c.burialParents(b.Parents)
+	c.bool(b.LongNames)
+	c.bool(b.IsDir)
+	c.identity(b.Identity)
+	c.u64(uint64(b.Size))
+	c.ts(b.BuriedAt)
+	c.ts(b.PurgeAt)
+	c.str(b.Reason)
+	c.str(b.Note)
+	c.str(b.Source)
+	c.str(b.Project)
+	c.str(b.Session)
+	c.u64(uint64(b.WatchID))
+	c.burialTail(b)
+}
+
+func (c *coldHasher) burialParents(parents []BurialParent) {
+	c.bool(parents != nil)
+	c.u64(uint64(len(parents)))
+	for i := range parents {
+		p := &parents[i]
+		c.str(p.Path)
+		c.str(p.Identity.Volume)
+		c.u64(p.Identity.Serial)
+		c.str(p.Identity.FileID)
+		c.bool(p.Reparse)
+	}
+}
+
+func (c *coldHasher) burialTail(b *Burial) {
+	c.bool(b.Operation != nil)
+	if b.Operation != nil {
+		c.str(b.Operation.ID)
+		c.ts(b.Operation.StartedAt)
+		c.str(b.Operation.Session)
+		c.str(b.Operation.Project)
+	}
+	c.u64(uint64(len(b.Contains)))
+	for _, id := range b.Contains {
+		c.u64(uint64(id))
+	}
+	c.u64(uint64(len(b.Children)))
+	for i := range b.Children {
+		c.u64(uint64(b.Children[i].WatchID))
+		c.u64(uint64(b.Children[i].ID))
+		c.identity(b.Children[i].Identity)
+	}
+	c.u64(uint64(b.PurgeAttempts))
+	c.ts(b.NextPurgeAttempt)
+	c.str(b.LastPurgeError)
+	c.bool(b.PurgeIntent != nil)
+	if b.PurgeIntent != nil {
+		c.str(b.PurgeIntent.Stage)
+		c.ts(b.PurgeIntent.VerifiedAt)
+		c.str(b.PurgeIntent.Basis)
+	}
+	c.str(b.IdentityMismatch)
+}
+
+func (c *coldHasher) cleanup(rc *RestoreCleanup) {
+	c.str(rc.Kind)
+	c.burial(&rc.Burial)
+	c.str(rc.Path)
+	c.bool(rc.Restore != nil)
+	if rc.Restore != nil {
+		c.str(rc.Restore.Parent.Volume)
+		c.u64(rc.Restore.Parent.Serial)
+		c.str(rc.Restore.Parent.FileID)
+		c.str(rc.Restore.Name)
+	}
+	c.ts(rc.CommittedAt)
 }

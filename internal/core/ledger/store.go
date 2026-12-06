@@ -132,7 +132,7 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 		if err != nil {
 			return err
 		}
-		before, err := marshalLedger(state)
+		before, err := marshalHot(state)
 		if err != nil {
 			return err
 		}
@@ -147,12 +147,14 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 		state.Graveyard, state.PreviousGraveyard = originalRef, originalPrevious
 		state.graveyardOriginal = originalDigest
 		state.GraveyardGCCursor = originalCursor
-		after, err := marshalLedger(state)
+		coldChanged, err := graveyardChanged(state)
 		if err != nil {
 			return err
 		}
-		if !confirm && state.Version == stateVersion && len(events) == 0 && bytes.Equal(before, after) {
-			if _, err := os.Stat(s.statePath()); err == nil {
+		if !confirm && state.Version == stateVersion && len(events) == 0 && !coldChanged {
+			if unchanged, err := s.hotUnchanged(before, state); err != nil {
+				return err
+			} else if unchanged {
 				return nil
 			}
 		}
@@ -164,11 +166,20 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 				return err
 			}
 		}
-		if err := s.save(state); err != nil {
+		if err := s.saveWithCold(state, coldChanged); err != nil {
 			return err
 		}
 		return s.RecordCommitted(events...)
 	})
+}
+
+func (s Store) hotUnchanged(before []byte, state State) (bool, error) {
+	after, err := marshalHot(state)
+	if err != nil || !bytes.Equal(before, after) {
+		return false, err
+	}
+	_, err = os.Stat(s.statePath())
+	return err == nil, nil
 }
 
 // ModTime reports when the state file last changed (zero if it does not exist).
@@ -372,6 +383,14 @@ func mergeDuplicateItem(keep, other Item) (Item, Event) {
 }
 
 func (s Store) save(state State) error {
+	changed, err := graveyardChanged(state)
+	if err != nil {
+		return err
+	}
+	return s.saveWithCold(state, changed)
+}
+
+func (s Store) saveWithCold(state State, changed bool) error {
 	migrating := state.Version < stateVersion
 	if err := s.prepareLedgerMigration(&state); err != nil {
 		return err
@@ -389,18 +408,29 @@ func (s Store) save(state State) error {
 	}
 	state.Version = stateVersion
 	sort.Slice(state.Items, func(i, j int) bool { return state.Items[i].ExpiresAt.Before(state.Items[j].ExpiresAt) })
-	changed, err := graveyardChanged(state)
-	if err != nil {
-		return err
-	}
 	if changed || migrating {
 		if err := s.writeGraveyard(&state, migrating); err != nil {
 			return err
 		}
-	} else {
+	} else if state.GraveyardIndex == nil {
 		state.GraveyardIndex = buildGraveyardIndex(state)
+	} else {
+		idx := *state.GraveyardIndex
+		idx.ReservedAudit = countReservedAudit(&state)
+		state.GraveyardIndex = &idx
 	}
 	return s.saveHot(state, changed || migrating)
+}
+
+func countReservedAudit(st *State) int {
+	reserved := 0
+	for i := range st.Burials {
+		b := &st.Burials[i]
+		if b.PurgeIntent != nil && FindContainerIntent(st, b.ID) == nil && FindExternalIntent(st, b.ID) == nil {
+			reserved++
+		}
+	}
+	return reserved
 }
 
 func (s Store) saveHot(state State, graveyardChanged bool) error {

@@ -1,9 +1,7 @@
 package ledger
 
 import (
-	"crypto/sha256"
 	"encoding/json"
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -23,16 +21,39 @@ func ownedGraveyardSnapshot(root *os.Root, name, dataID string) bool {
 	if err != nil {
 		return false
 	}
-	var snap graveyardSnapshot
+	var snap graveyardSummarySnapshot
 	if json.Unmarshal(data, &snap) != nil || snap.Owner != graveyardSnapshotOwner || snap.Version != stateVersion || snap.DataID != dataID {
 		return false
 	}
-	ref := &GraveyardReference{snap.Generation, "graveyard." + snap.Generation + ".json", fmt.Sprintf("%x", sha256.Sum256(data))}
-	if !validGraveyardReference(ref) || name != ref.File && name != ref.File+".tmp" {
+	if !validGraveyardGeneration(snap.Generation) {
 		return false
 	}
-	_, err = snap.state()
-	return err == nil
+	file := "graveyard." + snap.Generation + ".json"
+	if name != file && name != file+".tmp" {
+		return false
+	}
+	return validateSummaryRefs(snap) == nil && validateSummaryVolumes(snap)
+}
+
+func validateSummaryVolumes(snap graveyardSummarySnapshot) bool {
+	validID := func(id *ledgerIdentity) bool {
+		if id == nil {
+			return true
+		}
+		return len(id.Volume) == 0 && len(id.Serial) == 0 && id.VolumeRef != nil &&
+			*id.VolumeRef >= 0 && *id.VolumeRef < len(snap.Volumes) && snap.Volumes[*id.VolumeRef] != nil
+	}
+	for _, b := range snap.Burials {
+		if !validID(b.Identity) || !validID(b.GraveID) {
+			return false
+		}
+	}
+	for _, c := range snap.RestoreCleanups {
+		if !validID(c.Burial.Identity) || !validID(c.Burial.GraveID) {
+			return false
+		}
+	}
+	return true
 }
 
 var removeGraveyardSnapshot = (*os.Root).Remove
