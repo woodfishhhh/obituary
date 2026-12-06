@@ -168,7 +168,7 @@ func (FS) AtExpectedPath(path string, want corefs.Identity) bool {
 	}
 	var info fileStatBasicInformation
 	r, _, _ := p.Call(uintptr(unsafe.Pointer(name)), 3, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
-	if r == 0 || info.DeviceType != 7 || info.DeviceCharacteristics&0x10 != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || info.FileID128 == ([16]byte{}) {
+	if r == 0 || info.DeviceType != 7 || info.DeviceCharacteristics&0x10 != 0 || info.FileID128 == ([16]byte{}) || info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 		return false
 	}
 	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 && info.NumberOfLinks > 1 {
