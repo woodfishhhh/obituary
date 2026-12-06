@@ -2,12 +2,37 @@ package integrate
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/woodfishhhh/obituary/internal/hook"
 )
+
+func agentRootDir(s Scope, name, projectLeaf string, global func() (string, error)) (string, error) {
+	if s.Global {
+		return global()
+	}
+	if !filepath.IsAbs(s.Project) {
+		return "", fmt.Errorf("%s requires an absolute project directory", name)
+	}
+	return filepath.Join(s.Project, projectLeaf), nil
+}
+
+func planMigratedAgentSkill(s Scope, legacyDir func(Scope) (string, error), globalShared func() (string, error), id, owner string, uninstall bool) ([]Change, error) {
+	dir, err := legacyDir(s)
+	if err != nil {
+		return nil, err
+	}
+	root := filepath.Join(s.Project, ".agents", "skills")
+	if s.Global {
+		if root, err = globalShared(); err != nil {
+			return nil, err
+		}
+	}
+	return planMigratedSharedSkill(s, root, filepath.Join(dir, "skills"), id, owner, uninstall)
+}
 
 // Commands are prepared by the CLI from the installed executable. Plan functions
 // select the form their host executes. POSIX can be empty when WSL is unavailable.

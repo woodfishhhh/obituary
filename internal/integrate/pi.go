@@ -65,6 +65,18 @@ func PlanPiSkill(s Scope, uninstall bool) ([]Change, error) {
 	return PlanSharedSkill(s, "pi", uninstall)
 }
 
+func PlanOMP(s Scope, commands Commands, uninstall bool) ([]Change, error) {
+	return planPiHost(s, commands, "omp", uninstall)
+}
+
+func PlanOMPMCP(s Scope, executable string, uninstall bool) ([]Change, error) {
+	return planPiMCP(s, executable, "omp", uninstall)
+}
+
+func PlanOMPSkill(s Scope, uninstall bool) ([]Change, error) {
+	return PlanSharedSkill(s, "omp", uninstall)
+}
+
 func init() {
 	host, _ := hook.Lookup("pi")
 	caps := host.Capabilities
@@ -77,4 +89,16 @@ func init() {
 	caps.Context.Detail = "Passive tool_result content and session_start sendMessage"
 	caps.MCP = hook.Support{Level: hook.Supported, Detail: "Native user/project mcp.json with shared Pi/OMP ownership"}
 	RegisterAgent(Agent{Name: "pi", Method: Plugin, Capabilities: caps, Plan: PlanPi, PlanMCP: PlanPiMCP, PlanSkill: PlanPiSkill})
+
+	ompHost, _ := hook.Lookup("omp")
+	ompCaps := ompHost.Capabilities
+	ompCaps.Skill = hook.Support{Level: hook.Limited, Detail: "Shared .agents/skills; user discovery requires the agents provider enabled"}
+	ompCaps.DeleteGuard.Detail = "tool_call block/reason; requires OBIT_OMP_LOCAL=1 and OBIT_OMP_SHELL=bash or powershell after verifying the backend"
+	ompCaps.WriteObservation.Detail = "Successful local write/edit tool_result; requires OBIT_OMP_LOCAL=1; passive additionalContext; apply_patch is skipped"
+	ompCaps.SessionStart.Detail = "session_start uses stable sessionManager id and passive sendMessage; local backend attestation required"
+	ompCaps.Stop.Detail = "agent_end and main-session session_stop map to silent Stop"
+	ompCaps.SessionEnd.Detail = "session_shutdown maps to silent SessionEnd with a 1.2-second subprocess budget"
+	ompCaps.Context.Detail = "tool_result.additionalContext and session_start sendMessage with triggerTurn:false"
+	ompCaps.MCP = hook.Support{Level: hook.Supported, Detail: "Native user/project mcp.json; default profile with shared Pi/OMP ownership"}
+	RegisterAgent(Agent{Name: "omp", Method: Plugin, Capabilities: ompCaps, Plan: PlanOMP, PlanMCP: PlanOMPMCP, PlanSkill: PlanOMPSkill})
 }

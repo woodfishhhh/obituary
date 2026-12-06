@@ -37,6 +37,22 @@ func PlanProposalModeConfig(path, mode string) (Change, error) {
 	return planConfigValue(path, "proposals", "mode", strconv.Quote(mode))
 }
 
+func PlanTrayConfig(path string, enabled bool) (Change, error) {
+	return planConfigValue(path, "ui", "tray", strconv.FormatBool(enabled))
+}
+
+func PlanTaskbarConfig(path string, enabled bool) (Change, error) {
+	return planConfigValue(path, "ui", "taskbar", strconv.FormatBool(enabled))
+}
+
+func PlanUpdateCheckConfig(path string, enabled bool) (Change, error) {
+	return planConfigValue(path, "update", "check", strconv.FormatBool(enabled))
+}
+
+func PlanTelemetryConfig(path string, enabled bool) (Change, error) {
+	return planConfigValue(path, "telemetry", "enabled", strconv.FormatBool(enabled))
+}
+
 // planConfigValue edits one key of the global config and checks that the file
 // still parses before and after the edit.
 func planConfigValue(path, table, key, literal string) (Change, error) {

@@ -1,7 +1,6 @@
 package integrate
 
 import (
-	"fmt"
 	"path/filepath"
 
 	"github.com/woodfishhhh/obituary/internal/hook"
@@ -9,13 +8,7 @@ import (
 )
 
 func geminiDirectory(s Scope) (string, error) {
-	if s.Global {
-		return userdirs.GeminiDir()
-	}
-	if !filepath.IsAbs(s.Project) {
-		return "", fmt.Errorf("gemini requires an absolute project directory")
-	}
-	return filepath.Join(s.Project, ".gemini"), nil
+	return agentRootDir(s, "gemini", ".gemini", userdirs.GeminiDir)
 }
 
 // google-gemini/gemini-cli settings.ts parses comments, and hookRunner.ts uses
@@ -46,18 +39,7 @@ func PlanGeminiMCP(s Scope, executable string, uninstall bool) ([]Change, error)
 }
 
 func PlanGeminiSkill(s Scope, uninstall bool) ([]Change, error) {
-	dir, err := geminiDirectory(s)
-	if err != nil {
-		return nil, err
-	}
-	root := filepath.Join(s.Project, ".agents", "skills")
-	if s.Global {
-		root, err = userdirs.GeminiSkillsDir()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return planMigratedSharedSkill(s, root, filepath.Join(dir, "skills"), "gemini-obituary-skill", "gemini", uninstall)
+	return planMigratedAgentSkill(s, geminiDirectory, userdirs.GeminiSkillsDir, "gemini-obituary-skill", "gemini", uninstall)
 }
 
 func init() {

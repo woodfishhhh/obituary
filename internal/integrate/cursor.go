@@ -2,7 +2,6 @@ package integrate
 
 import (
 	"encoding/json"
-	"fmt"
 	"path/filepath"
 
 	"github.com/woodfishhhh/obituary/internal/hook"
@@ -12,13 +11,7 @@ import (
 // Cursor's documented hooks/MCP/skills locations; see cursor.com/docs/{hooks,
 // rules,mcp,skills}.
 func cursorDirectory(s Scope) (string, error) {
-	if s.Global {
-		return userdirs.CursorDir()
-	}
-	if !filepath.IsAbs(s.Project) {
-		return "", fmt.Errorf("cursor requires an absolute project directory")
-	}
-	return filepath.Join(s.Project, ".cursor"), nil
+	return agentRootDir(s, "cursor", ".cursor", userdirs.CursorDir)
 }
 
 var cursorAdapter = hookAdapter{
@@ -61,18 +54,7 @@ func PlanCursorMCP(s Scope, executable string, uninstall bool) ([]Change, error)
 }
 
 func PlanCursorSkill(s Scope, uninstall bool) ([]Change, error) {
-	dir, err := cursorDirectory(s)
-	if err != nil {
-		return nil, err
-	}
-	root := filepath.Join(s.Project, ".agents", "skills")
-	if s.Global {
-		root, err = userdirs.AgentSkillsDir()
-		if err != nil {
-			return nil, err
-		}
-	}
-	return planMigratedSharedSkill(s, root, filepath.Join(dir, "skills"), "cursor-obituary-skill", "cursor", uninstall)
+	return planMigratedAgentSkill(s, cursorDirectory, userdirs.AgentSkillsDir, "cursor-obituary-skill", "cursor", uninstall)
 }
 func init() {
 	host, _ := hook.Lookup("cursor")
