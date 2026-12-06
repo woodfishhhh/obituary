@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { onboardingApi, useApi } from "./api";
 import { DropIngestProvider, ReopenOnboardingProvider } from "./components/DropIngestModal";
 import OnboardingWizard from "./components/OnboardingWizard";
+import { SpaceRadarProvider } from "./components/SpaceRadarContext";
+import { resolveNavigationTarget } from "./components/space_radar_state";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang, toTag } from "./i18n";
 import type { PageId } from "./shell";
@@ -22,16 +24,19 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const navRef = useRef(nav);
   navRef.current = nav;
   const [chosen, setPage] = useState<PageId | null>(null);
+  const [radarOpen, setRadarOpen] = useState(false);
+  const openRadar = useCallback(() => {
+    if (api.ScanSpaceRadar) setRadarOpen(true);
+  }, [api]);
   useEffect(() => {
     let active = true;
     const applyPage = (raw: unknown) => {
-      if (!active || typeof raw !== "string") return;
-      const currentNav = navRef.current;
-      const target = raw as PageId;
-      if (currentNav.includes(target)) {
-        setPage(target);
-      } else if ((target === "upcoming" || target === "graveyard") && currentNav.includes("horizon")) {
-        setPage("horizon");
+      if (!active) return;
+      const action = resolveNavigationTarget(raw, navRef.current);
+      if (action.kind === "page") {
+        setPage(action.page as PageId);
+      } else if (action.kind === "radar" && api.ScanSpaceRadar) {
+        setRadarOpen(true);
       }
     };
     api.InitialPage?.().then(applyPage, () => {});
@@ -73,11 +78,19 @@ export default function App({ variant, page: forced, style }: { variant: Variant
               {/* Keyed by language: the shell's memoised labels are rebuilt on a switch. */}
               <NavProvider value={setPage}>
                 <ReopenOnboardingProvider value={reopenOnboarding}>
-                  <DropIngestProvider container={frame} blocked={onboardingOpen}>
-                    <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
-                      <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
-                    </PageBoundary>
-                    <OnboardingWizard key={onbKey} container={frame} onDone={bump} onOpenChange={setOnboardingOpen} />
+                  <DropIngestProvider container={frame} blocked={onboardingOpen || radarOpen}>
+                    <SpaceRadarProvider open={radarOpen} onOpenChange={setRadarOpen}>
+                      <PageBoundary key={`${variant.id}:${page}:${language}`} onHome={() => setPage(nav[0])}>
+                        <Shell key={language} page={page} nav={nav} setPage={setPage} summary={s} refresh={bump} />
+                      </PageBoundary>
+                      <OnboardingWizard
+                        key={onbKey}
+                        container={frame}
+                        onDone={bump}
+                        onOpenRadar={api.ScanSpaceRadar ? openRadar : undefined}
+                        onOpenChange={setOnboardingOpen}
+                      />
+                    </SpaceRadarProvider>
                   </DropIngestProvider>
                 </ReopenOnboardingProvider>
               </NavProvider>

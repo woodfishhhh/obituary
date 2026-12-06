@@ -24,6 +24,8 @@ var english = map[Key]string{
 	ShortcutPreserved:    "Shortcut belongs to another installer or was edited; preserved",
 	AppName:              "FileTomb",
 	OpenGUI:              "Open FileTomb",
+	SpaceRadar:           "Space checkup",
+	SpaceRadarHint:       "Open Space Radar for a read-only checkup of stale installers, extracted archives, and large files",
 	UpdateAvailable:      "New version available: %s",
 	MissingGUI:           "No usable obit-gui.exe; place it beside obitd.exe: %s. Run obit doctor to check.",
 	Recent:               "Recently buried (click one to resurrect)",

@@ -59,6 +59,31 @@ func TestActivateOpensGUI(t *testing.T) {
 	}
 }
 
+func TestRadarMenuOpensRadarPage(t *testing.T) {
+	home := t.TempDir()
+	items := &fakeLinuxItem{}
+	r := &app.Resident{Service: &lifecycle.Service{Store: ledger.Store{Home: home}}}
+	opened := make(chan []string, 1)
+	gui := guiAction{enabled: true, path: "fixture-gui", start: func(path string, args ...string) error {
+		opened <- append([]string{path}, args...)
+		return nil
+	}}
+	m := makeMenu(r, gui, menuUI{addItem: items.AddSubMenuItem, addSeparator: func() {}, tooltip: func(string) {}, notify: func(string, string) error { return nil }}, func() i18n.Language { return i18n.English })
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { defer close(done); m.run(ctx, make(chan struct{}), log.New(io.Discard, "", 0)) }()
+	defer func() { cancel(); <-done }()
+	m.radar.(*fakeLinuxItem).clicked <- struct{}{}
+	select {
+	case call := <-opened:
+		if len(call) != 3 || call[0] != "fixture-gui" || call[1] != "--page" || call[2] != "radar" {
+			t.Fatalf("radar click launched %v, want --page radar", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("radar menu click did not open GUI with --page radar")
+	}
+}
+
 func TestActivateMissingGUINotifies(t *testing.T) {
 	root := t.TempDir()
 	items, told := &fakeLinuxItem{}, make(chan string, 1)

@@ -24,6 +24,8 @@ var japanese = map[Key]string{
 	ShortcutPreserved:    "ショートカットは他のインストーラー由来または編集済みのため保持しました",
 	AppName:              "FileTomb",
 	OpenGUI:              "FileTomb を開く",
+	SpaceRadar:           "容量診断",
+	SpaceRadarHint:       "スペース診断を開き、古いインストーラーや展開済みアーカイブ、大容量ファイルを読み取り専用で確認",
 	UpdateAvailable:      "新しいバージョン %s があります",
 	MissingGUI:           "利用可能な obit-gui.exe がありません。obitd.exe と同じフォルダーに配置してください：%s。obit doctor で確認できます。",
 	Recent:               "最近の埋葬（クリックで復活）",

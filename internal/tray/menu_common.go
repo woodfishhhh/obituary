@@ -9,6 +9,15 @@ import (
 	"github.com/woodfishhhh/obituary/internal/i18n"
 )
 
+func (m *menu) localizeRadar() {
+	m.radar.SetTitle(m.language.Text(i18n.SpaceRadar))
+	if m.openGUI.enabled {
+		m.radar.SetTooltip(m.language.Text(i18n.SpaceRadarHint))
+		return
+	}
+	m.radar.SetTooltip(m.openGUI.tooltip)
+}
+
 func (m *menu) refreshDecisions() {
 	decisions, diagnostics, err := m.resident.AttentionCounts()
 	if err != nil || decisions+diagnostics == 0 {

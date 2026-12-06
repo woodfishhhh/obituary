@@ -29,6 +29,8 @@
   "cli.reported": "一個或多個項目失敗",
   "tray.app_name": "文件墓碑 FileTomb",
   "tray.open_gui": "開啟文件墓碑",
+  "tray.space_radar": "空間體檢",
+  "tray.space_radar_hint": "開啟空間雷達，唯讀檢查可清理大型檔案與已解壓原始壓縮檔",
   "tray.update_available": "發現新版本 %s",
   "tray.missing_gui": "缺少可用的 obit-gui.exe；請放在 obitd.exe 同資料夾：%s。執行 obit doctor 檢查。",
   "tray.recent": "最近下葬的（點一筆復活）",

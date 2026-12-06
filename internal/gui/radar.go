@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 	"github.com/woodfishhhh/obituary/internal/scanner"
+	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
 
 // SpaceRadarOptions controls the read-only space radar scan exposed to the GUI.
@@ -44,10 +45,14 @@ func (a *API) scanSpaceRadar(opts SpaceRadarOptions) (SpaceRadarReport, error) {
 	if err != nil {
 		return SpaceRadarReport{}, err
 	}
+	probeCtx, cancelProbe := context.WithTimeout(context.Background(), userdirs.DefaultProbeTimeout)
+	appRoots := discoverRadarAppRoots(probeCtx, snap)
+	cancelProbe()
 	scanOpts := scanner.Options{
 		DownloadsDir:   downloadsFolder(),
 		DesktopDir:     desktopFolder(),
 		ScreenshotsDir: screenshotsFolder(),
+		AppRoots:       appRoots,
 		TempDir:        os.TempDir(),
 		IncludeTemp:    opts.IncludeTemp,
 		ExcludeDirs:    snap.excludeDirs,
@@ -58,6 +63,27 @@ func (a *API) scanSpaceRadar(opts SpaceRadarOptions) (SpaceRadarReport, error) {
 		Now:            nowFn,
 	}
 	return scanner.Scan(context.Background(), scanOpts), nil
+}
+
+func discoverRadarAppRoots(ctx context.Context, snap *radarSnapshot) []scanner.AppRoot {
+	suggested, _ := userdirs.DiscoverSuggestedFolders(ctx)
+	if len(suggested) == 0 {
+		return nil
+	}
+	out := make([]scanner.AppRoot, 0, len(suggested))
+	for _, folder := range suggested {
+		if ctx.Err() != nil {
+			break
+		}
+		if !suggestedFolderAllowed(ctx, snap.guard, snap.fs, folder.Path) {
+			continue
+		}
+		out = append(out, scanner.AppRoot{
+			Path:   folder.Path,
+			AppKey: folder.AppKey,
+		})
+	}
+	return out
 }
 
 func (a *API) captureRadarSnapshot() (*radarSnapshot, func() time.Time, error) {

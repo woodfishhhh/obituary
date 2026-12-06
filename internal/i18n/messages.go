@@ -559,6 +559,8 @@ var defaultMessages = map[string]*goi18n.Message{
 
 	"tray.app_name":             &goi18n.Message{ID: "tray.app_name", Other: "FileTomb"},
 	"tray.open_gui":             &goi18n.Message{ID: "tray.open_gui", Other: "Open FileTomb"},
+	"tray.space_radar":          &goi18n.Message{ID: "tray.space_radar", Other: "Space checkup"},
+	"tray.space_radar_hint":     &goi18n.Message{ID: "tray.space_radar_hint", Other: "Open Space Radar for a read-only checkup of stale installers, extracted archives, and large files"},
 	"tray.update_available":     &goi18n.Message{ID: "tray.update_available", Other: "New version available: %s"},
 	"tray.missing_gui":          &goi18n.Message{ID: "tray.missing_gui", Other: "No usable obit-gui.exe; place it beside obitd.exe: %s. Run obit doctor to check."},
 	"tray.recent":               &goi18n.Message{ID: "tray.recent", Other: "Recently buried (click one to resurrect)"},

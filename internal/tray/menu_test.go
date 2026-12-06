@@ -60,8 +60,10 @@ func TestMenuRefreshUsesCurrentLanguage(t *testing.T) {
 		empty, upcoming, paused, resume, name string
 		pausedSummary                         string
 	}{
-		{"zh-CN", []string{"打开文件墓碑", "24 小时内下葬 0 项 · 墓地 0 座", "最近下葬的（点一条复活）", "即将下葬的（24 小时内）", "暂停", "打开数据目录", "退出"}, "暂无墓地记录", "24 小时内没有要下葬的", "文件墓碑 FileTomb（已暂停）", "继续", "文件墓碑 FileTomb", "已暂停，不会自动下葬 · 墓地 0 座"},
-		{"en", []string{"Open FileTomb", "Next 24 hours: 0 to bury · 0 in the graveyard", "Recently buried (click one to resurrect)", "Expiring soon (within 24 hours)", "Pause", "Open data directory", "Quit"}, "No graveyard records", "No items expire within 24 hours", "FileTomb (paused)", "Resume", "FileTomb", "Paused, nothing is buried · 0 in the graveyard"},
+		{"zh-CN", []string{"打开文件墓碑", "空间体检", "24 小时内下葬 0 项 · 墓地 0 座", "最近下葬的（点一条复活）", "即将下葬的（24 小时内）", "暂停", "打开数据目录", "退出"}, "暂无墓地记录", "24 小时内没有要下葬的", "文件墓碑 FileTomb（已暂停）", "继续", "文件墓碑 FileTomb", "已暂停，不会自动下葬 · 墓地 0 座"},
+		{"zh-TW", []string{"開啟文件墓碑", "空間體檢", "24 小時內下葬 0 項 · 墓地 0 座", "最近下葬的（點一筆復活）", "即將下葬的（24 小時內）", "暫停", "開啟資料夾", "結束"}, "目前沒有墓地記錄", "24 小時內沒有要下葬的項目", "文件墓碑 FileTomb（已暫停）", "繼續", "文件墓碑 FileTomb", "已暫停，不會自動下葬 · 墓地 0 座"},
+		{"ja", []string{"FileTomb を開く", "容量診断", "24 時間以内に埋葬 0 件 · 墓地 0 件", "最近の埋葬（クリックで復活）", "まもなく埋葬（24 時間以内）", "一時停止", "データフォルダーを開く", "終了"}, "墓地に記録はありません", "24 時間以内に埋葬予定の項目はありません", "FileTomb（一時停止中）", "再開", "FileTomb", "一時停止中（自動埋葬オフ） · 墓地 0 件"},
+		{"en", []string{"Open FileTomb", "Space checkup", "Next 24 hours: 0 to bury · 0 in the graveyard", "Recently buried (click one to resurrect)", "Expiring soon (within 24 hours)", "Pause", "Open data directory", "Quit"}, "No graveyard records", "No items expire within 24 hours", "FileTomb (paused)", "Resume", "FileTomb", "Paused, nothing is buried · 0 in the graveyard"},
 	} {
 		if err := os.WriteFile(filepath.Join(root, "config.toml"), []byte("[ui]\nlanguage='"+tc.language+"'\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -179,6 +181,12 @@ func TestTrayDecisionsBadgeAndPageDeepLinks(t *testing.T) {
 
 	m.decisions.(*fakeItem).clicked <- struct{}{}
 	waitOpen("decisions")
+
+	if m.radar.(*fakeItem).title != "空间体检" || m.radar.(*fakeItem).tooltip == "" {
+		t.Fatalf("zh-CN radar item = %+v", m.radar.(*fakeItem))
+	}
+	m.radar.(*fakeItem).clicked <- struct{}{}
+	waitOpen("radar")
 
 	// Switch to English inside the menu loop and wait until refresh finishes.
 	refreshed := make(chan struct{})

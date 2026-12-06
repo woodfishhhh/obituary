@@ -29,6 +29,8 @@
   "cli.reported": "1 件以上の項目が失敗しました",
   "tray.app_name": "FileTomb",
   "tray.open_gui": "FileTomb を開く",
+  "tray.space_radar": "容量診断",
+  "tray.space_radar_hint": "スペース診断を開き、古いインストーラーや展開済みアーカイブ、大容量ファイルを読み取り専用で確認",
   "tray.update_available": "新しいバージョン %s があります",
   "tray.missing_gui": "利用可能な obit-gui.exe がありません。obitd.exe と同じフォルダーに配置してください：%s。obit doctor で確認できます。",
   "tray.recent": "最近の埋葬（クリックで復活）",

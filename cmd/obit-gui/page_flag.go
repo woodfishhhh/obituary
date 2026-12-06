@@ -15,12 +15,12 @@ import (
 )
 
 func registerPageFlag(flags *flag.FlagSet) *string {
-	return flags.String("page", "", "open at a specific tab: upcoming, graveyard, decisions, or settings")
+	return flags.String("page", "", "open at a specific tab or view: upcoming, graveyard, decisions, settings, or radar")
 }
 
 func normalizePageFlag(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "upcoming", "graveyard", "decisions", "settings":
+	case "upcoming", "graveyard", "decisions", "settings", "radar":
 		return strings.ToLower(strings.TrimSpace(raw))
 	default:
 		return ""

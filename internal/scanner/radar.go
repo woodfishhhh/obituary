@@ -25,6 +25,7 @@ const (
 	CategoryArchives    Category = "archives"
 	CategoryLarge       Category = "large"
 	CategoryScreenshots Category = "screenshots"
+	CategoryApp         Category = "app"
 	CategoryTemp        Category = "temp"
 )
 
@@ -49,6 +50,7 @@ type Options struct {
 	DownloadsDir   string
 	DesktopDir     string
 	ScreenshotsDir string
+	AppRoots       []AppRoot
 	TempDir        string
 	IncludeTemp    bool
 
@@ -78,6 +80,8 @@ type Item struct {
 	AgeDays  int       `json:"ageDays"`
 	IsDir    bool      `json:"isDir"`
 	Source   string    `json:"source"`
+	AppKey   string    `json:"appKey,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
 }
 
 // CategorySummary aggregates candidate counts and bytes for one category.
@@ -105,21 +109,23 @@ type scanRoot struct {
 }
 
 type radarState struct {
-	opts       Options
-	now        time.Time
-	maxEntries int
-	maxResults int
-	maxDepth   int
-	exclude    []string
-	seenPaths  map[string]struct{}
-	candidates []Item
-	scanned    int
-	truncated  bool
-	roots      []string
+	opts        Options
+	now         time.Time
+	maxEntries  int
+	maxResults  int
+	maxDepth    int
+	exclude     []string
+	appRootKeys map[string]struct{}
+	seenPaths   map[string]struct{}
+	candidates  []Item
+	scanned     int
+	truncated   bool
+	roots       []string
 }
 
-// Scan inspects the configured user folders (and optionally TempDir) in strict
-// read-only mode, returning up to MaxResults candidates sorted by size descending.
+// Scan inspects the configured user folders, pre-validated app receive
+// directories, and optionally TempDir in strict read-only mode, returning up to
+// MaxResults candidates sorted by size descending.
 func Scan(ctx context.Context, opts Options) Report {
 	if ctx == nil {
 		ctx = context.Background()
@@ -133,12 +139,19 @@ func Scan(ctx context.Context, opts Options) Report {
 	scanCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	appRoots := st.resolveAppRoots()
+	for _, ar := range appRoots {
+		st.appRootKeys[normKey(ar.path)] = struct{}{}
+	}
 	for _, root := range st.userRoots() {
 		if st.stopped(scanCtx) {
 			break
 		}
 		st.roots = append(st.roots, root.path)
 		st.walkUserDir(scanCtx, root.path, root.source, 1)
+	}
+	if !st.stopped(scanCtx) {
+		st.scanAppRoots(scanCtx, appRoots)
 	}
 	if opts.IncludeTemp && !st.stopped(scanCtx) {
 		st.scanTempRoot(scanCtx)
@@ -172,15 +185,16 @@ func newRadarState(opts Options) *radarState {
 		}
 	}
 	return &radarState{
-		opts:       opts,
-		now:        nowFn(),
-		maxEntries: maxEntries,
-		maxResults: maxResults,
-		maxDepth:   maxDepth,
-		exclude:    exclude,
-		seenPaths:  map[string]struct{}{},
-		candidates: []Item{},
-		roots:      []string{},
+		opts:        opts,
+		now:         nowFn(),
+		maxEntries:  maxEntries,
+		maxResults:  maxResults,
+		maxDepth:    maxDepth,
+		exclude:     exclude,
+		appRootKeys: map[string]struct{}{},
+		seenPaths:   map[string]struct{}{},
+		candidates:  []Item{},
+		roots:       []string{},
 	}
 }
 
@@ -250,15 +264,23 @@ func (s *radarState) walkUserDir(ctx context.Context, dir, source string, depth 
 	if containsGitMarker(entries) {
 		return
 	}
+	siblings := buildSiblingDirIndex(entries)
+	siblingCache := make(map[string]bool)
 	for _, entry := range entries {
 		if !s.tick(ctx) {
 			return
 		}
-		s.visitUserEntry(ctx, dir, entry.Name(), source, depth)
+		s.visitUserEntry(ctx, dir, entry.Name(), source, depth, siblings, siblingCache)
 	}
 }
 
-func (s *radarState) visitUserEntry(ctx context.Context, dir, name, source string, depth int) {
+func (s *radarState) visitUserEntry(
+	ctx context.Context,
+	dir, name, source string,
+	depth int,
+	siblings map[string]string,
+	siblingCache map[string]bool,
+) {
 	if shouldSkipCommonName(name) {
 		return
 	}
@@ -271,6 +293,9 @@ func (s *radarState) visitUserEntry(ctx context.Context, dir, name, source strin
 		return
 	}
 	if info.IsDir() {
+		if _, isApp := s.appRootKeys[normKey(full)]; isApp {
+			return
+		}
 		if depth < s.maxDepth && !s.isDynamicExcluded(ctx, full, true) {
 			s.walkUserDir(ctx, full, source, depth+1)
 		}
@@ -279,7 +304,8 @@ func (s *radarState) visitUserEntry(ctx context.Context, dir, name, source strin
 	if !info.Mode().IsRegular() {
 		return
 	}
-	cat, ok := classifyUserFile(name, source, info.Size(), s.ageOf(info.ModTime()))
+	extracted := hasExtractedSiblingDir(dir, name, info.Size(), siblings, siblingCache)
+	cat, reason, ok := classifyUserFile(name, source, info.Size(), s.ageOf(info.ModTime()), extracted)
 	if !ok {
 		return
 	}
@@ -292,6 +318,7 @@ func (s *radarState) visitUserEntry(ctx context.Context, dir, name, source strin
 		AgeDays:  ageDays(s.ageOf(info.ModTime())),
 		IsDir:    false,
 		Source:   source,
+		Reason:   reason,
 	})
 }
 
@@ -345,6 +372,7 @@ func (s *radarState) buildReport(elapsed time.Duration) Report {
 		CategoryArchives:    {},
 		CategoryLarge:       {},
 		CategoryScreenshots: {},
+		CategoryApp:         {},
 		CategoryTemp:        {},
 	}
 	var totalBytes int64
@@ -378,21 +406,24 @@ func compareItems(a, b Item) int {
 	return cmp.Compare(a.Path, b.Path)
 }
 
-func classifyUserFile(name, source string, size int64, age time.Duration) (Category, bool) {
+func classifyUserFile(name, source string, size int64, age time.Duration, extracted bool) (Category, string, bool) {
 	ext := strings.ToLower(filepath.Ext(name))
 	if isInstallerExt(ext) && age >= installerMinAge {
-		return CategoryInstallers, true
+		return CategoryInstallers, "", true
+	}
+	if extracted {
+		return CategoryArchives, ReasonExtractedArchive, true
 	}
 	if isArchiveExt(ext) && age >= archiveMinAge && size >= archiveMinBytes {
-		return CategoryArchives, true
+		return CategoryArchives, "", true
 	}
 	if isImageExt(ext) && age >= screenshotMinAge && (source == "screenshots" || looksLikeScreenshotName(name)) {
-		return CategoryScreenshots, true
+		return CategoryScreenshots, "", true
 	}
 	if size >= largeMinBytes && age >= largeMinAge {
-		return CategoryLarge, true
+		return CategoryLarge, "", true
 	}
-	return "", false
+	return "", "", false
 }
 
 func containsGitMarker(entries []os.DirEntry) bool {
@@ -422,7 +453,7 @@ func isInstallerExt(ext string) bool {
 
 func isArchiveExt(ext string) bool {
 	switch ext {
-	case ".zip", ".rar", ".7z", ".tar", ".gz", ".xz":
+	case ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".xz", ".bz2":
 		return true
 	default:
 		return false

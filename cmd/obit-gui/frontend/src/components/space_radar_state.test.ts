@@ -14,6 +14,8 @@ import {
   getSubmittableRadarPaths,
   initialRadarState,
   openRadarModal,
+  pruneProcessedRadarItems,
+  resolveNavigationTarget,
   resolveRadarDeleteMode,
   selectRadarCategory,
   selectedVisibleItems,
@@ -60,6 +62,7 @@ function sampleReport(includeTemp: boolean): SpaceRadarReport {
       archives: { count: 0, bytes: 0 },
       large: { count: 0, bytes: 0 },
       screenshots: { count: 0, bytes: 0 },
+      app: { count: 0, bytes: 0 },
       temp: includeTemp ? { count: 1, bytes: 16 * 1024 * 1024 } : { count: 0, bytes: 0 },
     },
     scannedRoots: ["C:\\Users\\me\\Downloads"],
@@ -250,8 +253,47 @@ test("P2-3a & P2-3b: enabling temp keeps Temp tab, and closing modal resets stat
   assert.equal(afterLateErr.open, false);
 });
 
+test("v2.4: app category filtering, pruning, and radar navigation deep link", () => {
+  const rep = sampleReport(false);
+  const wechatPath = "C:\\Users\\me\\Documents\\WeChat Files\\demo\\FileStorage\\File\\2026-10\\clip.mp4";
+  rep.items.push({
+    path: wechatPath,
+    name: "clip.mp4",
+    category: "app",
+    size: 20 * 1024 * 1024,
+    modTime: "2026-10-10T00:00:00Z",
+    ageDays: 45,
+    isDir: false,
+    source: "app:wechat",
+    appKey: "wechat",
+  });
+  rep.totalCount = rep.items.length;
+  rep.totalBytes += 20 * 1024 * 1024;
+  rep.categories.app = { count: 1, bytes: 20 * 1024 * 1024 };
+
+  let st = openRadarModal(initialRadarState());
+  const scan = beginRadarScan(st);
+  st = finishRadarScanSuccess(scan.state, scan.seq, rep);
+  st = selectRadarCategory(st, "app");
+  assert.equal(visibleRadarItems(st.report, st.category).length, 1);
+  assert.equal(visibleRadarItems(st.report, st.category)[0].appKey, "wechat");
+
+  st = toggleRadarItem(st, wechatPath);
+  st = pruneProcessedRadarItems(st, new Set([wechatPath]));
+  assert.equal(st.report?.categories.app.count, 0);
+  assert.equal(st.report?.categories.app.bytes, 0);
+  assert.equal(st.selected.size, 0);
+
+  const classicNav = ["upcoming", "graveyard", "decisions", "settings", "logs"];
+  assert.deepEqual(resolveNavigationTarget("radar", classicNav), { kind: "radar" });
+  assert.deepEqual(resolveNavigationTarget(" RADAR ", classicNav), { kind: "radar" });
+  assert.deepEqual(resolveNavigationTarget("decisions", classicNav), { kind: "page", page: "decisions" });
+  assert.deepEqual(resolveNavigationTarget("upcoming", ["horizon", "decisions", "settings", "logs"]), { kind: "page", page: "horizon" });
+  assert.deepEqual(resolveNavigationTarget("unknown", classicNav), { kind: "none" });
+});
+
 test("P1 i18n guard: zh-TW radar.* strings contain zero Simplified Chinese characters", () => {
-  const simplifiedChars = /[读扫盘暂压图选净设项将还过触优显体动类仅闭试实检护变复绝临进给药统总个无为与这该请开启关报备认确历记录处删]/;
+  const simplifiedChars = /[读扫盘暂压图选净设项将还过触优显体动类仅闭试实检护变复绝临进给药统总个无为与这该请开启关报备认确历记录处删键档旧应飞顺储并]/;
   for (const [key, val] of Object.entries(zhTW)) {
     if (!key.startsWith("radar.")) continue;
     const sample = typeof val === "function"

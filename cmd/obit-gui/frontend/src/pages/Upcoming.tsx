@@ -2,6 +2,7 @@ import { EyeOff, FilePlus2, Hourglass, RotateCcw, Search, TimerReset } from "luc
 import { useMemo, useState } from "react";
 import { useApi } from "../api";
 import { EmptyIngestActions, useIngest } from "../components/DropIngestModal";
+import { SpaceRadarQuickBanner } from "../components/SpaceRadarContext";
 import { when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t, useTrackingHint } from "../i18n";
@@ -64,6 +65,7 @@ export default function Upcoming({ embedded = false }: { embedded?: boolean }) {
       >
         {items.length ? t("up.deck", range, items.length) : t("up.deckEmpty", range)}
       </Head>
+      {!embedded ? <SpaceRadarQuickBanner /> : null}
       <div className="toolbar">
         <Seg<Range> label={t("range.label")} value={range} onChange={(v) => { setRange(v); sel.clear(); }} options={[["24h", t("range.24h")], ["7d", t("range.7d")], ["", t("range.all")]]} />
         <label className="search">

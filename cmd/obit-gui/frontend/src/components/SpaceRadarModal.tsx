@@ -46,10 +46,12 @@ import {
 } from "./space_radar_state";
 import "./SpaceRadarModal.css";
 
-const CATEGORIES: FilterCategory[] = ["all", "installers", "archives", "large", "screenshots", "temp"];
+const CATEGORIES: FilterCategory[] = ["all", "app", "installers", "archives", "large", "screenshots", "temp"];
 
 function categoryLabel(cat: FilterCategory): string {
   switch (cat) {
+    case "app":
+      return t("radar.cat.app");
     case "installers":
       return t("radar.cat.installers");
     case "archives":
@@ -62,6 +64,25 @@ function categoryLabel(cat: FilterCategory): string {
       return t("radar.cat.temp");
     default:
       return t("radar.cat.all");
+  }
+}
+
+function appSourceLabel(appKey?: string): string | null {
+  switch (appKey) {
+    case "wechat":
+      return t("radar.source.wechat");
+    case "qq":
+      return t("radar.source.qq");
+    case "captures":
+      return t("radar.source.captures");
+    case "telegram":
+      return t("radar.source.telegram");
+    case "feishu":
+      return t("radar.source.feishu");
+    case "app":
+      return t("radar.source.app");
+    default:
+      return null;
   }
 }
 
@@ -468,6 +489,8 @@ function RadarRow({
 }) {
   const { name, folder } = splitPath(item.path);
   const Icon = item.isDir ? Folder : File;
+  const appLabel = appSourceLabel(item.appKey);
+  const isExtracted = item.reason === "extracted_archive";
   return (
     <li className={`radar-row${checked ? " selected" : ""}`} onClick={onToggle}>
       <input
@@ -482,9 +505,16 @@ function RadarRow({
       <div className="radar-row-main">
         <span className="radar-row-name" title={item.path}>{name}</span>
         <div className="radar-row-sub">
-          <span className={`radar-badge${item.category === "temp" ? " temp" : ""}`}>
-            {categoryLabel(item.category)}
-          </span>
+          {appLabel ? (
+            <span className="radar-badge app">{appLabel}</span>
+          ) : (
+            <span className={`radar-badge${item.category === "temp" ? " temp" : ""}`}>
+              {categoryLabel(item.category)}
+            </span>
+          )}
+          {isExtracted ? (
+            <span className="radar-badge extracted">{t("radar.reason.extracted")}</span>
+          ) : null}
           {folder ? <span className="radar-row-dir" title={folder}>{folder}</span> : null}
         </div>
       </div>

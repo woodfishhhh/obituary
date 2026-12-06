@@ -24,6 +24,8 @@ var traditionalChinese = map[Key]string{
 	ShortcutPreserved:    "捷徑屬於其他安裝程式或已被修改，已保留",
 	AppName:              "文件墓碑 FileTomb",
 	OpenGUI:              "開啟文件墓碑",
+	SpaceRadar:           "空間體檢",
+	SpaceRadarHint:       "開啟空間雷達，唯讀檢查可清理大型檔案與已解壓原始壓縮檔",
 	UpdateAvailable:      "發現新版本 %s",
 	MissingGUI:           "缺少可用的 obit-gui.exe；請放在 obitd.exe 同資料夾：%s。執行 obit doctor 檢查。",
 	Recent:               "最近下葬的（點一筆復活）",

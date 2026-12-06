@@ -34,6 +34,7 @@ type menu struct {
 	resident                        *app.Resident
 	gui                             menuItem
 	update                          menuItem
+	radar                           menuItem
 	decisions                       menuItem
 	openGUI                         guiAction
 	status, recent, upcoming, pause menuItem
@@ -122,6 +123,8 @@ func (m *menu) run(ctx context.Context, changed <-chan struct{}, logger *log.Log
 			err = m.openGUI.open()
 		case <-m.update.clicks():
 			err = m.openGUI.open()
+		case <-m.radar.clicks():
+			err = m.openGUI.openPage("radar")
 		case <-m.decisions.clicks():
 			err = m.openGUI.openPage("decisions")
 		case <-m.pause.clicks():

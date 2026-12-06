@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ChevronDown, ExternalLink, FolderClock, FolderPlus, Monitor, MousePointerClick, Power, ShieldCheck } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, FolderClock, FolderPlus, Monitor, MousePointerClick, Power, Radar, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { errorText, listSuggestedFolders, onboardingApi, useApi } from "../api";
 import { bytes, lifespanText } from "../format";
@@ -11,10 +11,12 @@ import { suggestedAge, suggestedAppTitle, suggestedSafeNote, isPathInsideDir } f
 export default function OnboardingWizard({
   container,
   onDone,
+  onOpenRadar,
   onOpenChange,
 }: {
   container?: HTMLElement | null;
   onDone: () => void;
+  onOpenRadar?: () => void;
   onOpenChange?: (open: boolean) => void;
 }) {
   const api = useApi();
@@ -79,7 +81,7 @@ export default function OnboardingWizard({
   const menuReadyAny = state.contextMenuInstalled;
   const needsWin11Dev = state.contextMenuSupported && state.isWindows11 && !state.developerMode && !menuReadyTop;
 
-  async function handleStart() {
+  async function handleStart(openRadarAfter = false) {
     if (!onb || !state || busy) return;
     setBusy(true);
     try {
@@ -111,6 +113,9 @@ export default function OnboardingWizard({
         toast(t("onb.doneApproveToast"));
       } else {
         toast(t("onb.doneToast"));
+      }
+      if (openRadarAfter) {
+        onOpenRadar?.();
       }
     } catch (error) {
       toast(errorText(error), "error");
@@ -379,9 +384,23 @@ export default function OnboardingWizard({
             </div>
           ) : null}
 
+          {onOpenRadar ? (
+            <div className="onb-radar-card" role="region" aria-label={t("radar.onbTitle")}>
+              <span className="onb-radar-ico"><Radar size={16} aria-hidden /></span>
+              <div className="onb-radar-copy">
+                <b>{t("radar.onbTitle")}</b>
+                <span>{t("radar.onbDesc")}</span>
+              </div>
+              <button type="button" className="radar-quick-btn compact" disabled={busy} onClick={() => void handleStart(true)}>
+                <Radar size={13} aria-hidden />
+                <span>{t("radar.onbAction")}</span>
+              </button>
+            </div>
+          ) : null}
+
           <div className="onb-footer">
             <Button kind="ghost" disabled={busy} onClick={handleSkip}>{t("onb.later")}</Button>
-            <Button kind="primary" disabled={busy} onClick={handleStart}>
+            <Button kind="primary" disabled={busy} onClick={() => void handleStart(false)}>
               {busy ? t("onb.starting") : t("onb.start")}
             </Button>
           </div>

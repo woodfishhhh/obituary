@@ -628,8 +628,9 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     ScanSpaceRadar: ({ includeTemp }) => {
       const base: SpaceRadarItem[] = scenario === "empty" ? [] : [
         { path: `${DL}\\OBS-Studio-30.2.3-Windows-Installer.exe`, name: "OBS-Studio-30.2.3-Windows-Installer.exe", category: "installers", size: 138 * MiB, modTime: at(-24 * 19), ageDays: 19, isDir: false, source: "downloads" },
-        { path: `${DL}\\raw-footage-backup-2026-10.zip`, name: "raw-footage-backup-2026-10.zip", category: "archives", size: 642 * MiB, modTime: at(-24 * 27), ageDays: 27, isDir: false, source: "downloads" },
+        { path: `${DL}\\raw-footage-backup-2026-10.zip`, name: "raw-footage-backup-2026-10.zip", category: "archives", size: 642 * MiB, modTime: at(-24 * 2), ageDays: 2, isDir: false, source: "downloads", reason: "extracted_archive" },
         { path: `${DL}\\demo-capture-4k.mkv`, name: "demo-capture-4k.mkv", category: "large", size: Math.round(1.35 * GiB), modTime: at(-24 * 22), ageDays: 22, isDir: false, source: "downloads" },
+        { path: "C:\\Users\\me\\Documents\\WeChat Files\\demo\\FileStorage\\File\\2026-10\\product-demo.mp4", name: "product-demo.mp4", category: "app", size: 286 * MiB, modTime: at(-24 * 38), ageDays: 38, isDir: false, source: "app:wechat", appKey: "wechat" },
         { path: "C:\\Users\\me\\Pictures\\Screenshots\\Screenshot 2026-10-12 191022.png", name: "Screenshot 2026-10-12 191022.png", category: "screenshots", size: 4.8 * MiB, modTime: at(-24 * 46), ageDays: 46, isDir: false, source: "screenshots" },
       ];
       if (includeTemp && scenario !== "empty") {
@@ -648,6 +649,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         archives: { count: 0, bytes: 0 },
         large: { count: 0, bytes: 0 },
         screenshots: { count: 0, bytes: 0 },
+        app: { count: 0, bytes: 0 },
         temp: { count: 0, bytes: 0 },
       };
       let totalBytes = 0;

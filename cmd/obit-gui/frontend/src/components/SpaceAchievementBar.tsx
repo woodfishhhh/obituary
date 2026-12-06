@@ -5,6 +5,7 @@ import { bytes } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
 import AchievementCardModal from "./AchievementCardModal";
+import { useSpaceRadar } from "./SpaceRadarContext";
 import SpaceRadarModal from "./SpaceRadarModal";
 
 // Compact space achievement banner placed in the Graveyard header.
@@ -14,8 +15,17 @@ import SpaceRadarModal from "./SpaceRadarModal";
 export default function SpaceAchievementBar({ graveBytes, compact = false }: { graveBytes?: number; compact?: boolean }) {
   const api = useApi();
   const { version } = useRefresh();
+  const radar = useSpaceRadar();
   const [cardOpen, setCardOpen] = useState(false);
-  const [radarOpen, setRadarOpen] = useState(false);
+  const [localRadarOpen, setLocalRadarOpen] = useState(false);
+  const canOpenRadar = radar.hasProvider ? radar.canOpen : Boolean(api.ScanSpaceRadar);
+  const handleOpenRadar = () => {
+    if (radar.hasProvider) {
+      radar.openRadar();
+    } else {
+      setLocalRadarOpen(true);
+    }
+  };
   const { data } = useLoad(
     () => (api.SpaceStats ? api.SpaceStats().catch(() => null) : Promise.resolve(null)),
     [api, version],
@@ -42,12 +52,12 @@ export default function SpaceAchievementBar({ graveBytes, compact = false }: { g
           <b className="space-stat-val">{t("space.rescuedCount", data.resurrected)}</b>
         </div>
         <span className="space-sep" aria-hidden />
-        {api.ScanSpaceRadar ? (
+        {canOpenRadar ? (
           <>
             <button
               type="button"
               className="space-radar-btn"
-              onClick={() => setRadarOpen(true)}
+              onClick={handleOpenRadar}
               title={t("radar.openBtn")}
             >
               <Radar size={13} aria-hidden />
@@ -75,7 +85,9 @@ export default function SpaceAchievementBar({ graveBytes, compact = false }: { g
           resurrected: data.resurrected,
         }}
       />
-      {api.ScanSpaceRadar ? <SpaceRadarModal open={radarOpen} onOpenChange={setRadarOpen} /> : null}
+      {!radar.hasProvider && api.ScanSpaceRadar ? (
+        <SpaceRadarModal open={localRadarOpen} onOpenChange={setLocalRadarOpen} />
+      ) : null}
     </>
   );
 }

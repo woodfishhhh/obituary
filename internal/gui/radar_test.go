@@ -253,3 +253,91 @@ func TestScanSpaceRadarRespectsApprovedWatchFilters(t *testing.T) {
 		t.Fatalf("expected only unprotected installer %s, got %+v", installer, rep.Items)
 	}
 }
+
+func TestScanSpaceRadarDiscoversAppFoldersAndRespectsWatchFiltersAndChatDBSafety(t *testing.T) {
+	a, root := fixture(t)
+	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	old40 := now.Add(-40 * 24 * time.Hour)
+	old20 := now.Add(-20 * 24 * time.Hour)
+	fresh := now.Add(-1 * 24 * time.Hour)
+	a.deps.Now = func() time.Time { return now }
+
+	userHome := filepath.Join(root, "user")
+	downloads := filepath.Join(userHome, "Downloads")
+	setIsolatedTempEnv(t, filepath.Join(root, "isolated-temp"))
+
+	// Build realistic WeChat 3.x and QQ FileRecv trees under isolated OBIT_USER_HOME.
+	wechatFileDir := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
+	wechatChatDB := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "Msg", "Multi", "MSG0.db")
+	qqFileRecv := filepath.Join(userHome, "Documents", "Tencent Files", "10001", "FileRecv")
+
+	wechatOldVideo := filepath.Join(wechatFileDir, "2026-10", "demo-review.mp4")
+	wechatProtectedPDF := filepath.Join(wechatFileDir, "2026-10", "contract.pdf")
+	wechatExtractedZip := filepath.Join(wechatFileDir, "2026-11", "assets.zip")
+	wechatSparedVideo := filepath.Join(wechatFileDir, "2026-10", "spared-clip.mp4")
+	qqBigISO := filepath.Join(qqFileRecv, "distro.iso")
+	downloadsExtracted := filepath.Join(downloads, "sdk-bundle.tar.gz")
+
+	createSizedAged(t, wechatOldVideo, 20<<20, old40)
+	createSizedAged(t, wechatProtectedPDF, 20<<20, old40)
+	createSizedAged(t, wechatExtractedZip, 2<<20, fresh)
+	createSizedAged(t, filepath.Join(wechatFileDir, "2026-11", "assets", "logo.png"), 128, fresh)
+	createSizedAged(t, wechatSparedVideo, 25<<20, old40)
+	createSizedAged(t, wechatChatDB, 200<<20, old40)
+	createSizedAged(t, qqBigISO, 120<<20, old20)
+	createSizedAged(t, downloadsExtracted, 3<<20, fresh)
+	createSizedAged(t, filepath.Join(downloads, "sdk-bundle", "README.md"), 64, fresh)
+
+	// Protect .pdf via approved WatchPolicy on WeChat receive dir, and spare one video.
+	if _, err := a.deps.Service.SetWatchApprovedWithFilters(wechatFileDir, "30d", ledger.WatchModified, ledger.WatchFilters{
+		IgnoreExts: []string{".pdf"},
+	}); err != nil {
+		t.Fatalf("SetWatchApprovedWithFilters: %v", err)
+	}
+	if _, err := a.deps.Service.SparePaths([]string{wechatSparedVideo}); err != nil {
+		t.Fatalf("SparePaths: %v", err)
+	}
+
+	rep, err := a.ScanSpaceRadar(SpaceRadarOptions{IncludeTemp: false})
+	if err != nil {
+		t.Fatalf("ScanSpaceRadar: %v", err)
+	}
+
+	byPath := make(map[string]scanner.Item, len(rep.Items))
+	for _, it := range rep.Items {
+		byPath[filepath.Clean(it.Path)] = it
+	}
+
+	if _, bad := byPath[filepath.Clean(wechatChatDB)]; bad {
+		t.Fatalf("WeChat chat database must never be surfaced: %+v", rep.Items)
+	}
+	if _, bad := byPath[filepath.Clean(wechatProtectedPDF)]; bad {
+		t.Fatalf("WatchPolicy-ignored PDF must not be surfaced: %+v", rep.Items)
+	}
+	if _, bad := byPath[filepath.Clean(wechatSparedVideo)]; bad {
+		t.Fatalf("spared WeChat file must not be surfaced: %+v", rep.Items)
+	}
+
+	want := map[string]struct {
+		cat    scanner.Category
+		appKey string
+		reason string
+	}{
+		filepath.Clean(wechatOldVideo):     {scanner.CategoryApp, "wechat", ""},
+		filepath.Clean(wechatExtractedZip): {scanner.CategoryApp, "wechat", scanner.ReasonExtractedArchive},
+		filepath.Clean(qqBigISO):           {scanner.CategoryApp, "qq", ""},
+		filepath.Clean(downloadsExtracted): {scanner.CategoryArchives, "", scanner.ReasonExtractedArchive},
+	}
+	if len(byPath) != len(want) {
+		t.Fatalf("matched %d items, want %d: %+v", len(byPath), len(want), rep.Items)
+	}
+	for p, w := range want {
+		it, ok := byPath[p]
+		if !ok {
+			t.Fatalf("missing expected item %s in %+v", p, rep.Items)
+		}
+		if it.Category != w.cat || it.AppKey != w.appKey || it.Reason != w.reason {
+			t.Fatalf("%s = %+v, want %+v", p, it, w)
+		}
+	}
+}

@@ -44,6 +44,7 @@ func makeMenu(r *app.Resident, gui guiAction, ui menuUI, language func() i18n.La
 	if !gui.enabled {
 		m.update.Disable()
 	}
+	m.radar = ui.addItem("", "")
 	m.status = ui.addItem("", "")
 	m.status.Disable()
 	m.decisions = ui.addItem("", "")
@@ -66,6 +67,7 @@ func (m *menu) localize() {
 	m.openGUI.localize(language)
 	m.gui.SetTitle(m.openGUI.title)
 	m.gui.SetTooltip(m.openGUI.tooltip)
+	m.localizeRadar()
 	m.recent.SetTitle(language.Text(i18n.Recent))
 	m.recent.SetTooltip(language.Text(i18n.RecentHint))
 	m.upcoming.SetTitle(language.Text(i18n.Upcoming))

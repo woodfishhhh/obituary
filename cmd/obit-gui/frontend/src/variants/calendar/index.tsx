@@ -8,6 +8,7 @@ import { Archive, CalendarDays, Check, EyeOff, FilePlus2, Flame, Minus, RefreshC
 import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { EmptyIngestActions, useIngest } from "../../components/DropIngestModal";
 import SpaceAchievementBar from "../../components/SpaceAchievementBar";
+import { SpaceRadarQuickButton } from "../../components/SpaceRadarContext";
 import { INTERNAL_CARD_DRAG_MIME } from "../../daily_ux";
 import { bytes, graveSize, noteText } from "../../format";
 import Decisions from "../../pages/Decisions";
@@ -394,6 +395,7 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
         <select className="cal-filter-select" aria-label={t("up.filterSource")} value={uf.source} onChange={(e) => uf.setSource(e.target.value)}>
           {uf.options.map((o) => <option key={o.value} value={o.value} title={o.title}>{o.label}</option>)}
         </select>
+        <SpaceRadarQuickButton compact />
         {ingest.canPickFiles ? (
           <button type="button" className="cal-add-btn" onClick={() => void ingest.pickFiles()}>
             <FilePlus2 size={14} aria-hidden />

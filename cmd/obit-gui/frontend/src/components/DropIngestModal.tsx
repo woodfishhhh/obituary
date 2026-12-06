@@ -9,6 +9,7 @@ import { t } from "../i18n";
 import type { AddItemResult, AddReply, BuryPathsReply } from "../types";
 import { Button, useBatch, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections } from "../variants/calendar/selection";
+import { SpaceRadarQuickButton } from "./SpaceRadarContext";
 
 type Preset = "1d" | "7d" | "30d" | "custom" | "bury";
 
@@ -541,12 +542,11 @@ export function EmptyIngestActions({ compact = false }: { compact?: boolean }) {
   if (!canIngest) return null;
   return (
     <div className={`empty-ingest${compact ? " compact" : ""}`}>
-      {canPickFiles || canPickFolder ? (
-        <div className="empty-ingest-btns">
-          {canPickFiles ? <Button kind="primary" icon={FilePlus2} onClick={() => void pickFiles()}>{t("drop.addFiles")}</Button> : null}
-          {canPickFolder ? <Button icon={FolderPlus} onClick={() => void pickFolder()}>{t("drop.addFolder")}</Button> : null}
-        </div>
-      ) : null}
+      <div className="empty-ingest-btns">
+        {canPickFiles ? <Button kind="primary" icon={FilePlus2} onClick={() => void pickFiles()}>{t("drop.addFiles")}</Button> : null}
+        {canPickFolder ? <Button icon={FolderPlus} onClick={() => void pickFolder()}>{t("drop.addFolder")}</Button> : null}
+        <SpaceRadarQuickButton compact={compact} />
+      </div>
       <span className="empty-ingest-tip">{t("drop.dragTip")}</span>
     </div>
   );

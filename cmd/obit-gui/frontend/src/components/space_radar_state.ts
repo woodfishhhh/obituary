@@ -225,13 +225,17 @@ export function pruneProcessedRadarItems(
     archives: { count: 0, bytes: 0 },
     large: { count: 0, bytes: 0 },
     screenshots: { count: 0, bytes: 0 },
+    app: { count: 0, bytes: 0 },
     temp: { count: 0, bytes: 0 },
   };
   let totalBytes = 0;
   for (const it of remaining) {
     totalBytes += it.size;
-    categories[it.category].count += 1;
-    categories[it.category].bytes += it.size;
+    const bucket = categories[it.category];
+    if (bucket) {
+      bucket.count += 1;
+      bucket.bytes += it.size;
+    }
   }
   return {
     ...state,
@@ -321,4 +325,21 @@ export function classifyRadarBuryToast(reply: BuryPathsReply): RadarBuryToastPla
     showUndo: false,
     error: reply.error,
   };
+}
+
+export type NavigationAction =
+  | { kind: "none" }
+  | { kind: "page"; page: string }
+  | { kind: "radar" };
+
+export function resolveNavigationTarget(raw: unknown, nav: readonly string[]): NavigationAction {
+  if (typeof raw !== "string") return { kind: "none" };
+  const target = raw.trim().toLowerCase();
+  if (!target) return { kind: "none" };
+  if (target === "radar") return { kind: "radar" };
+  if (nav.includes(target)) return { kind: "page", page: target };
+  if ((target === "upcoming" || target === "graveyard") && nav.includes("horizon")) {
+    return { kind: "page", page: "horizon" };
+  }
+  return { kind: "none" };
 }

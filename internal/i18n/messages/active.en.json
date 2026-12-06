@@ -27,6 +27,8 @@
   "cli.reported": "one or more items failed",
   "tray.app_name": "FileTomb",
   "tray.open_gui": "Open FileTomb",
+  "tray.space_radar": "Space checkup",
+  "tray.space_radar_hint": "Open Space Radar for a read-only checkup of stale installers, extracted archives, and large files",
   "tray.update_available": "New version available: %s",
   "tray.missing_gui": "No usable obit-gui.exe; place it beside obitd.exe: %s. Run obit doctor to check.",
   "tray.recent": "Recently buried (click one to resurrect)",

@@ -24,6 +24,8 @@ func TestNormalizeAndParsePageFlag(t *testing.T) {
 		{"GRAVEYARD", "graveyard"},
 		{" decisions ", "decisions"},
 		{"Settings", "settings"},
+		{"radar", "radar"},
+		{" RADAR ", "radar"},
 		{"", ""},
 		{"unknown", ""},
 		{"logs", ""},
@@ -42,6 +44,8 @@ func TestNormalizeAndParsePageFlag(t *testing.T) {
 		{[]string{"obit-gui.exe", "--page=upcoming"}, "upcoming"},
 		{[]string{"obit-gui.exe", "-page=graveyard"}, "graveyard"},
 		{[]string{"obit-gui.exe", "-page", "settings"}, "settings"},
+		{[]string{"obit-gui.exe", "--page", "radar"}, "radar"},
+		{[]string{"obit-gui.exe", "--page=RADAR"}, "radar"},
 		{[]string{"obit-gui.exe", "--page", "bogus"}, ""},
 		{[]string{"obit-gui.exe", "--", "--page", "settings"}, ""},
 		{[]string{"obit-gui.exe", "--page"}, ""},
@@ -59,7 +63,7 @@ func TestPageFlagRegisteredInHelpAndRun(t *testing.T) {
 	flags.SetOutput(&help)
 	_ = registerPageFlag(flags)
 	flags.PrintDefaults()
-	if !strings.Contains(help.String(), "-page") || !strings.Contains(help.String(), "decisions") {
+	if !strings.Contains(help.String(), "-page") || !strings.Contains(help.String(), "decisions") || !strings.Contains(help.String(), "radar") {
 		t.Fatalf("missing --page help text: %s", help.String())
 	}
 
@@ -92,5 +96,9 @@ func TestSecondInstanceUpdatesInitialPageWithoutWindow(t *testing.T) {
 	onSecondInstance(&mu, &win, a, options.SecondInstanceData{Args: []string{"obit-gui.exe", "--page", "invalid"}})
 	if got := a.InitialPage(); got != "settings" {
 		t.Fatalf("invalid page overwrote valid page: %q", got)
+	}
+	onSecondInstance(&mu, &win, a, options.SecondInstanceData{Args: []string{"obit-gui.exe", "--page", "radar"}})
+	if got := a.InitialPage(); got != "radar" {
+		t.Fatalf("InitialPage = %q, want radar", got)
 	}
 }

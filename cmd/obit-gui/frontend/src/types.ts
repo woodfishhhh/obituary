@@ -389,7 +389,7 @@ export interface SpaceStats {
   resurrected: number;
 }
 
-export type SpaceRadarCategory = "installers" | "archives" | "large" | "screenshots" | "temp";
+export type SpaceRadarCategory = "installers" | "archives" | "large" | "screenshots" | "app" | "temp";
 
 export interface SpaceRadarOptions {
   includeTemp: boolean;
@@ -404,6 +404,8 @@ export interface SpaceRadarItem {
   ageDays: number;
   isDir: boolean;
   source: string;
+  appKey?: string;
+  reason?: string;
 }
 
 export interface SpaceRadarCategorySummary {

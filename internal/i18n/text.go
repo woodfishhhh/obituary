@@ -7,6 +7,8 @@ type Key int
 const (
 	AppName Key = iota
 	OpenGUI
+	SpaceRadar
+	SpaceRadarHint
 	UpdateAvailable
 	MissingGUI
 	Recent
@@ -81,6 +83,8 @@ var catalogs = map[Language]map[Key]string{
 var nativeMessageIDs = map[Key]string{
 	AppName:            "tray.app_name",
 	OpenGUI:            "tray.open_gui",
+	SpaceRadar:         "tray.space_radar",
+	SpaceRadarHint:     "tray.space_radar_hint",
 	UpdateAvailable:    "tray.update_available",
 	MissingGUI:         "tray.missing_gui",
 	Recent:             "tray.recent",
