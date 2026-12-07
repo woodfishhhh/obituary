@@ -125,38 +125,55 @@ func randomHexOrSpecial(rng *rand.Rand) string {
 func TestPropertyGraveyardFingerprintSensitivity(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 7, 10, 0, 0, 123456789, time.UTC)
-	base := func() State {
-		return State{
-			DataID: "data-1",
-			Burials: []Burial{{
-				ID:        7,
-				Path:      `C:\tmp\a.txt`,
-				Grave:     `C:\home\graveyard\7-t-abc\a.txt`,
-				GraveID:   &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000001"},
-				Identity:  &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000002"},
-				Parents:   []BurialParent{{Path: `C:\tmp`, Identity: Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000003"}}},
-				Size:      1024,
-				BuriedAt:  now,
-				PurgeAt:   now.Add(24 * time.Hour),
-				Reason:    ReasonBury,
-				Note:      "n",
-				Source:    "cli",
-				Project:   `C:\proj`,
-				Session:   "s1",
-				Operation: &BurialOperation{ID: "op1", StartedAt: now},
-				Contains:  []int64{8},
-				Children:  []BuriedChild{{ID: 8, Identity: &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000004"}}},
-			}},
-		}
-	}
-	orig, err := graveyardFingerprint(base())
+	orig, err := graveyardFingerprint(sampleFingerprintState(now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutations := []struct {
-		name string
-		fn   func(*State)
-	}{
+	for _, m := range burialFieldMutations(now) {
+		st := sampleFingerprintState(now)
+		m.fn(&st)
+		got, err := graveyardFingerprint(st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got == orig {
+			t.Errorf("graveyardFingerprint missed mutation %s", m.name)
+		}
+	}
+}
+
+func sampleFingerprintState(now time.Time) State {
+	return State{
+		DataID: "data-1",
+		Burials: []Burial{{
+			ID:        7,
+			Path:      `C:\tmp\a.txt`,
+			Grave:     `C:\home\graveyard\7-t-abc\a.txt`,
+			GraveID:   &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000001"},
+			Identity:  &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000002"},
+			Parents:   []BurialParent{{Path: `C:\tmp`, Identity: Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000003"}}},
+			Size:      1024,
+			BuriedAt:  now,
+			PurgeAt:   now.Add(24 * time.Hour),
+			Reason:    ReasonBury,
+			Note:      "n",
+			Source:    "cli",
+			Project:   `C:\proj`,
+			Session:   "s1",
+			Operation: &BurialOperation{ID: "op1", StartedAt: now},
+			Contains:  []int64{8},
+			Children:  []BuriedChild{{ID: 8, Identity: &Identity{Volume: `C:\`, Serial: 1, FileID: "00000000000000000000000000000004"}}},
+		}},
+	}
+}
+
+type stateMutation struct {
+	name string
+	fn   func(*State)
+}
+
+func burialFieldMutations(now time.Time) []stateMutation {
+	return []stateMutation{
 		{"DataID", func(s *State) { s.DataID = "data-2" }},
 		{"ID", func(s *State) { s.Burials[0].ID = 8 }},
 		{"Path", func(s *State) { s.Burials[0].Path = `C:\tmp\b.txt` }},
@@ -182,17 +199,6 @@ func TestPropertyGraveyardFingerprintSensitivity(t *testing.T) {
 			s.Burials[0].PurgeIntent = &PurgeIntent{Stage: ".obit-purge-A", VerifiedAt: now, Basis: "x"}
 		}},
 		{"IdentityMismatch", func(s *State) { s.Burials[0].IdentityMismatch = "mismatch" }},
-	}
-	for _, m := range mutations {
-		st := base()
-		m.fn(&st)
-		got, err := graveyardFingerprint(st)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got == orig {
-			t.Errorf("graveyardFingerprint missed mutation %s", m.name)
-		}
 	}
 }
 
@@ -225,34 +231,60 @@ func TestPropertyLedgerCodecRoundTrip(t *testing.T) {
 
 func randomCodecState(rng *rand.Rand, ver int, now time.Time) State {
 	n := rng.IntN(5)
-	burials := make([]Burial, n)
+	var burials []Burial
 	for i := range n {
-		id := int64(i + 1)
-		b := Burial{
-			ID:       id,
-			Path:     filepath.Join(`C:\proj`, "f"+strconv.Itoa(i)),
-			Grave:    filepath.Join(`C:\home\graveyard`, strconv.Itoa(i+1)+"-t-aaa", "f"+strconv.Itoa(i)),
-			Identity: &Identity{Volume: `C:\`, Serial: uint64(1 + rng.IntN(2)), FileID: "0000000000000000000000000000000" + strconv.Itoa(i+1)},
-			GraveID:  &Identity{Volume: `C:\`, Serial: uint64(1 + rng.IntN(2)), FileID: "0000000000000000000000000000001" + strconv.Itoa(i+1)},
-			BuriedAt: now,
-			PurgeAt:  now.Add(24 * time.Hour),
-			Reason:   ReasonBury,
-		}
-		if rng.IntN(2) == 0 {
-			b.Parents = []BurialParent{{Path: `C:\proj`, Identity: Identity{Volume: `C:\`, Serial: 1, FileID: "000000000000000000000000000000aa"}}}
-		}
-		if rng.IntN(2) == 0 {
-			b.Operation = &BurialOperation{ID: "op-" + strconv.Itoa(rng.IntN(2)), StartedAt: now, Session: "s"}
-		}
-		if rng.IntN(2) == 0 {
-			b.Project, b.Session = `C:\proj`, "sess"
-		}
-		burials[i] = b
+		burials = append(burials, randomCodecBurial(rng, int64(i+1), i, now))
 	}
-	if n == 0 {
-		burials = nil
+	cleanups := randomRestoreCleanups(rng, n, now)
+	return State{Version: ver, NextID: int64(n + len(cleanups) + 1), Burials: burials, RestoreCleanups: cleanups}
+}
+
+func randomCodecBurial(rng *rand.Rand, id int64, idx int, now time.Time) Burial {
+	b := Burial{
+		ID:       id,
+		Path:     filepath.Join(`C:\proj`, "f"+strconv.Itoa(idx)),
+		Grave:    filepath.Join(`C:\home\graveyard`, strconv.Itoa(int(id))+"-t-aaa", "f"+strconv.Itoa(idx)),
+		Identity: &Identity{Volume: `C:\`, Serial: uint64(1 + rng.IntN(2)), FileID: "0000000000000000000000000000000" + strconv.Itoa(idx+1)},
+		GraveID:  &Identity{Volume: `C:\`, Serial: uint64(1 + rng.IntN(2)), FileID: "0000000000000000000000000000001" + strconv.Itoa(idx+1)},
+		BuriedAt: now,
+		PurgeAt:  now.Add(24 * time.Hour),
+		Reason:   ReasonBury,
 	}
-	return State{Version: ver, NextID: int64(n + 1), Burials: burials}
+	if rng.IntN(2) == 0 {
+		b.Parents = []BurialParent{{Path: `C:\proj`, Identity: Identity{Volume: `C:\`, Serial: 1, FileID: "000000000000000000000000000000aa"}}}
+	}
+	if rng.IntN(2) == 0 {
+		b.Operation = &BurialOperation{ID: "op-" + strconv.Itoa(rng.IntN(2)), StartedAt: now, Session: "s"}
+	}
+	if rng.IntN(2) == 0 {
+		b.Project, b.Session = `C:\proj`, "sess"
+	}
+	return b
+}
+
+func randomRestoreCleanups(rng *rand.Rand, offset int, now time.Time) []RestoreCleanup {
+	m := rng.IntN(4)
+	if m == 0 {
+		return nil
+	}
+	cleanups := make([]RestoreCleanup, m)
+	for i := range m {
+		b := randomCodecBurial(rng, int64(offset+i+1), offset+i, now)
+		c := RestoreCleanup{
+			Kind:        ActionResurrected,
+			Burial:      b,
+			Path:        b.Path,
+			CommittedAt: now.Add(time.Duration(i+1) * time.Minute),
+		}
+		if rng.IntN(2) == 0 {
+			c.Restore = &RestoreIntent{
+				Parent: Identity{Volume: `C:\`, Serial: 1, FileID: "000000000000000000000000000000bb"},
+				Name:   "restored-" + strconv.Itoa(i),
+			}
+		}
+		cleanups[i] = c
+	}
+	return cleanups
 }
 
 // Property: Numeric-shaped references (including int64 overflow, +/- signs, # prefix,

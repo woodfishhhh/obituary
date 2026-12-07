@@ -27,52 +27,7 @@ func TestPropertyFileStampAntiStaleness(t *testing.T) {
 		t.Fatalf("initial StatStamp failed: %+v %v", prev, err)
 	}
 	for step := range 40 {
-		switch rng.IntN(4) {
-		case 0: // atomic replace with identical length and preserved ModTime
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tmp := filepath.Join(dir, "replace.tmp")
-			payload := bytes.Repeat([]byte{byte('a' + step%26)}, int(info.Size()))
-			if err := os.WriteFile(tmp, payload, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			_ = os.Chtimes(tmp, info.ModTime(), info.ModTime())
-			if err := os.Rename(tmp, path); err != nil {
-				t.Fatal(err)
-			}
-		case 1: // atomic replace with different size
-			tmp := filepath.Join(dir, "replace.tmp")
-			payload := bytes.Repeat([]byte("x"), 1+rng.IntN(256))
-			if err := os.WriteFile(tmp, payload, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Rename(tmp, path); err != nil {
-				t.Fatal(err)
-			}
-		case 2: // in-place size change (append)
-			f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, werr := f.Write([]byte("!"))
-			cerr := f.Close()
-			if werr != nil || cerr != nil {
-				t.Fatalf("append: %v %v", werr, cerr)
-			}
-		case 3: // in-place content + mtime change
-			f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0o600)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, werr := f.Write(bytes.Repeat([]byte("z"), int(prev.Size)+1+(step%7)))
-			cerr := f.Close()
-			if werr != nil || cerr != nil {
-				t.Fatalf("rewrite: %v %v", werr, cerr)
-			}
-			_ = os.Chtimes(path, time.Now().Add(time.Duration(step+1)*time.Second), time.Now().Add(time.Duration(step+1)*time.Second))
-		}
+		mutateStampFile(t, dir, path, prev.Size, step, rng)
 		cur, err := fileio.StatStamp(path)
 		if err != nil || !cur.Valid {
 			t.Fatalf("step %d StatStamp failed: %+v %v", step, cur, err)
@@ -88,5 +43,53 @@ func TestPropertyFileStampAntiStaleness(t *testing.T) {
 			t.Fatalf("step %d read len=%d != stamp.Size=%d", step, len(data), cur.Size)
 		}
 		prev = cur
+	}
+}
+
+func mutateStampFile(t *testing.T, dir, path string, prevSize int64, step int, rng *rand.Rand) {
+	t.Helper()
+	switch rng.IntN(4) {
+	case 0: // atomic replace with identical length and preserved ModTime
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmp := filepath.Join(dir, "replace.tmp")
+		payload := bytes.Repeat([]byte{byte('a' + step%26)}, int(info.Size()))
+		if err := os.WriteFile(tmp, payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_ = os.Chtimes(tmp, info.ModTime(), info.ModTime())
+		if err := os.Rename(tmp, path); err != nil {
+			t.Fatal(err)
+		}
+	case 1: // atomic replace with different size
+		tmp := filepath.Join(dir, "replace.tmp")
+		payload := bytes.Repeat([]byte("x"), 1+rng.IntN(256))
+		if err := os.WriteFile(tmp, payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, path); err != nil {
+			t.Fatal(err)
+		}
+	case 2: // in-place size change (append)
+		writeInPlace(t, path, os.O_WRONLY|os.O_APPEND, []byte("!"))
+	case 3: // in-place content + mtime change
+		writeInPlace(t, path, os.O_WRONLY|os.O_TRUNC, bytes.Repeat([]byte("z"), int(prevSize)+1+(step%7)))
+		ts := time.Now().Add(time.Duration(step+1) * time.Second)
+		_ = os.Chtimes(path, ts, ts)
+	}
+}
+
+func writeInPlace(t *testing.T, path string, flag int, data []byte) {
+	t.Helper()
+	f, err := os.OpenFile(path, flag, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr != nil || cerr != nil {
+		t.Fatalf("writeInPlace: %v %v", werr, cerr)
 	}
 }

@@ -9,32 +9,14 @@ import (
 // registered table-driven agent directory resolves to a clean absolute path, and
 // traversal / separator injections in profile or suffix arguments are rejected.
 func TestPropertyAgentDirsAnd1xEnvCompatibility(t *testing.T) {
-	home := t.TempDir()
-	obitHome := filepath.Join(home, "obit-data")
-	obitCfg := filepath.Join(home, "obit-cfg")
-	t.Setenv("OBIT_USER_HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("HOME", home)
-	t.Setenv("LOCALAPPDATA", filepath.Join(home, "LocalAppData"))
-	t.Setenv("APPDATA", filepath.Join(home, "RoamingAppData"))
-	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	t.Setenv("OBIT_HOME", obitHome)
-	t.Setenv("OBIT_CONFIG_DIR", obitCfg)
-	t.Setenv("MINIMAX_DATA_DIR", "")
-	t.Setenv("MAVIS_DATA_DIR", "")
-
+	obitHome, obitCfg := setupIsolatedUserEnv(t)
 	if got, err := Data(); err != nil || filepath.Clean(got) != filepath.Clean(obitHome) {
 		t.Fatalf("Data() = (%q, %v), want %q", got, err, obitHome)
 	}
 	if got, err := Config(); err != nil || filepath.Clean(got) != filepath.Clean(obitCfg) {
 		t.Fatalf("Config() = (%q, %v), want %q", got, err, obitCfg)
 	}
-	agentDirectories.RLock()
-	names := make([]string, 0, len(agentDirectories.byName))
-	for name := range agentDirectories.byName {
-		names = append(names, name)
-	}
-	agentDirectories.RUnlock()
+	names := registeredAgentDirNames()
 	if len(names) < 25 {
 		t.Fatalf("expected >= 25 registered agent directories, got %d", len(names))
 	}
@@ -58,4 +40,32 @@ func TestPropertyAgentDirsAnd1xEnvCompatibility(t *testing.T) {
 			t.Errorf("MiniMaxProfileDir(%q) accepted unsafe profile", bad)
 		}
 	}
+}
+
+func setupIsolatedUserEnv(t *testing.T) (string, string) {
+	t.Helper()
+	home := t.TempDir()
+	obitHome := filepath.Join(home, "obit-data")
+	obitCfg := filepath.Join(home, "obit-cfg")
+	t.Setenv("OBIT_USER_HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("HOME", home)
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "LocalAppData"))
+	t.Setenv("APPDATA", filepath.Join(home, "RoamingAppData"))
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("OBIT_HOME", obitHome)
+	t.Setenv("OBIT_CONFIG_DIR", obitCfg)
+	t.Setenv("MINIMAX_DATA_DIR", "")
+	t.Setenv("MAVIS_DATA_DIR", "")
+	return obitHome, obitCfg
+}
+
+func registeredAgentDirNames() []string {
+	agentDirectories.RLock()
+	defer agentDirectories.RUnlock()
+	names := make([]string, 0, len(agentDirectories.byName))
+	for name := range agentDirectories.byName {
+		names = append(names, name)
+	}
+	return names
 }

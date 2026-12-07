@@ -192,50 +192,52 @@ func refMatchFrom(tokens []refTok, path []rune, ci bool) bool {
 		if v, ok := memo[k]; ok {
 			return v
 		}
-		res := false
-		if ti == len(tokens) {
-			res = pi == len(path)
-		} else {
-			tok := tokens[ti]
-			switch tok.kind {
-			case tokLit:
-				res = pi < len(path) && foldRuneEqual(tok.lit, path[pi], ci) && goMatch(ti+1, pi+1)
-			case tokQMark:
-				res = pi < len(path) && path[pi] != '/' && goMatch(ti+1, pi+1)
-			case tokClass:
-				res = pi < len(path) && refClassMatches(tok, path[pi], ci) && goMatch(ti+1, pi+1)
-			case tokStar:
-				for p := pi; p <= len(path); p++ {
-					if goMatch(ti+1, p) {
-						res = true
-						break
-					}
-					if p == len(path) || path[p] == '/' {
-						break
-					}
-				}
-			case tokDoubleStar:
-				for p := pi; p <= len(path); p++ {
-					if goMatch(ti+1, p) {
-						res = true
-						break
-					}
-				}
-			case tokDoubleStarSlash:
-				res = goMatch(ti+1, pi)
-				for p := pi; !res && p < len(path); p++ {
-					if path[p] == '/' && goMatch(ti+1, p+1) {
-						res = true
-					}
-				}
-			case tokSlashDoubleStarEnd:
-				res = pi+1 < len(path) && path[pi] == '/'
-			}
+		res := pi == len(path)
+		if ti < len(tokens) {
+			res = refMatchTok(tokens[ti], path, ti, pi, ci, goMatch)
 		}
 		memo[k] = res
 		return res
 	}
 	return goMatch(0, 0)
+}
+
+func refMatchTok(tok refTok, path []rune, ti, pi int, ci bool, next func(int, int) bool) bool {
+	switch tok.kind {
+	case tokLit:
+		return pi < len(path) && foldRuneEqual(tok.lit, path[pi], ci) && next(ti+1, pi+1)
+	case tokQMark:
+		return pi < len(path) && path[pi] != '/' && next(ti+1, pi+1)
+	case tokClass:
+		return pi < len(path) && refClassMatches(tok, path[pi], ci) && next(ti+1, pi+1)
+	case tokStar:
+		for p := pi; p <= len(path); p++ {
+			if next(ti+1, p) {
+				return true
+			}
+			if p == len(path) || path[p] == '/' {
+				break
+			}
+		}
+	case tokDoubleStar:
+		for p := pi; p <= len(path); p++ {
+			if next(ti+1, p) {
+				return true
+			}
+		}
+	case tokDoubleStarSlash:
+		if next(ti+1, pi) {
+			return true
+		}
+		for p := pi; p < len(path); p++ {
+			if path[p] == '/' && next(ti+1, p+1) {
+				return true
+			}
+		}
+	case tokSlashDoubleStarEnd:
+		return pi+1 < len(path) && path[pi] == '/'
+	}
+	return false
 }
 
 // Counterexample #2: Character classes with leading '-' in negated classes ([!-z])

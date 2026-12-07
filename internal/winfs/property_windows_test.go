@@ -66,6 +66,30 @@ func TestPropertyAtExpectedPathBatchConsistencyAndSafety(t *testing.T) {
 func buildExpectedPathCases(t *testing.T, fs FS, realDir, linkDir string, probeID corefs.Identity) ([]string, []corefs.Identity, []bool) {
 	t.Helper()
 	rng := rand.New(rand.NewPCG(0xd25d38ff, 0x1332c6e0))
+	hlFile, hlID := createHardlinkFixture(t, fs, realDir)
+	var paths []string
+	var wants []corefs.Identity
+	var mustFalse []bool
+	add := func(p string, id corefs.Identity, unsafe bool) {
+		paths = append(paths, p)
+		wants = append(wants, id)
+		mustFalse = append(mustFalse, unsafe)
+	}
+	// Create 72 entries (> 64 worker threshold) mixing valid files, dirs, and unsafe variants.
+	for i := range 72 {
+		p, id := createExpectedPathEntry(t, fs, realDir, i)
+		addExpectedPathVariant(rng, p, filepath.Join(linkDir, filepath.Base(p)), realDir, hlFile, id, hlID, probeID, add)
+	}
+	// Explicit edge cases: junction itself, relative path, tilde path, empty path.
+	add(linkDir, probeID, true)
+	add("relative.txt", probeID, true)
+	add(filepath.Join(realDir, "SHORT~1.TXT"), probeID, true)
+	add("", probeID, true)
+	return paths, wants, mustFalse
+}
+
+func createHardlinkFixture(t *testing.T, fs FS, realDir string) (string, corefs.Identity) {
+	t.Helper()
 	hlFile := filepath.Join(realDir, "hardlink-a.txt")
 	if err := os.WriteFile(hlFile, []byte("hl"), 0o600); err != nil {
 		t.Fatal(err)
@@ -77,57 +101,55 @@ func buildExpectedPathCases(t *testing.T, fs FS, realDir, linkDir string, probeI
 	if err := os.Link(hlFile, filepath.Join(realDir, "hardlink-b.txt")); err != nil {
 		t.Fatal(err)
 	}
-	var paths []string
-	var wants []corefs.Identity
-	var mustFalse []bool
-	add := func(p string, id corefs.Identity, unsafe bool) {
-		paths = append(paths, p)
-		wants = append(wants, id)
-		mustFalse = append(mustFalse, unsafe)
-	}
-	// Create 72 entries (> 64 worker threshold) mixing valid files, dirs, and unsafe variants.
-	for i := range 72 {
-		name := fmt.Sprintf("f-%03d.txt", i)
-		p := filepath.Join(realDir, name)
-		if i%9 == 0 {
-			if err := os.Mkdir(p, 0o700); err != nil {
-				t.Fatal(err)
-			}
-		} else if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+	return hlFile, hlID
+}
+
+func createExpectedPathEntry(t *testing.T, fs FS, realDir string, i int) (string, corefs.Identity) {
+	t.Helper()
+	name := fmt.Sprintf("f-%03d.txt", i)
+	p := filepath.Join(realDir, name)
+	if i%9 == 0 {
+		if err := os.Mkdir(p, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		id, err := fs.Identify(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		switch rng.IntN(7) {
-		case 0: // valid canonical target
-			add(p, id, false)
-		case 1: // via junction ancestor
-			add(filepath.Join(linkDir, name), id, true)
-		case 2: // zero 128-bit FileID
-			z := id
-			z.FileID = strings.Repeat("0", 32)
-			add(p, z, true)
-		case 3: // mismatched volume spelling
-			w := id
-			w.Volume = `Z:\`
-			if strings.EqualFold(id.Volume, w.Volume) {
-				w.Volume = `Y:\`
-			}
-			add(p, w, true)
-		case 4: // unclean path
-			add(filepath.Join(realDir, ".", name)+`\..`+`\`+name, id, true)
-		case 5: // hardlinked file (Nlink > 1)
-			add(hlFile, hlID, true)
-		default: // mismatched FileID (swapped object)
-			add(p, probeID, true)
-		}
+	} else if err := os.WriteFile(p, []byte(name), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	// Explicit edge cases: junction itself, relative path, tilde path, empty path.
-	add(linkDir, probeID, true)
-	add("relative.txt", probeID, true)
-	add(filepath.Join(realDir, "SHORT~1.TXT"), probeID, true)
-	add("", probeID, true)
-	return paths, wants, mustFalse
+	id, err := fs.Identify(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, id
+}
+
+func addExpectedPathVariant(
+	rng *rand.Rand,
+	p, viaLink, realDir, hlFile string,
+	id, hlID, probeID corefs.Identity,
+	add func(string, corefs.Identity, bool),
+) {
+	switch rng.IntN(7) {
+	case 0: // valid canonical target
+		add(p, id, false)
+	case 1: // via junction ancestor
+		add(viaLink, id, true)
+	case 2: // zero 128-bit FileID
+		z := id
+		z.FileID = strings.Repeat("0", 32)
+		add(p, z, true)
+	case 3: // mismatched volume spelling
+		w := id
+		w.Volume = `Z:\`
+		if strings.EqualFold(id.Volume, w.Volume) {
+			w.Volume = `Y:\`
+		}
+		add(p, w, true)
+	case 4: // unclean path
+		name := filepath.Base(p)
+		add(filepath.Join(realDir, ".", name)+`\..`+`\`+name, id, true)
+	case 5: // hardlinked file (Nlink > 1)
+		add(hlFile, hlID, true)
+	default: // mismatched FileID (swapped object)
+		add(p, probeID, true)
+	}
 }
