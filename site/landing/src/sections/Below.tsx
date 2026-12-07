@@ -5,6 +5,7 @@ import { Agents } from "@/sections/Agents";
 import { Community } from "@/sections/Community";
 import { Features } from "@/sections/Features";
 import { Install } from "@/sections/Install";
+import { InteractiveLab } from "@/sections/InteractiveLab";
 import { Lifecycle } from "@/sections/Lifecycle";
 import { Promises } from "@/sections/Promises";
 import { WindowLooks } from "@/sections/WindowLooks";
@@ -52,6 +53,7 @@ export default function Below({ c }: { c: Copy }) {
   return (
     <>
       <Features c={c} />
+      <InteractiveLab c={c} />
       <WindowLooks c={c} />
       <Lifecycle c={c} />
       <DevZoneIntro c={c} />
