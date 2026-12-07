@@ -160,28 +160,16 @@ func charClass(runes []rune, i int) (string, int, error) {
 	for ; j < len(runes); j++ {
 		c := runes[j]
 		if c == ']' && !first {
-			if negate {
-				return "[^/" + body.String() + "]", j, nil
-			}
-			class, err := classWithoutSeparator("[" + body.String() + "]")
+			class, err := compileCharClass(body.String(), negate)
 			return class, j, err
 		}
 		first = false
 		switch {
 		case c == '\\' && j+1 < len(runes):
 			j++
-			c = runes[j]
-			if c == '/' {
-				continue // classes never match a separator, even escaped
-			}
-			if c < 128 && ((c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9')) {
-				body.WriteRune('\\')
-			}
-			body.WriteRune(c)
+			writeEscapedClassRune(&body, runes[j])
 		case c == '-':
 			body.WriteRune('-')
-		case c == '/':
-			// never matches a separator
 		default:
 			body.WriteString(regexp.QuoteMeta(string(c)))
 		}
@@ -189,24 +177,48 @@ func charClass(runes []rune, i int) (string, int, error) {
 	return "", 0, fmt.Errorf("unclosed [ in pattern %q", string(runes))
 }
 
-// Use Go's regexp parser to expand ranges: removing literal slashes alone
-// still lets [.-0] match '/'. RE2 has no class intersection or lookahead, so
-// subtract the separator from the parsed rune ranges before compiling.
-func classWithoutSeparator(class string) (string, error) {
-	re, err := syntax.Parse(class, syntax.Perl)
+func writeEscapedClassRune(body *strings.Builder, c rune) {
+	if c < 128 && (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') {
+		body.WriteRune('\\')
+	}
+	body.WriteRune(c)
+}
+
+// compileCharClass parses a bracket body using Go's regexp parser (applying
+// platform case-folding before complementation) and subtracts '/' so neither
+// ranges like [.-0]/[/-9] nor negated classes like [!-z] cross separators.
+func compileCharClass(body string, negate bool) (string, error) {
+	raw := "[" + body + "]"
+	if negate {
+		raw = "[^" + body + "]"
+	}
+	flags := syntax.Perl
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		flags |= syntax.FoldCase
+	}
+	re, err := syntax.Parse(raw, flags)
 	if err != nil {
 		return "", err
 	}
+	return classWithoutSeparator(re)
+}
+
+func classWithoutSeparator(re *syntax.Regexp) (string, error) {
 	var ranges []rune
 	switch re.Op {
 	case syntax.OpCharClass:
 		ranges = re.Rune
+	case syntax.OpLiteral:
+		if len(re.Rune) == 1 && re.Rune[0] == '/' {
+			return `[^\x00-\x{10ffff}]`, nil
+		}
+		return re.String(), nil
 	case syntax.OpAnyChar:
 		ranges = []rune{0, utf8.MaxRune}
 	case syntax.OpAnyCharNotNL:
 		ranges = []rune{0, '\n' - 1, '\n' + 1, utf8.MaxRune}
 	default:
-		return re.String(), nil // a literal or an empty set cannot contain '/'
+		return re.String(), nil
 	}
 	filtered := &syntax.Regexp{Op: syntax.OpCharClass}
 	for i := 0; i < len(ranges); i += 2 {
@@ -221,6 +233,9 @@ func classWithoutSeparator(class string) (string, error) {
 		} else {
 			filtered.Rune = append(filtered.Rune, lo, hi)
 		}
+	}
+	if len(filtered.Rune) == 0 {
+		return `[^\x00-\x{10ffff}]`, nil
 	}
 	return filtered.String(), nil
 }

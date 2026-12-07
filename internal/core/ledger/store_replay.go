@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sort"
 	"sync"
-	"time"
 )
 
 // replayCache is the hot ledger as the resident last committed it, with the
@@ -23,11 +22,10 @@ type replayCache struct {
 }
 
 // quietMark identifies the store.json the resident committed when that ledger
-// had nothing to tell an agent.
+// had nothing to tell an agent, bound by full FileStamp (128-bit file ID,
+// volume, size, mtime and ctime) so same-size same-tick replacements invalidate it.
 type quietMark struct {
-	ok   bool
-	size int64
-	mod  time.Time
+	stamp FileStamp
 }
 
 // put keeps what the resident just committed; path is where it was written.
@@ -35,8 +33,10 @@ func (c *replayCache) put(path string, wire []byte, st State) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.wire, c.state, c.quiet = wire, st, quietMark{}
-	if info, err := os.Stat(path); err == nil && noticesQuiet(st) {
-		c.quiet = quietMark{true, info.Size(), info.ModTime()}
+	if noticesQuiet(st) {
+		if stamp, err := statStamp(path); err == nil && stamp.Valid {
+			c.quiet = quietMark{stamp: stamp}
+		}
 	}
 }
 
@@ -57,8 +57,11 @@ func (s Store) NoticesQuiet() bool {
 	s.resident.mu.Lock()
 	quiet := s.resident.quiet
 	s.resident.mu.Unlock()
-	info, err := os.Stat(s.statePath())
-	return quiet.ok && err == nil && info.Size() == quiet.size && info.ModTime().Equal(quiet.mod)
+	if !quiet.stamp.Valid {
+		return false
+	}
+	stamp, err := statStamp(s.statePath())
+	return err == nil && stamp == quiet.stamp
 }
 
 // take hands the cached state to exactly one caller, and only when raw is the

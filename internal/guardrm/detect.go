@@ -404,8 +404,8 @@ func (p *psScanner) code(close byte, table bool) {
 		case close != 0 && c == close:
 			p.i++
 			return
-		case c == '=' && len(words) > 1 && nativeEqualsCommand(words[0]) && strings.HasPrefix(words[len(words)-1], "-"):
-			// Native Docker and WSL flags use --flag=value; this is not a PowerShell assignment.
+		case c == '=' && len(words) > 1 && nativeEqualsCommand(words[0]):
+			// Native git, Docker, Podman and WSL arguments use k=v or --flag=value; not a PowerShell assignment.
 			p.i++
 			words[len(words)-1] += "=" + p.word()
 		case strings.HasPrefix(p.s[p.i:], "`\r\n"):

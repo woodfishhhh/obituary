@@ -14,7 +14,7 @@ const (
 
 func nativeEqualsCommand(word string) bool {
 	switch strings.TrimSuffix(commandBase(word), ".exe") {
-	case "docker", "docker-compose", "podman", "podman-compose", "wsl":
+	case "git", "docker", "docker-compose", "podman", "podman-compose", "wsl":
 		return true
 	}
 	return false

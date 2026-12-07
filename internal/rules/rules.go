@@ -24,6 +24,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // FileName is the project rules file, kept at the project root.
@@ -86,15 +88,18 @@ func (s Set) Match(path string, isDir bool) (Match, bool, error) {
 		return Match{}, false, nil
 	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")
+	// Negation wins across the whole path before any ancestor may collapse.
+	for k := 1; k <= len(parts); k++ {
+		prefix := strings.Join(parts[:k], "/")
+		dir := k < len(parts) || isDir
+		if rule, ok := s.decide(prefix, dir); ok && rule.Negate {
+			return Match{}, false, nil
+		}
+	}
 	for k := 1; k <= len(parts); k++ {
 		prefix := strings.Join(parts[:k], "/")
 		dir := k < len(parts) || isDir
 		rule, ok := s.decide(prefix, dir)
-		if ok && rule.Negate {
-			// Protection is inherited: a negated directory covers everything
-			// in it, whatever positive rule would match further down.
-			return Match{}, false, nil
-		}
 		if !ok {
 			continue
 		}
@@ -199,7 +204,39 @@ func literalPrefix(pattern string) string {
 }
 
 func hasPrefixFold(s, prefix string) bool {
-	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+	for len(prefix) > 0 {
+		if len(s) == 0 {
+			return false
+		}
+		sr, sn := utf8.DecodeRuneInString(s)
+		pr, pn := utf8.DecodeRuneInString(prefix)
+		if !equalFoldRune(sr, pr) {
+			return false
+		}
+		s, prefix = s[sn:], prefix[pn:]
+	}
+	return true
+}
+
+func equalFoldRune(a, b rune) bool {
+	if a == b {
+		return true
+	}
+	if a < utf8.RuneSelf && b < utf8.RuneSelf {
+		if a >= 'A' && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		return a == b
+	}
+	for r := unicode.SimpleFold(a); r != a; r = unicode.SimpleFold(r) {
+		if r == b {
+			return true
+		}
+	}
+	return false
 }
 
 // decide returns the last rule matching rel, if any.
