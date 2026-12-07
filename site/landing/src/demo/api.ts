@@ -7,11 +7,12 @@ import type { Lang } from "@/locales";
 import { demoGraves, demoItems, lifetime, type DemoItem } from "./data";
 
 const HOUR = 3600e3;
+const MAX_LIFESPAN_HOURS = 100 * 365 * 24;
 const UNIT_HOURS: Record<string, number> = { s: 1 / 3600, m: 1 / 60, h: 1, d: 24, w: 168 };
 
 // Strict positive lifespan parser matching Go's lifespan.ParseDuration subset:
-// rejects empty, zero ("0d"), negative ("-3d"), or trailing garbage instead of
-// silently falling back to +24h.
+// rejects empty, zero ("0d"), negative ("-3d"), overflowing durations (> 100y),
+// or trailing garbage instead of silently falling back to +24h or throwing RangeError.
 export function parseLifespanHours(lifespan: string): number | null {
   const trimmed = lifespan.trim().toLowerCase();
   if (!/^(?:\d+[smhdw])+$/.test(trimmed)) return null;
@@ -19,7 +20,7 @@ export function parseLifespanHours(lifespan: string): number | null {
   for (const [, count, unit] of trimmed.matchAll(/(\d+)([smhdw])/g)) {
     total += Number(count) * UNIT_HOURS[unit];
   }
-  return total > 0 && Number.isFinite(total) ? total : null;
+  return total > 0 && Number.isFinite(total) && total <= MAX_LIFESPAN_HOURS ? total : null;
 }
 
 export function localGraveBytes(burials: readonly Burial[]): number {
@@ -80,10 +81,14 @@ export function createDemoApi(
         }),
       });
     },
-    Cancel: (refs) => {
-      refs.forEach((ref) => { const i = items.findIndex((x) => x.id === idOf(ref)); if (i >= 0) items.splice(i, 1); });
-      return wait({ results: refs.map((ref) => ({ ref, action: "canceled" })) });
-    },
+    Cancel: (refs) => wait({
+      results: refs.map((ref) => {
+        const i = items.findIndex((x) => x.id === idOf(ref));
+        if (i < 0) return { ref, error: "not tracked" };
+        items.splice(i, 1);
+        return { ref, action: "canceled" };
+      }),
+    }),
     Bury: (refs) => {
       const buriedIds: number[] = [];
       const results = refs.map((ref) => {
@@ -150,7 +155,8 @@ export function createDemoApi(
     Purge: (refs) => wait({
       results: refs.map((ref) => {
         const i = burials.findIndex((b) => b.id === idOf(ref));
-        if (i >= 0) burials.splice(i, 1);
+        if (i < 0) return { ref, error: "not found" };
+        burials.splice(i, 1);
         return { ref, action: "purged" };
       }),
     }),

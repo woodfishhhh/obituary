@@ -82,10 +82,10 @@ describe("demo/api property-based invariants", () => {
     expect(afterResurrect.restored.some((r) => r.path === first.path && r.action === "resurrected")).toBe(true);
   });
 
-  it("Counterexample 4: Extend and ExtendGraves reject zero, negative, or invalid lifespans instead of silently adding 24h", async () => {
+  it("Counterexample 4: Extend and ExtendGraves reject zero, negative, overflowing, or invalid lifespans without throwing or adding 24h", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.constantFrom("0d", "0h", "0m", "0s", "-3d", "bogus", "", "1x", "1d foo", "  "),
+        fc.constantFrom("0d", "0h", "0m", "0s", "-3d", "bogus", "", "1x", "1d foo", "  ", "999999999999d", "99999999999w"),
         async (badLifespan) => {
           expect(parseLifespanHours(badLifespan)).toBeNull();
           const demo = createDemoApi("en", { delayMs: 0, base: zeroDelayBase(1) });
@@ -102,22 +102,68 @@ describe("demo/api property-based invariants", () => {
           expect(g0.purgeAt).toBe(origPurge);
         },
       ),
-      { numRuns: 20 },
+      { numRuns: 25 },
     );
   });
 
-  it("Property: positive lifespans parse strictly and advance timestamps monotonically", () => {
-    fc.assert(
-      fc.property(
+  it("Property: Cancel and Purge report errors on missing or duplicate refs so response counts conserve objects", async () => {
+    const demo = createDemoApi("zh", { delayMs: 0, base: zeroDelayBase(1) });
+    const itemId = demo.items()[0].id;
+    const cancelReply = await demo.api.Cancel([`#${itemId}`, `#${itemId}`, "#999999"]);
+    expect(cancelReply.results[0].action).toBe("canceled");
+    expect(cancelReply.results[1].error).toBeTruthy();
+    expect(cancelReply.results[2].error).toBeTruthy();
+
+    const graveId = demo.graves()[0].id;
+    const purgeReply = await demo.api.Purge([`#${graveId}`, `#${graveId}`, "#999999"]);
+    expect(purgeReply.results[0].action).toBe("purged");
+    expect(purgeReply.results[1].error).toBeTruthy();
+    expect(purgeReply.results[2].error).toBeTruthy();
+  });
+
+  it("Property: positive lifespans parse strictly and advance item & grave timestamps monotonically", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: 1, max: 30 }),
         fc.integer({ min: 1, max: 30 }),
         fc.constantFrom("s", "m", "h", "d", "w"),
-        (n, unit) => {
-          const parsed = parseLifespanHours(`${n}${unit}`);
-          expect(parsed).not.toBeNull();
-          expect(parsed!).toBeGreaterThan(0);
+        async (a, b, unit) => {
+          const small = Math.min(a, b);
+          const large = Math.max(a, b);
+          const hSmall = parseLifespanHours(`${small}${unit}`);
+          const hLarge = parseLifespanHours(`${large}${unit}`);
+          expect(hSmall).not.toBeNull();
+          expect(hLarge).not.toBeNull();
+          expect(hSmall!).toBeGreaterThan(0);
+          expect(hLarge!).toBeGreaterThanOrEqual(hSmall!);
+
+          const futureIso = new Date(Date.now() + 86400e3).toISOString();
+          const d1 = createDemoApi("en", { delayMs: 0, base: zeroDelayBase(1) });
+          const d2 = createDemoApi("en", { delayMs: 0, base: zeroDelayBase(1) });
+          const it1 = d1.items()[0];
+          const it2 = d2.items()[0];
+          it1.expiresAt = futureIso;
+          it2.expiresAt = futureIso;
+          const r1 = await d1.api.Extend([`#${it1.id}`], `${small}${unit}`);
+          const r2 = await d2.api.Extend([`#${it2.id}`], `${large}${unit}`);
+          expect(r1.results[0].error).toBeUndefined();
+          expect(r2.results[0].error).toBeUndefined();
+          expect(+new Date(it1.expiresAt)).toBeGreaterThan(+new Date(futureIso));
+          expect(+new Date(it2.expiresAt)).toBeGreaterThanOrEqual(+new Date(it1.expiresAt));
+
+          const g1 = d1.graves()[0];
+          const g2 = d2.graves()[0];
+          g1.purgeAt = futureIso;
+          g2.purgeAt = futureIso;
+          const gr1 = await d1.api.ExtendGraves!([`#${g1.id}`], `${small}${unit}`);
+          const gr2 = await d2.api.ExtendGraves!([`#${g2.id}`], `${large}${unit}`);
+          expect(gr1.results[0].error).toBeUndefined();
+          expect(gr2.results[0].error).toBeUndefined();
+          expect(+new Date(g1.purgeAt)).toBeGreaterThan(+new Date(futureIso));
+          expect(+new Date(g2.purgeAt)).toBeGreaterThanOrEqual(+new Date(g1.purgeAt));
         },
       ),
-      { numRuns: 100 },
+      { numRuns: 60 },
     );
   });
 
@@ -139,8 +185,8 @@ describe("demo/api property-based invariants", () => {
               expect(+new Date(it.expiresAt)).toBeGreaterThan(prev);
             } else if (op === "cancel" && demo.items().length > 0) {
               const it = demo.items()[0];
-              await demo.api.Cancel([`#${it.id}`]);
-              canceled++;
+              const res = await demo.api.Cancel([`#${it.id}`]);
+              if (!res.results[0].error) canceled++;
             } else if (op === "bury" && demo.items().length > 0) {
               const it = demo.items()[0];
               await demo.api.Bury!([`#${it.id}`]);
@@ -155,8 +201,8 @@ describe("demo/api property-based invariants", () => {
               await demo.api.Resurrect([`#${g.id}`]);
             } else if (op === "purge" && demo.graves().length > 0) {
               const g = demo.graves()[0];
-              await demo.api.Purge([`#${g.id}`]);
-              purged++;
+              const res = await demo.api.Purge([`#${g.id}`]);
+              if (!res.results[0].error) purged++;
             }
             const summary = await demo.api.Summary();
             const page = await demo.api.Graveyard({ filter: "", limit: 200, after: "" });

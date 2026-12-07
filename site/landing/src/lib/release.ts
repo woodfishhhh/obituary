@@ -47,20 +47,39 @@ const initial: ReleaseSnapshot = {
 };
 
 function normalizeVersion(raw: string): string {
-  const cleaned = raw.trim().replace(/^v+/i, "").replace(/\/+/g, "");
-  return cleaned || fallbackVersion;
+  // Strip unsafe URL/path characters before removing leading 'v'/'.' prefixes so
+  // inputs like "/v3.0.0" or "v/v3.0.0" never produce double-v or double-slash URLs.
+  const cleaned = raw
+    .trim()
+    .replace(/[^0-9A-Za-z._+-]/g, "")
+    .replace(/\.{2,}/g, ".")
+    .replace(/^[v.]+/i, "");
+  return cleaned && /[0-9]/.test(cleaned) ? cleaned : fallbackVersion;
 }
 
 function normalizeAssetName(name: string): string {
-  return name.trim().replace(/^\/+/, "");
+  const segments = name
+    .trim()
+    .split(/[\\/]+/)
+    .map((s) => s.replace(/[^0-9A-Za-z._+-]/g, ""))
+    .filter((s) => s.length > 0 && s !== "." && s !== "..");
+  return segments[segments.length - 1] ?? "";
 }
 
 function validDirectUrl(url: string | undefined): string | undefined {
   if (typeof url !== "string") return undefined;
   const trimmed = url.trim();
   if (!trimmed.startsWith("https://")) return undefined;
-  if (trimmed.slice("https://".length).includes("//")) return undefined;
-  return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return undefined;
+    if (!parsed.hostname) return undefined;
+    if (parsed.pathname.length <= 1 || parsed.pathname.includes("//")) return undefined;
+    if (/\/vv\d/i.test(parsed.pathname)) return undefined;
+    return parsed.toString();
+  } catch {
+    return undefined;
+  }
 }
 
 const githubAssetUrl = (ver: string, name: string) =>
@@ -78,7 +97,10 @@ function makeAsset(snap: ReleaseSnapshot, name: string): ReleaseAsset {
 
 function findAsset(assets: readonly string[], patterns: readonly RegExp[]): string | undefined {
   for (const p of patterns) {
-    const hit = assets.find((n) => p.test(normalizeAssetName(n)));
+    const hit = assets.find((n) => {
+      const clean = normalizeAssetName(n);
+      return clean.length > 0 && p.test(clean);
+    });
     if (hit) return hit;
   }
   return undefined;
@@ -187,14 +209,15 @@ export function useRelease(): ReleaseSnapshot {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { tag_name?: string; assets?: { name?: string; browser_download_url?: string }[] } | null) => {
         if (!data?.tag_name || !Array.isArray(data.assets)) return;
-        const ver = data.tag_name.replace(/^v/i, "");
+        const ver = normalizeVersion(data.tag_name);
         const assets: string[] = [];
         const directUrls: Record<string, string> = {};
         for (const a of data.assets) {
           if (typeof a?.name === "string" && a.name) {
             assets.push(a.name);
-            if (typeof a.browser_download_url === "string" && a.browser_download_url.startsWith("https://")) {
-              directUrls[a.name] = a.browser_download_url;
+            const cleanDirect = validDirectUrl(a.browser_download_url);
+            if (cleanDirect) {
+              directUrls[a.name] = cleanDirect;
             }
           }
         }

@@ -222,8 +222,17 @@ function RadarPanel({ t }: { t: LabCopy["radar"] }) {
                     toggle(b.id);
                   }
                 }}
-                className="cursor-pointer outline-none"
+                className={cn("group cursor-pointer", focusRing)}
               >
+                <circle
+                  cx={b.cx}
+                  cy={b.cy}
+                  r={b.r + 4}
+                  fill="none"
+                  stroke="var(--color-cobalt)"
+                  strokeWidth={2.5}
+                  className="pointer-events-none opacity-0 transition-opacity group-focus-visible:opacity-100"
+                />
                 <circle
                   cx={b.cx}
                   cy={b.cy}
@@ -237,7 +246,7 @@ function RadarPanel({ t }: { t: LabCopy["radar"] }) {
                   {b.gb.toFixed(1)} GB
                 </text>
                 <text x={b.cx} y={b.cy + 13} textAnchor="middle" fill={on ? "#e6efff" : "var(--color-ink-2)"} fontSize="9.5" fontWeight="500">
-                  {t.categories[b.id].label.slice(0, 12)}
+                  {t.categories[b.id].shortLabel}
                 </text>
               </g>
             );
@@ -348,7 +357,7 @@ function CapsulePanel({ t }: { t: LabCopy["capsule"] }) {
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-muted">
                   <span>{s.size}</span>
-                  <span className={inside ? "font-semibold text-ok" : "text-cobalt"}>{inside ? `✓ ${t.ttls[ttlIdx]}` : "+ Drop"}</span>
+                  <span className={inside ? "font-semibold text-ok" : "text-cobalt"}>{inside ? `✓ ${t.ttls[ttlIdx]}` : t.dropAction}</span>
                 </div>
               </button>
             );
