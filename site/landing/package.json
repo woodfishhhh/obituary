@@ -7,6 +7,7 @@
     "fonts": "node scripts/subset-fonts.mjs",
     "dev": "node scripts/subset-fonts.mjs && vite",
     "build": "node scripts/subset-fonts.mjs && tsc --noEmit && vite build && vite build --ssr src/entry-server.tsx && node scripts/prerender.mjs",
+    "test": "vitest run src",
     "playground": "vite --config vite.playground.config.ts",
     "build:playground": "vite build --config vite.playground.config.ts"
   },
@@ -30,9 +31,11 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "fast-check": "^4.11.0",
     "subset-font": "^2.9.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }

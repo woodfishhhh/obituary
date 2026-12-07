@@ -46,25 +46,48 @@ const initial: ReleaseSnapshot = {
   assets: baked?.assets?.length ? baked.assets : fallbackAssets,
 };
 
-const githubAssetUrl = (ver: string, name: string) => `${urls.repo}/releases/download/v${ver}/${name}`;
-const mirrorAssetUrl = (ver: string, name: string) => `${urls.machine}download/v${ver}/${name}`;
+function normalizeVersion(raw: string): string {
+  const cleaned = raw.trim().replace(/^v+/i, "").replace(/\/+/g, "");
+  return cleaned || fallbackVersion;
+}
+
+function normalizeAssetName(name: string): string {
+  return name.trim().replace(/^\/+/, "");
+}
+
+function validDirectUrl(url: string | undefined): string | undefined {
+  if (typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("https://")) return undefined;
+  if (trimmed.slice("https://".length).includes("//")) return undefined;
+  return trimmed;
+}
+
+const githubAssetUrl = (ver: string, name: string) =>
+  `${urls.repo.replace(/\/+$/, "")}/releases/download/v${normalizeVersion(ver)}/${normalizeAssetName(name)}`;
+const mirrorAssetUrl = (ver: string, name: string) =>
+  `${urls.machine.replace(/\/+$/, "")}/download/v${normalizeVersion(ver)}/${normalizeAssetName(name)}`;
 
 function makeAsset(snap: ReleaseSnapshot, name: string): ReleaseAsset {
-  const mirrorUrl = mirrorAssetUrl(snap.version, name);
-  const url = isMirror ? mirrorUrl : (snap.directUrls?.[name] ?? githubAssetUrl(snap.version, name));
-  return { name, url, mirrorUrl };
+  const cleanName = normalizeAssetName(name);
+  const mirrorUrl = mirrorAssetUrl(snap.version, cleanName);
+  const direct = validDirectUrl(snap.directUrls?.[name] ?? snap.directUrls?.[cleanName]);
+  const url = isMirror ? mirrorUrl : (direct ?? githubAssetUrl(snap.version, cleanName));
+  return { name: cleanName, url, mirrorUrl };
 }
 
 function findAsset(assets: readonly string[], patterns: readonly RegExp[]): string | undefined {
   for (const p of patterns) {
-    const hit = assets.find((n) => p.test(n));
+    const hit = assets.find((n) => p.test(normalizeAssetName(n)));
     if (hit) return hit;
   }
   return undefined;
 }
 
 export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
-  const { assets, version } = snap;
+  const { assets } = snap;
+  const version = normalizeVersion(snap.version);
+  const normalizedSnap: ReleaseSnapshot = { ...snap, version };
   if (os === "windows") {
     const exe = findAsset(assets, [/^FileTomb-Setup-.*windows-amd64\.exe$/i, /setup.*\.exe$/i]);
     const x64Zip = findAsset(assets, [/windows_amd64\.zip$/i]) ?? `obituary_${version}_windows_amd64.zip`;
@@ -72,18 +95,18 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
     if (exe) {
       return {
         version,
-        primary: makeAsset(snap, exe),
-        portable: makeAsset(snap, x64Zip),
-        arm64: armZip ? makeAsset(snap, armZip) : null,
+        primary: makeAsset(normalizedSnap, exe),
+        portable: makeAsset(normalizedSnap, x64Zip),
+        arm64: armZip ? makeAsset(normalizedSnap, armZip) : null,
         hasWinInstaller: true,
         kind: "exe",
       };
     }
     return {
       version,
-      primary: makeAsset(snap, x64Zip),
+      primary: makeAsset(normalizedSnap, x64Zip),
       portable: null,
-      arm64: armZip ? makeAsset(snap, armZip) : null,
+      arm64: armZip ? makeAsset(normalizedSnap, armZip) : null,
       hasWinInstaller: false,
       kind: "zip",
     };
@@ -94,9 +117,9 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
     if (dmg) {
       return {
         version,
-        primary: makeAsset(snap, dmg),
+        primary: makeAsset(normalizedSnap, dmg),
         portable: null,
-        arm64: armTar ? makeAsset(snap, armTar) : null,
+        arm64: armTar ? makeAsset(normalizedSnap, armTar) : null,
         hasWinInstaller: false,
         kind: "dmg",
       };
@@ -104,7 +127,7 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
     const tar = armTar ?? `obituary_${version}_darwin_arm64.tar.gz`;
     return {
       version,
-      primary: makeAsset(snap, tar),
+      primary: makeAsset(normalizedSnap, tar),
       portable: null,
       arm64: null,
       hasWinInstaller: false,
@@ -117,9 +140,9 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
   if (deb) {
     return {
       version,
-      primary: makeAsset(snap, deb),
-      portable: x64Tar ? makeAsset(snap, x64Tar) : null,
-      arm64: armTar ? makeAsset(snap, armTar) : null,
+      primary: makeAsset(normalizedSnap, deb),
+      portable: x64Tar ? makeAsset(normalizedSnap, x64Tar) : null,
+      arm64: armTar ? makeAsset(normalizedSnap, armTar) : null,
       hasWinInstaller: false,
       kind: "deb",
     };
@@ -127,9 +150,9 @@ export function resolveDownload(snap: ReleaseSnapshot, os: Os): OsDownload {
   const tar = x64Tar ?? `obituary_${version}_linux_amd64.tar.gz`;
   return {
     version,
-    primary: makeAsset(snap, tar),
+    primary: makeAsset(normalizedSnap, tar),
     portable: null,
-    arm64: armTar ? makeAsset(snap, armTar) : null,
+    arm64: armTar ? makeAsset(normalizedSnap, armTar) : null,
     hasWinInstaller: false,
     kind: "tar",
   };
