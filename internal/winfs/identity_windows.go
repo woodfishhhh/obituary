@@ -266,7 +266,10 @@ func finalPath(h windows.Handle) (string, error) {
 			return "", err
 		}
 		if int(n) < len(buf) {
-			name := windows.UTF16ToString(buf[:n])
+			name, err := decodeUTF16Strict(buf[:n])
+			if err != nil {
+				return "", err
+			}
 			if pathutil.IsReservedLeaf(filepath.Base(name)) {
 				return pathutil.Abs(name)
 			}

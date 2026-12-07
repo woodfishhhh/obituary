@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 	"unsafe"
 
 	"github.com/woodfishhhh/obituary/internal/core/fs"
@@ -330,21 +329,19 @@ func purgeChildren(f *os.File, path string, root fs.Identity, plan fs.PurgePlan,
 	if attrs.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
 		return fs.ErrUnsafe
 	}
+	var enum strictDirEnumerator
 	for {
-		names, err := f.Readdirnames(64)
-		for _, name := range names {
-			if strings.ContainsRune(name, utf8.RuneError) {
-				return fs.ErrUnsafe
-			}
-			if err := purgeEntry(filepath.Join(path, name), root, nil, plan, allowed); err != nil {
-				return err
-			}
-		}
+		entries, err := enum.read(f, path, 64)
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
 			return err
+		}
+		for _, entry := range entries {
+			if err := purgeEntry(filepath.Join(path, entry.name), root, nil, plan, allowed); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -65,7 +65,11 @@ func HardlinkNames(path string) ([]string, error) {
 	if err := windows.GetVolumePathName(p, &volume[0], uint32(len(volume))); err != nil {
 		return nil, err
 	}
-	root := trimLongPrefix(windows.UTF16ToString(volume))
+	volName, err := decodeUTF16ZStrict(volume)
+	if err != nil {
+		return nil, fmt.Errorf("volume path for %q: %w", path, err)
+	}
+	root := trimLongPrefix(volName)
 	buf := make([]uint16, windows.MAX_PATH)
 	var handle windows.Handle
 	for {
@@ -102,7 +106,11 @@ func HardlinkNames(path string) ([]string, error) {
 func collectHardlinkNames(path, root string, handle windows.Handle, buf []uint16) ([]string, error) {
 	var names []string
 	for {
-		names = append(names, filepath.Join(root, strings.TrimLeft(windows.UTF16ToString(buf), `\`)))
+		rel, err := decodeUTF16ZStrict(buf)
+		if err != nil {
+			return nil, fmt.Errorf("hard-link name for %q: %w", path, err)
+		}
+		names = append(names, filepath.Join(root, strings.TrimLeft(rel, `\`)))
 		for {
 			n := uint32(len(buf))
 			r, _, err := findNextFileName.Call(uintptr(handle), uintptr(unsafe.Pointer(&n)), uintptr(unsafe.Pointer(&buf[0])))

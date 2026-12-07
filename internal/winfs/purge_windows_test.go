@@ -252,3 +252,61 @@ func TestVerifyHandleHardlinksWrapsErrUnsafeOnEnumerationFailure(t *testing.T) {
 		t.Fatalf("hardlink enumeration failure must preserve underlying cause, got %v", err)
 	}
 }
+
+func TestPurgeGraveAllowsLiteralUFFFD(t *testing.T) {
+	grave := t.TempDir()
+	payload := filepath.Join(grave, "rolldown\uFFFDdir")
+	if err := os.Mkdir(payload, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a\uFFFD.hmr-0.js", "a\uFFFD.js", "b\uFFFD.hmr-1.js", "b\uFFFD.js"} {
+		write(t, filepath.Join(payload, name))
+	}
+	backend := FS{}
+	rootID, err := backend.Identify(grave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payloadID, err := backend.Identify(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = backend.PurgeGrave(grave, rootID, corefs.PurgePlan{
+		Name:   filepath.Base(payload),
+		Object: payloadID,
+		Guard:  func(check func(corefs.ProtectedIDs) error) error { return check(nil) },
+	})
+	if err != nil {
+		t.Fatalf("PurgeGrave literal U+FFFD failed: %v", err)
+	}
+	if _, err := os.Lstat(grave); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("grave still exists after purge: %v", err)
+	}
+}
+
+func TestPurgeGraveRejectsUnpairedUTF16Surrogate(t *testing.T) {
+	grave := t.TempDir()
+	payload := filepath.Join(grave, "folder")
+	if err := os.Mkdir(payload, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(payload, "a\uFFFD.js"))
+	createRawUTF16File(t, payload, []uint16{'a', 0xD800, '.', 'j', 's'})
+	backend := FS{}
+	rootID, err := backend.Identify(grave)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payloadID, err := backend.Identify(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = backend.PurgeGrave(grave, rootID, corefs.PurgePlan{
+		Name:   "folder",
+		Object: payloadID,
+		Guard:  func(check func(corefs.ProtectedIDs) error) error { return check(nil) },
+	})
+	if !errors.Is(err, corefs.ErrUnsafe) {
+		t.Fatalf("PurgeGrave unpaired surrogate = %v, want ErrUnsafe", err)
+	}
+}

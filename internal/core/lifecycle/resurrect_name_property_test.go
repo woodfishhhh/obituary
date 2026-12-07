@@ -14,7 +14,7 @@ import (
 func TestPropertyResurrectNameBoundsAndInjectivity(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(0x2b594d12, 0x2d077f06))
-	atoms := []string{"a", "b", "中文", "🪦", "🔥", "file", "longname", "."}
+	atoms := []string{"a", "b", "中文", "🪦", "🔥", "\uFFFD", "file", "longname", "."}
 	exts := []string{"", ".txt", ".tar.gz", "." + strings.Repeat("x", 250), "." + strings.Repeat("🪦", 130)}
 	dir := filepath.Join(t.TempDir(), "restore")
 	for range 80 {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"strings"
 	"unicode/utf8"
 	"unsafe"
 
@@ -13,6 +12,9 @@ import (
 )
 
 func (FS) OpenBurialDirectory(path string, want corefs.Identity) (fs.ReadDirFile, error) {
+	if !utf8.ValidString(path) {
+		return nil, corefs.ErrUnsafe
+	}
 	name, err := windows.UTF16PtrFromString(longPath(path))
 	if err != nil {
 		return nil, err
@@ -38,12 +40,13 @@ func (FS) OpenBurialDirectory(path string, want corefs.Identity) (fs.ReadDirFile
 		f.Close()
 		return nil, err
 	}
-	return f, nil
+	return &strictDirFile{File: f, path: path}, nil
 }
 
 func (FS) BurialEntry(_ fs.ReadDirFile, path string, dir corefs.Identity) (corefs.Identity, bool, error) {
-	// ReadDir replaces unpaired UTF-16 surrogates with RuneError. Its name may alias a sibling.
-	if strings.ContainsRune(path, utf8.RuneError) {
+	// OpenBurialDirectory enumerates raw NTFS UTF-16 names and rejects unpaired
+	// surrogates before decoding, so literal U+FFFD filenames remain valid here.
+	if !utf8.ValidString(path) {
 		return corefs.Identity{}, false, corefs.ErrUnsafe
 	}
 	h, err := open(longPath(path))

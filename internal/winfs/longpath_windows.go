@@ -194,7 +194,11 @@ func normalizedComponent(h windows.Handle, buf []byte) (string, error) {
 		if n >= uint32(len(wide)) {
 			return "", windows.ERROR_FILENAME_EXCED_RANGE
 		}
-		return filepath.Base(windows.UTF16ToString(wide[:n])), nil
+		name, decodeErr := decodeUTF16Strict(wide[:n])
+		if decodeErr != nil {
+			return "", decodeErr
+		}
+		return filepath.Base(name), nil
 	}
 	if err != nil {
 		return "", err
@@ -203,6 +207,9 @@ func normalizedComponent(h windows.Handle, buf []byte) (string, error) {
 	if n == 0 || n%2 != 0 || n > uint32(len(buf)-4) {
 		return "", windows.ERROR_INVALID_DATA
 	}
-	name := windows.UTF16ToString(unsafe.Slice((*uint16)(unsafe.Pointer(&buf[4])), int(n/2)))
+	name, decodeErr := decodeUTF16Strict(unsafe.Slice((*uint16)(unsafe.Pointer(&buf[4])), int(n/2)))
+	if decodeErr != nil {
+		return "", decodeErr
+	}
 	return filepath.Base(name), nil
 }

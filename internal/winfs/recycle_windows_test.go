@@ -4,10 +4,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"unsafe"
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
+	"golang.org/x/sys/windows"
 )
 
 func TestRecycleRefusesReservedFileBeforeShell(t *testing.T) {
@@ -88,4 +92,28 @@ func TestRecycleRejectsActualDirectory(t *testing.T) {
 	if err = backend.Recycle(dir, id); err == nil || !strings.Contains(err.Error(), "directories require") {
 		t.Fatalf("directory recycle gate: %v", err)
 	}
+}
+
+// Read-only verification that Windows Shell item parsing (used by FS.Recycle)
+// resolves a real literal U+FFFD filename without touching the Recycle Bin.
+func TestRecycleShellParsesLiteralUFFFD(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a\uFFFD.hmr-0.js")
+	write(t, path)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE); err != nil && !errors.Is(err, syscall.Errno(sFalse)) {
+		t.Fatalf("CoInitializeEx: %v", err)
+	}
+	defer windows.CoUninitialize()
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var item *comObject
+	r, _, _ := procSHCreateItemFromParsingName.Call(uintptr(unsafe.Pointer(name)), 0,
+		uintptr(unsafe.Pointer(&iidShellItem)), uintptr(unsafe.Pointer(&item)))
+	if err := hresult(r, "SHCreateItemFromParsingName"); err != nil {
+		t.Fatalf("Shell could not parse literal U+FFFD path %q: %v", path, err)
+	}
+	item.release()
 }

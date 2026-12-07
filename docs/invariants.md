@@ -2,7 +2,7 @@
 
 [首页](../README.zh-CN.md) · [文档](README.md) · [架构](architecture.md) · **不变量规约**
 
-本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 14 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
+本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 15 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
 
 ---
 
@@ -24,6 +24,7 @@
 | INV-12 | `containercli` | 容器全 ID 钉死、防碰撞、附带删除检测与引擎时钟单调 | **已证明** | `internal/containercli/property_external_test.go` |
 | INV-13 | `hook` · `userdirs` | 1.x 兼容、路径穿越拒止与表驱动适配器失败关闭 | **已证明** | `internal/hook/property_test.go`, `internal/userdirs/property_test.go` |
 | INV-14 | `site/landing` | 官网展示沙箱对象/字节守恒与跨 OS 发布资产 URL 合法性 | **发现 5 处反例并修复** | `site/landing/src/demo/api.property.test.ts`, `site/landing/src/lib/release.property.test.ts`, `site/landing/src/lib/lab-state.property.test.ts` |
+| INV-15 | `winfs` · `core/lifecycle` | Windows NTFS 原始 UTF-16 孤立代理项与字面量 `U+FFFD` 精确区分不变量 | **发现真实反例并修复** | `internal/winfs/utf16_windows_test.go`, `internal/winfs/burial_directory_windows_test.go`, `internal/winfs/purge_windows_test.go`, `internal/core/lifecycle/burial_tree_test.go` |
 
 ---
 
@@ -256,3 +257,29 @@
   4. `demo/api.ts` 中 `hoursOf("0d") || 24` 将零值和非法单位静默延 24 小时 → 改为严格 `parseLifespanHours`，非法输入返回 `{ ref, error }` 保持时间戳不变；
   5. `lib/release.ts` 中未规范化前导 `v`、前导 `/` 与空 `directUrls` 项，可产生 `/download/vv3.0.0/` 或空 URL → 新增 `normalizeVersion`、`normalizeAssetName`、`validDirectUrl`。
 - **固化测试**：`site/landing/src/demo/api.property.test.ts`、`site/landing/src/lib/release.property.test.ts`、`site/landing/src/lib/lab-state.property.test.ts`。
+
+---
+
+## INV-15：Windows NTFS 原始 UTF-16 孤立代理项与字面量 `U+FFFD` 精确区分不变量
+
+- **涉及模块**：`internal/winfs`、`internal/core/lifecycle`
+- **形式化规约**：
+  定义原始 NTFS 文件名码元序列 $u \in \text{uint16}^*$ 的合法谓词 $\text{ValidUTF16NoNUL}(u)$：
+  1. 对所有下标 $i$，$u_i \ne \text{0x0000}$；
+  2. 每个高代理项 $u_i \in [\text{0xD800}, \text{0xDBFF}]$ 必紧邻低代理项 $u_{i+1} \in [\text{0xDC00}, \text{0xDFFF}]$；
+  3. 每个低代理项 $u_i \in [\text{0xDC00}, \text{0xDFFF}]$ 必紧接于高代理项 $u_{i-1} \in [\text{0xD800}, \text{0xDBFF}]$ 之后。
+  在此定义下，Windows 文件系统边界必须同时保持：
+  1. **无损双射（Lossless Bijection）**：对任意满足 $\text{ValidUTF16NoNUL}(u)$ 的序列（包含合法 BMP 字面量 `U+FFFD` / `0xFFFD` 与非 BMP 代理对），`decodeUTF16Strict(u)` 必返回合法 UTF-8 字符串 $s$，且 $\text{utf16.Encode}(\text{[]rune}(s)) = u$；含字面量 `U+FFFD` 的普通文件与目录在墓地模式与回收站模式下均可正常完成下葬、无损复活与火化；
+  2. **孤立代理项严格拒止（Fail-Closed Surrogate Rejection）**：对任意 $\neg\text{ValidUTF16NoNUL}(u)$（孤立高代理项、孤立低代理项、反转代理对或内嵌 NUL），在进入 Go 有损 UTF-8 解码之前即于原始 `[]uint16` 边界返回包装 `corefs.ErrUnsafe` 的错误，即使同目录存在字面量 `U+FFFD` 兄弟文件也绝不发生别名混淆；
+  3. **父目录登记保留（Parent Retention）**：目录遍历遇到不安全子项（含孤立代理项）时，`walkBurialTree` 返回重试错误（不暴露裸 `ErrUnsafe` 导致 `ActionRefused`），保留父目录的活动寿命登记且不移动任何文件。
+- **发现的真实反例与修复**：
+  - **反例**：在 Windows 上对包含合法字面量 `U+FFFD` 文件名（如测试夹具 `a\uFFFD.hmr-0.js`、`a\uFFFD.js`、`b\uFFFD.hmr-1.js`、`b\uFFFD.js`）的目录执行 `obit bury --force` 时，报 `inspect burial descendant ...: unsafe to recycle` 拒绝下葬整棵目录；同类缺陷同时存在于 `PurgeGrave` 的 `purgeChildren` 中，会导致含合法字面量 `U+FFFD` 后代的坟墓无法火化。
+  - **根因**：Go 标准库 `os.(*File).ReadDir` / `Readdirnames` 在 Windows 上经 `syscall.UTF16ToString` 将原始 UTF-16 转为 UTF-8，会把真正的孤立 UTF-16 代理项（`0xD800..0xDFFF`）与完全合法的字面量 `U+FFFD`（`0xFFFD`）一并折叠为 `utf8.RuneError`。旧代码在 `internal/winfs/burial_directory_windows.go`（`BurialEntry`）与 `internal/winfs/purge_windows.go`（`purgeChildren`）中以 `strings.ContainsRune(..., utf8.RuneError)` 作为代理项检测，从而误杀合法字面量 `U+FFFD` 文件名。
+  - **修复**：
+    1. 新增 `internal/winfs/utf16_windows.go`，提供 `decodeUTF16Strict` / `decodeUTF16ZStrict` 及基于已核验目录句柄的 `strictDirEnumerator` / `strictDirFile`（直接调用 `windows.GetFileInformationByHandleEx` + `FileFullDirectoryRestartInfo`/`FileFullDirectoryInfo`），在解码前校验每条目录项的原始 `[]uint16` 码元；
+    2. `OpenBurialDirectory` 返回 `strictDirFile`，`BurialEntry` 改为校验 `utf8.ValidString(path)`；`purgeChildren` 改用 `strictDirEnumerator`；`finalPath`、`normalizedComponent`、`HardlinkNames`/`collectHardlinkNames` 同步接入严格 UTF-16 校验；
+    3. `internal/core/lifecycle/burial_tree.go` 中 `eachBurialEntry` 将目录读取错误按不可退休的重试错误包装，保持父目录登记保留不变量。
+- **固化测试**：
+  - `internal/winfs/utf16_windows_test.go`（边界单测 + 5000 组确定性属性测试 `TestPropertyDecodeUTF16StrictBijectionAndSurrogateRejection` + 多页枚举与 `finalPath` 真实 NTFS 孤立低代理项测试）；
+  - `internal/winfs/burial_directory_windows_test.go`、`internal/winfs/purge_windows_test.go`、`internal/winfs/recycle_windows_test.go`（字面量 `U+FFFD` 放行与真实 NTFS 孤立高代理项 + 兄弟文件防别名拒止测试，以及 Shell 解析只读校验）；
+  - `internal/core/lifecycle/burial_tree_test.go`（`graveyard` / `recycle` 双模式 `bury --force` → `resurrect` 字节与文件名无损往返 → `purge` 端到端测试，以及孤立代理项子项触发 `ActionRetry` 保留父登记测试）。

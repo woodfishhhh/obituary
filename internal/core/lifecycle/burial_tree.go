@@ -180,7 +180,7 @@ func (s *Service) walkBurialTree(ctx context.Context, root string, id Identity, 
 		if err != nil {
 			return fmt.Errorf("inspect burial directory %s: %v", dir.path, err) //nolint:errorlint // Uncertain contents must retain the parent for retry.
 		}
-		err = eachBurialEntry(f, func(e fs.DirEntry) error {
+		err = eachBurialEntry(f, dir.path, func(e fs.DirEntry) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -215,7 +215,7 @@ func (s *Service) walkBurialTree(ctx context.Context, root string, id Identity, 
 }
 
 // ReadDir(-1) can read and sort an unbounded directory within a single lock slice.
-func eachBurialEntry(f fs.ReadDirFile, visit func(fs.DirEntry) error) error {
+func eachBurialEntry(f fs.ReadDirFile, dir string, visit func(fs.DirEntry) error) error {
 	for {
 		entries, err := f.ReadDir(32)
 		for _, e := range entries {
@@ -227,7 +227,7 @@ func eachBurialEntry(f fs.ReadDirFile, visit func(fs.DirEntry) error) error {
 			return nil
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("inspect burial directory %s: %v", dir, err) //nolint:errorlint // An unsafe or unreadable child must retry, not retire the parent's registration.
 		}
 	}
 }
