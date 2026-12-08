@@ -1,5 +1,14 @@
 # Changelog / 更新日志
 
+## 2.5.1 - 2026-12-08
+
+- 修复：桌面端添加大文件夹策略时不再阻塞界面导致白屏无响应（#31）。将文件夹策略初次扫描从 GUI 请求锁内剥离，改为毫秒级原子落盘并立即返回，随后交由受控并发的后台扫描器异步执行；支持实时扫描进度与告警摘要展示、按 `(policyID, rev)` 代际去重与取消隔离，以及移除策略后立即取消扫描且删后不复活。
+- Fix: eliminate desktop GUI freezes/blank screens when adding folder policies on large directory trees (#31). Moves initial folder-policy reconciliation out of `API.mu` so policies commit atomically in milliseconds and run asynchronously via a bounded background scanner with live progress and warning summaries, per-`(policyID, rev)` generation deduplication, immediate cancellation on policy removal/shutdown, and strict no-resurrection semantics after removal.
+- 修复：新增前端防重复点击保护、后端 `SetWatchApproved` 策略写入幂等去重，以及提示条（Toast）去重与上限控制（#31），避免连点导致重复审计写入与提示堆叠刷屏。
+- Fix: prevent double-click policy submission and toast flooding (#31) via frontend in-flight submit guards, idempotent backend `SetWatchApproved` writes for unchanged approved policies, and deduplicated, capped active toasts.
+- 修复：使 `auto.Engine.RecheckRules` 无状态化，消除后台异步扫描与前台配额/审批操作并发调用时的共享 map 数据竞争隐患；在 [`docs/invariants.md`](docs/invariants.md) 新增 `INV-16` 异步托管不变量，并补充确定性大目录树、取消隔离、幂等性与多随机种子 `-race` 并发回归测试。
+- Fix: make `auto.Engine.RecheckRules` stateless to eliminate shared-map data races between concurrent background folder-policy scans and foreground settlement/quota rechecks; documents `INV-16` in [`docs/invariants.md`](docs/invariants.md) and adds deterministic large-tree, cancellation, idempotency, and concurrent `-race` regression tests.
+
 ## 2.5.0 - 2026-12-07
 
 - 性能：核心热路径最高百倍级优化。为账本索引引入零分配键构造、流式冷指纹计算与轻量快照 GC（`internal/core/ledger`）；在 `lifecycle` / `winfs` / `pathutil` 中落地 NTFS 通配符清单扫描、零分配 `VolumeRoot`、`AtExpectedPathBatch` 按父目录去重祖先重解析点校验与热收割刷新；为 `guardrm` / `hook` / `cli` 引入 NTFS glob 前缀索引、解析器池化、快速 PATH 扫描、带 stat 缓存的墓地提示索引与惰性 CLI 初始化，在保持全部安全语义与行为不变的前提下大幅降低日常命令与 hook 延迟。

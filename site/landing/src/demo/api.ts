@@ -60,7 +60,7 @@ export function createDemoApi(
       };
     },
     // A page that sells the app has no "new version" banner in its window.
-    Update: async () => ({ ...(await base.Update!()), newer: false, latest: "2.5.0" }),
+    Update: async () => ({ ...(await base.Update!()), newer: false, latest: "2.5.1" }),
     Settings: async (): Promise<Settings> => ({ ...(await base.Settings()), lifetime }),
     Upcoming: (within) => {
       const limit = within === "24h" ? 24 * HOUR : within === "7d" ? 168 * HOUR : Infinity;
