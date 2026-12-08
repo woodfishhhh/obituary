@@ -1,6 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Container, File, Folder, TriangleAlert, X, type LucideIcon } from "lucide-react";
-import { Component, createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { Component, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, useApi } from "./api";
 import { bytes, duration, lifeLeft, noteText, splitPath, when } from "./format";
 import { t } from "./i18n";
@@ -169,26 +169,62 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 // An action keeps the toast up longer, so there is time to reach it.
 export interface ToastAction { label: string; run: () => void | Promise<void>; durationMs?: number; dismissOnRun?: boolean }
 type Toast = { id: number; text: string; kind: "" | "error"; action?: ToastAction };
+const MAX_VISIBLE_TOASTS = 3;
 const ToastContext = createContext<(text: string, kind?: "" | "error", action?: ToastAction) => void>(() => {});
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastsRef = useRef<Toast[]>([]);
   const seq = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+
+  useEffect(() => {
+    const activeTimers = timers.current;
+    return () => {
+      for (const timer of activeTimers.values()) clearTimeout(timer);
+      activeTimers.clear();
+    };
+  }, []);
+
   const dismiss = useCallback((id: number) => {
     const timer = timers.current.get(id);
     if (timer) {
       clearTimeout(timer);
       timers.current.delete(id);
     }
-    setToasts((list) => list.filter((x) => x.id !== id));
+    const next = toastsRef.current.filter((x) => x.id !== id);
+    if (next.length === toastsRef.current.length) return;
+    toastsRef.current = next;
+    setToasts(next);
   }, []);
+
   const push = useCallback((text: string, kind: "" | "error" = "", action?: ToastAction) => {
-    const id = ++seq.current;
-    setToasts((list) => [...list, { id, text, kind, action }]);
+    const normalized = text.length > 260 ? `${text.slice(0, 257)}…` : text;
     const ms = action?.durationMs ?? (action ? 12000 : kind === "error" ? 8000 : 3200);
+    const list = toastsRef.current;
+    const existing = !action ? list.find((x) => !x.action && x.kind === kind && x.text === normalized) : undefined;
+    if (existing) {
+      const oldTimer = timers.current.get(existing.id);
+      if (oldTimer) clearTimeout(oldTimer);
+      timers.current.set(existing.id, setTimeout(() => dismiss(existing.id), ms));
+      return;
+    }
+    const id = ++seq.current;
+    const next = [...list, { id, text: normalized, kind, action }];
+    while (next.length > MAX_VISIBLE_TOASTS) {
+      const dropIdx = next.findIndex((x) => !x.action);
+      const idx = dropIdx >= 0 ? dropIdx : 0;
+      const [dropped] = next.splice(idx, 1);
+      const tmr = timers.current.get(dropped.id);
+      if (tmr) {
+        clearTimeout(tmr);
+        timers.current.delete(dropped.id);
+      }
+    }
+    toastsRef.current = next;
     timers.current.set(id, setTimeout(() => dismiss(id), ms));
+    setToasts(next);
   }, [dismiss]);
   return (
     <ToastContext.Provider value={push}>

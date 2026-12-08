@@ -1,10 +1,7 @@
 package gui
 
 import (
-	"errors"
-
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
-	"github.com/woodfishhhh/obituary/internal/watch"
 )
 
 // WatchFilters holds optional extension and file-size filter rules for a
@@ -12,12 +9,14 @@ import (
 type WatchFilters = ledger.WatchFilters
 
 // UpdateWatchFilters updates an existing folder policy's extension and size
-// filters, then reconciles tracked children. Tightening protection takes effect
-// immediately on approved policies; widening cleanup scope requires
-// confirmed=true (explicit UI confirmation) or moves the policy to pending.
+// filters, then schedules asynchronous reconciliation. Tightening protection
+// takes effect immediately on approved policies; widening cleanup scope
+// requires confirmed=true (explicit UI confirmation) or moves the policy to
+// pending.
 func (a *API) UpdateWatchFilters(id int64, filters WatchFilters, confirmed bool) (WatchReply, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	before, _ := a.deps.Service.Watches()
 	var (
 		policy ledger.WatchPolicy
 		err    error
@@ -30,8 +29,9 @@ func (a *API) UpdateWatchFilters(id int64, filters WatchFilters, confirmed bool)
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	reconcileErr := watch.Reconcile(a.deps.Service)
-	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }
 
 // UpdateWatchWithFilters atomically saves lifespan, age basis, and filters in
@@ -42,10 +42,12 @@ func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters Wat
 	if age == "" {
 		age = ledger.WatchFirstSeen
 	}
+	before, _ := a.deps.Service.Watches()
 	policy, err := a.deps.Service.UpdateWatchWithFilters(id, lifespan, age, filters, confirmed)
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	reconcileErr := watch.Reconcile(a.deps.Service)
-	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }

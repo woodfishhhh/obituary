@@ -1,6 +1,8 @@
 package lifecycle_test
 
 import (
+	"context"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -84,5 +86,53 @@ func TestUpdateWatchEditsInPlaceAndPreservesApprovalAndExclusions(t *testing.T) 
 	}
 	if _, err := f.svc.UpdateWatch(999999, "7d", core.WatchFirstSeen); err == nil {
 		t.Fatal("accepted unknown policy ID")
+	}
+}
+
+func TestSetWatchApprovedIdempotentAndRevUnchanged(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = auto.Owner
+	dir := filepath.Dir(f.file("folder/a.txt"))
+
+	first, err := f.svc.SetWatchApproved(dir, "14d", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.svc.SetWatchApproved(dir, "14d", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.ID != first.ID || again.Rev != first.Rev || !ledger.ExplicitlyApproved(again) {
+		t.Fatalf("repeated SetWatchApproved must be idempotent: first=%+v again=%+v", first, again)
+	}
+	events, err := f.svc.Store.History(20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvedCount := 0
+	for _, ev := range events {
+		if ev.Action == "watch-approved" && ev.ID == first.ID {
+			approvedCount++
+		}
+	}
+	if approvedCount != 1 {
+		t.Fatalf("expected 1 watch-approved event on idempotent add, got %d", approvedCount)
+	}
+}
+
+func TestRegisterWatchChildRespectsCanceledContext(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = auto.Owner
+	sub := filepath.Dir(f.file("folder/sub/deep/item.txt"))
+	dir := filepath.Dir(filepath.Dir(sub))
+	p, err := f.svc.SetWatchApproved(dir, "14d", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	err = f.svc.WithContext(ctx).RegisterWatchChild(p, filepath.Join(dir, "sub"))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled from RegisterWatchChild, got %v", err)
 	}
 }

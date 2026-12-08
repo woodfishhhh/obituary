@@ -1,6 +1,7 @@
 package watch_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -183,5 +184,49 @@ func TestReconcileReplacedDirectoryNeedsNewPolicy(t *testing.T) {
 	st, err := svc.Store.Read()
 	if err != nil || len(st.Items) != 0 {
 		t.Fatalf("replacement registered: %+v %v", st.Items, err)
+	}
+}
+
+func TestReconcilePolicyCancellationAndProgress(t *testing.T) {
+	svc, dir := fixture(t)
+	for i := range 40 {
+		write(t, filepath.Join(dir, fmt.Sprintf("f-%02d.txt", i)))
+	}
+	p, err := svc.SetWatchApproved(dir, "14d", ledger.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	progressCalls := 0
+	res := watch.ReconcilePolicy(ctx, svc, p, func(prog watch.ReconcileProgress) {
+		progressCalls++
+		if prog.Scanned > 0 {
+			cancel()
+		}
+	})
+	if !res.Canceled || res.Total != 40 || res.Scanned >= 40 || progressCalls < 2 {
+		t.Fatalf("expected early cancellation with progress, got res=%+v calls=%d", res, progressCalls)
+	}
+}
+
+func TestReconcilePolicyGracefullySummarizesWalkLimitErrors(t *testing.T) {
+	svc, dir := fixture(t)
+	svc.Guard.WalkLimit = 8
+	write(t, filepath.Join(dir, "keep-me-tracked.txt"))
+	for i := range 20 {
+		write(t, filepath.Join(dir, "huge-subdir", fmt.Sprintf("nested-%02d.txt", i)))
+	}
+	p, err := svc.SetWatchApproved(dir, "14d", ledger.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.Total != 2 || res.Scanned != 2 || res.WarningCount != 1 || res.SampleError == "" {
+		t.Fatalf("unexpected degraded summary: %+v", res)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "keep-me-tracked.txt" {
+		t.Fatalf("sibling file should still register cleanly: %+v %v", st.Items, err)
 	}
 }

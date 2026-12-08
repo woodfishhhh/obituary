@@ -31,7 +31,7 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 	if insideGitMetadata(path) {
 		return &RefusedError{Path: path, Reason: "Git metadata is never registered automatically"}
 	}
-	c, err := s.inspect(path, false)
+	c, err := s.inspectContext(s.Store.Context(), path, false)
 	if err == nil {
 		err = c.identity.RequirePersistent()
 	}
@@ -95,10 +95,14 @@ func (s *Service) checkWatchNew(st *State, c *candidate, roots []resolvedGraveya
 	return s.checkAutomaticNew(st, c, roots)
 }
 
+// WatchPolicyStaleReason is the refusal reason returned when a policy was
+// removed, revised, or moved back to pending before a child could register.
+const WatchPolicyStaleReason = "folder policy changed or awaits approval"
+
 func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *candidate) (WatchPolicy, string, error) {
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == snapshot.ID && p.Rev == snapshot.Rev })
 	if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
-		return WatchPolicy{}, "", &RefusedError{Path: c.path, Reason: "folder policy changed or awaits approval"}
+		return WatchPolicy{}, "", &RefusedError{Path: c.path, Reason: WatchPolicyStaleReason}
 	}
 	p := st.Watches[idx]
 	_, err := s.WatchPath(p)

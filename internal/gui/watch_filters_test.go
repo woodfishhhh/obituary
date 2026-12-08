@@ -19,6 +19,7 @@ func TestUpdateWatchFiltersTightenWidenAndReconcile(t *testing.T) {
 	if err != nil || created.Error != "" || !ledger.ExplicitlyApproved(created.Policy) {
 		t.Fatalf("SetWatchApproved: %+v %v", created, err)
 	}
+	waitWatchScans(t, a)
 	up, err := a.Upcoming("")
 	if err != nil || len(up.Items) != 2 {
 		t.Fatalf("expected both files tracked initially, got %+v %v", up.Items, err)
@@ -35,6 +36,7 @@ func TestUpdateWatchFiltersTightenWidenAndReconcile(t *testing.T) {
 	if len(tight.Policy.IgnoreExts) != 2 || tight.Policy.MaxSizeBytes != 500<<20 {
 		t.Fatalf("unexpected saved filters: %+v", tight.Policy)
 	}
+	waitWatchScans(t, a)
 	up, err = a.Upcoming("")
 	if err != nil || len(up.Items) != 1 || up.Items[0].Path != exePath {
 		t.Fatalf("reconcile after tightening should keep only setup.exe tracked: %+v %v", up.Items, err)
@@ -53,15 +55,18 @@ func TestUpdateWatchFiltersTightenWidenAndReconcile(t *testing.T) {
 	}
 	// Approve pending proposal via Decisions flow.
 	guiApproveOnlyProposal(t, a)
+	waitWatchScans(t, a)
 
 	// Re-tighten, then widen WITH explicit confirmation -> stays approved and tracks pdf again.
 	if _, err := a.UpdateWatchFilters(created.Policy.ID, WatchFilters{IgnoreExts: []string{".pdf"}}, false); err != nil {
 		t.Fatal(err)
 	}
+	waitWatchScans(t, a)
 	confirmed, err := a.UpdateWatchFilters(created.Policy.ID, WatchFilters{}, true)
 	if err != nil || confirmed.Error != "" || !ledger.ExplicitlyApproved(confirmed.Policy) {
 		t.Fatalf("confirmed widening failed: %+v %v", confirmed, err)
 	}
+	waitWatchScans(t, a)
 	up, err = a.Upcoming("")
 	if err != nil || len(up.Items) != 2 {
 		t.Fatalf("expected both files tracked after confirmed widening, got %+v %v", up.Items, err)
@@ -102,6 +107,7 @@ func TestUpdateWatchWithFiltersAtomicCommitAndRollback(t *testing.T) {
 	if err != nil || ok.Error != "" || ok.Policy.Lifespan != "7d" || ok.Policy.Age != ledger.WatchModified || len(ok.Policy.IgnoreExts) != 1 || !ledger.ExplicitlyApproved(ok.Policy) {
 		t.Fatalf("atomic combined update failed: %+v %v", ok, err)
 	}
+	waitWatchScans(t, a)
 	up, err := a.Upcoming("")
 	if err != nil || len(up.Items) != 1 || up.Items[0].Path != exePath {
 		t.Fatalf("reconcile after atomic combined update: %+v %v", up.Items, err)

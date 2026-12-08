@@ -73,6 +73,9 @@ func platformOptions(api *gui.API, onboarding *Onboarding, width, height int, st
 			}
 			app.ObserveUsage()
 		},
+		OnShutdown: func(context.Context) {
+			gui.Close(api)
+		},
 		SingleInstanceLock: &options.SingleInstanceLock{
 			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
 				onSecondInstance(&mu, &window, api, data)

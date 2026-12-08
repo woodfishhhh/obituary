@@ -52,6 +52,7 @@ type API struct {
 	pickFiles   func() ([]string, error)
 	setTaskbar  func(bool) error
 	initialPage string
+	watchScans  *watchScanner
 }
 
 func New(deps Dependencies) (*API, error) {
@@ -70,7 +71,7 @@ func New(deps Dependencies) (*API, error) {
 	if deps.Shortcuts == nil {
 		deps.Shortcuts = shortcut.Native{}
 	}
-	return &API{deps: deps}, nil
+	return &API{deps: deps, watchScans: newWatchScanner()}, nil
 }
 
 type Receipt struct {

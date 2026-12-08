@@ -2,7 +2,7 @@
 
 [首页](../README.zh-CN.md) · [文档](README.md) · [架构](architecture.md) · **不变量规约**
 
-本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 15 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
+本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 16 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
 
 ---
 
@@ -25,6 +25,7 @@
 | INV-13 | `hook` · `userdirs` | 1.x 兼容、路径穿越拒止与表驱动适配器失败关闭 | **已证明** | `internal/hook/property_test.go`, `internal/userdirs/property_test.go` |
 | INV-14 | `site/landing` | 官网展示沙箱对象/字节守恒与跨 OS 发布资产 URL 合法性 | **发现 5 处反例并修复** | `site/landing/src/demo/api.property.test.ts`, `site/landing/src/lib/release.property.test.ts`, `site/landing/src/lib/lab-state.property.test.ts` |
 | INV-15 | `winfs` · `core/lifecycle` | Windows NTFS 原始 UTF-16 孤立代理项与字面量 `U+FFFD` 精确区分不变量 | **发现真实反例并修复** | `internal/winfs/utf16_windows_test.go`, `internal/winfs/burial_directory_windows_test.go`, `internal/winfs/purge_windows_test.go`, `internal/core/lifecycle/burial_tree_test.go` |
+| INV-16 | `gui` · `watch` · `core/lifecycle` | 桌面端文件夹策略异步扫描非阻塞、防连点幂等与删后不复活不变量 | **发现真实反例并修复** | `internal/gui/watch_scan_test.go`, `internal/watch/reconcile_test.go`, `internal/core/lifecycle/watch_direct_test.go` |
 
 ---
 
@@ -283,3 +284,27 @@
   - `internal/winfs/utf16_windows_test.go`（边界单测 + 5000 组确定性属性测试 `TestPropertyDecodeUTF16StrictBijectionAndSurrogateRejection` + 多页枚举与 `finalPath` 真实 NTFS 孤立低代理项测试）；
   - `internal/winfs/burial_directory_windows_test.go`、`internal/winfs/purge_windows_test.go`、`internal/winfs/recycle_windows_test.go`（字面量 `U+FFFD` 放行与真实 NTFS 孤立高代理项 + 兄弟文件防别名拒止测试，以及 Shell 解析只读校验）；
   - `internal/core/lifecycle/burial_tree_test.go`（`graveyard` / `recycle` 双模式 `bury --force` → `resurrect` 字节与文件名无损往返 → `purge` 端到端测试，以及孤立代理项子项触发 `ActionRetry` 保留父登记测试）。
+
+---
+
+## INV-16：桌面端文件夹策略异步扫描非阻塞、防连点幂等与删后不复活不变量
+
+- **涉及模块**：`internal/gui`、`internal/watch`、`internal/core/lifecycle`
+- **形式化规约**：
+  定义桌面端锁偏序 `API.healthMu` $\prec$ `API.mu` $\prec$ `watchScanner.mu`（`watchScanner.mu` 为叶子锁，持锁期间不访问磁盘、不调用 `Store`、不反向请求 `API.mu`）。对任意文件夹策略操作序列（并发 `SetWatchApproved`、`SetWatch`、`UpdateWatch`、`UpdateWatchFilters`、`UpdateWatchWithFilters`、`RemoveWatch`、`Watches`、`Summary` 与 `Close`）：
+  1. **非阻塞响应**：策略变更接口仅在 `API.mu` 内完成路径/Guard 校验、热账本持久化与异步任务入队，绝不在 `API.mu` 内同步扫描子目录；后台扫描 goroutine 绝不请求 `API.mu`；
+  2. **防连点幂等**：同一目录以相同参数重复调用 `SetWatchApproved` 时，`Service.SetWatchApproved` 保持 `(ID, Rev)` 不变且不写重复审计事件；`watchScanner` 对同一 `(policyID, Rev)` 在 `scanning` 或 `ready` 状态下绝不启动第二个并发扫描 goroutine；
+  3. **删后不复活**：调用 `RemoveWatch` / `RemoveWatchID` 后，对应策略的后台扫描 `context.CancelFunc` 立即触发，扫描条目按单调世代号 `gen` 移除；即使后台 goroutine 处于取消竞态窗口内：
+     - `Service.inspectContext` 将 `ctx` 透传至 `Guard.CheckContext`，立即中止 `filepath.WalkDir`；
+     - `RegisterWatchChild` 在 `store.lock` 内经 `watchRegistrationPolicy` 核对 `(ID, Rev, ConsentApproved)`，与 `RemoveWatch` 全序互斥，绝不向已删策略写入条目；
+     - 退出写回状态时核对 `cur != nil && cur.gen == gen`，绝不复活已删扫描状态；
+  4. **优雅降级与零泄漏**：单子目录触发 `WalkLimit`、权限拒绝或稳定性上限时汇总至 `WatchScanDegraded`（`WarningCount` + `SampleError`），不中止兄弟条目且不以巨型错误串轰炸提示；`gui.Close(api)` 取消全部在途上下文并等待 `WaitGroup` 归零。
+- **发现的真实反例与修复**：
+  - **反例（Issue #31）**：用户在桌面端「设置 -> 选择文件夹 -> 添加策略」选择包含大量子目录与文件的大文件夹后，界面白屏卡死很久，反复点击后集中弹出大量提示。
+  - **根因**：`API.SetWatch*` / `API.UpdateWatch*` 持有全局 `API.mu` 同步执行 `watch.Reconcile(a.deps.Service)`；其内 `Service.inspect` 调用 `Guard.Check(context.Background())` 递归遍历每个子目录最多 200,000 项且不可取消；同时 `SetWatchApproved` 重复提交会递增 `Rev`，前端 `AddWatchForm` 缺少提交防连点保护，`ToastProvider` 缺少去重与上限。
+  - **修复**：
+    1. `internal/core/lifecycle`：`inspectContext` 透传 `s.Store.Context()` 至 `Guard.CheckContext`；`upsertApprovedWatch` 在配置未变且已显式批准时保持幂等；
+    2. `internal/watch`：新增支持 `ctx` 取消、节流进度回调与非致命错误汇总的 `ReconcilePolicy`；
+    3. `internal/gui`：新增有界并发、世代隔离、可取消的 `watchScanner`（`internal/gui/watch_scan.go`）与 `gui.Close`（接入 `cmd/obit-gui` `OnShutdown`），所有 `SetWatch*` / `UpdateWatch*` / `Approve` 异步触发扫描并立即释放 `API.mu`；
+    4. 前端：`AddWatchForm` 增加同步 ref + 状态防连点保护、策略行展示后台扫描进度与降级摘要并在扫描完成后自动刷新，`ToastProvider` 增加同类去重与可见条数上限。
+- **固化测试**：`internal/gui/watch_scan_test.go`（2,020 文件深层大目录非阻塞回归、12 并发防连点零重复 goroutine、删后不复活取消、受限子树降级摘要与多随机种子 `-race` 属性测试 `TestWatchScannerPropertyConcurrentOperations`）、`internal/watch/reconcile_test.go`、`internal/core/lifecycle/watch_direct_test.go`。

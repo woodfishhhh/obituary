@@ -381,11 +381,17 @@ func inside(child, parent string) bool {
 	return err == nil && rel != "." && !strings.HasPrefix(rel, "..") && !filepath.IsAbs(rel)
 }
 
-// RecheckRules is core.Service.Recheck: before an automatic item is buried,
-// the project's rules must not protect it or anything inside it.
+// RecheckRules is core.Service.Recheck: before an automatic item is buried or
+// registered under a project watch policy, the project's rules must not protect
+// it or anything inside it. It loads rules without touching Engine's cache so
+// concurrent callers (such as background folder-policy scans and foreground
+// settlement or quota rechecks) remain race-free.
 func (e *Engine) RecheckRules(root, path string, isDir bool) error {
-	e.sets = nil // rules may have changed since this engine cached them
-	set, _, err := e.RuleSet(root)
+	root, err := pathutil.LongAbs(root)
+	if err != nil {
+		return fmt.Errorf("could not load the project's rules: %w", err)
+	}
+	set, _, err := rules.Load(root, e.Trust)
 	if err != nil {
 		return fmt.Errorf("could not load the project's rules: %w", err)
 	}

@@ -8,7 +8,7 @@ import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
 import { t, useLangChoice } from "../i18n";
 import { LangFlag } from "../i18n/flags";
-import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData } from "../types";
+import type { Lifetime, Plan, PlanReceipt, ProposalMode, Settings as SettingsData, WatchPolicy, WatchScanStatus } from "../types";
 import { Button, GraveQuotaBar, Head, Outcome, Seg, Skeleton, useConfirm, useToast, type OutcomeNote } from "../ui";
 import About from "./About";
 import Appearance from "./Appearance";
@@ -17,6 +17,8 @@ import { modes } from "./Decisions";
 
 const actions = ["settings", "graveyardMaxSize", "contextMenu", "autostart", "pause", "language", "sessionSummary", "sessionCleanup", "proposalMode", "updateCheck", "trayIcon", "taskbar", "startMenu", "desktopShortcut"] as const;
 const actionText = (action: string) => ((actions as readonly string[]).includes(action) ? t(`set.action.${action as (typeof actions)[number]}`) : action);
+const EMPTY_POLICIES: WatchPolicy[] = [];
+const EMPTY_SCANS: WatchScanStatus[] = [];
 
 export default function Settings() {
   const api = useApi();
@@ -33,7 +35,8 @@ export default function Settings() {
   const { data: release } = useLoad(() => (api.Update ? api.Update() : Promise.resolve(null)), [api]);
   if (!data) return <><Head title={t("page.settings")} /><div className="card"><Skeleton /></div></>;
   const [s, watches] = data;
-  const policies = watches.policies ?? [];
+  const policies = watches.policies ?? EMPTY_POLICIES;
+  const scans = watches.scans ?? EMPTY_SCANS;
 
   // Only changes with consequences ask first: new Explorer menu entries and
   // the graveyard mode. The rest apply at once and say what changed.
@@ -187,7 +190,7 @@ export default function Settings() {
         ) : null}
       </div></>}
 
-      <FolderPolicySection s={s} policies={policies} />
+      <FolderPolicySection s={s} policies={policies} scans={scans} />
 
       <Appearance />
       {s.language !== undefined && api.PlanLanguage ? (

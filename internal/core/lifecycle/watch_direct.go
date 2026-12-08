@@ -22,6 +22,7 @@ func (s *Service) SetWatchApproved(path, lifespan, age string) (WatchPolicy, err
 
 func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters bool) (WatchPolicy, error) {
 	out := policy
+	changed := false
 	err := s.Store.UpdateHot(func(st *State) error {
 		_, currentID, err := s.watchDirectory(out.Path)
 		if err != nil {
@@ -30,10 +31,10 @@ func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters bool) (
 		if currentID != out.Identity {
 			return fmt.Errorf("watched directory was replaced: %w", ErrUnsafe)
 		}
-		out = upsertApprovedWatch(st, out, s.now(), replaceFilters)
+		out, changed = upsertApprovedWatch(st, out, s.now(), replaceFilters)
 		return nil
 	})
-	if err != nil {
+	if err != nil || !changed {
 		return out, err
 	}
 	detail := fmt.Sprintf("folder policy approved: %s from %s (explicit consent, volume=%x)", out.Lifespan, out.Age, out.Identity.Serial)
@@ -111,26 +112,43 @@ func (s *Service) prepareWatchPolicy(path, lifespan, age string) (WatchPolicy, e
 	return WatchPolicy{Path: realPath, Identity: identity, Project: root, Lifespan: lifespan, Age: age, Aliases: []string{alias}}, nil
 }
 
-func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time, replaceFilters bool) WatchPolicy {
+func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time, replaceFilters bool) (WatchPolicy, bool) {
 	out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = st.NextID, 1, ConsentApproved, 1, now
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool {
 		return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path
 	})
 	if idx >= 0 {
-		old := st.Watches[idx]
-		out.ID, out.CreatedAt = old.ID, old.CreatedAt
-		out.Exclusions = old.Exclusions
-		if !replaceFilters {
-			out.ApplyFilters(old.Filters())
-		}
-		out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
-		out.Rev = old.Rev + 1
-		out.ApprovedRev = out.Rev
-		st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
-		st.Watches[idx] = out
-		return out
+		return mergeApprovedWatch(st, idx, out, replaceFilters)
 	}
 	st.NextID++
 	st.Watches = append(st.Watches, out)
-	return out
+	return out, true
+}
+
+func mergeApprovedWatch(st *State, idx int, out WatchPolicy, replaceFilters bool) (WatchPolicy, bool) {
+	old := st.Watches[idx]
+	out.ID, out.CreatedAt = old.ID, old.CreatedAt
+	out.Exclusions = old.Exclusions
+	if !replaceFilters {
+		out.ApplyFilters(old.Filters())
+	}
+	out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
+	sameConfig := sameWatchIdentity(old.Identity, out.Identity) &&
+		old.Path == out.Path &&
+		old.Project == out.Project &&
+		old.Lifespan == out.Lifespan &&
+		old.Age == out.Age &&
+		old.Filters().Equal(out.Filters())
+	if sameConfig && explicitlyApproved(old) {
+		out.Rev, out.Consent, out.ApprovedRev = old.Rev, old.Consent, old.ApprovedRev
+		if !slices.Equal(old.Aliases, out.Aliases) {
+			st.Watches[idx] = out
+		}
+		return out, false
+	}
+	out.Rev = old.Rev + 1
+	out.ApprovedRev = out.Rev
+	st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
+	st.Watches[idx] = out
+	return out, true
 }

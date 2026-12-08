@@ -187,6 +187,23 @@ export interface WatchPolicy {
   maxSizeBytes?: number;
 }
 
+export interface WatchScanStatus {
+  policyId: number;
+  rev: number;
+  state: "scanning" | "ready" | "degraded" | string;
+  total?: number;
+  scanned?: number;
+  warningCount?: number;
+  sampleError?: string;
+}
+
+export interface WatchReply {
+  policy: WatchPolicy;
+  scan?: WatchScanStatus;
+  unchanged?: boolean;
+  error?: string;
+}
+
 export interface SuggestedFolder {
   id: string;
   appKey: "wechat" | "qq" | "captures" | "telegram" | "feishu" | string;
@@ -588,13 +605,13 @@ export interface Api {
   Rules(): Promise<{ rules: RuleFile[] }>;
   Trust(path: string, reviewedSHA256: string): Promise<RuleFile>;
   Untrust(path: string): Promise<{ action: string; path?: string; changed: boolean }>;
-  Watches(): Promise<{ policies: WatchPolicy[] }>;
+  Watches(): Promise<{ policies: WatchPolicy[]; scans?: WatchScanStatus[] }>;
   SuggestedFolders?(): Promise<{ folders: SuggestedFolder[]; error?: string }>;
-  SetWatch(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
-  SetWatchApproved?(path: string, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
-  UpdateWatch?(id: number, lifespan: string, age: string): Promise<{ policy: WatchPolicy; error?: string }>;
-  UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<{ policy: WatchPolicy; error?: string }>;
-  UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<{ policy: WatchPolicy; error?: string }>;
+  SetWatch(path: string, lifespan: string, age: string): Promise<WatchReply>;
+  SetWatchApproved?(path: string, lifespan: string, age: string): Promise<WatchReply>;
+  UpdateWatch?(id: number, lifespan: string, age: string): Promise<WatchReply>;
+  UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
+  UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
   // The native folder/file dialogs; empty when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
   PickFiles?(): Promise<string[]>;

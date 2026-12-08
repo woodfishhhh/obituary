@@ -1,10 +1,10 @@
-import { Camera, Check, Download, FolderInput, FolderOpen, Monitor, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { Camera, Check, Download, FolderInput, FolderOpen, Loader2, Monitor, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { errorText, useApi } from "../api";
 import { lifespanText, when } from "../format";
 import { useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { Settings as SettingsData, WatchPolicy } from "../types";
+import type { Settings as SettingsData, WatchPolicy, WatchScanStatus } from "../types";
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
 import WatchFilterEditor, {
   draftToWatchFilters,
@@ -22,6 +22,7 @@ import SuggestedFoldersCard from "./SuggestedFoldersCard";
 
 const watchActive = (p: WatchPolicy) => p.consent === undefined || (p.consent === "approved" && (p.approvedRev ?? 0) === (p.rev ?? 0));
 const ages = (): [string, string][] => [["first-seen", t("set.age.firstSeen")], ["modified", t("set.age.modified")]];
+const EMPTY_SCANS: WatchScanStatus[] = [];
 
 function normPath(p?: string) {
   return (p ?? "").trim().replace(/[\\/]+$/, "").toLowerCase();
@@ -57,7 +58,7 @@ interface PresetDef {
   defaultLifespan: string;
 }
 
-export default function FolderPolicySection({ s, policies }: { s: SettingsData; policies: WatchPolicy[] }) {
+export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }: { s: SettingsData; policies: WatchPolicy[]; scans?: WatchScanStatus[] }) {
   const api = useApi();
   const { bump } = useRefresh();
   const confirm = useConfirm();
@@ -71,6 +72,45 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
   const [editAge, setEditAge] = useState("first-seen");
   const [editFilters, setEditFilters] = useState<WatchFilterDraft>(emptyWatchFilterDraft);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [liveScans, setLiveScans] = useState<WatchScanStatus[]>(scans);
+
+  useEffect(() => {
+    setLiveScans(scans);
+  }, [scans]);
+
+  const hasScanning = liveScans.some((sc) => sc.state === "scanning");
+  useEffect(() => {
+    if (!hasScanning) return;
+    let active = true;
+    let inFlight = false;
+    const poll = async () => {
+      if (!active || inFlight) return;
+      inFlight = true;
+      try {
+        const res = await api.Watches();
+        if (!active) return;
+        const next = res.scans ?? EMPTY_SCANS;
+        setLiveScans(next);
+        if (!next.some((sc) => sc.state === "scanning")) {
+          bump();
+        }
+      } catch {
+        // Ignore transient poll errors; next tick or user refresh recovers.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = setInterval(() => { void poll(); }, 350);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [api, bump, hasScanning]);
+
+  function trackScan(scan?: WatchScanStatus) {
+    if (!scan) return;
+    setLiveScans((prev) => [...prev.filter((x) => x.policyId !== scan.policyId), scan]);
+  }
 
   const presets: PresetDef[] = [
     {
@@ -118,7 +158,8 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
         toast(reply.error, "error");
         return;
       }
-      toast(t("set.preset.enabledToast", preset.title, lifespanText(preset.defaultLifespan)));
+      trackScan(reply.scan);
+      toast(reply.unchanged ? t("set.watchAlreadyActive") : t("set.preset.enabledToast", preset.title, lifespanText(preset.defaultLifespan)));
       bump();
     } catch (error) {
       toast(errorText(error), "error");
@@ -156,6 +197,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
     }
     setSavingId(p.id);
     let committedStep = false;
+    let latestScan: WatchScanStatus | undefined;
     try {
       if (filtersChanged && api.UpdateWatchWithFilters) {
         const reply = await api.UpdateWatchWithFilters(p.id, lifespan, editAge, nextFilters, widenConfirmed);
@@ -163,12 +205,14 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
           toast(reply.error, "error");
           return;
         }
+        latestScan = reply.scan;
       } else if (filtersChanged && !widening && api.UpdateWatchFilters) {
         const fReply = await api.UpdateWatchFilters(p.id, nextFilters, widenConfirmed);
         if (fReply.error) {
           toast(fReply.error, "error");
           return;
         }
+        latestScan = fReply.scan;
         committedStep = true;
         if (timingChanged) {
           const reply = api.UpdateWatch
@@ -179,6 +223,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
             bump();
             return;
           }
+          latestScan = reply.scan ?? latestScan;
         }
       } else {
         if (timingChanged || !filtersChanged) {
@@ -189,6 +234,7 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
             toast(reply.error, "error");
             return;
           }
+          latestScan = reply.scan;
           committedStep = true;
         }
         if (filtersChanged && api.UpdateWatchFilters) {
@@ -198,8 +244,10 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
             if (committedStep) bump();
             return;
           }
+          latestScan = fReply.scan ?? latestScan;
         }
       }
+      trackScan(latestScan);
       toast(timingChanged ? t("set.watchUpdated", lifespanText(lifespan)) : t("filter.savedToast"));
       setEditingId(null);
       bump();
@@ -276,6 +324,12 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
           const isEditing = editingId === p.id;
           const isDesktop = matchesPolicyDir(p, s.desktop);
           const editN = Math.max(1, Math.floor(Number(editCount) || 0));
+          const scan = liveScans.find((sc) => sc.policyId === p.id && (p.rev === undefined || sc.rev === p.rev));
+          const isScanning = watchActive(p) && scan?.state === "scanning";
+          const scanWarnings = watchActive(p) && scan?.state === "degraded" ? (scan.warningCount ?? 0) : 0;
+          const scanText = (scan?.total ?? 0) > 0
+            ? t("set.watchScanningProgress", scan?.scanned ?? 0, scan?.total ?? 0)
+            : t("set.watchScanning");
           return (
             <div key={p.id} className="fp-policy-item">
               <div className="fp-policy-row">
@@ -284,10 +338,18 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
                   {isDesktop ? (
                     <span className="tag ok"><ShieldCheck style={{ width: 12, height: 12, marginRight: 3 }} aria-hidden />{t("set.watchDesktopNote")}</span>
                   ) : null}
+                  {scanWarnings > 0 ? (
+                    <span className="tag warn" title={scan?.sampleError}>{t("set.watchScanWarnings", scanWarnings)}</span>
+                  ) : null}
                   <WatchFilterBadges p={p} />
                 </div>
                 <span className="tag">{lifespanText(p.lifespan)}</span>
-                {watchActive(p) ? (
+                {isScanning ? (
+                  <span className="tag fp-scanning" role="status">
+                    <Loader2 className="fp-spin" aria-hidden />
+                    {scanText}
+                  </span>
+                ) : watchActive(p) ? (
                   <span className="tag ok">{t("set.watchOn")}</span>
                 ) : (
                   <button
@@ -386,13 +448,23 @@ export default function FolderPolicySection({ s, policies }: { s: SettingsData; 
         })}
       </div>
 
-      <AddWatchForm downloads={s.downloads} desktop={s.desktop} screenshots={s.screenshots} />
-      <SuggestedFoldersCard policies={policies} />
+      <AddWatchForm downloads={s.downloads} desktop={s.desktop} screenshots={s.screenshots} onScanStarted={trackScan} />
+      <SuggestedFoldersCard policies={policies} onScanStarted={trackScan} />
     </>
   );
 }
 
-function AddWatchForm({ downloads, desktop, screenshots }: { downloads?: string; desktop?: string; screenshots?: string }) {
+function AddWatchForm({
+  downloads,
+  desktop,
+  screenshots,
+  onScanStarted,
+}: {
+  downloads?: string;
+  desktop?: string;
+  screenshots?: string;
+  onScanStarted?: (scan?: WatchScanStatus) => void;
+}) {
   const api = useApi();
   const { bump } = useRefresh();
   const toast = useToast();
@@ -400,49 +472,87 @@ function AddWatchForm({ downloads, desktop, screenshots }: { downloads?: string;
   const [count, setCount] = useState("2");
   const [unit, setUnit] = useState<"h" | "d" | "w">("w");
   const [age, setAge] = useState("first-seen");
+  const [picking, setPicking] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const pickingRef = useRef(false);
+  const submittingRef = useRef(false);
   const n = Math.max(1, Math.floor(Number(count) || 0));
   const lifespan = `${n}${unit}`;
 
   async function pick() {
+    if (pickingRef.current || submittingRef.current) return;
+    pickingRef.current = true;
+    setPicking(true);
     try {
       const chosen = await api.PickFolder!();
       if (chosen) setPath(chosen);
     } catch (error) {
       toast(errorText(error), "error");
+    } finally {
+      pickingRef.current = false;
+      setPicking(false);
+    }
+  }
+
+  async function submit() {
+    if (submittingRef.current) return;
+    const trimmed = path.trim();
+    if (!trimmed) {
+      toast(t("set.needPath"), "error");
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const fn = age === "first-seen" && api.SetWatchApproved ? api.SetWatchApproved : api.SetWatch;
+      const reply = await fn.call(api, trimmed, lifespan, age);
+      if (reply.error) {
+        toast(reply.error, "error");
+        return;
+      }
+      onScanStarted?.(reply.scan);
+      if (reply.unchanged) {
+        toast(t("set.watchAlreadyActive"));
+      } else if (reply.policy?.consent === "approved") {
+        toast(reply.scan?.state === "scanning" ? t("set.watchAddedScanning") : t("set.watchAddedActive"));
+      } else {
+        toast(t("set.watchAdded"));
+      }
+      setPath("");
+      bump();
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
 
   return (
     <div className="card watch-add">
       <div className="toolbar" style={{ margin: 0 }}>
-        <input className="input grow" placeholder={t("set.watchPath")} aria-label={t("set.watchPathLabel")} value={path} onChange={(e) => setPath(e.target.value)} />
-        {api.PickFolder ? <Button icon={FolderOpen} onClick={pick}>{t("set.pickFolder")}</Button> : null}
-        {downloads ? <Button kind="ghost" onClick={() => setPath(downloads)}>{t("set.useDownloads")}</Button> : null}
-        {desktop ? <Button kind="ghost" onClick={() => setPath(desktop)}>{t("set.preset.desktop")}</Button> : null}
-        {screenshots ? <Button kind="ghost" onClick={() => setPath(screenshots)}>{t("set.preset.screenshots")}</Button> : null}
+        <input className="input grow" placeholder={t("set.watchPath")} aria-label={t("set.watchPathLabel")} disabled={submitting} value={path} onChange={(e) => setPath(e.target.value)} />
+        {api.PickFolder ? <Button icon={FolderOpen} disabled={picking || submitting} onClick={pick}>{t("set.pickFolder")}</Button> : null}
+        {downloads ? <Button kind="ghost" disabled={submitting} onClick={() => setPath(downloads)}>{t("set.useDownloads")}</Button> : null}
+        {desktop ? <Button kind="ghost" disabled={submitting} onClick={() => setPath(desktop)}>{t("set.preset.desktop")}</Button> : null}
+        {screenshots ? <Button kind="ghost" disabled={submitting} onClick={() => setPath(screenshots)}>{t("set.preset.screenshots")}</Button> : null}
       </div>
       <div className="toolbar watch-rule">
         <span>{t("set.watchEach")}</span>
-        <input className="input" type="number" min={1} max={999} style={{ width: 64 }} aria-label={t("col.lifespan")} value={count} onChange={(e) => setCount(e.target.value)} />
-        <select className="select" aria-label={t("set.unitLabel")} value={unit} onChange={(e) => setUnit(e.target.value as "h" | "d" | "w")}>
+        <input className="input" type="number" min={1} max={999} style={{ width: 64 }} aria-label={t("col.lifespan")} disabled={submitting} value={count} onChange={(e) => setCount(e.target.value)} />
+        <select className="select" aria-label={t("set.unitLabel")} disabled={submitting} value={unit} onChange={(e) => setUnit(e.target.value as "h" | "d" | "w")}>
           <option value="h">{t("unit.hour", n)}</option>
           <option value="d">{t("unit.day", n)}</option>
           <option value="w">{t("unit.week", n)}</option>
         </select>
         <span>{t("set.watchAfter")}</span>
-        <select className="select" aria-label={t("set.ageLabel")} value={age} onChange={(e) => setAge(e.target.value)}>
+        <select className="select" aria-label={t("set.ageLabel")} disabled={submitting} value={age} onChange={(e) => setAge(e.target.value)}>
           {ages().map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
         <span className="grow" />
-        <Button kind="primary" icon={Plus} onClick={async () => {
-          if (!path.trim()) { toast(t("set.needPath"), "error"); return; }
-          const fn = age === "first-seen" && api.SetWatchApproved ? api.SetWatchApproved : api.SetWatch;
-          const reply = await fn.call(api, path.trim(), lifespan, age);
-          if (reply.error) { toast(reply.error, "error"); return; }
-          toast(reply.policy?.consent === "approved" ? t("set.watchAddedActive") : t("set.watchAdded"));
-          setPath("");
-          bump();
-        }}>{t("set.addWatch")}</Button>
+        <Button kind="primary" icon={submitting ? Loader2 : Plus} disabled={submitting} onClick={submit}>
+          {submitting ? t("set.addingWatch") : t("set.addWatch")}
+        </Button>
       </div>
       <p className="hint watch-preview">{path.trim() ? t("set.watchPreview", path.trim(), lifespanText(lifespan), age === "modified") : t("set.watchHint")}</p>
     </div>

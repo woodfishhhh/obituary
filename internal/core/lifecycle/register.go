@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -375,6 +376,10 @@ func lifespanConflict(path string, id int64) error {
 }
 
 func (s *Service) inspect(ref string, force bool) (*candidate, error) {
+	return s.inspectContext(context.Background(), ref, force)
+}
+
+func (s *Service) inspectContext(ctx context.Context, ref string, force bool) (*candidate, error) {
 	abs, _, err := s.FS.LongPath(ref)
 	if err != nil {
 		return nil, err
@@ -386,7 +391,7 @@ func (s *Service) inspect(ref string, force bool) (*candidate, error) {
 	if err != nil {
 		return nil, fmt.Errorf("refusing %s: %w", abs, err)
 	}
-	if err := s.Guard.Check(abs, force); err != nil {
+	if err := s.Guard.CheckContext(ctx, abs, force); err != nil {
 		return nil, err
 	}
 	// Guard checks the named tree. A replacement during that check cannot inherit its approval.

@@ -4,7 +4,7 @@ import { errorText, listSuggestedFolders, useApi } from "../api";
 import { bytes, lifespanText } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { SuggestedFolder, WatchPolicy } from "../types";
+import type { SuggestedFolder, WatchPolicy, WatchScanStatus } from "../types";
 import { Button, useToast } from "../ui";
 import "./SuggestedFoldersCard.css";
 
@@ -71,7 +71,13 @@ function appIcon(appKey: string) {
   }
 }
 
-export default function SuggestedFoldersCard({ policies }: { policies: WatchPolicy[] }) {
+export default function SuggestedFoldersCard({
+  policies,
+  onScanStarted,
+}: {
+  policies: WatchPolicy[];
+  onScanStarted?: (scan?: WatchScanStatus) => void;
+}) {
   const api = useApi();
   const { version, bump } = useRefresh();
   const toast = useToast();
@@ -92,11 +98,16 @@ export default function SuggestedFoldersCard({ policies }: { policies: WatchPoli
     try {
       const fn = api.SetWatchApproved ?? api.SetWatch;
       const reply = await fn.call(api, folder.path, lifespan, age);
+      onScanStarted?.(reply.scan);
       if (reply.policy?.id) {
         bump();
       }
       if (reply.error) {
         toast(reply.error, "error");
+        return;
+      }
+      if (reply.unchanged) {
+        toast(t("set.watchAlreadyActive"));
         return;
       }
       toast(folder.appKey === "wechat" ? t("suggest.enabledToastWeChat", title, spanText) : t("suggest.enabledToast", title, spanText));

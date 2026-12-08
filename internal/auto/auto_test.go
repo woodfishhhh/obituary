@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1319,5 +1320,55 @@ func TestSweepRefusesCommittedFileWithInheritedGitEnvironment(t *testing.T) {
 				t.Fatalf("committed content lost: %q, %v", data, err)
 			}
 		})
+	}
+}
+
+func TestRecheckRulesConcurrentSafe(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	rulesPath := filepath.Join(root, rules.FileName)
+	if err := os.WriteFile(rulesPath, []byte("!protected.txt\n*.tmp 1d\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trust := rules.TrustStore{Path: filepath.Join(t.TempDir(), "trusted.json")}
+	if _, err := trust.Trust(rulesPath, ""); err != nil {
+		t.Fatal(err)
+	}
+	eng := &Engine{Trust: trust}
+	protectedPath := filepath.Join(root, "protected.txt")
+	normalPath := filepath.Join(root, "scratch.tmp")
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 25 {
+				if err := eng.RecheckRules(root, protectedPath, false); !errors.Is(err, lifecycle.ErrProtected) {
+					errs <- fmt.Errorf("protected recheck = %w, want ErrProtected", err)
+					return
+				}
+				if err := eng.RecheckRules(root, normalPath, false); err != nil {
+					errs <- fmt.Errorf("normal recheck = %w, want nil", err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for range 25 {
+			if _, _, err := eng.RuleSet(root); err != nil {
+				errs <- fmt.Errorf("RuleSet = %w", err)
+				return
+			}
+		}
+	}()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
 	}
 }

@@ -253,11 +253,15 @@ func (a *API) removeBrokenWatches(targets []MissingWatchDir) ([]string, error) {
 	var removed []string
 	var errs []error
 	for _, target := range targets {
+		a.cancelWatchScan(target.ID)
 		if err := a.deps.Service.RemoveWatchID(target.ID); err != nil {
 			errs = append(errs, err)
 			continue
 		}
 		removed = append(removed, target.Path)
+	}
+	if policies, listErr := a.deps.Service.Watches(); listErr == nil {
+		a.syncWatchScans(policies)
 	}
 	return removed, errors.Join(errs...)
 }

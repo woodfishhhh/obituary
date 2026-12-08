@@ -14,7 +14,6 @@ import (
 	corelifespan "github.com/woodfishhhh/obituary/internal/core/lifespan"
 	"github.com/woodfishhhh/obituary/internal/integrate"
 	"github.com/woodfishhhh/obituary/internal/rules"
-	"github.com/woodfishhhh/obituary/internal/watch"
 )
 
 type ReviewedProposal struct {
@@ -102,9 +101,29 @@ func (a *API) Approve(refs, fingerprints []string) (ProposalReply, error) {
 	// Request-local rules also observe edits made outside this GUI.
 	engine := &auto.Engine{Svc: svc, Trust: a.deps.Engine.Trust}
 	results, err := engine.ApproveReviewed(refs, fingerprints)
-	// Watch approvals are handled by Engine.Approve, as in the CLI. Its
-	// registrations are reconciled by the resident's directory notifications.
+	a.scheduleApprovedWatchProposals(svc, results)
 	return ProposalReply{Results: list(results), Error: errorText(err), ErrorCode: proposalErrorCode(err)}, nil
+}
+
+func (a *API) scheduleApprovedWatchProposals(svc *lifecycle.Service, results []lifecycle.ProposalResult) {
+	approvedWatchIDs := map[int64]bool{}
+	for _, r := range results {
+		if r.Error == "" && r.Proposal.Kind == ledger.ProposalWatch && r.Proposal.WatchID > 0 {
+			approvedWatchIDs[r.Proposal.WatchID] = true
+		}
+	}
+	if len(approvedWatchIDs) == 0 {
+		return
+	}
+	policies, err := svc.Watches()
+	if err != nil {
+		return
+	}
+	for _, p := range policies {
+		if approvedWatchIDs[p.ID] && ledger.ExplicitlyApproved(p) {
+			a.scheduleWatchScan(a.watchServiceSnapshot(), p)
+		}
+	}
 }
 
 func (a *API) Reject(refs, fingerprints []string) (ProposalReply, error) {
@@ -244,17 +263,27 @@ func (a *API) Untrust(path string) (Receipt, error) {
 
 type WatchList struct {
 	Policies []ledger.WatchPolicy `json:"policies"`
+	Scans    []WatchScanStatus    `json:"scans,omitempty"`
 }
 type WatchReply struct {
-	Policy ledger.WatchPolicy `json:"policy"`
-	Error  string             `json:"error,omitempty"`
+	Policy    ledger.WatchPolicy `json:"policy"`
+	Scan      *WatchScanStatus   `json:"scan,omitempty"`
+	Unchanged bool               `json:"unchanged,omitempty"`
+	Error     string             `json:"error,omitempty"`
 }
 
 func (a *API) Watches() (WatchList, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	policies, err := a.deps.Service.Watches()
-	return WatchList{Policies: list(policies)}, err
+	if err != nil {
+		return WatchList{Policies: []ledger.WatchPolicy{}}, err
+	}
+	var scans []WatchScanStatus
+	if a.watchScans != nil {
+		scans = a.watchScans.Snapshot(policies)
+	}
+	return WatchList{Policies: list(policies), Scans: scans}, nil
 }
 
 func (a *API) SetWatch(path, lifespan, age string) (WatchReply, error) {
@@ -263,28 +292,33 @@ func (a *API) SetWatch(path, lifespan, age string) (WatchReply, error) {
 	if age == "" {
 		age = ledger.WatchFirstSeen
 	}
+	before, _ := a.deps.Service.Watches()
 	policy, err := a.deps.Service.SetWatch(path, lifespan, age)
-	if err != nil {
+	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	err = watch.Reconcile(a.deps.Service)
-	return WatchReply{Policy: policy, Error: errorText(err)}, nil
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }
 
 // SetWatchApproved activates a folder policy in one step after explicit user
-// confirmation in onboarding or Settings preset cards, then reconciles children.
+// confirmation in onboarding or Settings, then scans children asynchronously so
+// the window stays responsive on large directory trees.
 func (a *API) SetWatchApproved(path, lifespan, age string) (WatchReply, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if age == "" {
 		age = ledger.WatchFirstSeen
 	}
+	before, _ := a.deps.Service.Watches()
 	policy, err := a.deps.Service.SetWatchApproved(path, lifespan, age)
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	reconcileErr := watch.Reconcile(a.deps.Service)
-	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }
 
 // UpdateWatch updates an existing folder policy's lifespan and age basis in place.
@@ -294,17 +328,23 @@ func (a *API) UpdateWatch(id int64, lifespan, age string) (WatchReply, error) {
 	if age == "" {
 		age = ledger.WatchFirstSeen
 	}
+	before, _ := a.deps.Service.Watches()
 	policy, err := a.deps.Service.UpdateWatch(id, lifespan, age)
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	reconcileErr := watch.Reconcile(a.deps.Service)
-	return WatchReply{Policy: policy, Error: errorText(errors.Join(err, reconcileErr))}, nil
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }
 
 func (a *API) RemoveWatch(path string) (Receipt, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.cancelWatchScansForPath(path)
 	err := a.deps.Service.RemoveWatch(path)
+	if policies, listErr := a.deps.Service.Watches(); listErr == nil {
+		a.syncWatchScans(policies)
+	}
 	return Receipt{Action: "removeWatch", Path: path, Changed: err == nil}, err
 }

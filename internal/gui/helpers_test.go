@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -93,7 +94,17 @@ func fixture(t *testing.T) (*API, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { Close(a) })
 	return a, root
+}
+
+func waitWatchScans(t *testing.T, a *API) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := a.watchScans.Wait(ctx); err != nil {
+		t.Fatalf("background watch scans did not finish: %v", err)
+	}
 }
 
 func write(t *testing.T, path, content string) {
