@@ -643,6 +643,8 @@ export const zhTW: Messages = {
   "cal.colDeselect": (day, count) => `取消選取 ${day} 的 ${count} 項`,
   "cal.colPartial": (day, chosen, total) => `${day} 已選 ${chosen}/${total} 項，點擊全選`,
   "cal.colEmpty": (day) => `${day}，尚無項目`,
+  "cal.resizeCol": (day) => `調整 ${day} 欄寬`,
+  "cal.resizeHint": "拖曳調整欄寬 · 雙擊恢復預設 · 按住 Shift 同步全部欄",
   "cal.buriedToast": (n) => `已將 ${n} 項移入墓地`,
   "cal.buriedWarning": (done, warnings) => `已將 ${done} 項移入墓地（${warnings > 0 ? `${warnings} 項有清理告警` : "有清理告警"}）`,
   "cal.buriedPartial": (done, failed) => `已將 ${done} 項移入墓地，${failed} 項未成功`,

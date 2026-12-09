@@ -646,6 +646,8 @@ export const zh = {
   "cal.colDeselect": (day: string, count: number) => `取消选中 ${day} 的 ${count} 项`,
   "cal.colPartial": (day: string, chosen: number, total: number) => `${day} 已选 ${chosen}/${total} 项，点击全选`,
   "cal.colEmpty": (day: string) => `${day}，暂无项目`,
+  "cal.resizeCol": (day: string) => `调整 ${day} 列宽`,
+  "cal.resizeHint": "拖动调整列宽 · 双击恢复默认 · 按住 Shift 同步全部列",
   "cal.buriedToast": (n: number) => `已将 ${n} 项移入墓地`,
   "cal.buriedWarning": (done: number, warnings: number) => `已将 ${done} 项移入墓地（${warnings > 0 ? `${warnings} 项有清理告警` : "有清理告警"}）`,
   "cal.buriedPartial": (done: number, failed: number) => `已将 ${done} 项移入墓地，${failed} 项未成功`,

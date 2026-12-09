@@ -644,6 +644,8 @@ export const en: Messages = {
   "cal.colDeselect": (day, count) => `Deselect all ${count} in ${day}`,
   "cal.colPartial": (day, chosen, total) => `${chosen} of ${total} selected in ${day}; click to select all`,
   "cal.colEmpty": (day) => `${day}, no items`,
+  "cal.resizeCol": (day) => `Resize ${day} column`,
+  "cal.resizeHint": "Drag to resize column · Double-click to reset · Hold Shift to resize all columns",
   "cal.buriedToast": (n) => `Moved ${plural(n, "1 item", `${n} items`)} to the graveyard`,
   "cal.buriedWarning": (done, warnings) => `Moved ${plural(done, "1 item", `${done} items`)} to the graveyard (${warnings > 0 ? plural(warnings, "1 cleanup warning", `${warnings} cleanup warnings`) : "cleanup warning"})`,
   "cal.buriedPartial": (done, failed) => `Moved ${plural(done, "1 item", `${done} items`)} to the graveyard; ${failed} failed`,

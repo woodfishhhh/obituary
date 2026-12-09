@@ -634,6 +634,8 @@ export const ja: Messages = {
   "cal.colDeselect": (day, count) => `${day} の ${count} 件の選択を解除`,
   "cal.colPartial": (day, chosen, total) => `${day}：${chosen}/${total} 件選択中（クリックで全選択）`,
   "cal.colEmpty": (day) => `${day}：項目なし`,
+  "cal.resizeCol": (day) => `${day} の列幅を調整`,
+  "cal.resizeHint": "ドラッグで列幅を調整 · ダブルクリックで元に戻す · Shift を押しながらで全列を同期",
   "cal.buriedToast": (n) => `${n} 件を墓地へ移動しました`,
   "cal.buriedWarning": (done, warnings) => `${done} 件を墓地へ移動しました（${warnings > 0 ? `整理警告 ${warnings} 件` : "整理警告あり"}）`,
   "cal.buriedPartial": (done, failed) => `${done} 件を墓地へ移動、${failed} 件失敗`,

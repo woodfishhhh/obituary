@@ -51,7 +51,7 @@
 .cal-board { position: relative; flex: 1; min-height: 0; display: flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 /* The columns are sized in index.tsx (columns.ts): equal, never under a card's width; the rest scrolls. */
 .cal-cols { flex: 1; min-width: 0; display: grid; grid-template-rows: minmax(0, 1fr); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.cal-day { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); transition: background-color 120ms; }
+.cal-day { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); transition: background-color 120ms; }
 .cal-day:first-child { border-left: 0; }
 .cal-day[data-weekend="true"] { background: var(--weekend); }
 .cal-day[data-today="true"] { background: var(--today); }
@@ -143,7 +143,7 @@
   background-position: calc(var(--i) / max(1, var(--n) - 1) * 100%) 0;
 }
 .cal-day-head::after { left: 0; right: 0; bottom: 0; height: 3px; }
-.cal-day-body { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr)); align-content: start; gap: 6px; padding: 10px 6px 12px; overflow: auto; scrollbar-width: none; }
+.cal-day-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 6px; padding: 10px 6px 12px; overflow: auto; scrollbar-width: none; }
 .cal-board[data-selecting="true"] .cal-day-body { padding-bottom: 78px; }
 
 .cal-chip {
@@ -165,7 +165,54 @@
 .cal-name > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: "Obit Ellipsis", var(--font); }
 /* Bahnschrift has no "…", and the CJK fallback draws it full width. */
 @font-face { font-family: "Obit Ellipsis"; src: local("Segoe UI"); unicode-range: U+2026; }
-.cal-name > span:last-child { flex: none; }
+.cal-name > span:last-child { flex: none; max-width: 55%; overflow: hidden; }
+
+/* ── Column width drag handle ─────────────────────────── */
+.cal-col-resizer {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  width: 8px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.cal-day:last-child .cal-col-resizer {
+  right: 0;
+  width: 6px;
+}
+.cal-col-resizer::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 2px;
+  border-radius: 2px;
+  transform: translateX(-50%);
+  background: transparent;
+  transition: background-color 120ms;
+}
+.cal-day:last-child .cal-col-resizer::after {
+  left: auto;
+  right: 1px;
+  transform: none;
+}
+.cal-col-resizer:hover::after,
+.cal-col-resizer:focus-visible::after {
+  background: color-mix(in srgb, var(--cobalt) 55%, transparent);
+}
+.cal-col-resizer[data-resizing="true"]::after {
+  background: var(--cobalt);
+}
+body.cal-col-resizing,
+body.cal-col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
 /* Wraps only between its parts, never inside "393 MB" or "寿命 23 小时". */
 .cal-meta { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .cal-meta > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
@@ -407,5 +454,5 @@
 .cal-recent-chip .cal-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .cal-chip, .cal-day, .cal-day-head, .cal-day-badge, .cal-capsule { transition: none; animation: none; }
+  .cal-chip, .cal-day, .cal-day-head, .cal-day-badge, .cal-capsule, .cal-col-resizer::after { transition: none; animation: none; }
 }

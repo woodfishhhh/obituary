@@ -5,7 +5,7 @@
 // to toggle selecting that entire day; drag a tracked file to a later day to
 // extend it to that day.
 import { Archive, CalendarDays, Check, EyeOff, FilePlus2, Flame, Minus, RefreshCw, Search, TimerReset, X } from "lucide-react";
-import { useMemo, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { EmptyIngestActions, useIngest } from "../../components/DropIngestModal";
 import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { SpaceRadarQuickButton } from "../../components/SpaceRadarContext";
@@ -19,7 +19,7 @@ import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
 import { countRecentGraves, DAY, extendSpans, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, weekday, type Burial, type GraveSort } from "../shared";
-import { columnTemplate } from "./columns";
+import { buildGridTemplate, clampColumnWidth, columnSlotKey, columnTemplate, loadColumnWidths, MAX_COLUMN, MIN_COLUMN, saveColumnWidths, splitDisplayName, type BoardView, type ColumnWidths } from "./columns";
 import { columnSelectionState, evaluateBuryPolicy, resolveEffectiveBuryMode, toggleColumnSelection, UNDO_TOAST_MS } from "./selection";
 import "./calendar.css";
 
@@ -58,7 +58,20 @@ export default function CalendarShell({ page, nav, setPage, summary: s, refresh 
 
 interface Entry { id: number; at: string; path: string; name: string; meta: string; soon: boolean; note?: string }
 
-function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, capsule }: {
+interface ResizeSession {
+  colIndex: number;
+  slotKey: string;
+  startX: number;
+  startWidth: number;
+  startWidths: ColumnWidths;
+  lockedBase: number;
+  lastX: number;
+  shift: boolean;
+  moved: boolean;
+}
+
+function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove, empty, capsule }: {
+  boardKey: BoardView;
   entries: Entry[];
   chosenSet: ReadonlySet<number>;
   has: (id: number) => boolean;
@@ -70,9 +83,182 @@ function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, c
 }) {
   const [over, setOver] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: number; from: number } | null>(null);
+  const [widths, setWidths] = useState<ColumnWidths>(() => loadColumnWidths(boardKey));
+  const [boardWidth, setBoardWidth] = useState(0);
+  const [resizingCol, setResizingCol] = useState<number | null>(null);
+  const colsRef = useRef<HTMLDivElement | null>(null);
+  const colRefs = useRef<(HTMLElement | null)[]>([]);
+  const sessionRef = useRef<ResizeSession | null>(null);
+  const rafRef = useRef(0);
+  const cleanupRef = useRef<(() => void) | null>(null);
+
   const later = entries.filter((e) => dayIndex(e.at) >= DAYS);
   const cols = DAYS + (later.length ? 1 : 0);
   const now = Date.now();
+
+  useEffect(() => {
+    setWidths(loadColumnWidths(boardKey));
+  }, [boardKey]);
+
+  useEffect(() => {
+    const el = colsRef.current;
+    if (!el) return;
+    const update = () => {
+      if (!sessionRef.current) setBoardWidth(el.clientWidth);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => () => {
+    cleanupRef.current?.();
+  }, []);
+
+  const computeWidthsForDrag = useCallback((session: ResizeSession, clientX: number, shift: boolean): ColumnWidths => {
+    const target = clampColumnWidth(session.startWidth + (clientX - session.startX));
+    if (!shift) return { ...session.startWidths, [session.slotKey]: target };
+    const next: ColumnWidths = { ...session.startWidths };
+    for (let k = 0; k < cols; k++) {
+      next[columnSlotKey(k, DAYS)] = target;
+    }
+    return next;
+  }, [cols]);
+
+  const startResize = (i: number, e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const colEl = colRefs.current[i];
+    const colsEl = colsRef.current;
+    if (!colEl || !colsEl) return;
+    e.preventDefault();
+    e.stopPropagation();
+    cleanupRef.current?.();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+
+    const lockedBase = Math.max(MIN_COLUMN, Math.floor(colsEl.clientWidth / cols));
+    const session: ResizeSession = {
+      colIndex: i,
+      slotKey: columnSlotKey(i, DAYS),
+      startX: e.clientX,
+      startWidth: colEl.getBoundingClientRect().width,
+      startWidths: widths,
+      lockedBase,
+      lastX: e.clientX,
+      shift: e.shiftKey,
+      moved: false,
+    };
+    sessionRef.current = session;
+    setResizingCol(i);
+    document.body.classList.add("cal-col-resizing");
+
+    const teardown = () => {
+      if (rafRef.current) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      }
+      window.removeEventListener("pointermove", onMovePointer);
+      window.removeEventListener("pointerup", onEndPointer);
+      window.removeEventListener("pointercancel", onCancelPointer);
+      window.removeEventListener("keydown", onKey);
+      document.body.classList.remove("cal-col-resizing");
+      sessionRef.current = null;
+      cleanupRef.current = null;
+      setResizingCol(null);
+      setBoardWidth(colsEl.clientWidth);
+    };
+
+    const onMovePointer = (ev: PointerEvent) => {
+      const s = sessionRef.current;
+      if (!s) return;
+      s.lastX = ev.clientX;
+      s.shift = ev.shiftKey;
+      if (Math.abs(ev.clientX - s.startX) >= 2) s.moved = true;
+      if (!s.moved || rafRef.current) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        const cur = sessionRef.current;
+        if (!cur) return;
+        setWidths(computeWidthsForDrag(cur, cur.lastX, cur.shift));
+      });
+    };
+
+    const onEndPointer = (ev: PointerEvent) => {
+      const s = sessionRef.current;
+      if (!s) {
+        teardown();
+        return;
+      }
+      const moved = s.moved || Math.abs(ev.clientX - s.startX) >= 2;
+      const finalWidths = moved ? computeWidthsForDrag(s, ev.clientX, ev.shiftKey) : s.startWidths;
+      teardown();
+      if (moved) {
+        setWidths(finalWidths);
+        saveColumnWidths(boardKey, finalWidths);
+      }
+    };
+
+    const onCancelPointer = () => {
+      const s = sessionRef.current;
+      const restore = s ? s.startWidths : null;
+      teardown();
+      if (restore) setWidths(restore);
+    };
+
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        onCancelPointer();
+      }
+    };
+
+    cleanupRef.current = teardown;
+    window.addEventListener("pointermove", onMovePointer);
+    window.addEventListener("pointerup", onEndPointer);
+    window.addEventListener("pointercancel", onCancelPointer);
+    window.addEventListener("keydown", onKey);
+  };
+
+  const resetColumn = (i: number) => {
+    const slotKey = columnSlotKey(i, DAYS);
+    setWidths((cur) => {
+      if (!(slotKey in cur)) return cur;
+      const next = { ...cur };
+      delete next[slotKey];
+      saveColumnWidths(boardKey, next);
+      return next;
+    });
+  };
+
+  const onResizerKeyDown = (i: number, e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Home" || e.key === "Backspace" || e.key === "Delete") {
+      e.preventDefault();
+      e.stopPropagation();
+      resetColumn(i);
+      return;
+    }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.key === "ArrowRight" ? 16 : -16;
+    const currentWidth = colRefs.current[i]?.getBoundingClientRect().width ?? MIN_COLUMN;
+    const target = clampColumnWidth(currentWidth + step);
+    const slotKey = columnSlotKey(i, DAYS);
+    setWidths((cur) => {
+      const next = { ...cur };
+      if (e.shiftKey) {
+        for (let k = 0; k < cols; k++) next[columnSlotKey(k, DAYS)] = target;
+      } else {
+        next[slotKey] = target;
+      }
+      saveColumnWidths(boardKey, next);
+      return next;
+    });
+  };
+
+  const activeBase = sessionRef.current ? sessionRef.current.lockedBase : Math.max(MIN_COLUMN, Math.floor(boardWidth / cols));
+  const gridTemplateColumns = buildGridTemplate(cols, DAYS, widths, activeBase);
 
   const dropProps = (i: number) => (onMove && i < DAYS ? {
     onDragOver: (e: DragEvent) => { if (drag && i > drag.from) { e.preventDefault(); setOver(i); } },
@@ -81,8 +267,8 @@ function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, c
   } : {});
 
   return (
-    <div className="cal-board" data-selecting={chosenSet.size > 0}>
-      <div className="cal-cols" style={{ gridTemplateColumns: columnTemplate(cols) }}>
+    <div className="cal-board" data-selecting={chosenSet.size > 0} data-resizing={resizingCol !== null}>
+      <div ref={colsRef} className="cal-cols" style={{ gridTemplateColumns }}>
         {Array.from({ length: cols }, (_, i) => {
           const date = new Date(startOfDay(now) + i * DAY);
           const isLater = i === DAYS;
@@ -99,8 +285,10 @@ function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, c
               : colInfo.state === "partial"
                 ? t("cal.colPartial", dayLabel, colInfo.chosen, colInfo.total)
                 : t("cal.colSelect", dayLabel, colInfo.total);
+          const slotKey = columnSlotKey(i, DAYS);
+          const colValueNow = widths[slotKey] ?? Math.max(MIN_COLUMN, Math.round((boardWidth || MIN_COLUMN * cols) / cols));
           return (
-            <section key={i} className="cal-day" data-today={i === 0} data-weekend={weekend} data-over={over === i}
+            <section key={i} ref={(el) => { colRefs.current[i] = el; }} className="cal-day" data-today={i === 0} data-weekend={weekend} data-over={over === i}
               data-target={drag !== null && i > drag.from && i < DAYS} style={{ "--i": i, "--n": cols } as React.CSSProperties} {...dropProps(i)}
               aria-label={isLater ? t("cal.later") : t("date.md", date.getMonth() + 1, date.getDate())}>
               <header className="cal-day-head-wrap">
@@ -152,6 +340,29 @@ function Board({ entries, chosenSet, has, toggle, toggleColumn, onMove, empty, c
                 ))}
                 {over === i && drag ? <div className="cal-drop">{t("cal.dropTo", t("date.md", date.getMonth() + 1, date.getDate()))}</div> : null}
               </div>
+              <div
+                role="separator"
+                tabIndex={0}
+                className="cal-col-resizer"
+                data-resizing={resizingCol === i}
+                draggable={false}
+                aria-orientation="vertical"
+                aria-label={t("cal.resizeCol", dayLabel)}
+                aria-valuemin={MIN_COLUMN}
+                aria-valuemax={MAX_COLUMN}
+                aria-valuenow={Math.round(colValueNow)}
+                title={t("cal.resizeHint")}
+                onPointerDown={(e) => startResize(i, e)}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+                onDragStart={(e) => e.preventDefault()}
+                onDoubleClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  resetColumn(i);
+                }}
+                onKeyDown={(e) => onResizerKeyDown(i, e)}
+              />
             </section>
           );
         })}
@@ -175,13 +386,10 @@ function CapsuleBar({ count, onClear, children }: { count: number; onClear: () =
   );
 }
 
-// Cut so the last few characters and the extension survive the ellipsis:
-// "screenshot-che…kout.png". The card's tooltip has the full path.
+// Cut so the start and extension survive the ellipsis without starving the head span.
 function Name({ name }: { name: string }) {
-  const dot = name.lastIndexOf(".");
-  const keep = Math.max(8, dot > 0 ? name.length - dot + 4 : 0);
-  const cut = name.length > keep + 4 ? name.length - keep : name.length;
-  return <span className="cal-name"><span>{name.slice(0, cut)}</span><span>{name.slice(cut)}</span></span>;
+  const [head, tail] = splitDisplayName(name);
+  return <span className="cal-name"><span>{head}</span><span>{tail}</span></span>;
 }
 
 function Head({ title, deck, extra, children }: { title: string; deck: ReactNode; extra?: ReactNode; children?: ReactNode }) {
@@ -328,7 +536,7 @@ function Graves() {
       {g.loading && !g.data ? <Loading /> : sort === "recent" ? (
         <RecentGraveBoard graves={g.graves} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} capsule={capsule} empty={emptyNode} />
       ) : (
-        <Board entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={capsule} empty={emptyNode} />
+        <Board boardKey="graveyard" entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={capsule} empty={emptyNode} />
       )}
     </div>
   );
@@ -405,7 +613,7 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
       </Head>
       {it.error ? <p className="cal-alert">{t("up.readError", it.error)}</p> : null}
       {it.loading && !it.data ? <Loading /> : (
-        <Board entries={entries} chosenSet={it.sel.chosenSet} has={it.sel.has} toggle={it.sel.toggle} toggleColumn={toggleCol} onMove={move} capsule={capsule}
+        <Board boardKey="upcoming" entries={entries} chosenSet={it.sel.chosenSet} has={it.sel.has} toggle={it.sel.toggle} toggleColumn={toggleCol} onMove={move} capsule={capsule}
           empty={uf.hasActiveFilters
             ? <><b>{t("up.noMatch")}</b><span>{t("up.noMatchText")}</span><button type="button" className="cal-cap-btn" onClick={uf.clearFilters}>{t("up.clearFilters")}</button></>
             : <><b>{t("cal.upQuiet")}</b><span>{emptyHint}</span><EmptyIngestActions compact /></>} />
