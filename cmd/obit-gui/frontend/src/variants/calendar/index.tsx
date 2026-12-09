@@ -61,6 +61,7 @@ interface Entry { id: number; at: string; path: string; name: string; meta: stri
 interface ResizeSession {
   colIndex: number;
   slotKey: string;
+  pointerId: number;
   startX: number;
   startWidth: number;
   startWidths: ColumnWidths;
@@ -131,16 +132,18 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const colEl = colRefs.current[i];
     const colsEl = colsRef.current;
+    const handle = e.currentTarget;
     if (!colEl || !colsEl) return;
     e.preventDefault();
     e.stopPropagation();
     cleanupRef.current?.();
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
+    try { handle.setPointerCapture(e.pointerId); } catch {}
 
     const lockedBase = Math.max(MIN_COLUMN, Math.floor(colsEl.clientWidth / cols));
     const session: ResizeSession = {
       colIndex: i,
       slotKey: columnSlotKey(i, DAYS),
+      pointerId: e.pointerId,
       startX: e.clientX,
       startWidth: colEl.getBoundingClientRect().width,
       startWidths: widths,
@@ -162,6 +165,13 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
       window.removeEventListener("pointerup", onEndPointer);
       window.removeEventListener("pointercancel", onCancelPointer);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", onWindowBlur);
+      handle.removeEventListener("lostpointercapture", onLostCapture);
+      try {
+        if (handle.hasPointerCapture?.(session.pointerId)) {
+          handle.releasePointerCapture(session.pointerId);
+        }
+      } catch {}
       document.body.classList.remove("cal-col-resizing");
       sessionRef.current = null;
       cleanupRef.current = null;
@@ -169,9 +179,30 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
       setBoardWidth(colsEl.clientWidth);
     };
 
+    const finishDrag = (s: ResizeSession, clientX: number, shift: boolean) => {
+      const moved = s.moved || Math.abs(clientX - s.startX) >= 2;
+      const finalWidths = moved ? computeWidthsForDrag(s, clientX, shift) : s.startWidths;
+      teardown();
+      if (moved) {
+        setWidths(finalWidths);
+        saveColumnWidths(boardKey, finalWidths);
+      }
+    };
+
+    const cancelDrag = () => {
+      const s = sessionRef.current;
+      const restore = s ? s.startWidths : null;
+      teardown();
+      if (restore) setWidths(restore);
+    };
+
     const onMovePointer = (ev: PointerEvent) => {
       const s = sessionRef.current;
-      if (!s) return;
+      if (!s || ev.pointerId !== s.pointerId) return;
+      if (ev.pointerType === "mouse" && ev.buttons === 0) {
+        finishDrag(s, ev.clientX, ev.shiftKey);
+        return;
+      }
       s.lastX = ev.clientX;
       s.shift = ev.shiftKey;
       if (Math.abs(ev.clientX - s.startX) >= 2) s.moved = true;
@@ -186,30 +217,31 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
 
     const onEndPointer = (ev: PointerEvent) => {
       const s = sessionRef.current;
-      if (!s) {
-        teardown();
-        return;
-      }
-      const moved = s.moved || Math.abs(ev.clientX - s.startX) >= 2;
-      const finalWidths = moved ? computeWidthsForDrag(s, ev.clientX, ev.shiftKey) : s.startWidths;
-      teardown();
-      if (moved) {
-        setWidths(finalWidths);
-        saveColumnWidths(boardKey, finalWidths);
-      }
+      if (!s || ev.pointerId !== s.pointerId) return;
+      finishDrag(s, ev.clientX, ev.shiftKey);
     };
 
-    const onCancelPointer = () => {
+    const onCancelPointer = (ev: PointerEvent) => {
       const s = sessionRef.current;
-      const restore = s ? s.startWidths : null;
-      teardown();
-      if (restore) setWidths(restore);
+      if (!s || ev.pointerId !== s.pointerId) return;
+      cancelDrag();
+    };
+
+    const onLostCapture = (ev: PointerEvent) => {
+      const s = sessionRef.current;
+      if (!s || ev.pointerId !== s.pointerId) return;
+      finishDrag(s, s.lastX, s.shift);
+    };
+
+    const onWindowBlur = () => {
+      if (!sessionRef.current) return;
+      cancelDrag();
     };
 
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
-        onCancelPointer();
+        cancelDrag();
       }
     };
 
@@ -218,9 +250,19 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
     window.addEventListener("pointerup", onEndPointer);
     window.addEventListener("pointercancel", onCancelPointer);
     window.addEventListener("keydown", onKey);
+    window.addEventListener("blur", onWindowBlur);
+    handle.addEventListener("lostpointercapture", onLostCapture);
   };
 
-  const resetColumn = (i: number) => {
+  const resetColumn = (i: number, resetAll = false) => {
+    if (resetAll) {
+      setWidths((cur) => {
+        if (Object.keys(cur).length === 0) return cur;
+        saveColumnWidths(boardKey, {});
+        return {};
+      });
+      return;
+    }
     const slotKey = columnSlotKey(i, DAYS);
     setWidths((cur) => {
       if (!(slotKey in cur)) return cur;
@@ -359,7 +401,7 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
                 onDoubleClick={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  resetColumn(i);
+                  resetColumn(i, e.shiftKey);
                 }}
                 onKeyDown={(e) => onResizerKeyDown(i, e)}
               />

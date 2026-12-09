@@ -32,6 +32,8 @@ test("sanitizeColumnWidths clamps bounds and drops corrupt keys or non-finite va
     "day-1": 339.6,
     "day-7": 9999,
     later: 240,
+    "day-00": 200,
+    "day-01": 200,
     "day-8": 200,
     "day--1": 200,
     bogus: 200,
@@ -70,6 +72,26 @@ test("loadColumnWidths and saveColumnWidths round-trip cleanly and ignore corrup
   assert.deepEqual(loadColumnWidths("upcoming", storage), {});
 });
 
+test("loadColumnWidths and saveColumnWidths safely handle SecurityError from localStorage getter", () => {
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    get() {
+      throw new DOMException("Access denied", "SecurityError");
+    },
+  });
+  try {
+    assert.deepEqual(loadColumnWidths("upcoming"), {});
+    assert.doesNotThrow(() => saveColumnWidths("upcoming", { "day-0": 220 }));
+  } finally {
+    if (prevDesc) {
+      Object.defineProperty(globalThis, "localStorage", prevDesc);
+    } else {
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
+  }
+});
+
 test("buildGridTemplate keeps neighbors unshrunk when resizing a single column", () => {
   assert.equal(buildGridTemplate(9, 8, {}, 170), columnTemplate(9));
   const tpl = buildGridTemplate(9, 8, { [columnSlotKey(1, 8)]: 340 }, 170);
@@ -90,4 +112,14 @@ test("splitDisplayName keeps CJK tail compact without losing extension or splitt
   assert.equal(head + tail, emojiName);
   const unpaired = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?:^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]/;
   assert.ok(!unpaired.test(head) && !unpaired.test(tail));
+
+  const zwjEmoji = "👨‍👩‍👧‍👦";
+  const zwjName = `${zwjEmoji.repeat(4)}-family.pdf`;
+  const [zwjHead, zwjTail] = splitDisplayName(zwjName);
+  assert.deepEqual([zwjHead, zwjTail], [`${zwjEmoji.repeat(4)}-fami`, "ly.pdf"]);
+  assert.ok(!zwjHead.endsWith("\u200d") && !zwjTail.startsWith("\u200d"), "ZWJ sequence must not be split");
+  const zwjPrefixTail = `notes-${zwjEmoji}.pdf`;
+  const [zHead2, zTail2] = splitDisplayName(zwjPrefixTail);
+  assert.deepEqual([zHead2, zTail2], ["notes-", `${zwjEmoji}.pdf`]);
+  assert.ok(!zHead2.endsWith("\u200d") && !zTail2.startsWith("\u200d"), "trailing ZWJ cluster stays whole");
 });

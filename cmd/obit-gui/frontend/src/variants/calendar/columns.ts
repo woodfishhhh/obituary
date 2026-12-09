@@ -24,7 +24,7 @@ export function clampColumnWidth(width: number): number {
 
 function isValidSlotKey(key: string, days: number): boolean {
   if (key === "later") return true;
-  const match = /^day-(\d+)$/.exec(key);
+  const match = /^day-(0|[1-9]\d*)$/.exec(key);
   if (!match) return false;
   const index = Number(match[1]);
   return Number.isInteger(index) && index >= 0 && index < days;
@@ -46,15 +46,16 @@ function storageKey(view: BoardView): string {
   return `${STORAGE_PREFIX}.${view}`;
 }
 
-/** Loads persisted column widths for a board view; falls back to {} on corrupt data. */
+/** Loads persisted column widths for a board view; falls back to {} on corrupt or blocked storage. */
 export function loadColumnWidths(
   view: BoardView,
-  storage: Pick<Storage, "getItem"> | null = typeof localStorage !== "undefined" ? localStorage : null,
+  storage?: Pick<Storage, "getItem"> | null,
   days = 8,
 ): ColumnWidths {
-  if (!storage) return {};
   try {
-    const raw = storage.getItem(storageKey(view));
+    const target = storage === undefined ? globalThis.localStorage : storage;
+    if (!target) return {};
+    const raw = target.getItem(storageKey(view));
     if (!raw) return {};
     return sanitizeColumnWidths(JSON.parse(raw), days);
   } catch {
@@ -66,16 +67,17 @@ export function loadColumnWidths(
 export function saveColumnWidths(
   view: BoardView,
   widths: ColumnWidths,
-  storage: Pick<Storage, "setItem" | "removeItem"> | null = typeof localStorage !== "undefined" ? localStorage : null,
+  storage?: Pick<Storage, "setItem" | "removeItem"> | null,
   days = 8,
 ): void {
-  if (!storage) return;
   const clean = sanitizeColumnWidths(widths, days);
   try {
+    const target = storage === undefined ? globalThis.localStorage : storage;
+    if (!target) return;
     if (Object.keys(clean).length === 0) {
-      storage.removeItem(storageKey(view));
+      target.removeItem(storageKey(view));
     } else {
-      storage.setItem(storageKey(view), JSON.stringify(clean));
+      target.setItem(storageKey(view), JSON.stringify(clean));
     }
   } catch {
     // Ignore storage quota / privacy mode errors.
@@ -103,6 +105,16 @@ export function buildGridTemplate(
   }).join(" ");
 }
 
+const graphemeSegmenter =
+  typeof Intl !== "undefined" && typeof Intl.Segmenter === "function"
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+
+function segmentGraphemes(text: string): string[] {
+  if (!graphemeSegmenter) return Array.from(text);
+  return Array.from(graphemeSegmenter.segment(text), (part) => part.segment);
+}
+
 function charUnits(ch: string): number {
   return (ch.codePointAt(0) ?? 0) > 0x7f ? 2 : 1;
 }
@@ -110,10 +122,10 @@ function charUnits(ch: string): number {
 /**
  * Splits a filename into [head, tail] so narrow columns keep the start + "…"
  * + extension without starving the head span into clipped glyphs or missing ellipses.
- * As the column widens, the flex head span expands smoothly until the full name fits.
+ * Uses grapheme clusters when Intl.Segmenter is available so ZWJ emoji sequences stay intact.
  */
 export function splitDisplayName(name: string): [string, string] {
-  const chars = Array.from(name);
+  const chars = segmentGraphemes(name);
   let totalUnits = 0;
   for (const ch of chars) totalUnits += charUnits(ch);
   if (totalUnits <= 10) return [name, ""];
