@@ -29,8 +29,10 @@ const (
 
 	nisHidden = 0x00000001
 
-	smCxIcon = 11
-	smCyIcon = 12
+	smCxIcon   = 11
+	smCyIcon   = 12
+	smCxSmIcon = 49
+	smCySmIcon = 50
 )
 
 var (
@@ -56,8 +58,8 @@ type traySyncState struct {
 type traySyncConfig struct {
 	hIcon              windows.Handle
 	loadVisible        func() (bool, error)
-	apply              func(traySyncState) error
-	watchConfig        func(context.Context, func(), *log.Logger)
+	apply              func(context.Context, traySyncState) error
+	startWatchConfig   func(context.Context, func(), *log.Logger) func()
 	findShellTray      func() uintptr
 	startupDelays      []time.Duration
 	taskbarSettleDelay time.Duration
@@ -128,15 +130,10 @@ func signalNonBlocking(ch chan struct{}) {
 }
 
 func (s *traySyncer) run(ctx context.Context) {
-	var wg sync.WaitGroup
-	if s.cfg.watchConfig != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			s.cfg.watchConfig(ctx, s.notifyConfigChanged, s.cfg.logger)
-		}()
+	if s.cfg.startWatchConfig != nil {
+		wait := s.cfg.startWatchConfig(ctx, s.notifyConfigChanged, s.cfg.logger)
+		defer wait()
 	}
-	defer wg.Wait()
 
 	s.reloadVisibility("startup")
 	s.lastShellHWND = s.cfg.findShellTray()
@@ -146,7 +143,7 @@ func (s *traySyncer) run(ctx context.Context) {
 	case <-s.tooltipCh:
 	default:
 	}
-	s.syncOnce("startup")
+	s.syncOnce(ctx, "startup")
 	s.eventLoop(ctx)
 }
 
@@ -164,19 +161,34 @@ func (s *traySyncer) eventLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-s.configCh:
+			if ctx.Err() != nil {
+				return
+			}
 			s.reloadVisibility("config")
-			s.syncOnce("visibility")
+			s.syncOnce(ctx, "visibility")
 		case <-s.tooltipCh:
-			s.syncOnce("tooltip")
+			if ctx.Err() != nil {
+				return
+			}
+			s.syncOnce(ctx, "tooltip")
 		case <-s.taskbarCh:
-			s.syncOnce("taskbar-created")
+			if ctx.Err() != nil {
+				return
+			}
+			s.syncOnce(ctx, "taskbar-created")
 			settleTimer, settleC = resetSettleTimer(settleTimer, s.cfg.taskbarSettleDelay)
 		case <-startupC:
-			s.syncOnce("startup-retry")
+			if ctx.Err() != nil {
+				return
+			}
+			s.syncOnce(ctx, "startup-retry")
 			startupTimer, startupC = nextStartupTimer(s.cfg.startupDelays, &startupIdx)
 		case <-settleC:
+			if ctx.Err() != nil {
+				return
+			}
 			settleTimer, settleC = nil, nil
-			s.syncOnce("taskbar-settled")
+			s.syncOnce(ctx, "taskbar-settled")
 		}
 	}
 }
@@ -197,19 +209,28 @@ func (s *traySyncer) reloadVisibility(reason string) {
 	s.visible = enabled
 }
 
-func (s *traySyncer) syncOnce(reason string) {
+func (s *traySyncer) syncOnce(ctx context.Context, reason string) {
+	if ctx.Err() != nil {
+		return
+	}
 	if hwnd := s.cfg.findShellTray(); hwnd != s.lastShellHWND {
 		if s.lastShellHWND != 0 || reason != "startup" {
 			s.logf("tray: taskbar window changed (%#x -> %#x) on %s", s.lastShellHWND, hwnd, reason)
 		}
 		s.lastShellHWND = hwnd
 	}
-	err := s.cfg.apply(traySyncState{
+	if ctx.Err() != nil {
+		return
+	}
+	err := s.cfg.apply(ctx, traySyncState{
 		Visible: s.visible,
 		Tooltip: s.currentTooltip(),
 		Icon:    s.cfg.hIcon,
 	})
 	if err != nil {
+		if ctx.Err() != nil {
+			return
+		}
 		s.failures++
 		s.failed = true
 		if msg := err.Error(); msg != s.lastErr {
@@ -284,11 +305,19 @@ func buildNotifyIconData(hwnd windows.Handle, state traySyncState) iconState {
 	return data
 }
 
-func applyTrayIconState(hwnd windows.Handle, state traySyncState, notify func(uint32, *iconState) error) error {
+func applyTrayIconState(ctx context.Context, hwnd windows.Handle, state traySyncState, notify func(uint32, *iconState) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	data := buildNotifyIconData(hwnd, state)
 	modErr := notify(nimModify, &data)
 	if modErr == nil {
 		return nil
+	}
+	// Do not re-add the tray icon via NIM_ADD once shutdown has started and
+	// systray.Quit() may already have deleted it with NIM_DELETE.
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	addErr := notify(nimAdd, &data)
 	if addErr == nil {
@@ -297,12 +326,15 @@ func applyTrayIconState(hwnd windows.Handle, state traySyncState, notify func(ui
 	return fmt.Errorf("NIM_MODIFY (%w); NIM_ADD (%w)", modErr, addErr)
 }
 
-func applyLiveTrayState(state traySyncState) error {
+func applyLiveTrayState(ctx context.Context, state traySyncState) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	hwnd, err := desktop.OwnWindow("SystrayClass")
 	if err != nil {
 		return err
 	}
-	return applyTrayIconState(hwnd, state, shellNotifyIcon)
+	return applyTrayIconState(ctx, hwnd, state, shellNotifyIcon)
 }
 
 func shellNotifyIcon(cmd uint32, data *iconState) error {
@@ -325,16 +357,29 @@ func findShellTrayWindow() uintptr {
 	return hwnd
 }
 
+func trayIconMetrics(metric func(int) int) (int, int) {
+	cx, cy := metric(smCxSmIcon), metric(smCySmIcon)
+	if cx <= 0 {
+		cx = metric(smCxIcon)
+	}
+	if cy <= 0 {
+		cy = metric(smCyIcon)
+	}
+	if cx <= 0 {
+		cx = 16
+	}
+	if cy <= 0 {
+		cy = 16
+	}
+	return cx, cy
+}
+
 func loadEmbeddedIcon(ico []byte) (windows.Handle, error) {
-	cx, _, _ := getSystemMetrics.Call(smCxIcon)
-	cy, _, _ := getSystemMetrics.Call(smCyIcon)
-	if cx == 0 {
-		cx = 32
-	}
-	if cy == 0 {
-		cy = 32
-	}
-	layer, err := selectIconLayer(ico, int(cx), int(cy))
+	cx, cy := trayIconMetrics(func(index int) int {
+		v, _, _ := getSystemMetrics.Call(uintptr(index))
+		return int(int32(v))
+	})
+	layer, err := selectIconLayer(ico, cx, cy)
 	if err != nil {
 		return 0, err
 	}
@@ -344,8 +389,8 @@ func loadEmbeddedIcon(ico []byte) (windows.Handle, error) {
 		uintptr(len(layer)),
 		1,
 		icoVersion,
-		cx,
-		cy,
+		uintptr(cx),
+		uintptr(cy),
 		0,
 	)
 	runtime.KeepAlive(layer)

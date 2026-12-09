@@ -66,28 +66,50 @@ func modifyIcon(data iconState) error {
 	return shellNotifyIcon(nimModify, &data)
 }
 
-func watchConfigEvents(ctx context.Context, path string, onChange func(), logger *log.Logger) {
+func logTrayf(logger *log.Logger, format string, args ...any) {
+	if logger != nil {
+		logger.Printf(format, args...)
+	}
+}
+
+// startConfigWatcher registers the fsnotify watcher synchronously before
+// returning so callers can read initial state without missing concurrent edits.
+func startConfigWatcher(ctx context.Context, path string, onChange func(), logger *log.Logger) func() {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
-		logger.Printf("tray visibility: %v", err)
-		return
+		logTrayf(logger, "tray visibility: %v", err)
+		return func() {}
 	}
-	defer w.Close()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		logger.Printf("tray visibility: %v", err)
+		logTrayf(logger, "tray visibility: %v", err)
 	} else if err := w.Add(filepath.Dir(path)); err != nil {
-		logger.Printf("tray visibility: %v", err)
+		logTrayf(logger, "tray visibility: %v", err)
 	}
+	done := make(chan struct{})
+	go pumpConfigWatcher(ctx, w, path, onChange, logger, done)
+	return func() { <-done }
+}
+
+func pumpConfigWatcher(ctx context.Context, w *fsnotify.Watcher, path string, onChange func(), logger *log.Logger, done chan struct{}) {
+	defer close(done)
+	defer w.Close()
+	base := filepath.Base(path)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case event := <-w.Events:
-			if strings.EqualFold(filepath.Base(event.Name), filepath.Base(path)) {
+			if ctx.Err() != nil {
+				return
+			}
+			if strings.EqualFold(filepath.Base(event.Name), base) {
 				onChange()
 			}
 		case err := <-w.Errors:
-			logger.Printf("tray visibility: %v", err)
+			if ctx.Err() != nil {
+				return
+			}
+			logTrayf(logger, "tray visibility: %v", err)
 			onChange() // events may have been lost
 		}
 	}
@@ -102,11 +124,12 @@ func watchVisibility(ctx context.Context, path string, load func() (bool, error)
 			err = apply(enabled)
 		}
 		if err != nil {
-			logger.Printf("tray visibility: %v", err)
+			logTrayf(logger, "tray visibility: %v", err)
 		}
 	}
+	wait := startConfigWatcher(ctx, path, refresh, logger)
 	refresh()
-	watchConfigEvents(ctx, path, refresh, logger)
+	wait()
 }
 
 func loadTrayVisibility() (bool, error) {
@@ -114,11 +137,11 @@ func loadTrayVisibility() (bool, error) {
 	return cfg.UI.Tray, err
 }
 
-func watchTrayConfig(ctx context.Context, onChange func(), logger *log.Logger) {
+func startTrayConfigWatcher(ctx context.Context, onChange func(), logger *log.Logger) func() {
 	path, err := config.Path()
 	if err != nil {
-		logger.Printf("tray visibility: %v", err)
-		return
+		logTrayf(logger, "tray visibility: %v", err)
+		return func() {}
 	}
-	watchConfigEvents(ctx, path, onChange, logger)
+	return startConfigWatcher(ctx, path, onChange, logger)
 }

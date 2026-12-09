@@ -3,6 +3,7 @@
 package tray
 
 import (
+	"reflect"
 	"runtime"
 	"sync"
 	"testing"
@@ -182,7 +183,13 @@ func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 	const fakeTaskbarMsg = 0xC123
-	var forwardedTaskbar atomicBoolCount
+	var orderMu sync.Mutex
+	var callOrder []string
+	recordCall := func(name string) {
+		orderMu.Lock()
+		callOrder = append(callOrder, name)
+		orderMu.Unlock()
+	}
 	testWndMu.Lock()
 	testWndPrev = basePrev
 	testWndMessages = nil
@@ -190,7 +197,7 @@ func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
 
 	taskbarWrapped := windows.NewCallback(func(h windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
 		if msg == fakeTaskbarMsg {
-			forwardedTaskbar.inc()
+			recordCall("origWndProc")
 		}
 		ret, _, _ := callWindowProcW.Call(basePrev, uintptr(h), uintptr(msg), wParam, lParam)
 		return ret
@@ -199,9 +206,8 @@ func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	taskbarCallbacks := 0
 	uninstall, err := attachTrayHookWithTaskbar(hwnd, fakeTaskbarMsg, nil, nil, func() {
-		taskbarCallbacks++
+		recordCall("onTaskbarCreated")
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -211,24 +217,11 @@ func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
 	sendMessageW := clickUser32.NewProc("SendMessageW")
 	sendMessageW.Call(uintptr(hwnd), fakeTaskbarMsg, 0, 0)
 
-	if forwardedTaskbar.get() != 1 || taskbarCallbacks != 1 {
-		t.Fatalf("forwarded=%d callbacks=%d, want 1 and 1", forwardedTaskbar.get(), taskbarCallbacks)
+	orderMu.Lock()
+	gotOrder := append([]string(nil), callOrder...)
+	orderMu.Unlock()
+	wantOrder := []string{"origWndProc", "onTaskbarCreated"}
+	if !reflect.DeepEqual(gotOrder, wantOrder) {
+		t.Fatalf("call order = %v, want %v", gotOrder, wantOrder)
 	}
-}
-
-type atomicBoolCount struct {
-	mu sync.Mutex
-	n  int
-}
-
-func (a *atomicBoolCount) inc() {
-	a.mu.Lock()
-	a.n++
-	a.mu.Unlock()
-}
-
-func (a *atomicBoolCount) get() int {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.n
 }

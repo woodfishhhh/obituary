@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -128,7 +129,7 @@ func TestApplyTrayIconStateModifyAndAddFallback(t *testing.T) {
 
 	t.Run("modify succeeds without add", func(t *testing.T) {
 		var cmds []uint32
-		err := applyTrayIconState(0x10, state, func(cmd uint32, data *iconState) error {
+		err := applyTrayIconState(context.Background(), 0x10, state, func(cmd uint32, data *iconState) error {
 			cmds = append(cmds, cmd)
 			if data.Flags != (nifMessage|nifIcon|nifTip|nifState) || data.Icon != 0x42 {
 				t.Fatalf("unexpected notify payload: %+v", data)
@@ -142,7 +143,7 @@ func TestApplyTrayIconStateModifyAndAddFallback(t *testing.T) {
 
 	t.Run("modify fails and add succeeds", func(t *testing.T) {
 		var cmds []uint32
-		err := applyTrayIconState(0x10, state, func(cmd uint32, data *iconState) error {
+		err := applyTrayIconState(context.Background(), 0x10, state, func(cmd uint32, data *iconState) error {
 			cmds = append(cmds, cmd)
 			if cmd == nimModify {
 				return errors.New("slot missing")
@@ -158,11 +159,41 @@ func TestApplyTrayIconStateModifyAndAddFallback(t *testing.T) {
 	})
 
 	t.Run("both modify and add fail returns error", func(t *testing.T) {
-		err := applyTrayIconState(0x10, state, func(cmd uint32, _ *iconState) error {
+		err := applyTrayIconState(context.Background(), 0x10, state, func(cmd uint32, _ *iconState) error {
 			return fmt.Errorf("err-%d", cmd)
 		})
 		if err == nil || !strings.Contains(err.Error(), "NIM_MODIFY") || !strings.Contains(err.Error(), "NIM_ADD") {
 			t.Fatalf("expected combined error, got %v", err)
+		}
+	})
+}
+
+func TestApplyTrayIconStateAbortsOnCanceledContextBeforeAdd(t *testing.T) {
+	state := traySyncState{Visible: true, Tooltip: "FileTomb", Icon: windows.Handle(0x42)}
+
+	t.Run("already canceled before modify", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		var cmds []uint32
+		err := applyTrayIconState(ctx, 0x10, state, func(cmd uint32, _ *iconState) error {
+			cmds = append(cmds, cmd)
+			return nil
+		})
+		if !errors.Is(err, context.Canceled) || len(cmds) != 0 {
+			t.Fatalf("expected canceled with 0 calls, got err=%v cmds=%v", err, cmds)
+		}
+	})
+
+	t.Run("canceled during modify suppresses NIM_ADD fallback", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		var cmds []uint32
+		err := applyTrayIconState(ctx, 0x10, state, func(cmd uint32, _ *iconState) error {
+			cmds = append(cmds, cmd)
+			cancel()
+			return errors.New("transient shutdown failure")
+		})
+		if !errors.Is(err, context.Canceled) || len(cmds) != 1 || cmds[0] != nimModify {
+			t.Fatalf("expected canceled after NIM_MODIFY without NIM_ADD, got err=%v cmds=%v", err, cmds)
 		}
 	})
 }
@@ -180,7 +211,7 @@ func TestTraySyncerBootRaceRecoveryAndZeroIdlePolling(t *testing.T) {
 		findShellTray: func() uintptr { return 0x1000 },
 		startupDelays: []time.Duration{10 * time.Millisecond, 10 * time.Millisecond, 10 * time.Millisecond},
 		logger:        log.New(&logBuf, "", 0),
-		apply: func(st traySyncState) error {
+		apply: func(_ context.Context, st traySyncState) error {
 			n := calls.Add(1)
 			mu.Lock()
 			states = append(states, st)
@@ -248,7 +279,7 @@ func TestTraySyncerTaskbarCreatedAndShellWindowChange(t *testing.T) {
 		startupDelays:      []time.Duration{},
 		taskbarSettleDelay: 15 * time.Millisecond,
 		logger:             log.New(&logBuf, "", 0),
-		apply: func(st traySyncState) error {
+		apply: func(_ context.Context, st traySyncState) error {
 			applied <- st
 			return nil
 		},
@@ -303,7 +334,7 @@ func TestTraySyncerVisibilityToggleAndTooltipCarryFullIconState(t *testing.T) {
 		findShellTray: func() uintptr { return 0x10 },
 		startupDelays: []time.Duration{},
 		logger:        log.New(&syncBuffer{}, "", 0),
-		apply: func(st traySyncState) error {
+		apply: func(_ context.Context, st traySyncState) error {
 			applied <- st
 			return nil
 		},
@@ -351,7 +382,7 @@ func TestTraySyncerCancelsImmediatelyWithoutWaitingForLongTimers(t *testing.T) {
 		findShellTray:      func() uintptr { return 0x10 },
 		startupDelays:      []time.Duration{30 * time.Second},
 		taskbarSettleDelay: 30 * time.Second,
-		apply:              func(traySyncState) error { return nil },
+		apply:              func(context.Context, traySyncState) error { return nil },
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -367,6 +398,173 @@ func TestTraySyncerCancelsImmediatelyWithoutWaitingForLongTimers(t *testing.T) {
 	case <-done:
 	case <-time.After(300 * time.Millisecond):
 		t.Fatal("traySyncer did not exit promptly on context cancellation")
+	}
+}
+
+func TestSelectIconLayerRejectsMalformedICO(t *testing.T) {
+	cases := []struct {
+		name string
+		ico  []byte
+	}{
+		{name: "empty", ico: nil},
+		{name: "short header", ico: []byte{0, 0, 1, 0, 1}},
+		{name: "non-icon type", ico: []byte{0, 0, 2, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 4, 0, 0, 0, 22, 0, 0, 0, 1, 2, 3, 4}},
+		{name: "zero count", ico: []byte{0, 0, 1, 0, 0, 0}},
+		{name: "count overflow truncated directory", ico: []byte{0, 0, 1, 0, 0xFF, 0xFF, 16, 16, 0, 0, 1, 0, 32, 0, 4, 0, 0, 0, 22, 0, 0, 0}},
+		{name: "zero image length", ico: []byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0}},
+		{name: "offset out of bounds", ico: []byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 4, 0, 0, 0, 30, 0, 0, 0, 1, 2}},
+		{name: "uint32 offset wraparound", ico: []byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 10, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 1, 2, 3, 4}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			layer, err := selectIconLayer(tc.ico, 16, 16)
+			if err == nil || len(layer) != 0 {
+				t.Fatalf("selectIconLayer(%s) = (%d bytes, %v), want error", tc.name, len(layer), err)
+			}
+		})
+	}
+}
+
+func TestTrayIconMetricsUsesSmallIconWithFallbacks(t *testing.T) {
+	cx, cy := trayIconMetrics(func(idx int) int {
+		switch idx {
+		case smCxSmIcon:
+			return 24
+		case smCySmIcon:
+			return 24
+		case smCxIcon, smCyIcon:
+			return 48
+		default:
+			return 0
+		}
+	})
+	if cx != 24 || cy != 24 {
+		t.Fatalf("small icon metrics = %dx%d, want 24x24", cx, cy)
+	}
+
+	cx, cy = trayIconMetrics(func(idx int) int {
+		switch idx {
+		case smCxIcon:
+			return 32
+		case smCyIcon:
+			return 32
+		default:
+			return 0
+		}
+	})
+	if cx != 32 || cy != 32 {
+		t.Fatalf("fallback regular icon metrics = %dx%d, want 32x32", cx, cy)
+	}
+
+	cx, cy = trayIconMetrics(func(int) int { return -1 })
+	if cx != 16 || cy != 16 {
+		t.Fatalf("zero/negative metrics fallback = %dx%d, want 16x16", cx, cy)
+	}
+}
+
+func TestTraySyncerSkipsSyncWhenContextAlreadyCanceled(t *testing.T) {
+	var calls atomic.Int32
+	syncer := newTraySyncer(traySyncConfig{
+		hIcon:         windows.Handle(0x111),
+		loadVisible:   func() (bool, error) { return true, nil },
+		findShellTray: func() uintptr { return 0x10 },
+		startupDelays: []time.Duration{},
+		apply: func(context.Context, traySyncState) error {
+			calls.Add(1)
+			return nil
+		},
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	syncer.run(ctx)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("expected 0 apply calls after canceled ctx, got %d", got)
+	}
+}
+
+func TestWatchVisibilityHandlesNilLoggerWithoutStartupRace(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(cfgPath, []byte("true"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	applied := make(chan bool, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		watchVisibility(ctx, cfgPath, func() (bool, error) {
+			b, err := os.ReadFile(cfgPath)
+			if err != nil {
+				return false, err
+			}
+			return strings.TrimSpace(string(b)) == "true", nil
+		}, func(v bool) error {
+			applied <- v
+			return nil
+		}, nil)
+	}()
+
+	if got := <-applied; !got {
+		t.Fatalf("initial visibility = %v, want true", got)
+	}
+	if err := os.WriteFile(cfgPath, []byte("false"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-applied:
+		if got {
+			t.Fatalf("reloaded visibility = %v, want false", got)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for config reload")
+	}
+	cancel()
+	<-done
+}
+
+func TestSetTrayIconAndTooltipUseSingleWriterWhenSyncerActive(t *testing.T) {
+	prev := activeWinTrayRun.Load()
+	t.Cleanup(func() { activeWinTrayRun.Store(prev) })
+
+	// Active run with in-memory HICON must own icon & tooltip exclusively.
+	run := &winTrayRun{
+		hIcon: windows.Handle(0xABC),
+		syncer: newTraySyncer(traySyncConfig{
+			hIcon: windows.Handle(0xABC),
+		}),
+	}
+	activeWinTrayRun.Store(run)
+
+	var iconFallbacks, tipFallbacks int
+	setTrayIconWithFallback(func([]byte) { iconFallbacks++ })
+	setTrayTooltipWithFallback("FileTomb", func(string) { tipFallbacks++ })
+	if iconFallbacks != 0 || tipFallbacks != 0 {
+		t.Fatalf("expected 0 systray fallbacks while active, got icon=%d tip=%d", iconFallbacks, tipFallbacks)
+	}
+	if got := run.syncer.currentTooltip(); got != "FileTomb" {
+		t.Fatalf("syncer tooltip = %q, want FileTomb", got)
+	}
+
+	// Missing HICON (hIcon == 0) still allows icon fallback, while syncer owns tooltip.
+	runNoIcon := &winTrayRun{
+		hIcon:  0,
+		syncer: newTraySyncer(traySyncConfig{}),
+	}
+	activeWinTrayRun.Store(runNoIcon)
+	setTrayIconWithFallback(func([]byte) { iconFallbacks++ })
+	setTrayTooltipWithFallback("Paused", func(string) { tipFallbacks++ })
+	if iconFallbacks != 1 || tipFallbacks != 0 {
+		t.Fatalf("hIcon==0 fallbacks icon=%d tip=%d, want 1 and 0", iconFallbacks, tipFallbacks)
+	}
+
+	// Inactive run falls back for both.
+	activeWinTrayRun.Store(nil)
+	setTrayIconWithFallback(func([]byte) { iconFallbacks++ })
+	setTrayTooltipWithFallback("Fallback", func(string) { tipFallbacks++ })
+	if iconFallbacks != 2 || tipFallbacks != 1 {
+		t.Fatalf("inactive fallbacks icon=%d tip=%d, want 2 and 1", iconFallbacks, tipFallbacks)
 	}
 }
 
