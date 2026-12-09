@@ -1,5 +1,12 @@
 # Changelog / 更新日志
 
+## 2.6.0 - 2026-12-09
+
+- 新增：桌面端日历看板支持拖拽调整列宽，覆盖「即将下葬」与「即将火化」两视图。支持单列边缘流畅调宽（110–480 px、不挤压邻列）、双击表头手柄复位单列、`Shift+拖拽` 同步调整全部列、`Shift+双击` 复位全部列，并按视图在本地安全持久化列宽且在异常状态/失焦时自动清理拖拽监听；拉宽列后自动展开完整文件名，窄列中通过显示单元预算与字素簇切分（`Intl.Segmenter`）保留文件前缀、后缀与 ZWJ 组合表情，不再从左侧吞掉中文字符。
+- New: add smooth pointer-based column width resizing to the shared calendar board for both Upcoming and Graveyard views. Supports independent column edge dragging (110–480 px without squeezing adjacent columns), double-click single-column reset, `Shift+drag` uniform resize across all columns, `Shift+double-click` full reset, hardened per-view `localStorage` persistence and drag-listener cleanup on blur/lost capture, full filename expansion on widened columns, and display-unit tail splitting with `Intl.Segmenter` grapheme clustering so narrow columns preserve extensions, ZWJ emoji sequences, and leading CJK characters.
+- 修复：根治 Windows 11 开机同秒抢跑导致的托盘图标空白占格问题。改用内存 `CreateIconFromResourceEx`（按系统小图标尺寸 `SM_CXSMICON`/`SM_CYSMICON` 选择图标位图）创建并缓存单例 `HICON`，退出时自动释放，彻底消除 `%TEMP%` 临时图标写入与句柄泄漏；通过单写者 `traySyncer` 原子同步 `NIF_MESSAGE|NIF_ICON|NIF_TIP|NIF_STATE`（`NIM_MODIFY` 失败时受控回退 `NIM_ADD`），覆盖 2s/6s/15s 有界启动重试、`TaskbarCreated` 广播重注册、配置可见性热重载与 tooltip 更新，并将去重告警写入 `obitd.log`。
+- Fix: eliminate blank/placeholder Windows 11 system tray icons caused by login boot races. Loads and caches a single in-memory `HICON` via `CreateIconFromResourceEx` (selecting crisp `SM_CXSMICON`/`SM_CYSMICON` dimensions and destroying the handle on exit with zero `%TEMP%` writes or handle leaks), and enforces single-writer atomic `Shell_NotifyIconW` synchronization (`NIF_MESSAGE|NIF_ICON|NIF_TIP|NIF_STATE`, falling back from `NIM_MODIFY` to `NIM_ADD`) across bounded 2s/6s/15s startup retries, `TaskbarCreated` broadcasts, config visibility reloads, and tooltip updates with deduplicated logging to `obitd.log`.
+
 ## 2.5.1 - 2026-12-08
 
 - 修复：桌面端添加大文件夹策略时不再阻塞界面导致白屏无响应（#31）。将文件夹策略初次扫描从 GUI 请求锁内剥离，改为毫秒级原子落盘并立即返回，随后交由受控并发的后台扫描器异步执行；支持实时扫描进度与告警摘要展示、按 `(policyID, rev)` 代际去重与取消隔离，以及移除策略后立即取消扫描且删后不复活。
