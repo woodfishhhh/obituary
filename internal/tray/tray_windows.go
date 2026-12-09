@@ -8,6 +8,7 @@ import (
 	"log"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 
 	"fyne.io/systray"
@@ -26,18 +27,70 @@ const (
 	refreshAfterPause  = false
 )
 
+type winTrayRun struct {
+	hIcon   windows.Handle
+	loadErr error
+	syncer  *traySyncer
+	started atomic.Bool
+	done    chan struct{}
+}
+
+var activeWinTrayRun atomic.Pointer[winTrayRun]
+
 func watcherAvailable() bool { return true }
 func setTrayIcon()           { systray.SetIcon(icon) }
-func prepareTrayRun() (func(), chan struct{}) {
-	return func() {}, nil
+
+func setTrayTooltip(tip string) {
+	if run := activeWinTrayRun.Load(); run != nil && !run.syncer.setTooltip(tip) {
+		return
+	}
+	systray.SetTooltip(tip)
 }
+
+func prepareTrayRun() (func(), chan struct{}) {
+	hIcon, err := loadEmbeddedIcon(icon)
+	run := &winTrayRun{
+		hIcon:   hIcon,
+		loadErr: err,
+		done:    make(chan struct{}),
+		syncer: newTraySyncer(traySyncConfig{
+			hIcon:       hIcon,
+			loadVisible: loadTrayVisibility,
+			apply:       applyLiveTrayState,
+			watchConfig: watchTrayConfig,
+		}),
+	}
+	activeWinTrayRun.Store(run)
+	return func() {
+		activeWinTrayRun.CompareAndSwap(run, nil)
+		if run.started.Load() {
+			<-run.done
+		}
+		destroyIcon(run.hIcon)
+	}, nil
+}
+
 func trayLoopCancel(cancel context.CancelFunc) context.CancelFunc { return cancel }
 
 func onTrayReady(ctx context.Context, _ context.CancelFunc, m *menu, logger *log.Logger) {
-	if _, err := installTrayHook(m.triggerOpenGUI, m.triggerBalloonClick); err != nil {
+	run := activeWinTrayRun.Load()
+	var onTaskbarCreated func()
+	if run != nil {
+		if run.loadErr != nil {
+			logger.Printf("tray icon: load embedded icon: %v", run.loadErr)
+		}
+		run.syncer.cfg.logger = logger
+		onTaskbarCreated = run.syncer.notifyTaskbarCreated
+	}
+	if _, err := installTrayHook(m.triggerOpenGUI, m.triggerBalloonClick, onTaskbarCreated); err != nil {
 		logger.Printf("tray double-click: %v", err)
 	}
-	go followVisibility(ctx, logger)
+	if run != nil && run.started.CompareAndSwap(false, true) {
+		go func() {
+			defer close(run.done)
+			run.syncer.run(ctx)
+		}()
+	}
 }
 
 func (m *menu) run(ctx context.Context, cancel context.CancelFunc, changed <-chan struct{}, logger *log.Logger) {

@@ -33,7 +33,8 @@ func watcherAvailable() bool {
 	return conn.Object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher").Call("org.freedesktop.DBus.Peer.Ping", 0).Err == nil
 }
 
-func setTrayIcon() { systray.SetIcon(icon) }
+func setTrayIcon()              { systray.SetIcon(icon) }
+func setTrayTooltip(tip string) { systray.SetTooltip(tip) }
 
 func prepareTrayRun() (func(), chan struct{}) {
 	// Register Activate before systray.Run so ItemIsMenu is exported as false

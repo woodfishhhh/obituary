@@ -63,11 +63,34 @@ func modifyIcon(data iconState) error {
 	}
 	data.Window, data.ID = hwnd, 100
 	data.Size = uint32(unsafe.Sizeof(data))
-	result, _, err := windows.NewLazySystemDLL("shell32.dll").NewProc("Shell_NotifyIconW").Call(1, uintptr(unsafe.Pointer(&data))) // NIM_MODIFY
-	if result == 0 {
-		return err
+	return shellNotifyIcon(nimModify, &data)
+}
+
+func watchConfigEvents(ctx context.Context, path string, onChange func(), logger *log.Logger) {
+	w, err := fsnotify.NewWatcher()
+	if err != nil {
+		logger.Printf("tray visibility: %v", err)
+		return
 	}
-	return nil
+	defer w.Close()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		logger.Printf("tray visibility: %v", err)
+	} else if err := w.Add(filepath.Dir(path)); err != nil {
+		logger.Printf("tray visibility: %v", err)
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case event := <-w.Events:
+			if strings.EqualFold(filepath.Base(event.Name), filepath.Base(path)) {
+				onChange()
+			}
+		case err := <-w.Errors:
+			logger.Printf("tray visibility: %v", err)
+			onChange() // events may have been lost
+		}
+	}
 }
 
 // watchVisibility applies [ui] tray now and whenever the file at path
@@ -82,39 +105,20 @@ func watchVisibility(ctx context.Context, path string, load func() (bool, error)
 			logger.Printf("tray visibility: %v", err)
 		}
 	}
-	w, err := fsnotify.NewWatcher()
-	if err != nil {
-		refresh()
-		logger.Printf("tray visibility: %v", err)
-		return
-	}
-	defer w.Close()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		logger.Printf("tray visibility: %v", err)
-	} else if err := w.Add(filepath.Dir(path)); err != nil {
-		logger.Printf("tray visibility: %v", err)
-	}
 	refresh()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case event := <-w.Events:
-			if strings.EqualFold(filepath.Base(event.Name), filepath.Base(path)) {
-				refresh()
-			}
-		case err := <-w.Errors:
-			logger.Printf("tray visibility: %v", err)
-			refresh() // events may have been lost
-		}
-	}
+	watchConfigEvents(ctx, path, refresh, logger)
 }
 
-func followVisibility(ctx context.Context, logger *log.Logger) {
+func loadTrayVisibility() (bool, error) {
+	cfg, err := config.Load()
+	return cfg.UI.Tray, err
+}
+
+func watchTrayConfig(ctx context.Context, onChange func(), logger *log.Logger) {
 	path, err := config.Path()
 	if err != nil {
 		logger.Printf("tray visibility: %v", err)
 		return
 	}
-	watchVisibility(ctx, path, func() (bool, error) { cfg, err := config.Load(); return cfg.UI.Tray, err }, setVisible, logger)
+	watchConfigEvents(ctx, path, onChange, logger)
 }

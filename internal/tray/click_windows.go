@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/woodfishhhh/obituary/internal/desktop"
 	"golang.org/x/sys/windows"
@@ -23,43 +24,60 @@ const (
 )
 
 var (
-	clickUser32     = windows.NewLazySystemDLL("user32.dll")
-	callWindowProcW = clickUser32.NewProc("CallWindowProcW")
-	defWindowProcW  = clickUser32.NewProc("DefWindowProcW")
+	clickUser32            = windows.NewLazySystemDLL("user32.dll")
+	callWindowProcW        = clickUser32.NewProc("CallWindowProcW")
+	defWindowProcW         = clickUser32.NewProc("DefWindowProcW")
+	registerWindowMessageW = clickUser32.NewProc("RegisterWindowMessageW")
 
-	trayHookCallbackOnce sync.Once
-	trayHookCallback     uintptr
-	activeTrayHook       atomic.Pointer[trayWindowHook]
+	trayHookCallbackOnce  sync.Once
+	trayHookCallback      uintptr
+	taskbarCreatedMsgOnce sync.Once
+	taskbarCreatedMsg     uint32
+	activeTrayHook        atomic.Pointer[trayWindowHook]
 )
 
 type trayWindowHook struct {
-	hwnd           windows.Handle
-	prev           uintptr
-	onDoubleClick  func()
-	onBalloonClick func()
+	hwnd             windows.Handle
+	prev             uintptr
+	taskbarMsg       uint32
+	onDoubleClick    func()
+	onBalloonClick   func()
+	onTaskbarCreated func()
 }
 
 // fyne.io/systray v1.12.2 exposes no double-click or balloon-click hook on
 // Windows and opens a modal TrackPopupMenu synchronously on WM_LBUTTONUP, which
 // consumes the second click before Explorer can deliver WM_LBUTTONDBLCLK.
 // Subclassing our own process's SystrayClass window lets left double-click open
-// the window and NIN_BALLOONUSERCLICK open the latest notification's page while
-// right-click continues opening the native popup menu.
-func installTrayHook(onDoubleClick, onBalloonClick func()) (func(), error) {
+// the window, NIN_BALLOONUSERCLICK open the latest notification's page, and
+// TaskbarCreated trigger an immediate full-state tray resync while right-click
+// continues opening the native popup menu.
+func installTrayHook(onDoubleClick, onBalloonClick, onTaskbarCreated func()) (func(), error) {
 	hwnd, err := desktop.OwnWindow("SystrayClass")
 	if err != nil {
 		return nil, err
 	}
-	return attachTrayHook(hwnd, onDoubleClick, onBalloonClick)
+	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, onTaskbarCreated)
 }
 
 func attachTrayHook(hwnd windows.Handle, onDoubleClick, onBalloonClick func()) (func(), error) {
+	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, nil)
+}
+
+func attachTrayHookWithTaskbar(hwnd windows.Handle, taskbarMsg uint32, onDoubleClick, onBalloonClick, onTaskbarCreated func()) (func(), error) {
 	prev, err := getWindowProc(hwnd)
 	if err != nil {
 		return nil, err
 	}
 	cb := ensureTrayHookCallback()
-	hook := &trayWindowHook{hwnd: hwnd, prev: prev, onDoubleClick: onDoubleClick, onBalloonClick: onBalloonClick}
+	hook := &trayWindowHook{
+		hwnd:             hwnd,
+		prev:             prev,
+		taskbarMsg:       taskbarMsg,
+		onDoubleClick:    onDoubleClick,
+		onBalloonClick:   onBalloonClick,
+		onTaskbarCreated: onTaskbarCreated,
+	}
 	activeTrayHook.Store(hook)
 	actualPrev, err := setWindowProc(hwnd, cb)
 	if err != nil {
@@ -67,7 +85,14 @@ func attachTrayHook(hwnd windows.Handle, onDoubleClick, onBalloonClick func()) (
 		return nil, err
 	}
 	if actualPrev != prev {
-		hook = &trayWindowHook{hwnd: hwnd, prev: actualPrev, onDoubleClick: onDoubleClick, onBalloonClick: onBalloonClick}
+		hook = &trayWindowHook{
+			hwnd:             hwnd,
+			prev:             actualPrev,
+			taskbarMsg:       taskbarMsg,
+			onDoubleClick:    onDoubleClick,
+			onBalloonClick:   onBalloonClick,
+			onTaskbarCreated: onTaskbarCreated,
+		}
 		activeTrayHook.Store(hook)
 	}
 	var once sync.Once
@@ -77,6 +102,18 @@ func attachTrayHook(hwnd windows.Handle, onDoubleClick, onBalloonClick func()) (
 			activeTrayHook.CompareAndSwap(hook, nil)
 		})
 	}, nil
+}
+
+func registerTaskbarCreatedMessage() uint32 {
+	taskbarCreatedMsgOnce.Do(func() {
+		name, err := windows.UTF16PtrFromString("TaskbarCreated")
+		if err != nil {
+			return
+		}
+		msg, _, _ := registerWindowMessageW.Call(uintptr(unsafe.Pointer(name)))
+		taskbarCreatedMsg = uint32(msg)
+	})
+	return taskbarCreatedMsg
 }
 
 func ensureTrayHookCallback() uintptr {
@@ -100,6 +137,9 @@ func traySubclassProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) u
 		activeTrayHook.CompareAndSwap(hook, nil)
 	}
 	ret, _, _ := callWindowProcW.Call(prev, uintptr(hwnd), uintptr(msg), wParam, lParam)
+	if hook.taskbarMsg != 0 && msg == hook.taskbarMsg && hook.onTaskbarCreated != nil {
+		hook.onTaskbarCreated()
+	}
 	return ret
 }
 

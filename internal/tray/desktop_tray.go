@@ -93,7 +93,7 @@ func newMenu(r *app.Resident) *menu {
 	return makeMenu(r, gui, menuUI{
 		addItem:      func(title, tooltip string) menuItem { return nativeItem{systray.AddMenuItem(title, tooltip)} },
 		addSeparator: systray.AddSeparator,
-		tooltip:      systray.SetTooltip,
+		tooltip:      setTrayTooltip,
 		notify:       showBalloon,
 	}, config.UILanguage)
 }

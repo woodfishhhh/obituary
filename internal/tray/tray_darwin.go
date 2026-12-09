@@ -25,6 +25,7 @@ const (
 
 func watcherAvailable() bool                               { return true }
 func setTrayIcon()                                         { systray.SetTemplateIcon(icon, icon) }
+func setTrayTooltip(tip string)                            { systray.SetTooltip(tip) }
 func prepareTrayRun() (func(), chan struct{})              { return func() {}, nil }
 func trayLoopCancel(context.CancelFunc) context.CancelFunc { return nil }
 

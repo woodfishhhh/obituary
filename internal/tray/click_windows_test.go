@@ -170,3 +170,65 @@ func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 		t.Fatal("activeTrayHook not cleared after uninstall")
 	}
 }
+
+func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	hwnd := newMessageOnlyWindow(t)
+	testWndOnce.Do(func() { testWndProcPtr = windows.NewCallback(testOrigWndProc) })
+	basePrev, err := setWindowProc(hwnd, testWndProcPtr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fakeTaskbarMsg = 0xC123
+	var forwardedTaskbar atomicBoolCount
+	testWndMu.Lock()
+	testWndPrev = basePrev
+	testWndMessages = nil
+	testWndMu.Unlock()
+
+	taskbarWrapped := windows.NewCallback(func(h windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
+		if msg == fakeTaskbarMsg {
+			forwardedTaskbar.inc()
+		}
+		ret, _, _ := callWindowProcW.Call(basePrev, uintptr(h), uintptr(msg), wParam, lParam)
+		return ret
+	})
+	if _, err := setWindowProc(hwnd, taskbarWrapped); err != nil {
+		t.Fatal(err)
+	}
+
+	taskbarCallbacks := 0
+	uninstall, err := attachTrayHookWithTaskbar(hwnd, fakeTaskbarMsg, nil, nil, func() {
+		taskbarCallbacks++
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uninstall()
+
+	sendMessageW := clickUser32.NewProc("SendMessageW")
+	sendMessageW.Call(uintptr(hwnd), fakeTaskbarMsg, 0, 0)
+
+	if forwardedTaskbar.get() != 1 || taskbarCallbacks != 1 {
+		t.Fatalf("forwarded=%d callbacks=%d, want 1 and 1", forwardedTaskbar.get(), taskbarCallbacks)
+	}
+}
+
+type atomicBoolCount struct {
+	mu sync.Mutex
+	n  int
+}
+
+func (a *atomicBoolCount) inc() {
+	a.mu.Lock()
+	a.n++
+	a.mu.Unlock()
+}
+
+func (a *atomicBoolCount) get() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.n
+}
