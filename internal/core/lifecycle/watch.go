@@ -126,7 +126,8 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 
 // ApproveWatch is called while the existing proposal claim is held.
 func (s *Service) ApproveWatch(proposal Proposal) error {
-	return s.Store.UpdateHot(func(st *State) error {
+	var approved WatchPolicy
+	err := s.Store.UpdateHot(func(st *State) error {
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == proposal.WatchID })
 		if idx < 0 || len(proposal.Candidates) != 1 || st.ProposalIndex(proposal.ID) < 0 {
 			return fmt.Errorf("folder policy proposal is no longer pending")
@@ -147,8 +148,16 @@ func (s *Service) ApproveWatch(proposal Proposal) error {
 		}
 		p.Consent = ConsentApproved
 		p.ApprovedRev = p.Rev
+		approved = *p
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if len(approved.IgnoreDirs) > 0 {
+		return s.pruneWatchItemsForIgnoreDirs(approved)
+	}
+	return nil
 }
 
 func (s *Service) watchDirectory(path string) (string, Identity, error) {

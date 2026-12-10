@@ -22,7 +22,7 @@ func ownedGraveyardSnapshot(root *os.Root, name, dataID string, version int) boo
 		return false
 	}
 	var snap graveyardSummarySnapshot
-	if json.Unmarshal(data, &snap) != nil || snap.Owner != graveyardSnapshotOwner || snap.Version != version || snap.DataID != dataID {
+	if json.Unmarshal(data, &snap) != nil || snap.Owner != graveyardSnapshotOwner || snap.Version < 17 || snap.Version > version || snap.Version > maxStateVersion || snap.DataID != dataID {
 		return false
 	}
 	if !validGraveyardGeneration(snap.Generation) {
@@ -89,10 +89,15 @@ func (s Store) snapshotCollectionBatch(st State) []string {
 	if err != nil {
 		return nil
 	}
+	retained := backupReferencedSnapshots(root, names)
 	names = slices.DeleteFunc(names, func(name string) bool {
-		return !graveyardSnapshotName(name) ||
+		if !graveyardSnapshotName(name) ||
 			st.Graveyard != nil && name == st.Graveyard.File ||
-			st.PreviousGraveyard != nil && name == st.PreviousGraveyard.File
+			st.PreviousGraveyard != nil && name == st.PreviousGraveyard.File {
+			return true
+		}
+		_, keptByBackup := retained[name]
+		return keptByBackup
 	})
 	slices.Sort(names)
 	start, found := slices.BinarySearch(names, st.GraveyardGCCursor)
@@ -122,6 +127,29 @@ func (s Store) collectGraveyardSnapshots(st State, names []string) {
 		// Failure retains an orphan; it never invalidates the committed state.
 		_ = removeGraveyardSnapshot(root, name)
 	}
+}
+
+func backupReferencedSnapshots(root *os.Root, names []string) map[string]struct{} {
+	var retained map[string]struct{}
+	for _, name := range names {
+		if !migrationBackup.MatchString(name) {
+			continue
+		}
+		data, err := root.ReadFile(name)
+		if err != nil {
+			continue
+		}
+		var header struct {
+			Graveyard *GraveyardReference `json:"graveyard"`
+		}
+		if json.Unmarshal(data, &header) == nil && header.Graveyard != nil && graveyardSnapshotName(header.Graveyard.File) {
+			if retained == nil {
+				retained = make(map[string]struct{})
+			}
+			retained[header.Graveyard.File] = struct{}{}
+		}
+	}
+	return retained
 }
 
 // OwnedLedgerFile extends uninstall's allowlist only with validated snapshots

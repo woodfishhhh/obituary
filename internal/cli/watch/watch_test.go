@@ -307,3 +307,55 @@ func TestWatchIgnoreDirFlagAbsPathConversionPartialPatchAndList(t *testing.T) {
 		t.Fatalf("clearing ignore-dir should preserve ignore-ext: %+v", cleared)
 	}
 }
+
+func TestShouldResolveAbsIgnoreDirPOSIXAndWindows(t *testing.T) {
+	existingOSPaths := map[string]bool{
+		"/bin":         true,
+		"/tmp":         true,
+		"/var":         true,
+		"/lib":         true,
+		"/tmp/outside": true,
+		"/usr/local":   true,
+	}
+	fakeLstat := func(p string) (os.FileInfo, error) {
+		if existingOSPaths[p] {
+			return nil, nil
+		}
+		return nil, os.ErrNotExist
+	}
+
+	for _, goos := range []string{"linux", "darwin"} {
+		watchDir := "/var/sdk"
+		watchReal := "/private/var/sdk"
+		for _, rule := range []string{"/bin", "/tmp", "/var", "/lib", "/deps"} {
+			if shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, rule, rule, goos, fakeLstat) {
+				t.Errorf("%s: root-anchored pattern %q misclassified as OS path", goos, rule)
+			}
+		}
+		if shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, "/android/ndk/deps", "/android/ndk/deps", goos, fakeLstat) {
+			t.Errorf("%s: non-existent pattern /android/ndk/deps misclassified as OS path", goos)
+		}
+		for _, inside := range []string{"/var/sdk", "/var/sdk/deps", "/var/sdk/android/ndk/deps", "/private/var/sdk/deps"} {
+			if !shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, inside, inside, goos, fakeLstat) {
+				t.Errorf("%s: path inside/equal to watchDir %q was not resolved", goos, inside)
+			}
+		}
+		for _, outside := range []string{"/tmp/outside", "/usr/local", "/"} {
+			if !shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, outside, outside, goos, fakeLstat) {
+				t.Errorf("%s: outside OS path %q was not resolved for rejection", goos, outside)
+			}
+		}
+		if !shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, "~/other", "/home/user/other", goos, fakeLstat) {
+			t.Errorf("%s: ~/other was not resolved", goos)
+		}
+	}
+
+	if shouldResolveAbsIgnoreDirForOS(`C:\sdk`, `C:\sdk`, "/bin", "/bin", "windows", fakeLstat) {
+		t.Error("windows: /bin misclassified as OS path")
+	}
+	for _, winAbs := range []string{`C:\sdk\deps`, `D:\outside`, `\\server\share`} {
+		if !shouldResolveAbsIgnoreDirForOS(`C:\sdk`, `C:\sdk`, winAbs, winAbs, "windows", fakeLstat) {
+			t.Errorf("windows: %q was not classified as OS path", winAbs)
+		}
+	}
+}

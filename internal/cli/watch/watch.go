@@ -3,6 +3,7 @@ package watch
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -265,6 +266,12 @@ func resolveCLIIgnoreDirs(svc *lifecycle.Service, watchDir string, raw []string)
 	if len(raw) == 0 {
 		return nil, nil
 	}
+	watchReal := ""
+	if svc != nil && svc.FS != nil {
+		if r, err := svc.FS.RealPath(watchDir); err == nil {
+			watchReal = r
+		}
+	}
 	out := make([]string, 0, len(raw))
 	for _, item := range raw {
 		trimmed := strings.TrimSpace(item)
@@ -272,7 +279,7 @@ func resolveCLIIgnoreDirs(svc *lifecycle.Service, watchDir string, raw []string)
 		if err != nil {
 			return nil, err
 		}
-		if shouldResolveAbsIgnoreDir(watchDir, trimmed, expanded) {
+		if shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, trimmed, expanded, runtime.GOOS, os.Lstat) {
 			norm, err := svc.ResolveWatchIgnoreDirAt(watchDir, expanded)
 			if err != nil {
 				return nil, err
@@ -285,32 +292,52 @@ func resolveCLIIgnoreDirs(svc *lifecycle.Service, watchDir string, raw []string)
 	return out, nil
 }
 
-func shouldResolveAbsIgnoreDir(watchDir, raw, expanded string) bool {
+func shouldResolveAbsIgnoreDirForOS(watchDir, watchReal, raw, expanded, goos string, lstat func(string) (os.FileInfo, error)) bool {
 	if raw == "~" || strings.HasPrefix(raw, "~/") || strings.HasPrefix(raw, `~\`) {
 		return true
 	}
-	if !filepath.IsAbs(expanded) {
+	if goos == "windows" {
+		return isWindowsAbsPath(expanded)
+	}
+	if !strings.HasPrefix(expanded, "/") {
 		return false
 	}
-	if runtime.GOOS == "windows" {
+	cleanExp := path.Clean(strings.ReplaceAll(expanded, `\`, "/"))
+	if cleanExp == "/" {
 		return true
 	}
-	// On POSIX, a root-anchored .gitignore pattern like "/deps" looks absolute.
-	// Treat it as an OS path when it matches/sits inside watchDir or actually
-	// exists (or its non-root parent exists) on the local filesystem.
-	cleanWatch := filepath.Clean(watchDir)
-	cleanExp := filepath.Clean(expanded)
-	if cleanExp == cleanWatch || strings.HasPrefix(cleanExp, cleanWatch+string(filepath.Separator)) {
-		return true
+	for _, root := range []string{watchDir, watchReal} {
+		if posixSameOrInside(cleanExp, root) {
+			return true
+		}
 	}
-	if _, err := os.Lstat(cleanExp); err == nil {
-		return true
+	// Preserve root-anchored single-segment .gitignore rules (e.g. "/bin",
+	// "/tmp", "/var", "/lib", "/deps") even when a same-named directory exists
+	// at OS root '/'. Only treat multi-segment existing OS paths outside the
+	// watched folder as absolute filesystem paths.
+	trimmed := strings.TrimPrefix(cleanExp, "/")
+	if !strings.Contains(trimmed, "/") {
+		return false
 	}
-	parent := filepath.Dir(cleanExp)
-	if parent != "/" && parent != cleanExp {
-		if _, err := os.Lstat(parent); err == nil {
+	if lstat != nil {
+		if _, err := lstat(cleanExp); err == nil {
 			return true
 		}
 	}
 	return false
+}
+
+func isWindowsAbsPath(s string) bool {
+	if strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "//") {
+		return true
+	}
+	return len(s) >= 3 && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z')) && s[1] == ':' && (s[2] == '\\' || s[2] == '/')
+}
+
+func posixSameOrInside(target, root string) bool {
+	if root == "" || !strings.HasPrefix(root, "/") {
+		return false
+	}
+	cleanRoot := path.Clean(strings.ReplaceAll(root, `\`, "/"))
+	return target == cleanRoot || strings.HasPrefix(target, cleanRoot+"/")
 }

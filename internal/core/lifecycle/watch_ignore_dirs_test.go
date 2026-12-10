@@ -210,6 +210,62 @@ func TestWatchIgnoreDirsRetroactiveWithdrawalOfExistingItemAndProposal(t *testin
 	}
 }
 
+func TestApproveWatchWithIgnoreDirsWithdrawsStaleItems(t *testing.T) {
+	f, _, _ := watchFixture(t, "android/ndk/deps/lib.jar", core.WatchFirstSeen)
+	f.file("downloads/android/sdk-other/tmp.bin")
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	out := f.sweepAt(2 * time.Hour)
+	if len(out) != 1 || out[0].Action != core.ActionProposed {
+		t.Fatalf("expected proposal for android/, got %+v", out)
+	}
+
+	// Change lifespan (forces policy back to pending) while also adding IgnoreDirs.
+	root := filepath.Join(f.dir, "downloads")
+	pending, err := f.svc.SetWatchWithFilters(root, "2h", core.WatchFirstSeen, core.WatchFilters{
+		IgnoreDirs: []string{"android/ndk/deps"},
+	})
+	if err != nil || pending.Consent != "pending" {
+		t.Fatalf("SetWatchWithFilters expected pending policy: %+v %v", pending, err)
+	}
+	st, err := f.svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var watchProp core.Proposal
+	for _, p := range st.Proposals {
+		if p.Kind == core.ProposalWatch && p.WatchID == pending.ID {
+			watchProp = p
+		}
+	}
+	if watchProp.ID == 0 {
+		t.Fatalf("missing pending watch-policy proposal: %+v", st.Proposals)
+	}
+	claimed, release, err := f.svc.ClaimProposal(fmt.Sprint(watchProp.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if err := f.svc.ApproveWatch(claimed); err != nil {
+		t.Fatalf("ApproveWatch: %v", err)
+	}
+	// Stale android/ Item and its ProposalWatchBurial must be withdrawn immediately
+	// upon ApproveWatch without waiting for a separate Reconcile.
+	st, err = f.svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Items) != 0 {
+		t.Fatalf("ApproveWatch left stale items matching new IgnoreDirs: %+v", st.Items)
+	}
+	for _, p := range st.Proposals {
+		if p.Kind == core.ProposalWatchBurial {
+			t.Fatalf("ApproveWatch left stale ProposalWatchBurial: %+v", p)
+		}
+	}
+}
+
 func TestWatchIgnoreDirsDoesNotBlockExplicitManualBury(t *testing.T) {
 	f, _, policy := watchFixture(t, "android/ndk/deps/lib.jar", core.WatchFirstSeen)
 	if _, err := f.svc.UpdateWatchFilters(policy.ID, core.WatchFilters{

@@ -124,6 +124,7 @@ test("normalizeIgnoreDirInput canonicalizes relative/.gitignore rules and reject
     "", "   ", ".", "..", "/", "./", "../deps", "a/../b", "a/./b",
     "C:\\sdk\\deps", "C:deps", "deps:stream", "\\\\server\\share", "//server/share",
     "deps\nother", "deps\x00x", "cache/[unclosed/deps",
+    "[a/b]", "a/[b/c]/d", "[!a/b]",
   ]) {
     assert.equal(normalizeIgnoreDirInput(bad), null, `should reject ${JSON.stringify(bad)}`);
   }

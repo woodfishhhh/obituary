@@ -11,6 +11,7 @@ import (
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/globmatch"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 	"github.com/woodfishhhh/obituary/internal/scanner"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
@@ -28,6 +29,7 @@ type radarWatchRule struct {
 	policy        ledger.WatchPolicy
 	roots         []string
 	ignoreMatcher *ledger.WatchIgnoreMatcher
+	ignoreInvalid bool
 }
 
 type radarSnapshot struct {
@@ -136,13 +138,19 @@ func buildRadarSnapshot(st *ledger.State, home, configDir string, g guard.Guard,
 				roots = appendPathAndReal(roots, alias, fs)
 			}
 			var matcher *ledger.WatchIgnoreMatcher
+			ignoreInvalid := false
 			if len(w.IgnoreDirs) > 0 {
-				matcher, _ = ledger.CompileWatchIgnoreDirs(w.IgnoreDirs)
+				var compileErr error
+				matcher, compileErr = ledger.CompileWatchIgnoreDirs(w.IgnoreDirs)
+				if compileErr != nil {
+					ignoreInvalid = true
+				}
 			}
 			snap.watchRules = append(snap.watchRules, radarWatchRule{
 				policy:        w,
 				roots:         roots,
 				ignoreMatcher: matcher,
+				ignoreInvalid: ignoreInvalid,
 			})
 		}
 	}
@@ -262,13 +270,18 @@ func (s *radarSnapshot) allowPath(ctx context.Context, path string, isDir bool) 
 
 func (s *radarSnapshot) excludedByWatchIgnoreDir(real string, isDir bool) bool {
 	for _, rule := range s.watchRules {
-		if rule.ignoreMatcher == nil || rule.ignoreMatcher.Empty() {
+		if !rule.ignoreInvalid && (rule.ignoreMatcher == nil || rule.ignoreMatcher.Empty()) {
 			continue
 		}
 		for _, root := range rule.roots {
 			rel, ok := radarRelInside(root, real)
 			if !ok {
 				continue
+			}
+			// Fail closed: if a policy's IgnoreDirs failed to compile, never
+			// recommend deleting anything inside that policy's tree.
+			if rule.ignoreInvalid {
+				return true
 			}
 			if _, matched := rule.ignoreMatcher.MatchesPath(rel, isDir); matched {
 				return true
@@ -284,19 +297,15 @@ func (s *radarSnapshot) excludedByWatchIgnoreDir(real string, isDir bool) bool {
 func radarRelInside(root, target string) (string, bool) {
 	rClean := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(root)), `\/`)
 	tClean := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(target)), `\/`)
-	if rClean == "" || tClean == "" || len(tClean) <= len(rClean)+1 {
+	if rClean == "" || tClean == "" {
 		return "", false
 	}
-	rCmp, tCmp := rClean, tClean
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		rCmp = strings.ToLower(rCmp)
-		tCmp = strings.ToLower(tCmp)
-	}
-	sep := tCmp[len(rCmp)]
-	if tCmp[:len(rCmp)] != rCmp || (sep != '\\' && sep != '/') {
+	fold := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	rest, ok := globmatch.TrimPathPrefix(tClean, rClean, fold)
+	if !ok || len(rest) < 2 || (rest[0] != '\\' && rest[0] != '/') {
 		return "", false
 	}
-	rel := filepath.ToSlash(tClean[len(rClean)+1:])
+	rel := filepath.ToSlash(rest[1:])
 	if rel == "" {
 		return "", false
 	}
@@ -306,19 +315,16 @@ func radarRelInside(root, target string) (string, bool) {
 func radarSameOrAncestor(dir, watched string) bool {
 	d := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(dir)), `\/`)
 	w := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(watched)), `\/`)
-	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
-		d = strings.ToLower(d)
-		w = strings.ToLower(w)
-	}
 	if d == "" || w == "" {
 		return false
 	}
-	if d == w {
-		return true
-	}
-	if len(w) <= len(d)+1 {
+	fold := runtime.GOOS == "windows" || runtime.GOOS == "darwin"
+	rest, ok := globmatch.TrimPathPrefix(w, d, fold)
+	if !ok {
 		return false
 	}
-	sep := w[len(d)]
-	return w[:len(d)] == d && (sep == '\\' || sep == '/')
+	if rest == "" {
+		return true
+	}
+	return len(rest) >= 2 && (rest[0] == '\\' || rest[0] == '/')
 }

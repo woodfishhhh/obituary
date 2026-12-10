@@ -162,6 +162,9 @@ function hasBalancedCharClasses(pattern: string): boolean {
         i = j + 1;
         break;
       }
+      if (pattern[j] === "/") {
+        return false;
+      }
       first = false;
       j++;
     }

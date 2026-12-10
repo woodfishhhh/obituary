@@ -60,4 +60,15 @@ func TestHasPrefixFoldUnicodeSafe(t *testing.T) {
 	if globmatch.HasPrefixFold("a/b", "a/bc") {
 		t.Fatal("shorter string must not match longer prefix")
 	}
+	// Turkish dotted capital I (U+0130, 2 UTF-8 bytes) expands to 3 bytes under
+	// strings.ToLower; rune-by-rune TrimPathPrefix must never misalign slices.
+	if rest, ok := globmatch.TrimPathPrefix("\u0130sdk/android/deps", "\u0130sdk", true); !ok || rest != "/android/deps" {
+		t.Fatalf("TrimPathPrefix dotted-I = (%q, %v), want (/android/deps, true)", rest, ok)
+	}
+	if rest, ok := globmatch.TrimPathPrefix("\u212aeep/sub/file", "keep", true); !ok || rest != "/sub/file" {
+		t.Fatalf("TrimPathPrefix Kelvin = (%q, %v), want (/sub/file, true)", rest, ok)
+	}
+	if _, ok := globmatch.TrimPathPrefix("Keep/sub", "keep", false); ok {
+		t.Fatal("exact TrimPathPrefix must not fold case")
+	}
 }

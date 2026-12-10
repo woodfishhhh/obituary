@@ -85,15 +85,43 @@ func finalizeIgnoreDir(raw, s string) (string, error) {
 		}
 	}
 	body := strings.TrimPrefix(s, "/")
+	if hasSlashInCharClass(body) {
+		return "", fmt.Errorf("folder rule %q must not contain '/' inside a character class", raw)
+	}
 	for _, seg := range strings.Split(body, "/") {
 		if seg == "" || seg == "." || seg == ".." {
 			return "", fmt.Errorf("folder rule %q contains invalid path segment %q", raw, seg)
 		}
 	}
-	if _, err := globmatch.Compile(s); err != nil {
+	if _, err := compileWatchIgnoreRule(s); err != nil {
 		return "", fmt.Errorf("invalid folder rule %q: %w", raw, err)
 	}
 	return s, nil
+}
+
+func hasSlashInCharClass(pattern string) bool {
+	runes := []rune(pattern)
+	for i := 0; i < len(runes); i++ {
+		if runes[i] != '[' {
+			continue
+		}
+		j := i + 1
+		if j < len(runes) && (runes[j] == '!' || runes[j] == '^') {
+			j++
+		}
+		first := true
+		for ; j < len(runes); j++ {
+			if runes[j] == ']' && !first {
+				i = j
+				break
+			}
+			first = false
+			if runes[j] == '/' {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // NormalizeWatchIgnoreDirs validates, canonicalizes, deduplicates, and sorts

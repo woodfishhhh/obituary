@@ -51,6 +51,7 @@ func TestNormalizeWatchIgnoreDirValidationAndCanonicalization(t *testing.T) {
 		`\\server\share\deps`, "//server/share/deps", `/\server/share`,
 		"deps\nother", "deps\rother", "deps\tother", "deps\x00other",
 		"cache/[unclosed/deps", "cache/[z-a]/deps",
+		"[a/b]", "a/[b/c]/d", "[!a/b]", "sdk/[^0/9]/deps",
 		strings.Repeat("a", 513),
 	}
 	for _, in := range invalid {

@@ -378,3 +378,50 @@ func TestRadarExcludesWatchIgnoreDirsAndDescendants(t *testing.T) {
 		t.Fatal("sibling file outside protected directory should remain eligible in Space Radar")
 	}
 }
+
+func TestRadarFailsClosedOnInvalidWatchIgnoreDirs(t *testing.T) {
+	root := t.TempDir()
+	sdkRoot := filepath.Join(root, "sdk-cache")
+	insideFile := filepath.Join(sdkRoot, "android", "temp.exe")
+	outsideFile := filepath.Join(root, "other", "free.exe")
+	write(t, insideFile, "inside")
+	write(t, outsideFile, "outside")
+
+	fs := winfs.FS{}
+	id, err := fs.Identify(sdkRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a hand-edited or legacy malformed IgnoreDirs pattern in state.
+	st := &ledger.State{
+		Watches: []ledger.WatchPolicy{{
+			ID: 1, Rev: 1, ApprovedRev: 1, Consent: ledger.ConsentApproved,
+			Path: sdkRoot, Identity: id, Lifespan: "14d", Age: ledger.WatchFirstSeen,
+			IgnoreDirs: []string{"[a/b]"},
+		}},
+	}
+	snap := buildRadarSnapshot(st, filepath.Join(root, "home"), filepath.Join(root, "cfg"), guard.Guard{}, fs)
+	if !snap.excludedByWatchRule(insideFile, false) {
+		t.Fatal("invalid IgnoreDirs must fail closed and exclude paths inside the watched folder")
+	}
+	if snap.excludedByWatchRule(outsideFile, false) {
+		t.Fatal("invalid IgnoreDirs on one policy must not exclude unrelated outside paths")
+	}
+}
+
+func TestRadarRelInsideUnicodeCaseFolding(t *testing.T) {
+	// Turkish dotted capital I (U+0130, 2 UTF-8 bytes) expands to 3 bytes under
+	// strings.ToLower; rune-by-rune folding must never panic or misalign slices.
+	root := filepath.Join(`C:\`, "\u0130stanbul", "sdk")
+	target := filepath.Join(root, "android", "ndk", "deps")
+	rel, ok := radarRelInside(root, target)
+	if !ok || rel != "android/ndk/deps" {
+		t.Fatalf("radarRelInside with U+0130 = (%q, %v), want (android/ndk/deps, true)", rel, ok)
+	}
+	if !radarSameOrAncestor(root, target) || !radarSameOrAncestor(root, root) {
+		t.Fatal("radarSameOrAncestor failed with U+0130 path")
+	}
+	if radarSameOrAncestor(root, root+"2") {
+		t.Fatal("radarSameOrAncestor matched sibling prefix without separator")
+	}
+}

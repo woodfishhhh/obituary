@@ -186,18 +186,31 @@ func LiteralPrefix(pattern string) string {
 // HasPrefixFold reports whether s begins with prefix using rune-by-rune
 // Unicode simple case folding (INV-04 safe).
 func HasPrefixFold(s, prefix string) bool {
+	_, ok := TrimPathPrefix(s, prefix, true)
+	return ok
+}
+
+// TrimPathPrefix removes prefix from path rune by rune and returns the
+// remaining suffix of path. When foldCase is true, runes are compared with
+// EqualFoldRune so variable-length Unicode case folding (such as U+0130 'İ')
+// never causes byte-offset misalignment (INV-04).
+func TrimPathPrefix(path, prefix string, foldCase bool) (string, bool) {
 	for len(prefix) > 0 {
-		if len(s) == 0 {
-			return false
+		if len(path) == 0 {
+			return "", false
 		}
-		sr, sn := utf8.DecodeRuneInString(s)
+		sr, sn := utf8.DecodeRuneInString(path)
 		pr, pn := utf8.DecodeRuneInString(prefix)
-		if !EqualFoldRune(sr, pr) {
-			return false
+		if foldCase {
+			if !EqualFoldRune(sr, pr) {
+				return "", false
+			}
+		} else if sr != pr {
+			return "", false
 		}
-		s, prefix = s[sn:], prefix[pn:]
+		path, prefix = path[sn:], prefix[pn:]
 	}
-	return true
+	return path, true
 }
 
 // EqualFoldRune reports whether a and b are equivalent under Unicode simple case
