@@ -18,10 +18,10 @@
 
 /* ── Top ──────────────────────────────────────────────── */
 .vg-top { display: flex; align-items: center; gap: 28px; padding: 0 22px 0 28px; border-bottom: 1px solid var(--line); }
-.vg-mark { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: 0.08em; }
+.vg-mark { display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap; font-family: var(--display); font-size: 17px; font-weight: 600; letter-spacing: 0.08em; }
 .vg-mark svg { color: var(--gold); filter: drop-shadow(0 0 6px var(--glow)); }
-.vg-nav { display: flex; align-self: stretch; gap: 4px; }
-.vg-nav button { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 13.5px; cursor: pointer; transition: color 160ms; }
+.vg-nav { display: flex; align-self: stretch; gap: 4px; flex-shrink: 0; }
+.vg-nav button { position: relative; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: none; color: var(--muted); font-size: 13.5px; white-space: nowrap; flex-shrink: 0; cursor: pointer; transition: color 160ms; }
 .vg-nav button:hover { color: var(--text); }
 .vg-nav button[aria-current="page"] { color: var(--text); }
 .vg-nav button[aria-current="page"]::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 18px; height: 1px; margin-left: -9px; background: var(--gold); box-shadow: 0 0 8px var(--glow); }

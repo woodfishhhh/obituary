@@ -12,10 +12,10 @@ const variant: Variant = {
   tokens: {
     ...brand,
     "--bg": "#070A14", "--panel": "#0C1120", "--panel-2": "#111829", "--hover": "#0F1524",
-    "--line": "#1A2236", "--line-2": "#2A3550",
+    "--line": "rgba(180, 198, 236, 0.1)", "--line-2": "rgba(180, 198, 236, 0.18)",
     "--text": "#ECEEF5", "--text-2": "#B4BBCC", "--muted": "#7A8399",
-    "--accent": "#3D8EFF", "--on-accent": "#FFFFFF", "--accent-soft": "#0D1B38",
-    "--danger": "#ECEEF5", "--danger-soft": "#151C2E", "--warn": "#F8E000", "--warn-soft": "#1E1C10", "--ok": "#3D8EFF",
+    "--accent": "#60A5FA", "--on-accent": "#07111F", "--accent-soft": "rgba(96, 165, 250, 0.12)",
+    "--danger": "#ECEEF5", "--danger-soft": "#151C2E", "--warn": "#F8E000", "--warn-soft": "#1E1C10", "--ok": "#60A5FA",
     "--on-gold": "#221D00",
     "--glow": "rgba(248, 224, 0, 0.5)", "--halo-gold": "rgba(248, 224, 0, 0.2)", "--halo-blue": "rgba(0, 72, 232, 0.12)",
     "--scrim": "rgba(2, 4, 10, 0.66)",

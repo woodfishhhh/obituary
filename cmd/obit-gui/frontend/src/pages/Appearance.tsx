@@ -117,13 +117,13 @@ function Thumb({ id }: { id: string }) {
         </>);
       default:
         return (<>
-          <rect width="96" height="60" fill="#111214" />
-          <rect width="96" height="10" fill="#111214" /><rect y="10" width="96" height="0.6" fill="#26272C" />
-          <rect x="18" y="4" width="10" height="2" rx="1" fill="#EDEEF0" /><rect x="18" y="9" width="10" height="1" fill="#EDEEF0" />
-          {[34, 46, 58].map((x) => <rect key={x} x={x} y="4" width="8" height="2" rx="1" fill="#8B8E96" />)}
-          <rect x="6" y="16" width="84" height="38" rx="4" fill="#18191C" stroke="#26272C" strokeWidth="0.6" />
-          {[22, 31, 40].map((y) => <g key={y}><rect x="11" y={y} width="30" height="2" rx="1" fill="#EDEEF0" opacity="0.7" /><rect x="58" y={y + 0.4} width="26" height="1.2" rx="0.6" fill="#3D8BFF" /></g>)}
-          <circle cx="84" cy="49" r="1.6" fill="#F8E000" />
+          <rect width="96" height="60" fill="#0B0D11" />
+          <rect width="96" height="10" fill="#0D1016" /><rect y="10" width="96" height="0.6" fill="#232732" />
+          <rect x="18" y="3.5" width="11" height="3" rx="1.2" fill="#232834" />
+          {[34, 46, 58].map((x) => <rect key={x} x={x} y="4" width="8" height="2" rx="1" fill="#858E9F" />)}
+          <rect x="6" y="16" width="84" height="38" rx="4" fill="#13161C" stroke="#232732" strokeWidth="0.6" />
+          {[22, 31, 40].map((y) => <g key={y}><rect x="11" y={y} width="30" height="2" rx="1" fill="#F1F3F7" opacity="0.72" /><rect x="58" y={y + 0.4} width="26" height="1.2" rx="0.6" fill="#60A5FA" /></g>)}
+          <circle cx="84" cy="49" r="1.6" fill="#F5C451" />
         </>);
     }
   })();
