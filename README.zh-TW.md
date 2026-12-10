@@ -44,7 +44,7 @@
 ## 日常檔案整理
 
 - **右鍵 1 秒設保存期限，重要檔案一鍵「饒命」**：在 Windows 檔案總管（Windows 11 開啟開發人員模式時免系統管理員權限顯示一級頂層「文件墓碑」選單，未開則自動降級經典選單）、macOS Finder「快速動作」或 Linux Nautilus / Dolphin 右鍵檔案或資料夾（支援多選），選 1 天、7 天、30 天、立即下葬，或直接點「饒命」永久保留。已登記檔案會在檔案總管、Finder 與 Dolphin 顯示下葬日期標籤，不改動實際檔名。
-- **高頻應用接收資料夾偵測 + 白名單與體積篩選**：除了下載、桌面與截圖，支援唯讀偵測微信（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、系統錄影（`Captures`）、Telegram Desktop 與飛書等高頻接收目錄並一鍵託管（嚴格排除所有聊天資料庫與設定）。支援副檔名白名單／限定類型與檔案大小篩選（命令列 `obit watch --ignore-ext / --only-ext / --min-size / --max-size`，支援按欄位局部合併、傳入 `0` 或 `""` 定向清空；小視窗內建常用文件保護、僅清安裝包／壓縮檔、略過 >500 MB 等快捷預設）。首次自動清理或放寬規則前均須你確認，到期子資料夾（含微信按月資料夾）也等你核准才下葬。
+- **高頻應用接收資料夾偵測 + 受保護子資料夾、白名單與體積篩選**：除了下載、桌面與截圖，支援唯讀偵測微信（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、系統錄影（`Captures`）、Telegram Desktop 與飛書等高頻接收目錄並一鍵託管（嚴格排除所有聊天資料庫與設定）。支援依子資料夾路徑／萬用字元規則（`.gitignore` 語義，如 `deps`、`android/ndk/deps`、`**/vendor`，祖先目錄透明下鑽、同層兄弟目錄照常清理）、副檔名白名單／限定類型與檔案大小篩選（命令列 `obit watch --ignore-dir / --ignore-ext / --only-ext / --min-size / --max-size`，支援按欄位局部合併、傳入 `0` 或 `""` 定向清空；小視窗支援彈窗點選子資料夾與快捷預設）。首次自動清理或放寬規則前均須你確認，到期子資料夾（含微信按月資料夾）也等你核准才下葬。
 - **空間雷達深度健檢、小視窗拖曳與純本機月度回顧**：可從首頁、新手引導、墓地成就條或系統匣選單直達嚴格唯讀、限流掃描的**空間雷達**：除了下載、桌面、截圖與可選 `%TEMP%` 7 天未佔用陳舊項目外，還會健檢微信、QQ、錄影、Telegram、飛書等應用接收資料夾（嚴格排除聊天資料庫），並自動辨識旁有同名解壓目錄的「疑似已解壓大壓縮檔」，遵循已核准策略白名單，一鍵設 7 天保存期限或安全移入 7 天可復活墓地；小視窗支援拖曳設壽命、搜尋篩選、月曆按日多選批次操作與拖曳調整欄寬（雙擊復原、按住 `Shift` 同步全部欄），以及零聯網的純本機去識別**月度整理回顧**（匯出 SVG/PNG 戰績卡或複製純文字，絕不外洩檔名與路徑）。提醒溫和可靜音，支援繁體中文、簡體中文、English 與日本語，內建八種外觀。
 - **先下葬、再永久刪除，預設留 7 天後悔藥**：到期檔案先移到同一磁碟上的墓地保留 7 天，小視窗、系統匣或 `obit resurrect` 一鍵原樣放回，絕不覆蓋已有檔案。可透過設定或 `obit config --max-size` 設定 `[graveyard] max_size` 容量上限：超限時依最早下葬順序自動清理最舊墓地，單個超限項目則安全留在原處等你決定。
 - **依檔案身分追蹤，而不是檔名**：每筆記錄都保存磁碟區序號和 128 位元檔案 ID，檔案改名或搬移後仍找得到；原路徑換成別的檔案時不會誤碰。
@@ -113,7 +113,8 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
-obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--only-ext / --min-size; 0 or "" clears a field)
+obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--ignore-dir / --only-ext / --min-size; 0 or "" clears a field)
+obit watch SDKCache 14d --ignore-dir android/ndk/deps,**/vendor    # protect nested subfolders (.gitignore rules); sibling folders still expire normally
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)

@@ -44,7 +44,7 @@ FileTomb は一時ファイルやフォルダーに寿命を設定できるツ�
 ## 日常ファイルのための機能
 
 - **右クリック 1 秒で期限を設定、大切なファイルはワンクリックで保護。** Windows エクスプローラー（開発者モード有効の Windows 11 では管理者権限なしでトップレベルの **FileTomb** メニューを表示、オフ時はクラシックメニューへフォールバック）、macOS Finder クイックアクション、Linux Nautilus / Dolphin からファイル・フォルダーを右クリックして 1 日・7 日・30 日・即時埋葬、または永久保持（保護）を選べます。実際のファイル名を変えずにエクスプローラー、Finder、Dolphin に埋葬日を表示します。
-- **アプリ受信フォルダーの自動検出と拡張子・サイズフィルター。** ダウンロード・デスクトップ・スクリーンショットに加え、WeChat（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、画面録画（`Captures`）、Telegram Desktop、Feishu などの受信フォルダーを読み取り専用で検出しワンクリック登録できます（チャットデータベースや設定は完全に除外）。拡張子ホワイトリスト／対象限定やサイズ上限・下限（CLI `obit watch --ignore-ext / --only-ext / --min-size / --max-size`：フィールド単位のマージと `0` または `""` での個別クリア対応、設定画面のクイックプリセットチップ付き）で大切な文書や大容量ファイルを守ります。初回自動整理や対象範囲の拡大時には確認を求め、期限切れのサブフォルダー（WeChat 月別フォルダーを含む）も承認を待ちます。
+- **アプリ受信フォルダーの自動検出とサブフォルダー保護・拡張子・サイズフィルター。** ダウンロード・デスクトップ・スクリーンショットに加え、WeChat（`FileStorage/File`、`xwechat_files/*/msg/file`）、QQ `FileRecv`、画面録画（`Captures`）、Telegram Desktop、Feishu などの受信フォルダーを読み取り専用で検出しワンクリック登録できます（チャットデータベースや設定は完全に除外）。`.gitignore` 構文（`deps`、`android/ndk/deps`、`**/vendor` など）によるサブフォルダー保護（親ディレクトリを透過的に走査し、同じ階層の他フォルダーやファイルは通常どおり期限処理）、拡張子ホワイトリスト／対象限定やサイズ上限・下限（CLI `obit watch --ignore-dir / --ignore-ext / --only-ext / --min-size / --max-size`：フィールド単位のマージと `0` または `""` での個別クリア対応、設定画面のフォルダー選択とクイックプリセットチップ付き）で大切なフォルダーや文書・大容量ファイルを守ります。初回自動整理や対象範囲の拡大時には確認を求め、期限切れのサブフォルダー（WeChat 月別フォルダーを含む）も承認を待ちます。
 - **スペースレーダー読み取り専用診断、小さなウィンドウ、完全ローカル月次レビュー。** ホーム画面、初回ガイド、墓地バー、システムトレイメニューから直結できる読み取り専用・上限付きの**スペースレーダー**は、ダウンロード・デスクトップ・スクリーンショットや任意の 7 日未使用 `%TEMP%` に加え、WeChat・QQ・画面録画・Telegram・Feishu の受信フォルダー（チャット DB を厳格除外）や展開済みとみられる大容量圧縮ファイルも検出し、承認済みフィルターを尊重したまま 7 日寿命設定や 7 日復元可能な墓地への移動をワンクリックで行えます。ドラッグ＆ドロップ、検索・フィルター、カレンダー日別一括操作に加え、ファイル名やパスを含まないゼロ通信の**月次整理レビュー**（SVG/PNG カード出力・テキストコピー、ミュート可能な控えめ通知）を搭載。日本語・英語・簡体字中国語・繁体字中国語、8 種類の見た目に対応しています。
 - **先に埋葬し、7 日後に永久削除。** 期限切れのファイルは同じドライブの墓地に 7 日間保管され、ウィンドウ・トレイ・`obit resurrect` からワンクリックで復元できます。任意の `[graveyard] max_size` 上限（設定または `obit config --max-size`）を指定すれば容量超過時に古い墓地から自動削除され、単体で上限を超える項目は安全に残って確認待ちになります。
 - **名前ではなくファイル ID で追跡。** 各記録はボリュームシリアル番号と 128 ビットのファイル ID を保持するため、名前変更や移動後も見つかり、元のパスに置かれた別のファイルには触れません。
@@ -113,7 +113,8 @@ FileTomb は English（`en`）、簡体字中国語（`zh-CN`）、繁体字中�
 obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
-obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--only-ext / --min-size; 0 or "" clears a field)
+obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--ignore-dir / --only-ext / --min-size; 0 or "" clears a field)
+obit watch SDKCache 14d --ignore-dir android/ndk/deps,**/vendor    # protect nested subfolders (.gitignore rules); sibling folders still expire normally
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)

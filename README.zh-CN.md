@@ -115,7 +115,7 @@ obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
 obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--ignore-dir / --only-ext / --min-size; 0 or "" clears a field)
-obit watch SDKCache 14d --ignore-dir android/ndk/deps,**/vendor    # 保护多级子目录（.gitignore 规则），同级兄弟目录仍按策略正常清理
+obit watch SDKCache 14d --ignore-dir android/ndk/deps,**/vendor    # protect nested subfolders (.gitignore rules); sibling folders still expire normally
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)

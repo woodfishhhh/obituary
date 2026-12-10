@@ -44,7 +44,7 @@ FileTomb는 임시 파일과 폴더에 수명을 부여합니다. 설치 파일�
 ## 일상 파일 정리
 
 - **오른쪽 클릭 1초 만에 수명 설정, 중요한 파일은 클릭 한 번으로 보호.** Windows 탐색기(개발자 모드가 켜진 Windows 11에서는 관리자 권한 없이 최상위 **FileTomb** 메뉴 표시, 꺼져 있으면 클래식 메뉴로 자동 폴백), macOS Finder 빠른 동작, Linux Nautilus / Dolphin에서 1일·7일·30일·즉시 매장 또는 영구 보관(보호)을 선택할 수 있습니다. 실제 파일명을 바꾸지 않고 탐색기, Finder, Dolphin에 매장 날짜를 표시합니다.
-- **앱 수신 폴더 자동 감지 + 확장자·크기 필터로 실수 방지.** 다운로드·바탕 화면·스크린샷은 물론 WeChat(`FileStorage/File`, `xwechat_files/*/msg/file`), QQ `FileRecv`, 화면 녹화(`Captures`), Telegram Desktop, Feishu 수신 폴더를 읽기 전용으로 감지해 원클릭으로 관리할 수 있습니다(채팅 데이터베이스와 설정은 철저히 제외). 확장자 화이트리스트/제한 및 크기 필터(CLI `obit watch --ignore-ext / --only-ext / --min-size / --max-size`, 필드별 부분 병합 및 `0`/`""` 개별 초기화 지원, 설정 화면의 빠른 프리셋 칩 제공)로 중요한 문서와 대용량 파일을 보호합니다. 첫 자동 정리 전이나 범위를 넓힐 때 확인을 요청하며 만료된 하위 폴더(WeChat 월별 폴더 포함)도 승인 후 매장됩니다.
+- **앱 수신 폴더 자동 감지 + 하위 폴더 보호·확장자·크기 필터로 실수 방지.** 다운로드·바탕 화면·스크린샷은 물론 WeChat(`FileStorage/File`, `xwechat_files/*/msg/file`), QQ `FileRecv`, 화면 녹화(`Captures`), Telegram Desktop, Feishu 수신 폴더를 읽기 전용으로 감지해 원클릭으로 관리할 수 있습니다(채팅 데이터베이스와 설정은 철저히 제외). `.gitignore` 패턴(`deps`, `android/ndk/deps`, `**/vendor` 등)으로 중요한 하위 폴더를 보호하고(보호된 하위 폴더의 상위 디렉터리는 투명하게 내려가 같은 계층의 다른 폴더·파일은 정상 만료), 확장자 화이트리스트/제한 및 크기 필터(CLI `obit watch --ignore-dir / --ignore-ext / --only-ext / --min-size / --max-size`, 필드별 부분 병합 및 `0`/`""` 개별 초기화 지원, 설정 화면의 폴더 선택과 빠른 프리셋 칩 제공)로 중요한 문서와 대용량 파일을 지킵니다. 첫 자동 정리 전이나 범위를 넓힐 때 확인을 요청하며 만료된 하위 폴더(WeChat 월별 폴더 포함)도 승인 후 매장됩니다.
 - **공간 레이더 심층 점검, 드래그 앤 드롭 창, 순수 로컬 월간 회고.** 홈 화면, 초기 온보딩, 묘지 달성 막대, 시스템 트레이 메뉴에서 바로 여는 엄격한 읽기 전용·제한 탐색 **공간 레이더**는 다운로드·바탕 화면·스크린샷 및 선택적 7일 미사용 `%TEMP%`는 물론 WeChat·QQ·화면 녹화·Telegram·Feishu 수신 폴더(채팅 DB 철저 제외)와 이미 압축이 풀린 것으로 보이는 대용량 압축 파일까지 찾아내며, 승인된 폴더 필터를 존중한 채 원클릭으로 7일 수명 부여나 7일 복원 가능한 묘지 이동을 지원합니다. 작은 창 드래그 앤 드롭, 검색·필터링, 달력 날짜별 일괄 작업과 함께 파일명·경로 없이 네트워크를 전혀 쓰지 않는 **월간 정리 회고**(SVG/PNG 카드 저장, 텍스트 복사, 음소거 가능한 차분한 알림)를 제공합니다. 영어, 간체 중국어, 번체 중국어, 일본어와 8가지 외관을 지원합니다.
 - **먼저 매장하고 나중에 영구 삭제(기본 7일 복원).** 만료된 항목은 같은 드라이브의 묘지에 7일 동안 보관되며, 창·트레이·`obit resurrect`로 새 파일을 덮어쓰지 않고 되돌릴 수 있습니다. 선택 사항인 `[graveyard] max_size`(`obit config --max-size` 또는 설정)로 용량 한도를 정하면 초과 시 오래된 묘지부터 삭제되고, 단일 항목이 한도를 넘으면 안전하게 제자리에 남아 확인을 기다립니다.
 - **이름이 아니라 파일 ID로 추적.** 볼륨 일련 번호와 128비트 파일 ID를 기록하므로 이름을 바꾸거나 이동해도 찾아내며, 원래 경로에 다른 파일이 들어와도 건드리지 않습니다.
@@ -113,7 +113,8 @@ FileTomb는 English(`en`), 간체 중국어(`zh-CN`), 번체 중국어(`zh-TW`),
 obit add debug.log 2h                       # bury it in 2 hours (alias: mark)
 obit add output\shots 1d12h                 # folders work too
 obit add report.zip --at "2026-12-01 18:00" # at a given moment
-obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--only-ext / --min-size; 0 or "" clears a field)
+obit watch Downloads 30d --ignore-ext .pdf,.docx --max-size 500MB # folder policy with extension & size filters (--ignore-dir / --only-ext / --min-size; 0 or "" clears a field)
+obit watch SDKCache 14d --ignore-dir android/ndk/deps,**/vendor    # protect nested subfolders (.gitignore rules); sibling folders still expire normally
 obit list                                   # what is left and for how long
 obit extend <id> 1d                         # one more day
 obit spare <id>                             # stop tracking, keep the file (alias: cancel)
