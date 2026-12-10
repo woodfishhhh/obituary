@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -147,6 +148,9 @@ func TestWatchReapplyAgeBasisSwitching(t *testing.T) {
 func TestWatchReapplyShortenedPastExpiryEnforcesQuietBuffer(t *testing.T) {
 	f := newFixture(t)
 	f.svc.Owner = auto.Owner
+	if runtime.GOOS != "windows" {
+		f.svc.FS = watchFileProbeFS{f.svc.FS, func(core.Identity) error { return nil }}
+	}
 	path := f.file("downloads/aging.txt")
 	dir := filepath.Dir(path)
 	p, err := f.svc.SetWatchApproved(dir, "14d", core.WatchFirstSeen)
@@ -297,6 +301,9 @@ func runWatchReapplyPropertyTrial(t *testing.T, rng *rand.Rand, trial int, spans
 	t.Helper()
 	f := newFixture(t)
 	f.svc.Owner = auto.Owner
+	if runtime.GOOS != "windows" {
+		f.svc.FS = watchFileProbeFS{f.svc.FS, func(core.Identity) error { return nil }}
+	}
 	watchDir := filepath.Join(f.dir, "downloads")
 	if err := os.MkdirAll(watchDir, 0o755); err != nil {
 		t.Fatal(err)
