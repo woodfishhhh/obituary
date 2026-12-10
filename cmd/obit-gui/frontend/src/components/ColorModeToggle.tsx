@@ -1,7 +1,7 @@
 // Sun/moon morph toggle powered by @theme-toggles/react (MIT), paired with
 // circular View Transitions API switching from the pointer/button origin.
 import { Around } from "@theme-toggles/react";
-import "@theme-toggles/react/styles/Around.css";
+import "@theme-toggles/react/styles/around.css";
 import type { MouseEvent } from "react";
 import { useColorMode } from "../color_mode";
 import { t } from "../i18n";
