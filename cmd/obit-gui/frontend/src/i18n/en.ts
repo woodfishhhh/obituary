@@ -1226,4 +1226,19 @@ export const en: Messages = {
   "health.toast.allHealthy": "Protection restored — everything is healthy",
   "health.toast.repaired": "Repair completed and status refreshed",
   "health.toast.openedVault": "Opened graveyard folder",
+
+  // ── Settings category tabs ─────────────────────────────
+  "set.tabsLabel": "Settings categories",
+  "set.tab.general": "General",
+  "set.tab.cleanup": "Cleanup & policies",
+  "set.tab.integration": "Integration",
+  "set.tab.advanced": "Advanced & AI",
+  "set.tab.about": "About",
+  "set.tab.aboutUpdateDot": "New version available",
+  "set.section.basics": "Language & basics",
+  "set.section.cleanup": "Graveyard & auto-cleanup",
+  "set.section.contextMenu": "Explorer context menu",
+  "set.section.overview": "Overview",
+  "set.section.config": "Configuration",
+  "set.configLabel": "Config file",
 };

@@ -1221,4 +1221,19 @@ export const zhTW: Messages = {
   "health.toast.allHealthy": "已恢復正常，背景守護繼續為你把關",
   "health.toast.repaired": "修復完成，已重新整理最新狀態",
   "health.toast.openedVault": "已開啟墓地目錄",
+
+  // ── 設定分類分頁 ────────────────────────────────────────
+  "set.tabsLabel": "設定分類",
+  "set.tab.general": "一般",
+  "set.tab.cleanup": "清理與政策",
+  "set.tab.integration": "系統整合",
+  "set.tab.advanced": "進階與 AI",
+  "set.tab.about": "關於",
+  "set.tab.aboutUpdateDot": "有新版本可用",
+  "set.section.basics": "基礎與語言",
+  "set.section.cleanup": "墓地與自動清理",
+  "set.section.contextMenu": "檔案總管右鍵選單",
+  "set.section.overview": "使用概覽",
+  "set.section.config": "設定檔",
+  "set.configLabel": "設定檔路徑",
 };

@@ -19,9 +19,9 @@ export default function Notices({ page, setPage, summary: s, refresh }: Pick<She
   return (
     <div className="notices">
       {s?.paused ? <PausedChip onResumed={refresh} /> : null}
-      {s?.autoMode && (page === "upcoming" || page === "horizon") ? <AutoChip mode={s.autoMode} onView={() => setPage("settings")} /> : null}
+      {s?.autoMode && (page === "upcoming" || page === "horizon") ? <AutoChip mode={s.autoMode} onView={() => setPage("settings", { tab: "advanced", section: "proposal-mode" })} /> : null}
       <MonthlyChip />
-      {page !== "settings" ? <UpdateChip onView={() => setPage("settings")} /> : null}
+      {page !== "settings" ? <UpdateChip onView={() => setPage("settings", { tab: "about", section: "about" })} /> : null}
     </div>
   );
 }

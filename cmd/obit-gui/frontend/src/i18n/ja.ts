@@ -1212,4 +1212,19 @@ export const ja: Messages = {
   "health.toast.allHealthy": "正常に復旧しました。バックグラウンド保護を再開しています",
   "health.toast.repaired": "修復が完了し、最新状態を反映しました",
   "health.toast.openedVault": "墓地フォルダーを開きました",
+
+  // ── 設定カテゴリタブ ────────────────────────────────────
+  "set.tabsLabel": "設定カテゴリ",
+  "set.tab.general": "一般",
+  "set.tab.cleanup": "整理・ポリシー",
+  "set.tab.integration": "システム連携",
+  "set.tab.advanced": "詳細・AI",
+  "set.tab.about": "情報・更新",
+  "set.tab.aboutUpdateDot": "新しいバージョンがあります",
+  "set.section.basics": "言語と基本設定",
+  "set.section.cleanup": "墓地と自動クリーンアップ",
+  "set.section.contextMenu": "右クリックメニュー",
+  "set.section.overview": "利用状況",
+  "set.section.config": "設定ファイル",
+  "set.configLabel": "設定ファイル",
 };

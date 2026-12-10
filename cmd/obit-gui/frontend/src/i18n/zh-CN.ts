@@ -1224,6 +1224,21 @@ export const zh = {
   "health.toast.allHealthy": "已恢复正常，后台守护继续为您保驾护航",
   "health.toast.repaired": "修复完成，已刷新最新状态",
   "health.toast.openedVault": "已打开墓地目录",
+
+  // ── 设置分类分页 ────────────────────────────────────────
+  "set.tabsLabel": "设置分类",
+  "set.tab.general": "常规",
+  "set.tab.cleanup": "清理与策略",
+  "set.tab.integration": "系统集成",
+  "set.tab.advanced": "进阶与 AI",
+  "set.tab.about": "关于",
+  "set.tab.aboutUpdateDot": "有新版本可用",
+  "set.section.basics": "基础与语言",
+  "set.section.cleanup": "墓地与自动清理",
+  "set.section.contextMenu": "资源管理器右键菜单",
+  "set.section.overview": "使用概览",
+  "set.section.config": "配置文件",
+  "set.configLabel": "配置文件路径",
 };
 
 export type Messages = {

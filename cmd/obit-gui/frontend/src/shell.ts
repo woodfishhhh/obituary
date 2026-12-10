@@ -1,4 +1,5 @@
 import { t } from "./i18n";
+import type { SettingsTarget } from "./settings_tabs";
 import type { Summary } from "./types";
 
 export type PageId = "horizon" | "graveyard" | "upcoming" | "decisions" | "settings" | "logs";
@@ -10,7 +11,7 @@ export const pageTitle = (id: PageId) => t(`page.${id}`);
 export interface ShellProps {
   page: PageId;
   nav: PageId[];
-  setPage: (page: PageId) => void;
+  setPage: (page: PageId, target?: SettingsTarget) => void;
   summary?: Summary;
   refresh: () => void;
 }

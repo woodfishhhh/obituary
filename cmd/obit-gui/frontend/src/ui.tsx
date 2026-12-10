@@ -4,6 +4,7 @@ import { Component, createContext, useCallback, useContext, useEffect, useRef, u
 import { errorText, useApi } from "./api";
 import { bytes, duration, lifeLeft, noteText, splitPath, when } from "./format";
 import { t } from "./i18n";
+import type { SettingsNavRequest, SettingsTabId, SettingsTarget } from "./settings_tabs";
 import type { PageId } from "./shell";
 
 // ── Buttons and small parts ─────────────────────────────────────────────
@@ -109,9 +110,20 @@ const FrameContext = createContext<HTMLElement | null>(null);
 export const FrameProvider = FrameContext.Provider;
 export const useFrame = () => useContext(FrameContext);
 
-const NavContext = createContext<((page: PageId) => void) | null>(null);
+const NavContext = createContext<((page: PageId, target?: SettingsTarget) => void) | null>(null);
 export const NavProvider = NavContext.Provider;
 export const useNavigate = () => useContext(NavContext);
+
+export interface SettingsNavState {
+  tab: SettingsTabId;
+  setTab: (tab: SettingsTabId) => void;
+  request: SettingsNavRequest | null;
+  consumeRequest: (seq: number) => void;
+}
+
+const SettingsNavContext = createContext<SettingsNavState | null>(null);
+export const SettingsNavProvider = SettingsNavContext.Provider;
+export const useSettingsNav = () => useContext(SettingsNavContext);
 
 export function GraveQuotaBar({ used, max }: { used: number; max?: number }) {
   if (!max || max <= 0) return null;

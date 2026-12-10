@@ -475,7 +475,7 @@ function QuotaDecisionCard({ p, graveMaxBytes, onOutcome }: { p: Proposal; grave
           </>
         ) : null}
         <Button icon={EyeOff} onClick={spareItem}>{t("stopTracking")}</Button>
-        {!fitsNow && navigate ? <Button icon={SettingsIcon} onClick={() => navigate("settings")}>{t("quota.dec.raiseLimit")}</Button> : null}
+        {!fitsNow && navigate ? <Button icon={SettingsIcon} onClick={() => navigate("settings", { tab: "cleanup", section: "quota" })}>{t("quota.dec.raiseLimit")}</Button> : null}
         <span className="grow" />
         {api.PurgeQuotaProposal ? <Button kind="danger" icon={Flame} onClick={purgeItem}>{t("quota.dec.purge")}</Button> : null}
       </div>

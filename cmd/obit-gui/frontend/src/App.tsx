@@ -8,9 +8,10 @@ import OnboardingWizard from "./components/OnboardingWizard";
 import { SpaceRadarProvider } from "./components/SpaceRadarContext";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang, toTag } from "./i18n";
+import type { SettingsNavRequest, SettingsTabId, SettingsTarget } from "./settings_tabs";
 import type { PageId } from "./shell";
 import { cjkJa, cjkZhTW, serifJa, serifZhTW, type Variant } from "./theme";
-import { ConfirmProvider, FrameProvider, NavProvider, PageBoundary, ToastProvider } from "./ui";
+import { ConfirmProvider, FrameProvider, NavProvider, PageBoundary, SettingsNavProvider, ToastProvider } from "./ui";
 
 export type { PageId } from "./shell";
 
@@ -25,7 +26,24 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const nav = useMemo(() => navFor(variant), [variant]);
   const navRef = useRef(nav);
   navRef.current = nav;
-  const [chosen, setPage] = useState<PageId | null>(null);
+  const [chosen, setPageState] = useState<PageId | null>(null);
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("general");
+  const [settingsRequest, setSettingsRequest] = useState<SettingsNavRequest | null>(null);
+  const settingsNavSeqRef = useRef(0);
+  const setPage = useCallback((nextPage: PageId, target?: SettingsTarget) => {
+    setPageState(nextPage);
+    if (nextPage === "settings" && target) {
+      setSettingsTab(target.tab);
+      setSettingsRequest({ ...target, seq: ++settingsNavSeqRef.current });
+    }
+  }, []);
+  const consumeSettingsRequest = useCallback((seq: number) => {
+    setSettingsRequest((cur) => (cur?.seq === seq ? null : cur));
+  }, []);
+  const settingsNav = useMemo(
+    () => ({ tab: settingsTab, setTab: setSettingsTab, request: settingsRequest, consumeRequest: consumeSettingsRequest }),
+    [settingsTab, settingsRequest, consumeSettingsRequest],
+  );
   const [radarOpen, setRadarOpen] = useState(false);
   const [healthOpen, setHealthOpen] = useState(false);
   const handleRadarOpenChange = useCallback((next: boolean) => {
@@ -94,6 +112,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
             <ConfirmProvider>
               {/* Keyed by language: the shell's memoised labels are rebuilt on a switch. */}
               <NavProvider value={setPage}>
+                <SettingsNavProvider value={settingsNav}>
                 <ReopenOnboardingProvider value={reopenOnboarding}>
                   <DropIngestProvider container={frame} blocked={onboardingOpen || dialogs.showRadar || dialogs.showHealth}>
                     <SpaceRadarProvider open={dialogs.showRadar} onOpenChange={handleRadarOpenChange}>
@@ -120,6 +139,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
                     </SpaceRadarProvider>
                   </DropIngestProvider>
                 </ReopenOnboardingProvider>
+                </SettingsNavProvider>
               </NavProvider>
             </ConfirmProvider>
           </ToastProvider>
