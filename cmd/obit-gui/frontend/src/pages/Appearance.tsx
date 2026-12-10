@@ -1,22 +1,63 @@
 // 外观: the shipped looks, each as a small drawing of its window. A press
 // switches at once; the choice is kept on this computer only. The language
 // sits beside it in Settings, kept by the backend.
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useId } from "react";
 import { useAppearance } from "../appearance";
+import { useColorMode, type ColorMode } from "../color_mode";
+import { isFixedDarkLook, lookSupportsColorMode } from "../color_mode_state";
 import { t } from "../i18n";
 
 export default function Appearance() {
   const a = useAppearance();
+  const colorMode = useColorMode();
   const title = useId();
   if (!a) return null;
+  const supportsMode = lookSupportsColorMode(a.current);
+  const isFixedDark = isFixedDarkLook(a.current);
+  const calendarDark = colorMode?.resolved === "dark";
+  const modeOptions: [ColorMode, typeof Sun, string][] = [
+    ["light", Sun, t("colorMode.light")],
+    ["dark", Moon, t("colorMode.dark")],
+    ["system", Monitor, t("colorMode.system")],
+  ];
   return (
     <section className="looks" aria-labelledby={title}>
       <div className="section-title" id={title}>{t("look.title")}</div>
       {t("look.hint") ? <p className="hint looks-hint">{t("look.hint")}</p> : null}
+      {colorMode ? (
+        <div className="color-mode-row" data-disabled={!supportsMode}>
+          <span className="color-mode-label">{t("colorMode.title")}</span>
+          <div className="seg color-mode-seg" role="group" aria-label={t("colorMode.title")}>
+            {modeOptions.map(([v, Icon, text]) => (
+              <button
+                key={v}
+                type="button"
+                disabled={!supportsMode}
+                aria-pressed={supportsMode && colorMode.mode === v}
+                onClick={(e) => {
+                  const keyboard = e.clientX === 0 && e.clientY === 0;
+                  colorMode.setMode(v, keyboard ? e.currentTarget : { x: e.clientX, y: e.clientY });
+                }}
+              >
+                <Icon size={13} aria-hidden />
+                <span>{text}</span>
+              </button>
+            ))}
+          </div>
+          {supportsMode ? (
+            colorMode.mode === "system" ? (
+              <span className="hint">{t("colorMode.systemIs", calendarDark ? t("colorMode.dark") : t("colorMode.light"))}</span>
+            ) : null
+          ) : (
+            <span className="hint">{isFixedDark ? t("colorMode.fixedDarkHint") : t("colorMode.fixedLookHint")}</span>
+          )}
+        </div>
+      ) : null}
       <div className="looks-grid">
         {a.looks.map((l) => (
           <button key={l.id} type="button" className="look" aria-pressed={a.current === l.id} aria-busy={a.loading === l.id} onClick={() => a.choose(l.id)}>
-            <Thumb id={l.id} />
+            <Thumb id={l.id} darkCalendar={calendarDark} />
             <b>{l.name}{a.current === l.id ? <small>{t("look.current")}</small> : null}</b>
             <span>{l.note}</span>
           </button>
@@ -32,7 +73,7 @@ const gate = (x: number, y: number, w: number, h: number) =>
   `M${x} ${y + h}V${y + h * 0.18}L${x + w * 0.14} ${y}H${x + w * 0.84}L${x + w} ${y + h * 0.18}V${y + h}`;
 const gates: [number, number, number, number, string][] = [[6, 6, 84, 54, "#F8E000"], [20, 15, 56, 38, "#E2EEFF"], [30, 21, 36, 25, "#5FA6FF"]];
 
-function Thumb({ id }: { id: string }) {
+function Thumb({ id, darkCalendar = false }: { id: string; darkCalendar?: boolean }) {
   const u = useId().replace(/:/g, "");
   const band = `${u}b`;
   const glow = `${u}g`;
@@ -49,7 +90,16 @@ function Thumb({ id }: { id: string }) {
   const body = (() => {
     switch (id) {
       case "calendar":
-        return (<>
+        return darkCalendar ? (<>
+          <rect width="96" height="60" fill="#0B0E14" />
+          <rect width="96" height="8" fill="#111620" />
+          <rect x="4" y="15" width="88" height="2" fill={`url(#${band})`} opacity="0.88" />
+          {[0, 1, 2, 3, 4, 5].map((i) => <rect key={i} x={4 + i * 14.7} y="10" width="0.6" height="48" fill="#232B3A" />)}
+          <rect x="6" y="20" width="11" height="8" rx="1.5" fill="#2563EB" />
+          <rect x="6" y="30" width="11" height="8" rx="1.5" fill="#161C28" stroke="#283142" strokeWidth="0.6" />
+          <rect x="35.5" y="20" width="11" height="8" rx="1.5" fill="#161C28" stroke="#283142" strokeWidth="0.6" />
+          <rect x="65" y="20" width="11" height="8" rx="1.5" fill="#161C28" stroke="#283142" strokeWidth="0.6" />
+        </>) : (<>
           <rect width="96" height="60" fill="#FFFFFF" />
           <rect width="96" height="8" fill="#F3F5FA" />
           <rect x="4" y="15" width="88" height="2" fill={`url(#${band})`} />

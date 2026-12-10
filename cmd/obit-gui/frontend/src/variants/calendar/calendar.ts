@@ -25,6 +25,22 @@ const variant: Variant = {
     "--shadow": "0 1px 2px rgba(17, 21, 34, 0.08), 0 0 0 1px rgba(17, 21, 34, 0.04)", "--shadow-pop": "0 16px 44px rgba(17, 21, 34, 0.18), 0 0 0 1px rgba(17, 21, 34, 0.05)",
     "--font": din, "--mono": mono, "--fs": "14px", "--row": "10px",
   },
+  darkTokens: {
+    "--cobalt": "#60A5FA", "--sky": "#38BDF8", "--gold": "#F5C451", "--on-gold": "#1A1404",
+    "--life-a": "#60A5FA", "--life-b": "#F5C451",
+    "--bg": "#0B0E14", "--panel": "#161C28", "--panel-2": "#111620", "--hover": "#1C2434",
+    "--line": "rgba(255, 255, 255, 0.065)", "--line-2": "rgba(255, 255, 255, 0.12)",
+    "--text": "#F1F5F9", "--text-2": "#9FB0C7", "--muted": "#78879E",
+    "--accent": "#60A5FA", "--on-accent": "#F8FAFC", "--on-accent-2": "#DBEAFE", "--accent-soft": "rgba(96, 165, 250, 0.13)",
+    "--danger": "#FCA5A5", "--danger-soft": "rgba(248, 113, 113, 0.13)", "--warn": "#FCD34D", "--warn-soft": "rgba(251, 191, 36, 0.12)", "--ok": "#34D399",
+    "--cal-danger": "#F87171", "--cal-danger-hover": "#EF4444", "--cal-danger-soft": "rgba(248, 113, 113, 0.13)",
+    "--glint": "#7DD3FC", "--cream": "#FDE68A",
+    "--today": "rgba(96, 165, 250, 0.055)", "--weekend": "rgba(255, 255, 255, 0.014)", "--target": "rgba(96, 165, 250, 0.085)",
+    "--chip-shadow": "rgba(0, 0, 0, 0.36)", "--chip-on-shadow": "rgba(37, 99, 235, 0.36)",
+    "--scrim": "rgba(3, 6, 14, 0.7)",
+    "--shadow": "0 1px 3px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06)",
+    "--shadow-pop": "0 20px 54px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.09)",
+  },
 };
 
 export default variant;

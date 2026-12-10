@@ -4,7 +4,17 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow-x: clip; }
+html[data-color-mode="dark"], html[data-color-mode="dark"] body { background: #0B0E14; color-scheme: dark; }
 button, input, select { font: inherit; color: inherit; }
+
+/* View Transitions API: circular reveal from toggle button without cross-fade mud. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 9999; }
 
 /* ── Shell ─────────────────────────────────────────────── */
 .obit {
@@ -246,6 +256,11 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 
 /* ── 外观: the shipped looks ───────────────────────────── */
 .looks-hint { margin: -4px 0 10px; }
+.color-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 14px; }
+.color-mode-label { font-weight: 600; }
+.color-mode-seg button { display: inline-flex; align-items: center; gap: 5px; }
+.color-mode-row[data-disabled="true"] .color-mode-seg { opacity: 0.52; }
+.color-mode-row[data-disabled="true"] .color-mode-seg button { cursor: not-allowed; }
 .looks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .look {
   display: grid; grid-template-columns: 88px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 10px; row-gap: 2px; align-items: start;
@@ -1021,8 +1036,31 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 }
 .obit[data-dark="true"]:not([data-variant="tunnel"]) .input,
 .obit[data-dark="true"]:not([data-variant="tunnel"]) .select {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.035);
   border-color: var(--line-2);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .select option {
+  background: #1A2130;
+  color: var(--text);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .notice-chip.paused {
+  color: #FDE68A;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.25);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .notice-chip.update,
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .notice-chip.monthly {
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.22);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .tag.warn {
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.22);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .tag.danger {
+  box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.24);
+}
+.obit[data-dark="true"]:not([data-variant="tunnel"]) .onb-badge {
+  background: rgba(245, 196, 81, 0.16);
+  color: #FDE68A;
+  box-shadow: inset 0 0 0 1px rgba(245, 196, 81, 0.3);
 }
 .obit[data-dark="true"]:not([data-variant="tunnel"]) .nav-item .count {
   background: rgba(245, 196, 81, 0.16);

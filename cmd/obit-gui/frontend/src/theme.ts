@@ -16,6 +16,9 @@ export interface Variant {
   home: "list" | "horizon";
   dark: boolean;
   tokens: Tokens;
+  // Optional dark-mode token overrides for looks that support switching
+  // between light and dark without changing layout (e.g. calendar).
+  darkTokens?: Tokens;
   // Overrides for the English UI, such as Latin typefaces for looks that
   // set Chinese in Song.
   tokensEn?: Tokens;

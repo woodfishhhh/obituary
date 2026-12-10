@@ -4,12 +4,17 @@ import App from "./App";
 import { ApiContext, defaultApi, useApi } from "./api";
 import { AppearanceContext, savedLook, saveLook } from "./appearance";
 import { looks } from "./catalog";
+import { applyRootColorMode, ColorModeProvider, initRootColorMode, useColorMode } from "./color_mode";
+import { effectiveDarkForVariant } from "./color_mode_state";
 import { cachedLang, cacheLang, fromTag, LangContext, setLang, systemLang, t, type Lang } from "./i18n";
 import "./styles.css";
 import type { Variant } from "./theme";
 
 // The look the app starts with until the user picks another under 设置 > 外观.
 const SHIPPED = "calendar";
+
+// Apply root color-mode before React mounts to prevent a light flash on dark startup.
+initRootColorMode(savedLook(SHIPPED));
 
 function Root() {
   const api = useApi();
@@ -59,6 +64,12 @@ function Root() {
 
   useEffect(() => { void show(savedLook(SHIPPED), false); }, [show]);
 
+  const colorMode = useColorMode();
+  useEffect(() => {
+    if (!variant || !colorMode) return;
+    applyRootColorMode(effectiveDarkForVariant(variant, colorMode.resolved) ? "dark" : "light");
+  }, [variant, colorMode]);
+
   const appearance = useMemo(
     () => (variant ? { current: variant.id, looks, loading, choose: (id: string) => { void show(id, true); } } : null),
     [variant, loading, show],
@@ -76,7 +87,9 @@ function Root() {
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ApiContext.Provider value={defaultApi()}>
-      <Root />
+      <ColorModeProvider>
+        <Root />
+      </ColorModeProvider>
     </ApiContext.Provider>
   </StrictMode>,
 );

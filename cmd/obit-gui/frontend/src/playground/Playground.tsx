@@ -4,6 +4,7 @@ import App, { type PageId } from "../App";
 import { ApiContext } from "../api";
 import { AppearanceContext } from "../appearance";
 import { looks } from "../catalog";
+import { ColorModeProvider } from "../color_mode";
 import { fromTag, LangContext, setLang, type Lang } from "../i18n";
 import { createMockApi, type Scenario } from "../mock";
 import { variants, type Variant } from "../variants";
@@ -108,9 +109,11 @@ function Frame({ variant, page, scenario, overrides, solo, onToggle, onLook }: {
       <div className="pg-window" ref={outer} style={{ height: H * scale }}>
         <div className="pg-canvas" style={{ width: W, height: H, transform: `scale(${scale})` }}>
           <ApiContext.Provider value={api}>
-            <AppearanceContext.Provider value={appearance}>
-              <App key={`${forced}-${scenario}`} variant={variant} page={forced} style={overrides as CSSProperties} />
-            </AppearanceContext.Provider>
+            <ColorModeProvider persist={false} syncRoot={false}>
+              <AppearanceContext.Provider value={appearance}>
+                <App key={`${forced}-${scenario}`} variant={variant} page={forced} style={overrides as CSSProperties} />
+              </AppearanceContext.Provider>
+            </ColorModeProvider>
           </ApiContext.Provider>
         </div>
       </div>

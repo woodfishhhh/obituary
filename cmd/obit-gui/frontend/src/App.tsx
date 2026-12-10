@@ -6,6 +6,8 @@ import { HealthGuardProvider } from "./components/HealthGuardContext";
 import { applyNavigationToDialogFlags, resolveAllModalVisibility } from "./components/health_guard_state";
 import OnboardingWizard from "./components/OnboardingWizard";
 import { SpaceRadarProvider } from "./components/SpaceRadarContext";
+import { useColorMode } from "./color_mode";
+import { effectiveDarkForVariant } from "./color_mode_state";
 import { RefreshContext, useLoad } from "./hooks";
 import { lang, toTag } from "./i18n";
 import type { SettingsNavRequest, SettingsTabId, SettingsTarget } from "./settings_tabs";
@@ -95,7 +97,10 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const page = chosen && nav.includes(chosen) ? chosen : forced && nav.includes(forced) ? forced : nav[0];
   const { Shell } = variant;
   const language = lang();
-  const baseTokens = language === "en" && variant.tokensEn ? { ...variant.tokens, ...variant.tokensEn } : variant.tokens;
+  const colorMode = useColorMode();
+  const effectiveDark = colorMode ? effectiveDarkForVariant(variant, colorMode.resolved) : variant.dark;
+  const paletteTokens = effectiveDark && variant.darkTokens ? { ...variant.tokens, ...variant.darkTokens } : variant.tokens;
+  const baseTokens = language === "en" && variant.tokensEn ? { ...paletteTokens, ...variant.tokensEn } : paletteTokens;
   const usesSerif = typeof baseTokens["--display"] === "string" && baseTokens["--display"].includes("Obit Serif");
   const tokens = language === "zh-TW"
     ? { ...baseTokens, "--font": cjkZhTW, ...(usesSerif ? { "--display": serifZhTW } : {}) }
@@ -105,7 +110,7 @@ export default function App({ variant, page: forced, style }: { variant: Variant
   const dialogs = resolveAllModalVisibility(false, radarOpen, healthOpen);
 
   return (
-    <div className="obit" ref={setFrame} data-nav={variant.nav} data-variant={variant.id} data-dark={variant.dark} data-lang={language} lang={toTag(language)} style={{ ...(tokens as CSSProperties), ...style, position: "relative" }}>
+    <div className="obit" ref={setFrame} data-nav={variant.nav} data-variant={variant.id} data-dark={effectiveDark} data-color-mode={effectiveDark ? "dark" : "light"} data-lang={language} lang={toTag(language)} style={{ ...(tokens as CSSProperties), ...style, position: "relative" }}>
       <FrameProvider value={frame}>
         <RefreshContext.Provider value={refresh}>
           <ToastProvider>

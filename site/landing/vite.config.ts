@@ -61,7 +61,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)), "@gui": `${guiRoot}/src` },
     // The front end sits outside this package: its imports resolve to the copies installed here.
-    dedupe: ["react", "react-dom", "lucide-react", "@radix-ui/react-dialog"],
+    dedupe: ["react", "react-dom", "lucide-react", "@radix-ui/react-dialog", "@theme-toggles/react"],
   },
   build: {
     outDir: isSsrBuild ? "dist-ssr" : "dist",

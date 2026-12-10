@@ -6,6 +6,7 @@
 // extend it to that day.
 import { Archive, CalendarDays, Check, EyeOff, FilePlus2, Flame, Minus, RefreshCw, Search, TimerReset, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import ColorModeToggle from "../../components/ColorModeToggle";
 import { EmptyIngestActions, useIngest } from "../../components/DropIngestModal";
 import SpaceAchievementBar from "../../components/SpaceAchievementBar";
 import { SpaceRadarQuickButton } from "../../components/SpaceRadarContext";
@@ -43,7 +44,10 @@ export default function CalendarShell({ page, nav, setPage, summary: s, refresh 
         <span className="cal-grow" />
         <Notices page={page} setPage={setPage} summary={s} refresh={refresh} />
         <div className="cal-today"><CalendarDays size={15} aria-hidden /><span>{t("date.md", today.getMonth() + 1, today.getDate())}</span><span>{weekday(today)}</span></div>
-        <button type="button" className="cal-icon" aria-label={t("refresh")} title={t("refresh")} onClick={refresh}><RefreshCw size={15} aria-hidden /></button>
+        <div className="cal-tools">
+          <ColorModeToggle />
+          <button type="button" className="cal-icon" aria-label={t("refresh")} title={t("refresh")} onClick={refresh}><RefreshCw size={15} aria-hidden /></button>
+        </div>
       </header>
       <main className="cal-main" key={page}>
         {page === "graveyard" ? <Graves /> : page === "upcoming" ? <Upcoming summaryMode={s?.mode} /> : (
