@@ -25,6 +25,7 @@ obit watch "$HOME/Downloads" 2w
 - **A política precisa da sua aprovação.** `obit watch` cria uma proposta. Ela entra em vigor quando você executa `obit approve` ou aprova a proposta na página “Para você” da janela.
 - **O arquivo precisa ficar dez minutos sem alterações.** Ele só é enterrado se a vida útil tiver expirado e não houver alterações nos últimos dez minutos.
 - **Cada subpasta tem uma proposta separada.** Quando a vida útil da subpasta expira, o FileTomb apenas cria uma proposta. Ela só é enterrada depois da sua aprovação.
+- **Alterar o prazo vale apenas para arquivos novos por padrão (recalcular itens existentes é opcional).** Ao mudar a duração ou a base de idade de uma política de pasta, os itens existentes mantêm a data original. Para recalcular também os itens ativos existentes, marque a caixa nas Configurações (se houver prazos encurtados, uma prévia com as quantidades pede confirmação antes de salvar) ou passe `--apply-existing` na CLI (aplicado após a aprovação). Itens prorrogados manualmente nunca são sobrescritos, arquivos encurtados mantêm pelo menos 10 minutos de espera e subpastas continuam exigindo aprovação.
 - Remover uma política cancela as vidas úteis que ela registrou.
 
 ## Base de idade e varredura de nível superior

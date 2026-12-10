@@ -1125,6 +1125,7 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | Parâmetro | Curto | Padrão | Descrição |
 | --- | --- | --- | --- |
 | `--age` | nenhum | `"first-seen"` | Base da idade: first-seen ou modified (requer aprovação) |
+| `--apply-existing` | nenhum | `false` | Também recalcular os itens ativos existentes sob esta política de pasta (entra em vigor após aprovação; vidas úteis personalizadas são preservadas) |
 | `--clear-exclusion` | nenhum | `0` | Remover explicitamente a exceção com este ID (com --policy) |
 | `--help` | `-h` | `false` | Ajuda de watch |
 | `--ignore-dir` | nenhum | `` | Proteger da limpeza as subpastas correspondentes (repetível ou separadas por vírgula, sintaxe .gitignore, ex.: deps,android/ndk/deps,**/vendor) |

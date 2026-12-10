@@ -514,6 +514,44 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       });
       return wait({ policy: { ...old } });
     },
+    PreviewWatchReapply: (id) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ affectedCount: 0, shortenedCount: 0, immediateCount: 0, skippedCustomCount: 0, skippedErrorCount: 0, error: `no folder policy #${id}` });
+      return wait({ affectedCount: 0, shortenedCount: 0, immediateCount: 0, skippedCustomCount: 0, skippedErrorCount: 0 });
+    },
+    UpdateWatchWithOptions: (id, req) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ policy: { id, path: "", lifespan: req.lifespan, age: req.age, createdAt: new Date().toISOString() }, error: `no folder policy #${id}` });
+      const filters = req.filters;
+      if (filters) {
+        const minSizeBytes = filters.minSizeBytes ?? 0;
+        const maxSizeBytes = filters.maxSizeBytes ?? 0;
+        if (minSizeBytes < 0 || maxSizeBytes < 0 || (minSizeBytes > 0 && maxSizeBytes > 0 && minSizeBytes > maxSizeBytes)) {
+          return wait({ policy: { ...old }, error: "min size must not exceed max size" });
+        }
+        const norm = (list?: string[]) => [...new Set((list ?? []).map((x) => (x.trim().startsWith(".") ? x.trim().toLowerCase() : `.${x.trim().toLowerCase()}`)).filter((x) => x.length > 1))].sort();
+        const ignoreDirs = [...new Set((filters.ignoreDirs ?? []).map((x) => x.trim().replace(/\\/g, "/").replace(/\/+$/, "")).filter(Boolean))].sort();
+        const ignoreExts = norm(filters.ignoreExts);
+        const onlyExts = norm(filters.onlyExts);
+        Object.assign(old, {
+          ignoreDirs: ignoreDirs.length ? ignoreDirs : undefined,
+          ignoreExts: ignoreExts.length ? ignoreExts : undefined,
+          onlyExts: onlyExts.length ? onlyExts : undefined,
+          minSizeBytes: minSizeBytes || undefined,
+          maxSizeBytes: maxSizeBytes || undefined,
+        });
+      }
+      const rev = (old.rev ?? 0) + 1;
+      const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
+      Object.assign(old, {
+        lifespan: req.lifespan,
+        age: req.age || old.age,
+        rev,
+        consent: approved ? "approved" : "pending",
+        approvedRev: approved ? rev : 0,
+      });
+      return wait({ policy: { ...old }, recalculatedCount: 0, skippedCustomCount: 0 });
+    },
     ResolveWatchIgnoreDir: (id, pickedPath) => {
       const old = watches.find((w) => w.id === id);
       if (!old) return wait({ error: `no folder policy #${id}` });

@@ -226,7 +226,7 @@ func (e *Engine) approveWatchBurialProposal(p ledger.Proposal, r *lifecycle.Prop
 }
 
 func (e *Engine) approveWatchPolicyProposal(p ledger.Proposal, r *lifecycle.ProposalResult) {
-	err := e.Svc.ApproveWatch(p)
+	reapply, err := e.Svc.ApproveWatchWithResult(p)
 	if err == nil {
 		err = e.Svc.ResolveProposal(p, nil)
 	}
@@ -235,6 +235,11 @@ func (e *Engine) approveWatchPolicyProposal(p ledger.Proposal, r *lifecycle.Prop
 		if errors.Is(err, lifecycle.ErrProposalChanged) {
 			r.ErrorCode = lifecycle.ErrorCodeProposalChanged
 		}
+		return
+	}
+	if p.WatchReview != nil && p.WatchReview.ApplyToExisting {
+		cp := reapply
+		r.WatchReapply = &cp
 	}
 }
 

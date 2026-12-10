@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,38 +26,21 @@ func (s *Service) Watches() ([]WatchPolicy, error) {
 // SetWatch is an explicit request to manage a directory's children. Existing
 // lifespans are preserved; a changed duration applies to new registrations.
 func (s *Service) SetWatch(path, lifespan, age string) (WatchPolicy, error) {
-	var out WatchPolicy
-	if _, err := ParseDuration(lifespan); err != nil {
-		return out, err
-	}
-	if age != WatchFirstSeen && age != WatchModified {
-		return out, fmt.Errorf("age must be first-seen or modified")
-	}
-	alias, _, err := s.FS.LongPath(path)
-	if err != nil {
-		return out, err
-	}
-	path, identity, err := s.watchDirectory(path)
-	if err != nil {
-		return out, err
-	}
-	root := ""
-	if s.Owner != nil {
-		// Owner's Git pathspec contract requires a strict child of its root.
-		// This read-only metadata lookup also works for the worktree root.
-		root, _, err = s.Owner(filepath.Join(path, ".git"))
-		if err != nil {
-			return out, err
-		}
-	}
-	return s.saveWatch(WatchPolicy{Path: path, Identity: identity, Project: root, Lifespan: lifespan, Age: age, Aliases: []string{alias}})
+	return s.SetWatchWithOptions(path, lifespan, age, false)
 }
 
-func (s *Service) saveWatch(policy WatchPolicy) (WatchPolicy, error) {
-	return s.saveWatchPolicy(policy, nil)
+// SetWatchWithOptions configures a folder policy and optionally marks its
+// pending approval proposal to recalculate existing active watch items once
+// approved. When applyToExisting is false it behaves identically to SetWatch.
+func (s *Service) SetWatchWithOptions(path, lifespan, age string, applyToExisting bool) (WatchPolicy, error) {
+	policy, err := s.prepareWatchPolicy(path, lifespan, age)
+	if err != nil {
+		return WatchPolicy{}, err
+	}
+	return s.saveWatchPolicyWithOptions(policy, nil, applyToExisting)
 }
 
-func (s *Service) saveWatchPolicy(policy WatchPolicy, patch *WatchFilterPatch) (WatchPolicy, error) {
+func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFilterPatch, applyToExisting bool) (WatchPolicy, error) {
 	out := policy
 	var auditEvent *Event
 	err := s.Store.UpdateHot(func(st *State) error {
@@ -64,7 +48,7 @@ func (s *Service) saveWatchPolicy(policy WatchPolicy, patch *WatchFilterPatch) (
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path })
 		if idx >= 0 {
 			var err error
-			out, auditEvent, err = s.mergeWatchPolicy(st, st.Watches[idx], out, patch)
+			out, auditEvent, err = s.mergeWatchPolicy(st, st.Watches[idx], out, patch, applyToExisting)
 			if err != nil {
 				return err
 			}
@@ -79,7 +63,7 @@ func (s *Service) saveWatchPolicy(policy WatchPolicy, patch *WatchFilterPatch) (
 			out.ApplyFilters(merged)
 		}
 		st.NextID++
-		proposeWatch(st, out, s.now())
+		proposeWatchWithOptions(st, out, s.now(), applyToExisting)
 		st.Watches = append(st.Watches, out)
 		return nil
 	})
@@ -89,7 +73,7 @@ func (s *Service) saveWatchPolicy(policy WatchPolicy, patch *WatchFilterPatch) (
 	return out, s.Store.RecordCommitted(*auditEvent)
 }
 
-func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *WatchFilterPatch) (WatchPolicy, *Event, error) {
+func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *WatchFilterPatch, applyToExisting bool) (WatchPolicy, *Event, error) {
 	out.Exclusions = old.Exclusions
 	if patch == nil {
 		out.ApplyFilters(old.Filters())
@@ -106,7 +90,7 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 	sameBase := sameWatchIdentity(old.Identity, out.Identity) && old.Project == out.Project && oldDuration == newDuration && old.Age == out.Age
 	reviewed := out
 	reviewed.ID, reviewed.Rev, reviewed.Consent = old.ID, old.Rev, old.Consent
-	if sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed) {
+	if sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed, applyToExisting) {
 		out.ID, out.Rev, out.Consent, out.CreatedAt = old.ID, old.Rev, old.Consent, old.CreatedAt
 		out.ApprovedRev = old.ApprovedRev
 		return out, nil, nil
@@ -120,13 +104,24 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 	out.ID, out.Rev, out.CreatedAt = old.ID, old.Rev+1, old.CreatedAt
 	out.Consent, out.ApprovedRev = "pending", 0
 	st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
-	proposeWatch(st, out, s.now())
+	proposeWatchWithOptions(st, out, s.now(), applyToExisting)
 	return out, nil, nil
 }
 
 // ApproveWatch is called while the existing proposal claim is held.
 func (s *Service) ApproveWatch(proposal Proposal) error {
+	_, err := s.ApproveWatchWithResult(proposal)
+	return err
+}
+
+// ApproveWatchWithResult approves a pending watch policy proposal and, when
+// the reviewed proposal explicitly opted into ApplyToExisting, atomically
+// recalculates eligible active watch items in the same hot-ledger transaction.
+func (s *Service) ApproveWatchWithResult(proposal Proposal) (WatchReapplyResult, error) {
+	wantReapply := proposal.WatchReview != nil && proposal.WatchReview.ApplyToExisting
+	obs := s.preObserveWatchReapply(proposal.WatchID, proposal.WatchReview, wantReapply)
 	var approved WatchPolicy
+	var reapplyRes WatchReapplyResult
 	err := s.Store.UpdateHot(func(st *State) error {
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == proposal.WatchID })
 		if idx < 0 || len(proposal.Candidates) != 1 || st.ProposalIndex(proposal.ID) < 0 {
@@ -149,15 +144,38 @@ func (s *Service) ApproveWatch(proposal Proposal) error {
 		p.Consent = ConsentApproved
 		p.ApprovedRev = p.Rev
 		approved = *p
+		if wantReapply {
+			dur, durErr := ParseDuration(approved.Lifespan)
+			if durErr != nil {
+				return durErr
+			}
+			reapplyRes, err = s.applyWatchReapplyInState(st, approved, dur, obs, s.now(), false, nil)
+			return err
+		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return WatchReapplyResult{}, err
+	}
+	return reapplyRes, s.finishApprovedWatch(approved, reapplyRes)
+}
+
+func (s *Service) finishApprovedWatch(approved WatchPolicy, reapplyRes WatchReapplyResult) error {
+	var auditErr error
+	if reapplyRes.RecalculatedCount > 0 {
+		auditErr = s.Store.RecordCommitted(Event{
+			Time:   s.now(),
+			Action: "watch-reapplied",
+			ID:     approved.ID,
+			Path:   approved.Path,
+			Detail: formatWatchReapplyDetail(approved, reapplyRes),
+		})
+		s.notifyChange()
 	}
 	if len(approved.IgnoreDirs) > 0 {
-		return s.pruneWatchItemsForIgnoreDirs(approved)
+		return errors.Join(auditErr, s.pruneWatchItemsForIgnoreDirs(approved))
 	}
-	return nil
+	return auditErr
 }
 
 func (s *Service) watchDirectory(path string) (string, Identity, error) {

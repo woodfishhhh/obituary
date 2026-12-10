@@ -84,6 +84,9 @@ func printDecisions(results []lifecycle.ProposalResult, approve bool) {
 				fmt.Printf(cmdutil.Text("cli.proposals.expires"), res.Item.ID, res.Item.Path, cmdutil.When(res.Item.ExpiresAt))
 			}
 		}
+		if r.WatchReapply != nil {
+			fmt.Printf(cmdutil.Text("cli.watch.reapply_done"), r.WatchReapply.RecalculatedCount, r.WatchReapply.ShortenedCount, r.WatchReapply.SkippedCustomCount, r.WatchReapply.SkippedErrorCount)
+		}
 		if r.QuotaEviction != nil {
 			cmdutil.PrintQuotaEviction(os.Stderr, cmdutil.Localizer(), r.QuotaEviction, false)
 		}

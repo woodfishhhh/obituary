@@ -150,6 +150,39 @@
   background: var(--panel-2);
 }
 
+.fp-reapply-box {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.fp-reapply-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.88em;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.fp-reapply-check input[type="checkbox"] {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.fp-reapply-hint {
+  margin: 0;
+  padding-left: 21px;
+  font-size: 0.82em;
+  line-height: 1.45;
+}
+
 .fp-quick-chips {
   display: inline-flex;
   align-items: center;

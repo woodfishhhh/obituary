@@ -266,10 +266,15 @@ type WatchList struct {
 	Scans    []WatchScanStatus    `json:"scans,omitempty"`
 }
 type WatchReply struct {
-	Policy    ledger.WatchPolicy `json:"policy"`
-	Scan      *WatchScanStatus   `json:"scan,omitempty"`
-	Unchanged bool               `json:"unchanged,omitempty"`
-	Error     string             `json:"error,omitempty"`
+	Policy             ledger.WatchPolicy `json:"policy"`
+	Scan               *WatchScanStatus   `json:"scan,omitempty"`
+	Unchanged          bool               `json:"unchanged,omitempty"`
+	RecalculatedCount  int                `json:"recalculatedCount,omitempty"`
+	ShortenedCount     int                `json:"shortenedCount,omitempty"`
+	ImmediateCount     int                `json:"immediateCount,omitempty"`
+	SkippedCustomCount int                `json:"skippedCustomCount,omitempty"`
+	SkippedErrorCount  int                `json:"skippedErrorCount,omitempty"`
+	Error              string             `json:"error,omitempty"`
 }
 
 func (a *API) Watches() (WatchList, error) {

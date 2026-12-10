@@ -4372,6 +4372,20 @@
         "ru": "Основа возраста: first-seen или modified (требует одобрения)"
       }
     },
+    "--apply-existing": {
+      "source": "also recalculate existing active items under this folder policy (takes effect once approved; custom lifespans are preserved)",
+      "translations": {
+        "zh": "同时按新规则重算该文件夹策略下已有的活跃条目（策略批准后生效，保留手动调整的寿命）",
+        "zh-TW": "同時按新規則重算此資料夾策略下既有的活躍項目（策略核准後生效，保留手動調整的壽命）",
+        "ja": "このフォルダーポリシーの既存の有効項目も新しいルールで再計算する（承認後に反映、手動調整した寿命は維持）",
+        "ko": "이 폴더 정책 아래의 기존 활성 항목도 새 규칙으로 다시 계산합니다(승인 후 적용되며 수동 조정 수명은 유지)",
+        "es": "Recalcular también los elementos activos existentes bajo esta política de carpeta (se aplica al aprobarla; se conservan las vidas útiles personalizadas)",
+        "fr": "Recalculer également les éléments actifs existants sous cette règle de dossier (prend effet après approbation ; les durées personnalisées sont conservées)",
+        "de": "Auch bestehende aktive Elemente dieser Ordnerrichtlinie neu berechnen (greift nach Genehmigung; manuell angepasste Lebensdauern bleiben erhalten)",
+        "pt-BR": "Também recalcular os itens ativos existentes sob esta política de pasta (entra em vigor após aprovação; vidas úteis personalizadas são preservadas)",
+        "ru": "Также пересчитать существующие активные элементы по этому правилу папки (вступит в силу после одобрения; вручную изменённые сроки сохраняются)"
+      }
+    },
     "--clear-exclusion": {
       "source": "explicitly clear this exclusion ID (with --policy)",
       "translations": {

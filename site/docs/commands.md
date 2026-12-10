@@ -1125,6 +1125,7 @@ obit mktemp 2h --name screenshots
 | 参数 | 简写 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `--age` | 无 | `"first-seen"` | 计龄基准：first-seen 或 modified（需要批准） |
+| `--apply-existing` | 无 | `false` | 同时按新规则重算该文件夹策略下已有的活跃条目（策略批准后生效，保留手动调整的寿命） |
 | `--clear-exclusion` | 无 | `0` | 明确清除这个豁免 ID（与 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的帮助 |
 | `--ignore-dir` | 无 | `` | 保护匹配的子文件夹免于清理（可重复指定或用逗号分隔，支持 .gitignore 语法，例如 deps,android/ndk/deps,**/vendor） |

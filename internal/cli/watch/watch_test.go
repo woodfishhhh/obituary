@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/cli/clitest"
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/cli/proposals"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	folderwatch "github.com/woodfishhhh/obituary/internal/watch"
 )
 
 func TestWatchCommandsAndModifiedApproval(t *testing.T) {
@@ -357,5 +359,98 @@ func TestShouldResolveAbsIgnoreDirPOSIXAndWindows(t *testing.T) {
 		if !shouldResolveAbsIgnoreDirForOS(`C:\sdk`, `C:\sdk`, winAbs, winAbs, "windows", fakeLstat) {
 			t.Errorf("windows: %q was not classified as OS path", winAbs)
 		}
+	}
+}
+
+func TestWatchApplyExistingFlagRespectsApprovalAndRecalculates(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	t.Setenv("OBIT_LANG", "zh-CN")
+	dir := filepath.Join(root, "downloads")
+	autoPath := filepath.Join(dir, "auto.txt")
+	customPath := filepath.Join(dir, "custom.txt")
+	clitest.WriteFixture(t, autoPath, "auto")
+	clitest.WriteFixture(t, customPath, "custom")
+
+	// Help text includes localized --apply-existing description.
+	helpOut, _, err := clitest.Execute(t, NewCmd(), "--help")
+	if err != nil || !strings.Contains(helpOut, "--apply-existing") || !strings.Contains(helpOut, "重算") {
+		t.Fatalf("help missing --apply-existing: %s %v", helpOut, err)
+	}
+	if _, _, err := clitest.Execute(t, NewCmd(), "--list", "--apply-existing"); err == nil {
+		t.Fatal("accepted mutually exclusive --list --apply-existing")
+	}
+
+	// Create and approve initial 14d policy, then reconcile and manually extend custom.txt.
+	if _, _, err := clitest.Execute(t, NewCmd(), dir, "14d", "--no-daemon"); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 {
+		t.Fatalf("initial proposal: %+v %v", st.Proposals, err)
+	}
+	if _, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(st.Proposals[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := folderwatch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Extend([]string{customPath}, 20*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := svc.Store.Read()
+	origExpiry := map[string]time.Time{}
+	for _, it := range before.Items {
+		origExpiry[filepath.Clean(it.Path)] = it.ExpiresAt
+	}
+
+	// Changing 14d -> 7d with --apply-existing creates a pending proposal without touching items yet.
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "7d", "--apply-existing", "--no-daemon")
+	if err != nil || !strings.Contains(out, "批准后将重算 1 个已有条目") {
+		t.Fatalf("pending --apply-existing output: %s %v", out, err)
+	}
+	mid, _ := svc.Store.Read()
+	for _, it := range mid.Items {
+		if !it.ExpiresAt.Equal(origExpiry[filepath.Clean(it.Path)]) {
+			t.Fatalf("unapproved --apply-existing mutated item %s", it.Path)
+		}
+	}
+	if len(mid.Proposals) != 1 || mid.Proposals[0].WatchReview == nil || !mid.Proposals[0].WatchReview.ApplyToExisting {
+		t.Fatalf("expected pending proposal with ApplyToExisting=true, got %+v", mid.Proposals)
+	}
+
+	// Approving the proposal activates 7d AND recalculates auto.txt while preserving custom.txt.
+	approveOut, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(mid.Proposals[0].ID))
+	if err != nil || !strings.Contains(approveOut, "已重算 1 个已有条目") || !strings.Contains(approveOut, "保留 1 个手动调整项") {
+		t.Fatalf("approve --apply-existing output: %s %v", approveOut, err)
+	}
+	after, _ := svc.Store.Read()
+	for _, it := range after.Items {
+		p := filepath.Clean(it.Path)
+		if p == filepath.Clean(customPath) && !it.ExpiresAt.Equal(origExpiry[p]) {
+			t.Fatalf("custom item changed on approve: got %v want %v", it.ExpiresAt, origExpiry[p])
+		}
+		if p == filepath.Clean(autoPath) && !it.ExpiresAt.Before(origExpiry[p]) {
+			t.Fatalf("auto item was not shortened on approve: got %v old %v", it.ExpiresAt, origExpiry[p])
+		}
+	}
+
+	// Re-running on an already-approved policy with matching lifespan + --json includes reapply object.
+	jsonOut, _, err := clitest.Execute(t, NewCmd(), dir, "7d", "--apply-existing", "--json", "--no-daemon")
+	var parsed struct {
+		ledger.WatchPolicy
+		Reapply *struct {
+			RecalculatedCount  int `json:"recalculatedCount"`
+			SkippedCustomCount int `json:"skippedCustomCount"`
+		} `json:"reapply"`
+	}
+	if err != nil || json.Unmarshal([]byte(jsonOut), &parsed) != nil || parsed.Reapply == nil || parsed.Reapply.RecalculatedCount != 0 || parsed.Reapply.SkippedCustomCount != 1 {
+		t.Fatalf("already-approved --apply-existing --json: %s %v", jsonOut, err)
 	}
 }

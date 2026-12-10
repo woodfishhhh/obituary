@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { WatchPolicy } from "./types.ts";
 import {
   addIgnoreDirPattern,
+  classifyWatchSaveToast,
   commitPendingExts,
   commitPendingIgnoreDirs,
   draftToWatchFilters,
@@ -11,6 +12,7 @@ import {
   isWatchFilterWidening,
   isWeChatMonthlyPath,
   MIB,
+  needsWatchReapplyConfirm,
   normalizeExtInput,
   normalizeIgnoreDirInput,
   policyToFilterDraft,
@@ -164,4 +166,18 @@ test("commitPendingIgnoreDirs, draftToWatchFilters, and widening handle ignoreDi
     watchFiltersEqual({ ignoreDirs: ["b", "a"] }, { ignoreDirs: ["a", "b"] }),
     true,
   );
+});
+
+test("watch reapply confirmation gate and save toast classification cover all outcomes", () => {
+  assert.equal(needsWatchReapplyConfirm(null), false);
+  assert.equal(needsWatchReapplyConfirm({ shortenedCount: 0, immediateCount: 0 }), false);
+  assert.equal(needsWatchReapplyConfirm({ shortenedCount: 2, immediateCount: 0 }), true);
+  assert.equal(needsWatchReapplyConfirm({ shortenedCount: 0, immediateCount: 1 }), true);
+
+  assert.equal(classifyWatchSaveToast(false, false, 0, 0), "filters");
+  assert.equal(classifyWatchSaveToast(true, false, 0, 0), "newOnly");
+  assert.equal(classifyWatchSaveToast(true, true, 3, 0), "reapplied");
+  assert.equal(classifyWatchSaveToast(true, true, 3, 2), "reappliedCustom");
+  assert.equal(classifyWatchSaveToast(true, true, 0, 1), "reappliedNone");
+  assert.equal(classifyWatchSaveToast(true, true, 0, 0), "reappliedNone");
 });

@@ -25,6 +25,7 @@ obit watch "$HOME/Downloads" 2w
 - **Die Richtlinie muss zuerst genehmigt werden.** `obit watch` erstellt einen Vorschlag. Die Richtlinie gilt erst, wenn du ihn mit `obit approve` oder auf der Seite „For you“ im kleinen Fenster bestätigst.
 - **Zehn Minuten ohne Änderungen.** Eine Datei wird erst begraben, wenn ihre Lebensdauer abgelaufen ist und sie seit mindestens zehn Minuten unverändert ist.
 - **Für Unterordner gibt es eigene Vorschläge.** Läuft die Lebensdauer eines Unterordners ab, entsteht zunächst nur ein Vorschlag. Begraben wird er erst mit deiner Zustimmung.
+- **Änderungen der Dauer gelten standardmäßig nur für neue Dateien (Neuberechnung bestehender Einträge optional).** Wenn du Lebensdauer oder Altersbasis einer Ordnerrichtlinie änderst, behalten bestehende Einträge ihr bisheriges Datum. Um auch bestehende aktive Einträge neu zu berechnen, aktiviere in den Einstellungen die entsprechende Option (bei verkürzten Fristen zeigt FileTomb vorab genaue Zahlen und bittet um Bestätigung) oder nutze in der CLI `--apply-existing` (greift nach Genehmigung). Manuell verlängerte Einträge bleiben unberührt, verkürzte Dateien erhalten mindestens zehn Minuten Ruhezeit und Unterordner erfordern weiterhin deine Zustimmung.
 - Wenn Sie eine Richtlinie entfernen, werden die von ihr registrierten Lebensdauern aufgehoben.
 
 ## Altersbasis und Prüfung auf oberster Ebene

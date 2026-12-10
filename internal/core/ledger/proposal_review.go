@@ -9,18 +9,19 @@ import (
 // WatchReview is the consent-sensitive policy saved with its proposal.
 // Missing snapshots from older ledgers require a fresh SetWatch review.
 type WatchReview struct {
-	ID           int64    `json:"id"`
-	Rev          int64    `json:"rev"`
-	Path         string   `json:"path"`
-	Project      string   `json:"project"`
-	Identity     Identity `json:"identity"`
-	Lifespan     string   `json:"lifespan"`
-	Age          string   `json:"age"`
-	IgnoreDirs   []string `json:"ignoreDirs,omitempty"`
-	IgnoreExts   []string `json:"ignoreExts,omitempty"`
-	OnlyExts     []string `json:"onlyExts,omitempty"`
-	MinSizeBytes int64    `json:"minSizeBytes,omitempty"`
-	MaxSizeBytes int64    `json:"maxSizeBytes,omitempty"`
+	ID              int64    `json:"id"`
+	Rev             int64    `json:"rev"`
+	Path            string   `json:"path"`
+	Project         string   `json:"project"`
+	Identity        Identity `json:"identity"`
+	Lifespan        string   `json:"lifespan"`
+	Age             string   `json:"age"`
+	IgnoreDirs      []string `json:"ignoreDirs,omitempty"`
+	IgnoreExts      []string `json:"ignoreExts,omitempty"`
+	OnlyExts        []string `json:"onlyExts,omitempty"`
+	MinSizeBytes    int64    `json:"minSizeBytes,omitempty"`
+	MaxSizeBytes    int64    `json:"maxSizeBytes,omitempty"`
+	ApplyToExisting bool     `json:"applyToExisting,omitempty"`
 }
 
 func (r WatchReview) Equal(other WatchReview) bool {
@@ -35,7 +36,8 @@ func (r WatchReview) Equal(other WatchReview) bool {
 		slices.Equal(r.IgnoreExts, other.IgnoreExts) &&
 		slices.Equal(r.OnlyExts, other.OnlyExts) &&
 		r.MinSizeBytes == other.MinSizeBytes &&
-		r.MaxSizeBytes == other.MaxSizeBytes
+		r.MaxSizeBytes == other.MaxSizeBytes &&
+		r.ApplyToExisting == other.ApplyToExisting
 }
 
 func WatchReviewOf(p WatchPolicy) WatchReview {
@@ -56,14 +58,22 @@ func WatchReviewOf(p WatchPolicy) WatchReview {
 }
 
 func WatchProposal(p WatchPolicy, id int64) Proposal {
+	return WatchProposalWithOptions(p, id, false)
+}
+
+func WatchProposalWithOptions(p WatchPolicy, id int64, applyToExisting bool) Proposal {
 	rule := "folder policy, age=" + p.Age
 	if p.Age == WatchModified {
 		rule += "; modified dates may expire immediately"
+	}
+	if applyToExisting {
+		rule += "; apply-existing"
 	}
 	if summary := watchFilterRuleSummary(p); summary != "" {
 		rule += "; " + summary
 	}
 	review := WatchReviewOf(p)
+	review.ApplyToExisting = applyToExisting
 	return Proposal{ID: id, Kind: ProposalWatch, WatchID: p.ID, Project: p.Path,
 		WatchReview: &review,
 		Candidates:  []Candidate{{Path: p.Path, Lifespan: p.Lifespan, Rev: uint64(p.Rev), Rule: rule}}}

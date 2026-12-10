@@ -21,17 +21,22 @@ func watchReview(p WatchPolicy) WatchReview { return ledger.WatchReviewOf(p) }
 
 func watchProposal(p WatchPolicy, id int64) Proposal { return ledger.WatchProposal(p, id) }
 
-func hasWatchReview(st *State, policy WatchPolicy) bool {
+func hasWatchReview(st *State, policy WatchPolicy, applyToExisting bool) bool {
 	return policy.Consent != "pending" || slices.ContainsFunc(st.Proposals, func(p Proposal) bool {
-		return p.WatchID == policy.ID && checkWatchReview(p, policy) == nil
+		return p.WatchID == policy.ID && p.WatchReview != nil && p.WatchReview.ApplyToExisting == applyToExisting && checkWatchReview(p, policy) == nil
 	})
 }
 
 func checkWatchReview(p Proposal, current WatchPolicy) error {
-	if p.WatchReview == nil || !p.WatchReview.Equal(watchReview(current)) {
+	if p.WatchReview == nil {
 		return ErrProposalChanged
 	}
-	expected := watchProposal(current, p.ID)
+	expectedReview := watchReview(current)
+	expectedReview.ApplyToExisting = p.WatchReview.ApplyToExisting
+	if !p.WatchReview.Equal(expectedReview) {
+		return ErrProposalChanged
+	}
+	expected := ledger.WatchProposalWithOptions(current, p.ID, p.WatchReview.ApplyToExisting)
 	if p.Kind != expected.Kind || p.WatchID != expected.WatchID || p.Project != expected.Project ||
 		!slices.Equal(p.Candidates, expected.Candidates) {
 		return ErrProposalChanged

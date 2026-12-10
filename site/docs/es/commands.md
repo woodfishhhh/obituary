@@ -1125,6 +1125,7 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | Parámetro | Corto | Valor predeterminado | Descripción |
 | --- | --- | --- | --- |
 | `--age` | ninguno | `"first-seen"` | Base de la antigüedad: first-seen o modified (requiere aprobación) |
+| `--apply-existing` | ninguno | `false` | Recalcular también los elementos activos existentes bajo esta política de carpeta (se aplica al aprobarla; se conservan las vidas útiles personalizadas) |
 | `--clear-exclusion` | ninguno | `0` | Borrar de forma explícita este ID de exclusión (con --policy) |
 | `--help` | `-h` | `false` | Ayuda de watch |
 | `--ignore-dir` | ninguno | `` | Proteger de la limpieza las subcarpetas que coincidan (repetible o separado por comas, sintaxis .gitignore, p. ej., deps,android/ndk/deps,**/vendor) |

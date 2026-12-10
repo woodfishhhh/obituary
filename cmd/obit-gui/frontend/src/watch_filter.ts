@@ -1,4 +1,4 @@
-import type { WatchFilters, WatchPolicy } from "./types.ts";
+import type { WatchFilters, WatchPolicy, WatchReapplyPreviewReply } from "./types.ts";
 
 export const MIB = 1024 * 1024;
 export const MAX_SAFE_FILTER_BYTES = Number.MAX_SAFE_INTEGER;
@@ -348,4 +348,23 @@ export function isWeChatMonthlyPath(path?: string): boolean {
     norm.includes("/msgattach/") ||
     norm.includes("/msg/file")
   );
+}
+
+// Returns true when recalculating existing items would shorten deadlines or
+// move items into the immediate due/approval queue and therefore requires a
+// user confirmation prompt before saving.
+export function needsWatchReapplyConfirm(preview?: Pick<WatchReapplyPreviewReply, "shortenedCount" | "immediateCount"> | null): boolean {
+  if (!preview) return false;
+  return (preview.shortenedCount ?? 0) > 0 || (preview.immediateCount ?? 0) > 0;
+}
+
+export type WatchSaveToastKind = "filters" | "newOnly" | "reapplied" | "reappliedCustom" | "reappliedNone";
+
+export function classifyWatchSaveToast(timingChanged: boolean, applyExisting: boolean, recalculatedCount = 0, skippedCustomCount = 0): WatchSaveToastKind {
+  if (!timingChanged) return "filters";
+  if (!applyExisting) return "newOnly";
+  if (recalculatedCount > 0) {
+    return skippedCustomCount > 0 ? "reappliedCustom" : "reapplied";
+  }
+  return "reappliedNone";
 }

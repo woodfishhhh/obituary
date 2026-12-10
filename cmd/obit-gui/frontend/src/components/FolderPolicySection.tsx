@@ -6,6 +6,10 @@ import { useRefresh } from "../hooks";
 import { t } from "../i18n";
 import type { Settings as SettingsData, WatchPolicy, WatchScanStatus } from "../types";
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
+import {
+  classifyWatchSaveToast,
+  needsWatchReapplyConfirm,
+} from "../watch_filter";
 import WatchFilterEditor, {
   draftToWatchFilters,
   emptyWatchFilterDraft,
@@ -71,6 +75,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
   const [editUnit, setEditUnit] = useState<"h" | "d" | "w">("d");
   const [editAge, setEditAge] = useState("first-seen");
   const [editFilters, setEditFilters] = useState<WatchFilterDraft>(emptyWatchFilterDraft);
+  const [applyExisting, setApplyExisting] = useState(false);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [liveScans, setLiveScans] = useState<WatchScanStatus[]>(scans);
 
@@ -146,6 +151,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     setEditUnit(parsed.unit);
     setEditAge(p.age === "modified" ? "modified" : "first-seen");
     setEditFilters(policyToFilterDraft(p));
+    setApplyExisting(false);
   }
 
   async function enablePreset(preset: PresetDef) {
@@ -165,6 +171,49 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
       toast(errorText(error), "error");
     } finally {
       setBusyKey(null);
+    }
+  }
+
+  async function confirmReapplyIfNeeded(p: WatchPolicy, lifespan: string, age: string): Promise<"proceed" | "confirmed" | "cancel"> {
+    if (!api.PreviewWatchReapply) return "proceed";
+    const preview = await api.PreviewWatchReapply(p.id, lifespan, age);
+    if (preview.error) {
+      toast(preview.error, "error");
+      return "cancel";
+    }
+    if (!needsWatchReapplyConfirm(preview)) return "proceed";
+    const ok = await confirm({
+      title: t("set.watchReapplyConfirmTitle"),
+      body: (
+        <>
+          <p>{t("set.watchReapplyConfirmSummary", preview.affectedCount, preview.shortenedCount, preview.immediateCount)}</p>
+          <p>{t("set.watchReapplyConfirmGuardrails")}</p>
+          {preview.skippedCustomCount > 0 ? <p className="hint">{t("set.watchReapplyConfirmSkippedCustom", preview.skippedCustomCount)}</p> : null}
+          {preview.skippedErrorCount > 0 ? <p className="hint">{t("set.watchReapplyConfirmSkippedError", preview.skippedErrorCount)}</p> : null}
+        </>
+      ),
+      ok: t("set.watchReapplyConfirmOk"),
+    });
+    return ok ? "confirmed" : "cancel";
+  }
+
+  function showWatchSavedToast(timingChanged: boolean, wantReapply: boolean, lifespan: string, recalculatedCount = 0, skippedCustomCount = 0) {
+    const span = lifespanText(lifespan);
+    switch (classifyWatchSaveToast(timingChanged, wantReapply, recalculatedCount, skippedCustomCount)) {
+      case "filters":
+        toast(t("filter.savedToast"));
+        return;
+      case "newOnly":
+        toast(t("set.watchUpdatedNewOnly", span));
+        return;
+      case "reapplied":
+        toast(t("set.watchUpdatedReapplied", span, recalculatedCount));
+        return;
+      case "reappliedCustom":
+        toast(t("set.watchUpdatedReappliedCustom", span, recalculatedCount, skippedCustomCount));
+        return;
+      case "reappliedNone":
+        toast(t("set.watchUpdatedReappliedNone", span, skippedCustomCount));
     }
   }
 
@@ -188,9 +237,10 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     const nextFilters = parsed.filters;
     const filtersChanged = !watchFiltersEqual(oldFilters, nextFilters);
     const timingChanged = p.lifespan !== lifespan || p.age !== editAge;
+    const active = watchActive(p);
     const widening = filtersChanged && isWatchFilterWidening(oldFilters, nextFilters);
     let widenConfirmed = false;
-    if (widening && watchActive(p)) {
+    if (widening && active) {
       const ok = await confirm({
         title: t("filter.widenTitle"),
         body: <p>{t("filter.widenBody")}</p>,
@@ -199,11 +249,41 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
       if (!ok) return;
       widenConfirmed = true;
     }
+    const wantReapply = timingChanged && applyExisting && active;
+    let reapplyConfirmed = false;
+    if (wantReapply) {
+      try {
+        const decision = await confirmReapplyIfNeeded(p, lifespan, editAge);
+        if (decision === "cancel") return;
+        reapplyConfirmed = decision === "confirmed";
+      } catch (error) {
+        toast(errorText(error), "error");
+        return;
+      }
+    }
     setSavingId(p.id);
     let committedStep = false;
     let latestScan: WatchScanStatus | undefined;
+    let recalculatedCount = 0;
+    let skippedCustomCount = 0;
     try {
-      if (filtersChanged && api.UpdateWatchWithFilters) {
+      if (api.UpdateWatchWithOptions) {
+        const reply = await api.UpdateWatchWithOptions(p.id, {
+          lifespan,
+          age: editAge,
+          filters: filtersChanged ? nextFilters : undefined,
+          confirmed: widenConfirmed,
+          applyToExisting: wantReapply,
+          reapplyConfirmed,
+        });
+        if (reply.error) {
+          toast(reply.error, "error");
+          return;
+        }
+        latestScan = reply.scan;
+        recalculatedCount = reply.recalculatedCount ?? 0;
+        skippedCustomCount = reply.skippedCustomCount ?? 0;
+      } else if (filtersChanged && api.UpdateWatchWithFilters) {
         const reply = await api.UpdateWatchWithFilters(p.id, lifespan, editAge, nextFilters, widenConfirmed);
         if (reply.error) {
           toast(reply.error, "error");
@@ -252,7 +332,8 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
         }
       }
       trackScan(latestScan);
-      toast(timingChanged ? t("set.watchUpdated", lifespanText(lifespan)) : t("filter.savedToast"));
+      showWatchSavedToast(timingChanged, wantReapply, lifespan, recalculatedCount, skippedCustomCount);
+      setApplyExisting(false);
       setEditingId(null);
       bump();
     } catch (error) {
@@ -431,13 +512,29 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                     {ages().map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
                   <span className="grow" />
-                  <Button kind="ghost" icon={X} disabled={savingId === p.id} onClick={() => setEditingId(null)}>
+                  <Button kind="ghost" icon={X} disabled={savingId === p.id} onClick={() => { setApplyExisting(false); setEditingId(null); }}>
                     {t("set.watchCancelEdit")}
                   </Button>
                   <Button kind="primary" icon={Check} disabled={savingId === p.id} onClick={() => saveEdit(p)}>
                     {t("set.save")}
                   </Button>
                   {editAge === "first-seen" ? <p className="hint fp-age-hint">{t("set.age.firstSeenHint")}</p> : null}
+                  {(p.lifespan !== `${editN}${editUnit}` || p.age !== editAge) && watchActive(p) ? (
+                    <div className="fp-reapply-box">
+                      <label className="fp-reapply-check">
+                        <input
+                          type="checkbox"
+                          checked={applyExisting}
+                          disabled={savingId === p.id}
+                          onChange={(e) => setApplyExisting(e.target.checked)}
+                        />
+                        <span>{t("set.watchReapplyCheck")}</span>
+                      </label>
+                      <p className="hint fp-reapply-hint">
+                        {applyExisting ? t("set.watchReapplyActiveHint") : t("set.watchReapplyHint")}
+                      </p>
+                    </div>
+                  ) : null}
                   {api.UpdateWatchFilters ? (
                     <WatchFilterEditor
                       draft={editFilters}

@@ -3,8 +3,10 @@ package gui
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 )
 
 func TestUpdateWatchFiltersTightenWidenAndReconcile(t *testing.T) {
@@ -173,5 +175,87 @@ func TestResolveAndPickWatchIgnoreDirAndFilterReconcile(t *testing.T) {
 	up, err := a.Upcoming("")
 	if err != nil || len(up.Items) != 1 || filepath.Clean(up.Items[0].Path) != filepath.Clean(siblingFile) {
 		t.Fatalf("expected only sibling temp.log tracked, got %+v %v", up.Items, err)
+	}
+}
+
+func TestPreviewWatchReapplyAndUpdateWatchWithOptions(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "downloads")
+	autoPath := filepath.Join(folder, "auto.txt")
+	customPath := filepath.Join(folder, "custom.txt")
+	write(t, autoPath, "auto")
+	write(t, customPath, "custom")
+
+	created, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+	waitWatchScans(t, a)
+	if _, err := a.Extend([]string{customPath}, "10d"); err != nil {
+		t.Fatalf("Extend customPath: %v", err)
+	}
+	origUp, err := a.Upcoming("")
+	if err != nil || len(origUp.Items) != 2 {
+		t.Fatalf("Upcoming: %+v %v", origUp, err)
+	}
+	origExpiry := map[string]time.Time{}
+	for _, it := range origUp.Items {
+		origExpiry[filepath.Clean(it.Path)] = it.ExpiresAt
+	}
+
+	// Default ApplyToExisting=false leaves existing items untouched.
+	noReapply, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "7d",
+		Age:      ledger.WatchFirstSeen,
+	})
+	if err != nil || noReapply.Error != "" || noReapply.RecalculatedCount != 0 {
+		t.Fatalf("default UpdateWatchWithOptions: %+v %v", noReapply, err)
+	}
+	waitWatchScans(t, a)
+	up, _ := a.Upcoming("")
+	for _, it := range up.Items {
+		if !it.ExpiresAt.Equal(origExpiry[filepath.Clean(it.Path)]) {
+			t.Fatalf("ApplyToExisting=false mutated %s: got %v want %v", it.Path, it.ExpiresAt, origExpiry[filepath.Clean(it.Path)])
+		}
+	}
+
+	// Read-only preview reports 1 affected/shortened and 1 skipped custom.
+	prev, err := a.PreviewWatchReapply(created.Policy.ID, "7d", ledger.WatchFirstSeen)
+	if err != nil || prev.Error != "" || prev.AffectedCount != 1 || prev.ShortenedCount != 1 || prev.SkippedCustomCount != 1 {
+		t.Fatalf("PreviewWatchReapply: %+v %v", prev, err)
+	}
+
+	// Shortening with ApplyToExisting=true and ReapplyConfirmed=false is rejected safely.
+	rejected, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan:        "7d",
+		Age:             ledger.WatchFirstSeen,
+		ApplyToExisting: true,
+	})
+	if err != nil || rejected.Error == "" {
+		t.Fatalf("expected confirmation error without ReapplyConfirmed, got %+v %v", rejected, err)
+	}
+
+	// Confirmed reapply recalculates auto.txt, preserves custom.txt, and invokes AfterChange.
+	afterChanges := 0
+	a.deps.Service.AfterChange = func(*lifecycle.Service) { afterChanges++ }
+	applied, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan:         "7d",
+		Age:              ledger.WatchFirstSeen,
+		ApplyToExisting:  true,
+		ReapplyConfirmed: true,
+	})
+	if err != nil || applied.Error != "" || applied.RecalculatedCount != 1 || applied.ShortenedCount != 1 || applied.SkippedCustomCount != 1 || afterChanges != 1 {
+		t.Fatalf("confirmed UpdateWatchWithOptions: %+v afterChanges=%d err=%v", applied, afterChanges, err)
+	}
+	waitWatchScans(t, a)
+	afterUp, _ := a.Upcoming("")
+	for _, it := range afterUp.Items {
+		p := filepath.Clean(it.Path)
+		if p == filepath.Clean(customPath) && !it.ExpiresAt.Equal(origExpiry[p]) {
+			t.Fatalf("custom item changed: got %v want %v", it.ExpiresAt, origExpiry[p])
+		}
+		if p == filepath.Clean(autoPath) && !it.ExpiresAt.Before(origExpiry[p]) {
+			t.Fatalf("auto item was not shortened: got %v old %v", it.ExpiresAt, origExpiry[p])
+		}
 	}
 }

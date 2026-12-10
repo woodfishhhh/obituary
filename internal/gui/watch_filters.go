@@ -5,11 +5,33 @@ import (
 	"slices"
 
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 )
 
 // WatchFilters holds optional protected-folder, extension and file-size filter
 // rules for a folder policy, matching ledger.WatchFilters JSON field names.
 type WatchFilters = ledger.WatchFilters
+
+// WatchReapplyPreviewReply returns read-only recalculation counts before the
+// user confirms applying a modified folder policy to existing tracked items.
+type WatchReapplyPreviewReply struct {
+	AffectedCount      int    `json:"affectedCount"`
+	ShortenedCount     int    `json:"shortenedCount"`
+	ImmediateCount     int    `json:"immediateCount"`
+	SkippedCustomCount int    `json:"skippedCustomCount"`
+	SkippedErrorCount  int    `json:"skippedErrorCount"`
+	Error              string `json:"error,omitempty"`
+}
+
+// WatchUpdateRequest bundles an atomic folder policy edit from the desktop UI.
+type WatchUpdateRequest struct {
+	Lifespan         string        `json:"lifespan"`
+	Age              string        `json:"age"`
+	Filters          *WatchFilters `json:"filters,omitempty"`
+	Confirmed        bool          `json:"confirmed,omitempty"`
+	ApplyToExisting  bool          `json:"applyToExisting,omitempty"`
+	ReapplyConfirmed bool          `json:"reapplyConfirmed,omitempty"`
+}
 
 // ResolveWatchIgnoreDirReply returns a normalized relative IgnoreDirs pattern
 // resolved on the Go side via RealPath/LongPath, or a user-facing error.
@@ -78,20 +100,70 @@ func (a *API) UpdateWatchFilters(id int64, filters WatchFilters, confirmed bool)
 	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
 }
 
-// UpdateWatchWithFilters atomically saves lifespan, age basis, and filters in
-// one ledger transaction so partial commits cannot occur when editing both.
-func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters WatchFilters, confirmed bool) (WatchReply, error) {
+// PreviewWatchReapply inspects how many existing active items under policy id
+// would be recalculated for (lifespan, age) without mutating the ledger.
+func (a *API) PreviewWatchReapply(id int64, lifespan, age string) (WatchReapplyPreviewReply, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if age == "" {
 		age = ledger.WatchFirstSeen
 	}
+	preview, err := a.deps.Service.PreviewWatchReapply(id, lifespan, age)
+	if err != nil {
+		return WatchReapplyPreviewReply{Error: errorText(err)}, nil
+	}
+	return WatchReapplyPreviewReply{
+		AffectedCount:      preview.AffectedCount,
+		ShortenedCount:     preview.ShortenedCount,
+		ImmediateCount:     preview.ImmediateCount,
+		SkippedCustomCount: preview.SkippedCustomCount,
+		SkippedErrorCount:  preview.SkippedErrorCount,
+	}, nil
+}
+
+// UpdateWatchWithOptions atomically saves lifespan, age basis, optional
+// filters, and optional existing-item recalculation in one ledger transaction.
+func (a *API) UpdateWatchWithOptions(id int64, req WatchUpdateRequest) (WatchReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	age := req.Age
+	if age == "" {
+		age = ledger.WatchFirstSeen
+	}
 	before, _ := a.deps.Service.Watches()
-	policy, err := a.deps.Service.UpdateWatchWithFilters(id, lifespan, age, filters, confirmed)
+	policy, reapply, err := a.deps.Service.UpdateWatchWithOptions(id, lifecycle.WatchUpdateOptions{
+		Lifespan:              req.Lifespan,
+		Age:                   age,
+		Filters:               req.Filters,
+		ExplicitConfirm:       req.Confirmed,
+		ApplyToExisting:       req.ApplyToExisting,
+		RequireShortenConfirm: req.ApplyToExisting && !req.ReapplyConfirmed && !req.Confirmed,
+	})
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil
 	}
-	unchanged := watchPolicyUnchanged(before, policy)
+	unchanged := watchPolicyUnchanged(before, policy) && reapply.RecalculatedCount == 0
 	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
-	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
+	return WatchReply{
+		Policy:             policy,
+		Scan:               scan,
+		Unchanged:          unchanged,
+		RecalculatedCount:  reapply.RecalculatedCount,
+		ShortenedCount:     reapply.ShortenedCount,
+		ImmediateCount:     reapply.ImmediateCount,
+		SkippedCustomCount: reapply.SkippedCustomCount,
+		SkippedErrorCount:  reapply.SkippedErrorCount,
+		Error:              errorText(err),
+	}, nil
+}
+
+// UpdateWatchWithFilters atomically saves lifespan, age basis, and filters in
+// one ledger transaction so partial commits cannot occur when editing both.
+func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters WatchFilters, confirmed bool) (WatchReply, error) {
+	return a.UpdateWatchWithOptions(id, WatchUpdateRequest{
+		Lifespan:  lifespan,
+		Age:       age,
+		Filters:   &filters,
+		Confirmed: confirmed,
+	})
 }

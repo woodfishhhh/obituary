@@ -208,7 +208,30 @@ export interface WatchReply {
   policy: WatchPolicy;
   scan?: WatchScanStatus;
   unchanged?: boolean;
+  recalculatedCount?: number;
+  shortenedCount?: number;
+  immediateCount?: number;
+  skippedCustomCount?: number;
+  skippedErrorCount?: number;
   error?: string;
+}
+
+export interface WatchReapplyPreviewReply {
+  affectedCount: number;
+  shortenedCount: number;
+  immediateCount: number;
+  skippedCustomCount: number;
+  skippedErrorCount: number;
+  error?: string;
+}
+
+export interface WatchUpdateRequest {
+  lifespan: string;
+  age: string;
+  filters?: WatchFilters;
+  confirmed?: boolean;
+  applyToExisting?: boolean;
+  reapplyConfirmed?: boolean;
 }
 
 export interface SuggestedFolder {
@@ -619,6 +642,8 @@ export interface Api {
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<WatchReply>;
   UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
   UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
+  PreviewWatchReapply?(id: number, lifespan: string, age: string): Promise<WatchReapplyPreviewReply>;
+  UpdateWatchWithOptions?(id: number, req: WatchUpdateRequest): Promise<WatchReply>;
   ResolveWatchIgnoreDir?(policyId: number, pickedPath: string): Promise<ResolveWatchIgnoreDirReply>;
   PickWatchIgnoreDir?(policyId: number): Promise<ResolveWatchIgnoreDirReply>;
   // The native folder/file dialogs; empty when cancelled. Missing on older backends.

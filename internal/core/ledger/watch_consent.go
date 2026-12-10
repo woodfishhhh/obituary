@@ -28,7 +28,11 @@ func migrateWatchConsent(st *State) []Event {
 }
 
 func ProposeWatch(st *State, p WatchPolicy, now time.Time) {
-	proposal := WatchProposal(p, st.NextID) // carries the structured WatchReview
+	ProposeWatchWithOptions(st, p, now, false)
+}
+
+func ProposeWatchWithOptions(st *State, p WatchPolicy, now time.Time, applyToExisting bool) {
+	proposal := WatchProposalWithOptions(p, st.NextID, applyToExisting) // carries the structured WatchReview
 	proposal.CreatedAt = now
 	st.Proposals = append(st.Proposals, proposal)
 	st.NextID++

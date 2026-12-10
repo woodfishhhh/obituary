@@ -80,6 +80,9 @@ func pendingAuditCount(st *State) int                       { return ledger.Pend
 func queueAudit(st *State, event Event)                     { ledger.QueueAudit(st, event) }
 func explicitlyApproved(p WatchPolicy) bool                 { return ledger.ExplicitlyApproved(p) }
 func proposeWatch(st *State, p WatchPolicy, now time.Time)  { ledger.ProposeWatch(st, p, now) }
+func proposeWatchWithOptions(st *State, p WatchPolicy, now time.Time, applyToExisting bool) {
+	ledger.ProposeWatchWithOptions(st, p, now, applyToExisting)
+}
 
 func reviseScope(p *WatchPolicy) {
 	approved := explicitlyApproved(*p)

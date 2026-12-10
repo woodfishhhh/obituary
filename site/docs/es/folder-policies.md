@@ -25,6 +25,7 @@ obit watch "$HOME/Downloads" 2w
 - **La política necesita tu aprobación.** `obit watch` crea una propuesta. La política entra en vigor cuando ejecutas `obit approve` o la apruebas en la página «Para ti» de la ventana.
 - **El archivo debe llevar diez minutos sin cambios.** Solo se entierra si ha caducado y nadie lo ha modificado en los últimos diez minutos.
 - **Las subcarpetas requieren una propuesta aparte.** Cuando caduca una subcarpeta, solo se crea la propuesta. No se entierra hasta que la apruebas.
+- **Cambiar la duración solo afecta a archivos nuevos por defecto (recalcular existentes es opcional).** Al modificar la duración o la base de antigüedad de una política de carpeta, los elementos existentes conservan su fecha original. Para recalcular también los elementos activos existentes, marca la casilla en Ajustes (si se acortan plazos, se muestra un resumen y se pide confirmación antes de guardar) o añade `--apply-existing` en la CLI (se aplica al aprobar el cambio). Los elementos ampliados manualmente nunca se sobrescriben, los archivos acortados mantienen al menos 10 minutos de margen y las subcarpetas siguen requiriendo aprobación.
 - Al quitar una política se cancelan las vidas útiles que esa política registró.
 
 ## Criterio de antigüedad y escaneo de nivel superior

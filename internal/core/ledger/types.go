@@ -26,6 +26,7 @@ const (
 	ObservationMaxAge      = 7 * 24 * time.Hour
 	ObservationMaxAttempts = 20
 
+	SourceWatch       = "watch"
 	WatchFirstSeen    = "first-seen"
 	WatchModified     = "modified"
 	ProposalWatch     = "watch-policy"

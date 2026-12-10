@@ -25,6 +25,7 @@ obit watch "$HOME/Downloads" 2w
 - **La règle doit être approuvée.** `obit watch` crée une proposition. La règle prend effet une fois que vous l’avez approuvée avec `obit approve` ou sur la page « Pour vous » de la petite fenêtre.
 - **Le fichier doit être resté intact dix minutes.** Il n’est enterré que si sa durée de vie a expiré et s’il n’a pas été modifié au cours des dix dernières minutes.
 - **Chaque sous-dossier fait l’objet d’une proposition distincte.** À son expiration, une proposition est créée. Il n’est enterré qu’après votre accord.
+- **Une modification de durée ne s’applique par défaut qu’aux nouveaux fichiers (recalcul des éléments existants en option).** Changer la durée ou la base d’âge d’une règle de dossier laisse intactes les dates déjà fixées. Pour recalculer aussi les éléments actifs existants, cochez l’option dans les paramètres (si des échéances sont raccourcies, un aperçu chiffré et une confirmation sont demandés) ou ajoutez `--apply-existing` en ligne de commande (appliqué après approbation). Les durées modifiées manuellement ne sont jamais écrasées, les fichiers raccourcis conservent au moins 10 minutes de calme et les sous-dossiers restent soumis à approbation.
 - Retirer une règle de dossier annule les durées de vie qu’elle a enregistrées.
 
 ## Critère d’âge et analyse au premier niveau

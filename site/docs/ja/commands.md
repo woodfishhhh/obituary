@@ -1116,6 +1116,7 @@ FileTomb の連携とバックグラウンドサービスを削除する。既�
 | パラメーター | 短縮 | 既定値 | 説明 |
 | --- | --- | --- | --- |
 | `--age` | なし | `"first-seen"` | 経過時間の基準：first-seen または modified（承認が必要） |
+| `--apply-existing` | なし | `false` | このフォルダーポリシーの既存の有効項目も新しいルールで再計算する（承認後に反映、手動調整した寿命は維持） |
 | `--clear-exclusion` | なし | `0` | この除外 ID を明示的に解除する（--policy と併用） |
 | `--help` | `-h` | `false` | watch のヘルプ |
 | `--ignore-dir` | なし | `` | 一致するサブフォルダーをクリーンアップから保護する（複数回指定・カンマ区切り可、.gitignore 形式。例：deps,android/ndk/deps,**/vendor） |

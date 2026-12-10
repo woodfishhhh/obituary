@@ -20,11 +20,17 @@ import (
 )
 
 type options struct {
-	list, asJSON, noDaemon             bool
-	remove, age                        string
-	minSize, maxSize                   string
-	ignoreDirs, ignoreExts, onlyExts   []string
-	removeID, policyID, clearExclusion int64
+	list, asJSON, noDaemon, applyExisting bool
+	remove, age                           string
+	minSize, maxSize                      string
+	ignoreDirs, ignoreExts, onlyExts      []string
+	removeID, policyID, clearExclusion    int64
+}
+
+type watchPolicyJSON struct {
+	ledger.WatchPolicy
+	Reapply        *lifecycle.WatchReapplyResult  `json:"reapply,omitempty"`
+	ReapplyPreview *lifecycle.WatchReapplyPreview `json:"reapplyPreview,omitempty"`
 }
 
 func NewCmd() *cobra.Command {
@@ -53,13 +59,14 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().StringSliceVar(&o.onlyExts, "only-ext", nil, "only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip)")
 	cmd.Flags().StringVar(&o.minSize, "min-size", "", "skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears)")
 	cmd.Flags().StringVar(&o.maxSize, "max-size", "", "skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears)")
+	cmd.Flags().BoolVar(&o.applyExisting, "apply-existing", false, "also recalculate existing active items under this folder policy (takes effect once approved; custom lifespans are preserved)")
 	cmd.Flags().BoolVar(&o.asJSON, "json", false, "print JSON")
 	cmd.Flags().BoolVar(&o.noDaemon, "no-daemon", false, "do not start the background runner")
 	cmd.Flags().Int64Var(&o.removeID, "remove-id", 0, "remove a folder policy by ID, including missing paths")
 	cmd.Flags().Int64Var(&o.policyID, "policy", 0, "policy ID whose exclusion should be cleared")
 	cmd.Flags().Int64Var(&o.clearExclusion, "clear-exclusion", 0, "explicitly clear this exclusion ID (with --policy)")
 	cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", "age")
-	for _, flag := range []string{"ignore-dir", "ignore-ext", "only-ext", "min-size", "max-size"} {
+	for _, flag := range []string{"ignore-dir", "ignore-ext", "only-ext", "min-size", "max-size", "apply-existing"} {
 		cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", flag)
 	}
 	cmd.MarkFlagsRequiredTogether("policy", "clear-exclusion")
@@ -69,6 +76,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		c.Flags().Lookup("only-ext").Usage = l.Text("cli.watch.flag_only_ext", nil)
 		c.Flags().Lookup("min-size").Usage = l.Text("cli.watch.flag_min_size", nil)
 		c.Flags().Lookup("max-size").Usage = l.Text("cli.watch.flag_max_size", nil)
+		c.Flags().Lookup("apply-existing").Usage = l.Text("cli.watch.flag_apply_existing", nil)
 	})
 }
 
@@ -94,13 +102,35 @@ func (o *options) run(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	reapply, reapplyPreview, err := o.handleApplyExisting(svc, p)
+	if err != nil {
+		return err
+	}
 	if !o.noDaemon {
 		cmdutil.EnsureDaemon(svc.Store.Home, o.asJSON)
 	}
-	if err := o.printPolicy(svc, p); err != nil {
+	if err := o.printPolicy(svc, p, reapply, reapplyPreview); err != nil {
 		return err
 	}
 	return folderwatch.Reconcile(svc)
+}
+
+func (o *options) handleApplyExisting(svc *lifecycle.Service, p ledger.WatchPolicy) (*lifecycle.WatchReapplyResult, *lifecycle.WatchReapplyPreview, error) {
+	if !o.applyExisting {
+		return nil, nil, nil
+	}
+	if ledger.ExplicitlyApproved(p) {
+		res, err := svc.ReapplyWatchExisting(p.ID)
+		if err != nil && !ledger.OnlyAuditErrors(err) {
+			return nil, nil, err
+		}
+		return &res, nil, cmdutil.Committed(err)
+	}
+	prev, err := svc.PreviewWatchReapply(p.ID, p.Lifespan, p.Age)
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, &prev, nil
 }
 
 func (o *options) removeByPath(svc *lifecycle.Service) error {
@@ -120,13 +150,13 @@ func (o *options) removeByPath(svc *lifecycle.Service) error {
 
 func (o *options) setPolicy(cmd *cobra.Command, svc *lifecycle.Service, path, lifespan string) (ledger.WatchPolicy, error) {
 	if !o.hasFilterFlags(cmd) {
-		return svc.SetWatch(path, lifespan, o.age)
+		return svc.SetWatchWithOptions(path, lifespan, o.age, o.applyExisting)
 	}
 	patch, err := o.parseFilterPatch(cmd, svc, path)
 	if err != nil {
 		return ledger.WatchPolicy{}, err
 	}
-	return svc.SetWatchWithFilterPatch(path, lifespan, o.age, patch)
+	return svc.SetWatchWithFilterPatchAndOptions(path, lifespan, o.age, patch, o.applyExisting)
 }
 
 func (o *options) hasFilterFlags(cmd *cobra.Command) bool {
@@ -176,14 +206,25 @@ func cleanExtSlice(raw []string) []string {
 	return raw
 }
 
-func (o *options) printPolicy(svc *lifecycle.Service, p ledger.WatchPolicy) error {
+func (o *options) printPolicy(svc *lifecycle.Service, p ledger.WatchPolicy, reapply *lifecycle.WatchReapplyResult, preview *lifecycle.WatchReapplyPreview) error {
 	if o.asJSON {
-		return cmdutil.PrintJSON(p)
+		if reapply == nil && preview == nil {
+			return cmdutil.PrintJSON(p)
+		}
+		return cmdutil.PrintJSON(watchPolicyJSON{WatchPolicy: p, Reapply: reapply, ReapplyPreview: preview})
 	}
 	fmt.Printf(cmdutil.Text("cli.watch.age"), p.ID, p.Path, p.Lifespan, cmdutil.Localizer().Label(p.Age), cmdutil.Localizer().Label(p.Consent))
 	printPolicyFilters(p)
+	if reapply != nil {
+		fmt.Printf(cmdutil.Text("cli.watch.reapply_done"), reapply.RecalculatedCount, reapply.ShortenedCount, reapply.SkippedCustomCount, reapply.SkippedErrorCount)
+	}
 	if p.Consent != ledger.ConsentApproved {
-		return printWatchProposal(svc, p.ID)
+		if err := printWatchProposal(svc, p.ID); err != nil {
+			return err
+		}
+		if preview != nil {
+			fmt.Printf(cmdutil.Text("cli.watch.reapply_pending"), preview.AffectedCount, preview.ShortenedCount, preview.ImmediateCount, preview.SkippedCustomCount)
+		}
 	}
 	return nil
 }
