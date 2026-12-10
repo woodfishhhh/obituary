@@ -20,9 +20,9 @@ A `FAIL obitd` line in `obit doctor` means the background program `obitd` is not
 
 ## A downloaded file fails its checksum
 
-When you use the install script it does this check itself and stops, installing nothing, if the hash is wrong. You only have to check by hand when you downloaded an archive, DMG or `.deb` yourself. A mismatch usually means the download is incomplete, the file was changed on the way, or `checksums.txt` came from a different release, since the hashes are per release.
+When you use the install script it does this check itself and stops, installing nothing, if the hash is wrong. You only have to check by hand when you downloaded an `.exe` installer, archive, DMG, or `.deb` yourself. A mismatch usually means the download is incomplete, the file was changed on the way, or `checksums.txt` came from a different release, since the hashes are per release.
 
-Download the package and `checksums.txt` again from the same release page (from the mirror if you are in mainland China) and check once more; if it still does not match, do not run it. Replace `VERSION` and the file name with the ones you downloaded. On Linux:
+Download the package and `checksums.txt` again from the same release page (from the mirror if you are in mainland China) and check once more; if it still does not match, do not run it. Replace `VERSION` and the file name with the ones you downloaded (`FileTomb-Setup-VERSION-windows-amd64.exe` for the Windows installer, `FileTomb-VERSION-darwin-universal.dmg` for macOS). On Linux:
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Linux and macOS print the file name followed by `OK`, and PowerShell prints `Tru
 
 ## Windows says "Windows protected your PC"
 
-Windows SmartScreen may stop an archive you downloaded by hand in the browser, because FileTomb's programs are not code-signed yet. Scoop, winget and the install script rarely run into it. First check the SHA-256 as described above; once it matches, choose "More info" and then "Run anyway". If you cannot check it, or Windows reports malware rather than only an unknown publisher, do not run it.
+Windows SmartScreen may stop an `.exe` installer or `.zip` archive you downloaded by hand in the browser. Scoop, winget and the install script rarely run into it. First check the SHA-256 as described above; once it matches, choose "More info" and then "Run anyway". If you cannot check it, or Windows reports malware rather than only an unknown publisher, do not run it.
 
 ## The Windows window does not open
 
@@ -60,7 +60,7 @@ The app in the DMG has no Developer ID signature and is not notarized, so Gateke
 
 After you sign in there is no FileTomb icon in the menu bar or the tray. Starting at login relies on a startup entry: on macOS the user LaunchAgent `site.woodfish.obituary.tray.supervised`, on Ubuntu `obituary-tray.service`. If the switch in the window's Settings is off, or the app was moved, or the switch was turned on while the app ran straight from the DMG, the path recorded in the entry is stale and nothing is found at login.
 
-Open the window and, in Settings, turn "Start the tray at sign-in" off and on again, so that FileTomb rewrites the entry. On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service.
+Open the window and, in Settings → Integration, turn "Start the tray at sign-in" off and on again, so that FileTomb rewrites the entry. On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service. On Windows 11, updating to 2.6.0 or later fixes login boot races that could leave a blank tray slot.
 
 ## Ubuntu: the window does not open, or there is no tray icon
 
@@ -130,3 +130,7 @@ Docker events are checked before and after removal. If deletion cannot be confir
 ## An expired file is still in place
 
 Close programs holding the file and try again. If process information alone is incomplete, you can approve the individual file in `propose` mode. Automatic burial requires access to every process belonging to the file owner. It may ignore unreadable processes of other users, including root, only for your own files with neither group nor other write permission. Choose `propose` for individual review. Approval accepts gaps in the process list. A confirmed open file always stays in place and the reason is shown. `obit doctor --verbose` · `obit watch --list`
+
+## Tray badge stays non-zero after deleting a `.obitrules` folder
+
+If you previously trusted a `.obitrules` file and later deleted that folder or `.obitrules`, the trust entry is marked **File removed** (`missing-trusted`). Click **Remove record** on that entry in the desktop window, or run `obit untrust <dir>`, to clear the stale record and reset the tray and Decisions alert count.

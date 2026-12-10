@@ -43,15 +43,16 @@ Cómo eliminas los programas depende de cómo los instalaste.
 
 | Instalado con | Se elimina con |
 | --- | --- |
+| El instalador de Windows (`.exe`) | `obit uninstall` y luego desinstala FileTomb en Configuración de Windows → Aplicaciones |
 | El script de instalación de Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` y luego `scoop uninstall obituary` |
 | winget | `obit uninstall` y luego `winget uninstall woodfishhhh.FileTomb` |
-| La ventana de macOS (DMG) | `obit uninstall` y desactiva «Start the tray at sign-in»; después arrastra Obituary.app de Aplicaciones a la Papelera |
+| La ventana de macOS (DMG) | `obit uninstall` y desactiva «Start the tray at sign-in»; después arrastra FileTomb.app de Aplicaciones a la Papelera |
 | Homebrew | `obit uninstall` y luego `brew uninstall --cask obituary` |
 | `install.sh` en macOS o Linux | `obit uninstall` y luego borra `obit` y `obitd` de `~/.local/bin` |
 | El paquete de escritorio de Ubuntu (`.deb`) | desactiva «Start the tray at sign-in», sal de la bandeja y ejecuta `sudo apt remove obituary-desktop` |
 
-La app de macOS y el `.deb` de Ubuntu traen cada uno su propio `obit`, pero ninguno lo pone en tu PATH. Si no instalaste la línea de comandos por separado, ejecútalo con su ruta completa antes de desinstalar: `/Applications/Obituary.app/Contents/MacOS/obit` en la app, `/usr/libexec/obituary/obit` en el `.deb`. `apt remove` borra los programas de esa carpeta y deja tu cementerio, tus ajustes y cualquier línea de comandos que instalaras de otra forma.
+La app de macOS y el `.deb` de Ubuntu traen cada uno su propio `obit`, pero ninguno lo pone en tu PATH. Si no instalaste la línea de comandos por separado, ejecútalo con su ruta completa antes de desinstalar: `/Applications/FileTomb.app/Contents/MacOS/obit` en la app, `/usr/libexec/obituary/obit` en el `.deb`. `apt remove` borra los programas de esa carpeta y deja tu cementerio, tus ajustes y cualquier línea de comandos que instalaras de otra forma.
 
 ## Dónde están los datos
 

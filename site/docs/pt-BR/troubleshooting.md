@@ -20,9 +20,9 @@ Uma linha `FAIL obitd` no `obit doctor` significa que o programa em segundo plan
 
 ## Um arquivo baixado não passa na soma de verificação
 
-Se você usa o script de instalação, ele mesmo faz essa verificação e para sem instalar nada se o hash não bater. Você só precisa conferir à mão quando baixou por conta própria um arquivo compactado, um DMG ou um `.deb`. Uma divergência costuma significar que o download está incompleto, que o arquivo foi alterado no caminho ou que o `checksums.txt` é de outra versão, já que os hashes são de cada versão.
+Se você usa o script de instalação, ele mesmo faz essa verificação e para sem instalar nada se o hash não bater. Você só precisa conferir à mão quando baixou por conta própria um instalador `.exe`, um arquivo compactado, um DMG ou um `.deb`. Uma divergência costuma significar que o download está incompleto, que o arquivo foi alterado no caminho ou que o `checksums.txt` é de outra versão, já que os hashes são de cada versão.
 
-Baixe de novo o pacote e o `checksums.txt` da mesma página de versão (do espelho, se você estiver na China continental) e confira outra vez; se ainda não bater, não execute. Troque `VERSION` e o nome do arquivo pelos do que você baixou. No Linux:
+Baixe de novo o pacote e o `checksums.txt` da mesma página de versão (do espelho, se você estiver na China continental) e confira outra vez; se ainda não bater, não execute. Troque `VERSION` e o nome do arquivo pelos do que você baixou (`FileTomb-Setup-VERSION-windows-amd64.exe` para o instalador do Windows, `FileTomb-VERSION-darwin-universal.dmg` para macOS). No Linux:
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Quando os hashes coincidem, Linux e macOS imprimem o nome do arquivo seguido de 
 
 ## O Windows mostra “O Windows protegeu o computador”
 
-O Windows SmartScreen pode barrar um arquivo compactado que você baixou à mão pelo navegador, porque os programas do FileTomb ainda não têm assinatura de código. Com Scoop, winget ou o script de instalação, isso raramente acontece. Primeiro confira o SHA-256 como descrito acima; se ele bater, escolha “Mais informações” e depois “Executar assim mesmo”. Se você não conseguir conferir, ou se o Windows relatar malware e não apenas um editor desconhecido, não execute.
+O Windows SmartScreen pode barrar um instalador `.exe` ou um arquivo `.zip` que você baixou à mão pelo navegador. Com Scoop, winget ou o script de instalação, isso raramente acontece. Primeiro confira o SHA-256 como descrito acima; se ele bater, escolha “Mais informações” e depois “Executar assim mesmo”. Se você não conseguir conferir, ou se o Windows relatar malware e não apenas um editor desconhecido, não execute.
 
 ## A janela do Windows não abre
 
@@ -60,7 +60,7 @@ O app do DMG não tem assinatura Developer ID nem notarização, por isso o Gate
 
 Depois do login, não há ícone do FileTomb na barra de menus nem na bandeja. A inicialização no login depende de uma entrada de inicialização: no macOS, o LaunchAgent de usuário `site.woodfish.obituary.tray.supervised`; no Ubuntu, `obituary-tray.service`. Se o interruptor em Settings na janela estiver desativado, ou o app tiver sido movido, ou o interruptor tiver sido ativado enquanto o app rodava direto do DMG, o caminho gravado na entrada ficou obsoleto e nada é encontrado no login.
 
-Abra a janela e, em Settings, desative e ative de novo “Start the tray at sign-in”, para que o FileTomb reescreva a entrada. No macOS, `launchctl list | grep obituary` deve agora mostrar `site.woodfish.obituary.tray.supervised`; no Ubuntu, `systemctl --user status obituary-tray.service` mostra o estado do serviço.
+Abra a janela e, em Settings → Integration, desative e ative de novo “Start the tray at sign-in”, para que o FileTomb reescreva a entrada. No macOS, `launchctl list | grep obituary` deve agora mostrar `site.woodfish.obituary.tray.supervised`; no Ubuntu, `systemctl --user status obituary-tray.service` mostra o estado do serviço. No Windows 11, atualizar para 2.6.0 ou posterior corrige a condição de corrida no login que podia deixar o ícone da bandeja em branco.
 
 ## Ubuntu: a janela não abre, ou não há ícone na bandeja
 
@@ -130,3 +130,7 @@ Os eventos do Docker são verificados antes e depois da exclusão. Se não for p
 ## Um arquivo vencido continua no lugar
 
 Feche os programas que mantêm o arquivo aberto. Se apenas faltarem informações sobre processos, você pode aprovar cada arquivo no modo `propose`. O modo automático precisa verificar todos os processos do proprietário do arquivo. Só pode ignorar processos inacessíveis de outros usuários, inclusive root, quando o arquivo é seu e nem o grupo nem os demais têm permissão de escrita. Use `propose` para revisar cada arquivo. A aprovação aceita lacunas na lista de processos. Se o arquivo estiver comprovadamente aberto, ele permanece no lugar e o motivo é exibido. `obit doctor --verbose` · `obit watch --list`
+
+## O contador da bandeja não volta a zero depois de excluir uma pasta com `.obitrules`
+
+Se você confiou em um arquivo `.obitrules` e depois excluiu essa pasta ou o arquivo, a entrada aparece marcada como **File removed** (`missing-trusted`). Clique em **Remove record** na janela ou execute `obit untrust <dir>` para limpar o registro obsoleto e zerar a contagem da bandeja.

@@ -20,9 +20,9 @@ Eine Zeile `FAIL obitd` in `obit doctor` bedeutet, dass das Hintergrundprogramm 
 
 ## Eine heruntergeladene Datei besteht die Prüfsumme nicht
 
-Nutzt du das Installationsskript, macht es diese Prüfung selbst und bricht ab, ohne etwas zu installieren, wenn der Hash nicht stimmt. Von Hand musst du nur prüfen, wenn du ein Archiv, ein DMG oder ein `.deb` selbst heruntergeladen hast. Eine Abweichung bedeutet meist, dass der Download unvollständig ist, die Datei unterwegs verändert wurde oder `checksums.txt` aus einem anderen Release stammt, denn die Hashes gehören zu je einem Release.
+Nutzt du das Installationsskript, macht es diese Prüfung selbst und bricht ab, ohne etwas zu installieren, wenn der Hash nicht stimmt. Von Hand musst du nur prüfen, wenn du ein `.exe`-Installationsprogramm, ein Archiv, ein DMG oder ein `.deb` selbst heruntergeladen hast. Eine Abweichung bedeutet meist, dass der Download unvollständig ist, die Datei unterwegs verändert wurde oder `checksums.txt` aus einem anderen Release stammt, denn die Hashes gehören zu je einem Release.
 
-Lade das Paket und `checksums.txt` noch einmal von derselben Release-Seite herunter (aus Festlandchina vom Mirror) und prüfe erneut; passt es dann immer noch nicht, führe es nicht aus. Ersetze `VERSION` und den Dateinamen durch die deiner Datei. Unter Linux:
+Lade das Paket und `checksums.txt` noch einmal von derselben Release-Seite herunter (aus Festlandchina vom Mirror) und prüfe erneut; passt es dann immer noch nicht, führe es nicht aus. Ersetze `VERSION` und den Dateinamen durch die deiner Datei (`FileTomb-Setup-VERSION-windows-amd64.exe` für den Windows-Installer, `FileTomb-VERSION-darwin-universal.dmg` für macOS). Unter Linux:
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Stimmen die Hashes überein, geben Linux und macOS den Dateinamen gefolgt von `O
 
 ## Windows meldet „Der Computer wurde durch Windows geschützt“
 
-Windows SmartScreen kann ein Archiv stoppen, das du im Browser von Hand heruntergeladen hast, weil die Programme von FileTomb noch nicht code-signiert sind. Mit Scoop, winget oder dem Installationsskript passiert das selten. Prüfe zuerst wie oben den SHA-256; stimmt er, wähle „Weitere Informationen“ und dann „Trotzdem ausführen“. Kannst du ihn nicht prüfen, oder meldet Windows Schadsoftware statt nur eines unbekannten Herausgebers, führe die Datei nicht aus.
+Windows SmartScreen kann einen `.exe`-Installer oder ein `.zip`-Archiv stoppen, das du im Browser von Hand heruntergeladen hast. Mit Scoop, winget oder dem Installationsskript passiert das selten. Prüfe zuerst wie oben den SHA-256; stimmt er, wähle „Weitere Informationen“ und dann „Trotzdem ausführen“. Kannst du ihn nicht prüfen, oder meldet Windows Schadsoftware statt nur eines unbekannten Herausgebers, führe die Datei nicht aus.
 
 ## Das Windows-Fenster öffnet sich nicht
 
@@ -60,7 +60,7 @@ Die App im DMG hat keine Developer-ID-Signatur und ist nicht notarisiert, deshal
 
 Nach der Anmeldung ist kein FileTomb-Symbol in der Menüleiste oder im Infobereich. Der Start bei der Anmeldung beruht auf einem Autostart-Eintrag: unter macOS dem Benutzer-LaunchAgent `site.woodfish.obituary.tray.supervised`, unter Ubuntu `obituary-tray.service`. Ist der Schalter in den Settings des Fensters aus, wurde die App verschoben oder wurde der Schalter eingeschaltet, während die App direkt aus dem DMG lief, ist der im Eintrag gespeicherte Pfad veraltet, und bei der Anmeldung wird nichts gefunden.
 
-Öffne das Fenster und schalte in den Settings „Start the tray at sign-in“ aus und wieder ein, damit FileTomb den Eintrag neu schreibt. Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen.
+Öffne das Fenster und schalte unter „Settings → Integration“ die Option „Start the tray at sign-in“ aus und wieder ein, damit FileTomb den Eintrag neu schreibt. Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen. Unter Windows 11 behebt ein Update auf 2.6.0 oder neuer Start-Wettläufe bei der Anmeldung, die ein leeres Infobereichssymbol hinterlassen konnten.
 
 ## Ubuntu: Das Fenster öffnet sich nicht, oder es gibt kein Symbol im Infobereich
 
@@ -130,3 +130,7 @@ Docker-Ereignisse werden vor und nach dem Löschen geprüft. Lässt sich die Lö
 ## Eine abgelaufene Datei bleibt liegen
 
 Schließen Sie Programme, die die Datei geöffnet haben. Fehlen nur Prozessinformationen, können Sie die Datei im Modus `propose` einzeln bestätigen. Im automatischen Modus müssen alle Prozesse des Dateieigentümers prüfbar sein. Unlesbare Prozesse anderer Benutzer einschließlich root werden nur bei eigenen Dateien ohne Schreibrecht für Gruppe oder andere ignoriert. Mit `propose` prüfen Sie jede Datei einzeln. Die Freigabe akzeptiert Lücken in der Prozessliste. Eine nachweislich geöffnete Datei bleibt mit Begründung liegen. `obit doctor --verbose` · `obit watch --list`
+
+## Der Zähler im Infobereich bleibt nach dem Löschen eines Ordners mit `.obitrules` ungleich null
+
+Wurde eine zuvor vertrauenswürdige `.obitrules`-Datei samt Ordner gelöscht, zeigt FileTomb den Eintrag als **File removed** (`missing-trusted`). Klicke im Fenster auf **Remove record** oder führe `obit untrust <dir>` aus, um den veralteten Eintrag zu entfernen und den Zähler im Infobereich zurückzusetzen.

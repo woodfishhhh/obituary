@@ -53,12 +53,15 @@ $dir = obit mktemp 1d            # a temporary folder that buries itself
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
+obit watch C:\Users\you\Downloads 2w --ignore-dir "archive/**" --apply-existing
 obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
 obit podman add web-1 3d
 obit podman list
+obit nerdctl add web-1 3d
+obit nerdctl list
 ```
 
 `obit mark --docker-volume cache 3d`（`add` も可）で `cache` を3日後に埋葬できます。すぐに埋葬するには `obit bury --docker-volume -- cache` を実行します。Podman は独立した非 Pod コンテナーのみ対象で、Pod・イメージ・ボリュームは保持します。[Docker・Podman コンテナーとボリューム](./docker)
@@ -104,6 +107,13 @@ obit uninstall           # remove everything FileTomb set up (try --dry-run firs
 | `OBIT_HOOK_AUDIT=1` | 各フックが受け取った内容と実行した処理を記録する |
 | `OBIT_TRUST_PROJECT_RULES=1` | CI でプロジェクトの `.obitrules` を信頼する |
 | `OBIT_HOME`、`OBIT_CONFIG_DIR`、`OBIT_USER_HOME` | データ、設定、ユーザーのホームディレクトリの場所をそれぞれ変更する |
+
+## 削除ラッパーの互換オプション
+
+- `git-clean` は Git clean の `-d`、`-f`、`-n`、`-q`、`-x`、`-X`、`-e pattern`、`--exclude pattern`、`--` に加え、`--dry-run`、`--force`、`--quiet` を受け付けます。
+- `rm` はよく使われる `-r`、`-R`、`-f`、`-d`、`-v`、`--recursive`、`--force`、`--dir`、`--verbose`、`--preserve-root`、`--` とそれに続くパスを受け付けます。
+- `rmdir` は `-v` または `--verbose` とパスのみを受け付け、`rmdir -p` などのオプションは拒否します。
+- Windows の `remove-item` は `-Recurse`、`-Force`、`-Path` または `-LiteralPath` と 1 つのリテラルパスのみを受け付けます。Bash でワイルドカードを使う場合は `obit rm` を使ってください。
 
 <!-- generated-command-reference:start -->
 ## パラメーターリファレンス

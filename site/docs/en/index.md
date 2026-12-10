@@ -10,12 +10,12 @@ Windows 10 / 11, macOS and Linux (x64 and ARM64):
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Install with | Scoop, the `install.ps1` script (winget in review) | Homebrew, the `install.sh` script | the `install.sh` script |
+| Install with | Graphical installer `FileTomb-Setup-<version>-windows-amd64.exe` (no admin needed), Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), the `install.ps1` script | Universal DMG `FileTomb-<version>-darwin-universal.dmg`, Homebrew (`woodfishhhh/tap/obituary`), the `install.sh` script | the `install.sh` script |
 | Expiry checks | resident tray process, Task Scheduler as a fallback | user launchd agent | `systemd --user` timer; a user crontab without systemd |
-| CLI, graveyard and resurrection, automatic registration (optional), delete guard, agent integration (hooks, Skill, MCP), Docker & Podman containers, folder policies | yes | yes | yes |
+| CLI, graveyard and resurrection, automatic registration (optional), delete guard, agent integration (hooks, Skill, MCP), Docker / Podman / nerdctl containers, folder policies | yes | yes | yes |
 | Tray, small window, Start menu and desktop shortcuts | yes | macOS universal DMG: [window and menu bar tray](./desktop) | Ubuntu 24.04 amd64: [window and tray](./desktop) |
-| Context menu and burial dates in the file manager | Explorer | Finder: Quick Actions, Date tags | Nautilus: Scripts · Dolphin: menu, Date tags |
-| Recycle Bin mode | yes | graveyard only | yes |
+| Context menu and burial dates in the file manager | Explorer (Win11 top-level menu in Developer Mode without UAC; classic fallback) | Finder: Quick Actions, Date tags | Nautilus: Scripts · Dolphin: menu, Date tags |
+| Recycle Bin mode | yes | yes (macOS Trash) | yes |
 
 **Easiest: let your agent do it.** Send this sentence to the agent you use (Claude Code, Codex, Cursor…). It installs FileTomb, connects it to itself and stops wherever a decision is yours:
 
@@ -51,6 +51,8 @@ In Docker, if the container’s overlayfs cannot provide persistent file identit
 
 ### Windows
 
+For desktop users, download the graphical installer `FileTomb-Setup-<version>-windows-amd64.exe` from [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) or [filetomb.woodfish.site](https://filetomb.woodfish.site) (with mainland China mirror acceleration) and double-click to install without administrator rights and run the 30-second onboarding wizard (installs to `%LOCALAPPDATA%\Programs\obituary`, compatible with `install.ps1` and 1.x). Or use a package manager or the install script:
+
 ::: code-group
 
 ```powershell [Scoop]
@@ -59,7 +61,6 @@ scoop install obituary
 ```
 
 ```powershell [winget]
-# In review, available once approved
 winget install woodfishhhh.FileTomb
 ```
 
@@ -72,10 +73,11 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 :::
 
-- All three download the same archive from the GitHub release and check its SHA-256 before unpacking; a mismatch stops the install.
+- All of these ship the same Windows programs from GitHub Releases (`checksums.txt` covers both the `.exe` installer and the `.zip` archives) and check SHA-256 before installing; a mismatch stops the install.
 - Code signing: Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See the [code signing policy](code-signing) and the [privacy policy](privacy).
-- FileTomb is not code-signed yet. If you download the archive with a browser, Windows may show "Windows protected your PC"; choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this.
+- If you download the `.exe` installer or `.zip` archive with a browser, Windows may show "Windows protected your PC"; verify the SHA-256 first, then choose "More info → Run anyway". Scoop, WinGet and the install script usually do not trigger this.
 - The small window `obit-gui.exe` needs the WebView2 runtime (built into Windows 11 and present on most Windows 10 machines) and is x64 only; the ARM64 build has the command line and the tray.
+
 Then check the installation:
 
 ```powershell

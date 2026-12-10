@@ -6,11 +6,11 @@ Si vous supprimez un fichier dont vous aurez finalement besoin, vous ne pourrez 
 
 ## FileTomb fonctionne-t-il sous macOS et Linux ?
 
-Oui. Les deux systèmes disposent d’un outil en ligne de commande et d’un programme d’arrière-plan pour x64 et ARM64, avec cimetière, résurrection et enterrement automatique. Pour vérifier les échéances, macOS utilise launchd et Linux un minuteur systemd de l’utilisateur. Les hooks de l’agent peuvent aussi lancer une vérification si nécessaire. Voir le [démarrage rapide](./index). Sous Windows et Linux, `graveyard.mode = "recycle"` utilise la Corbeille du système. Restaurez les fichiers depuis celle-ci, et non avec `obit resurrect`. Sous macOS, seul le cimetière est disponible.
+Oui. Les deux systèmes disposent d’un outil en ligne de commande et d’un programme d’arrière-plan pour x64 et ARM64, avec cimetière, résurrection et enterrement automatique. Pour vérifier les échéances, macOS utilise launchd et Linux un minuteur systemd de l’utilisateur. Les hooks de l’agent peuvent aussi lancer une vérification si nécessaire. Voir le [démarrage rapide](./index). Sous Windows, macOS (Corbeille du système) et Linux, `graveyard.mode = "recycle"` envoie les fichiers ordinaires vers la Corbeille du système (restaurez-les depuis celle-ci, et non avec `obit resurrect`).
 
 ## Windows indique « Windows a protégé votre ordinateur » ?
 
-FileTomb n’est pas encore signé. Si cet avertissement apparaît après le téléchargement de l’archive depuis un navigateur, choisissez « Informations complémentaires → Exécuter quand même ». Scoop, winget et le script d’installation ne le déclenchent généralement pas ; tous trois vérifient d’abord l’empreinte SHA-256 de l’archive.
+Si cet avertissement apparaît après le téléchargement manuel de l’installeur `.exe` ou de l’archive `.zip` depuis un navigateur, vérifiez d’abord le SHA-256 avec `checksums.txt`, puis choisissez « Informations complémentaires → Exécuter quand même ». Scoop, WinGet et le script d’installation ne le déclenchent généralement pas ; tous vérifient le SHA-256 avant l’installation.
 
 ## La petite fenêtre est-elle disponible sur ARM64 ?
 

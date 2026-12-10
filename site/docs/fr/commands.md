@@ -53,12 +53,15 @@ $dir = obit mktemp 1d            # a temporary folder that buries itself
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w
+obit watch C:\Users\you\Downloads 2w --ignore-dir "archive/**" --apply-existing
 obit watch --list
 obit watch --remove C:\Users\you\Downloads
 obit docker add web-1 3d
 obit docker list
 obit podman add web-1 3d
 obit podman list
+obit nerdctl add web-1 3d
+obit nerdctl list
 ```
 
 Avec `obit mark --docker-volume cache 3d` (ou `add`), le volume `cache` sera enterré dans trois jours. Pour l’enterrer maintenant, utilisez `obit bury --docker-volume -- cache`. La prise en charge de Podman se limite aux conteneurs autonomes hors Pod et laisse intacts les Pods, images et volumes. [Conteneurs Docker et Podman, et volumes](./docker)

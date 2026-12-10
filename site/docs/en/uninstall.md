@@ -43,15 +43,16 @@ How you remove the programs depends on how you installed them.
 
 | Installed with | Remove with |
 | --- | --- |
+| The Windows installer (`.exe`) | `obit uninstall`, then uninstall FileTomb from Windows Settings → Apps |
 | The Windows install script | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, then `scoop uninstall obituary` |
 | winget | `obit uninstall`, then `winget uninstall woodfishhhh.FileTomb` |
-| The macOS window (DMG) | `obit uninstall` and turn off "Start the tray at sign-in", then drag Obituary.app from Applications to the Trash |
+| The macOS window (DMG) | `obit uninstall` and turn off "Start the tray at sign-in", then drag FileTomb.app from Applications to the Trash |
 | Homebrew | `obit uninstall`, then `brew uninstall --cask obituary` |
 | `install.sh` on macOS or Linux | `obit uninstall`, then delete `obit` and `obitd` from `~/.local/bin` |
 | The Ubuntu desktop package (`.deb`) | turn off "Start the tray at sign-in" and quit the tray, then `sudo apt remove obituary-desktop` |
 
-The macOS app and the Ubuntu `.deb` each bring their own `obit`, but neither puts it on your PATH. If you have not installed the command line separately, run it by its full path before you uninstall: `/Applications/Obituary.app/Contents/MacOS/obit` in the app, `/usr/libexec/obituary/obit` for the `.deb`. `apt remove` deletes the programs in that folder and leaves your graveyard, your settings and any command line you installed another way.
+The macOS app and the Ubuntu `.deb` each bring their own `obit`, but neither puts it on your PATH. If you have not installed the command line separately, run it by its full path before you uninstall: `/Applications/FileTomb.app/Contents/MacOS/obit` in the app, `/usr/libexec/obituary/obit` for the `.deb`. `apt remove` deletes the programs in that folder and leaves your graveyard, your settings and any command line you installed another way.
 
 ## Where the data lives
 

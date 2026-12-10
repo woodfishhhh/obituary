@@ -8,16 +8,16 @@ The window, the tray and desktop notifications exist on Windows, macOS and Ubunt
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
-| Window | `obit-gui.exe`, x64 only | `Obituary.app`, universal for Intel and Apple silicon | a `.deb` package, amd64 only |
+| Window | `obit-gui.exe`, x64 only | `FileTomb.app` (migrates smoothly from legacy `Obituary.app`), universal for Intel and Apple silicon | a `.deb` package, amd64 only |
 | Tray | notification area | menu bar | tray, needs a desktop that provides StatusNotifierItem |
 | Tray at login | on by default after `obit init` | switch in Settings | switch in Settings |
 | Expiry check | resident tray process | LaunchAgent | systemd |
 | Desktop notifications | yes | yes | yes |
 | Context menu | in Explorer | Finder: Quick Actions | Nautilus: Scripts · Dolphin |
 | Date tags | yes | Finder | Dolphin |
-| Recycle Bin mode | yes | no, graveyard only | yes |
-| Installed with | the install script, Scoop, winget or the archive | the DMG | the `.deb` |
-| First opening | an archive downloaded by hand may meet a SmartScreen warning | needs manual approval, see [below](#first-opening-an-unsigned-app) | opens directly |
+| Recycle Bin mode | yes | yes (macOS Trash) | yes |
+| Installed with | the `.exe` installer, install script, Scoop, WinGet or the archive | the universal DMG (`FileTomb-<version>-darwin-universal.dmg`) | the `.deb` |
+| First opening | a browser-downloaded `.exe` installer or archive may meet a SmartScreen warning | needs manual approval, see [below](#first-opening-an-unsigned-app) | opens directly |
 | Requirements | the WebView2 runtime | 1.6.0 needs macOS 26, fixed in 1.6.1 | GTK 3 and WebKitGTK 4.1, installed by apt |
 
 Windows starts the tray with a scheduled task at sign-in, macOS uses a user LaunchAgent, and Linux uses a user systemd service in a graphical session. After a crash the system waits 60 seconds before restarting; after the third crash in 15 minutes, it stops trying.
@@ -28,13 +28,13 @@ On Windows, an old scheduled task is migrated only if it matches the one FileTom
 
 ## macOS app and menu bar icon
 
-Download the universal DMG (`obituary_<version>_darwin_universal.dmg`) and `checksums.txt` from the release page, check the SHA-256, open the DMG, drag Obituary.app into Applications, eject the DMG, and open the app from Applications. Drag it out first because the login startup entry records where the app is, and an app run straight from the DMG is no longer there once the DMG is ejected.
+Download the universal DMG (`FileTomb-<version>-darwin-universal.dmg`) and `checksums.txt` from the release page, check the SHA-256, open the DMG, drag `FileTomb.app` into Applications (upgrades migrate cleanly from legacy `Obituary.app` and legacy LaunchAgent labels), eject the DMG, and open the app from Applications. Drag it out first because the login startup entry records where the app is, and an app run straight from the DMG is no longer there once the DMG is ejected.
 
-The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. Turning on "Start the tray at sign-in" in Settings installs FileTomb's own user LaunchAgent so that the menu bar icon appears when you sign in; turning it off removes only that entry.
+The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. Turning on "Start the tray at sign-in" in Settings installs FileTomb's own user LaunchAgent so that the menu bar icon appears when you sign in; turning it off removes only that entry. When `FileTomb.app` is installed in a user-writable folder (such as `~/Applications/FileTomb.app`), you can also update it atomically in place from Settings → About (verifies the DMG SHA-256 and rolls back automatically on failure).
 
 Install the independent expiry job with `obit daemon enable`. Closing the window or the menu bar icon does not disable it.
 
-Removing `Obituary.app` leaves your data in `~/Library/Application Support/obituary/` by default: `store.json` is the ledger, `config.toml` holds your settings, and `graveyard/` holds files buried on that volume.
+Removing `FileTomb.app` leaves your data in `~/Library/Application Support/obituary/` by default: `store.json` is the ledger, `config.toml` holds your settings, and `graveyard/` holds files buried on that volume.
 
 ### First opening an unsigned app
 
@@ -59,40 +59,44 @@ The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by
 
 ## The Windows tray
 
-`obit init` starts a tray icon at login. Double-click the tray icon to open or focus the small window directly, and right-click it to open the tray menu. Its menu has:
+`obit init` starts a tray icon at login. The tray loads its icon in memory without writing temporary files to `%TEMP%` and uses single-writer synchronization (with startup retries and Explorer restart recovery) so Windows 11 sign-in boot races never leave a blank placeholder icon. Double-click the tray icon to open or focus the small window directly, and right-click it to open the tray menu. Its menu has:
 
 - recent burials (click one to resurrect it);
 - items due within 24 hours;
+- Space Checkup (jumps straight to Space Radar in the window, `--page radar`);
 - pause / resume automatic cleanup;
 - Open FileTomb (the small window; a notification explains when `obit-gui.exe` is not next to `obitd.exe`);
 - Quit (the scheduled task keeps working).
 
 ## The Windows window
 
-`obit-gui.exe` has five pages: Expiring, Graveyard, For you, Settings and Logs. "FileTomb" in Start, the desktop shortcut, double-clicking the tray icon and "Open FileTomb" in the tray menu all open it.
+`obit-gui.exe` has five top-level pages: Expiring, Graveyard, For you, Settings and Logs. "FileTomb" in Start, the desktop shortcut, double-clicking the tray icon and "Open FileTomb" in the tray menu all open it. On a fresh install, a 30-second onboarding wizard pre-checks the right-click menu, login tray autostart and a 30-day Downloads policy (plus optional 14-day Desktop policy); existing users are skipped automatically.
 
-- The home page's top bar says "Auto registration: off" or "on"; click it to open Settings. Both the top of For you and Settings switch it: Off (the default: only what agents and you register goes in), Tiered, Fully automatic and Ask about everything; see [What goes in](./auto-register). What went in without asking is listed further down under Handled automatically, each with one-click Undo (the countdown stops, it stays where it is) and Keep longer.
-- Items that were due but could not be buried (another program holding a file open, say) are listed under "Burials that failed" on For you, with the reason and when it is tried next. FileTomb tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you: Retry buries it again now, Stop tracking leaves it where it is.
-- In Settings you can set a graveyard capacity limit (presets or a custom size); lowering the limit previews which graves will be purged and asks for confirmation first. When a limit is active, Graveyard shows a usage bar, and any single item larger than the limit stays in place under For you so you can permanently delete, extend, stop tracking, or raise the limit.
-- When two or more approvable proposals are waiting under For you → Proposals (including expired folder burial proposals, excluding oversized quota items and unavailable containers), an "Approve all" button appears on the right of the section header: a confirmation dialog lists the reviewed snapshot and highlights how many expired folders will move to the graveyard immediately (recoverable within the retention period), approves only that snapshot item by item through all safety checks, and reports any partial failures clearly while keeping succeeded items committed.
-- While Docker or Podman is not running, Approve on that engine's container proposal is unavailable and the card says why; approve it once the engine is up.
-- Trusting a `.obitrules` file trusts exactly the version shown in the window.
-- The window, tray and context menu follow `[ui] language` in `config.toml` (`auto`, `zh-CN` or `en`; `auto` follows Windows). You can switch it in Settings.
+- **Five-tab Settings with deep-link routing**: Settings is organized into five category tabs (General, Cleanup & policies, Integration, Advanced & AI, and About), supporting keyboard navigation, in-session tab memory, update and legacy-menu indicator dots, and deep links from Notices and Decisions that jump to and highlight the target section.
+- **Space Radar checkup**: open the strictly read-only, bounded **Space Radar** (3s timeout / 5,000-entry cap) from the home view, empty states, onboarding finish card, Graveyard bar, or tray menu (`--page radar`). It scans Downloads, Desktop, Screenshots, detected app receive folders (WeChat 3.x/4.x monthly folders, QQ `FileRecv`, screen `Captures`, Telegram Desktop, and Feishu/Lark, strictly excluding chat databases and caches), likely extracted original archives beside unpacked folders, and opt-in 7-day stale `%TEMP%` items while honoring approved folder filters, letting you set a 7-day lifespan or bury items to the 7-day recoverable graveyard in one click.
+- **Resident self-heal diagnostics**: stays invisible when healthy, and surfaces a compact first-screen banner with a single recovery dialog if the daemon stops, autostart or tray is disabled, watched folders go missing, or the graveyard hits storage, permission, or ledger warnings, offering safe one-click fixes without deleting personal files or graves.
+- **Automatic registration**: the home page's top bar says "Auto registration: off" or "on"; click it to open Settings → Advanced & AI. Both the top of For you and Settings switch it: Off (the default: only what agents and you register goes in), Tiered, Fully automatic and Ask about everything; see [What goes in](./auto-register). What went in without asking is listed further down under Handled automatically, each with one-click Undo (the countdown stops, it stays where it is) and Keep longer.
+- **Non-blocking background folder scans**: adding a folder policy on a large directory tree commits immediately under Settings → Cleanup & policies and scans in the background with live progress without freezing the window (cancelling immediately if the policy is removed).
+- **Burials that failed**: items that were due but could not be buried (another program holding a file open, say) are listed under "Burials that failed" on For you, with the reason and when it is tried next. FileTomb tries again after a while, waiting longer each time, and after repeated failures it stops and waits for you: Retry buries it again now, Stop tracking leaves it where it is.
+- **Graveyard stats bar, capacity limit and Monthly Review**: the Graveyard stats bar separates KPI metrics from action buttons to adapt cleanly to narrow and sidebar windows, and includes the pure-local, zero-network redacted **Monthly Review** and **Space Freed** summary card (exportable as SVG/PNG or plain-text summary with zero file names or paths). Under Settings → Cleanup & policies you can set a graveyard capacity limit (presets or a custom size); lowering the limit previews which graves will be purged and asks for confirmation first. When a limit is active, Graveyard shows a usage bar, and any single item larger than the limit stays in place under For you so you can permanently delete, extend, stop tracking, or raise the limit.
+- **Approve all proposals**: when two or more approvable proposals are waiting under For you → Proposals (including expired folder burial proposals, excluding oversized quota items and unavailable containers), an "Approve all" button appears on the right of the section header: a confirmation dialog lists the reviewed snapshot and highlights how many expired folders will move to the graveyard immediately (recoverable within the retention period), approves only that snapshot item by item through all safety checks, and reports any partial failures clearly while keeping succeeded items committed.
+- **Containers and `.obitrules` trust management**: while Docker or Podman is not running, Approve on that engine's container proposal is unavailable and the card says why; approve it once the engine is up. Trusting a `.obitrules` file trusts exactly the version shown in the window; if a previously trusted `.obitrules` file has since been removed from disk ("File removed"), click **Remove record** on the card to clean up the stale record safely and clear the Decisions/tray attention badge at once.
+- **Resurrection and four interface languages**: after resurrecting an item, the toast offers "Open folder" to reveal it in Explorer. The interface supports English (`en`), Simplified Chinese (`zh-CN`), Traditional Chinese (`zh-TW`) and Japanese (`ja`); the window, tray and context menu follow `[ui] language` in `config.toml` (`auto` follows the system language), or can be switched under Settings → General.
 - It needs the WebView2 runtime (built into Windows 11 and present on most Windows 10 machines) and is x64 only.
 
 ### Updates
 
-Install a newer stable release from Settings > About and updates. FileTomb closes the window and the running tray, updates through the original Scoop, WinGet or script channel, then attempts to restore the tray and reopen the window. Failures and log paths are shown on the same page.
+Install a newer stable release from Settings → About. FileTomb closes the window and the running tray, updates through the original graphical `.exe` installer, Scoop, WinGet or script channel, then attempts to restore the tray and reopen the window. Failures and log paths are shown on the same page.
 
-A copy you unpacked yourself updates in place too, and its button reads "Download and restart to update". FileTomb downloads the release from GitHub (from the mainland China mirror when GitHub does not answer within ten seconds), checks its SHA-256, and only then closes the window and replaces FileTomb's own programs in that folder (`obit`, `obitd` and `obit-gui`). Every other file in the folder stays as it is, and PATH and the Start menu are not touched. The previous programs wait for a day in a hidden `.obituary-update-…` folder in the same place, then go to the graveyard, where they can still be resurrected; if any step fails, including a new `obit` that does not start, the previous version is put back. This needs a stable release (not a development build), every program of the release in the folder as a plain file, and a folder the current user can write to without administrator rights. When one of these does not hold, the page says which, and you can still download a replacement from the release page. From a terminal, `obit update --apply` does the same. "What changed" shows the notes in the window's language, in English when there is no translation.
+A copy you unpacked yourself updates in place too, and its button reads "Download and restart to update". FileTomb downloads the release from GitHub (from the mainland China mirror when GitHub does not answer within ten seconds), checks its SHA-256, and only then closes the window and replaces FileTomb's own programs in that folder (`obit`, `obitd`, `obit-gui`, and `filetomb-shell.dll`). Every other file in the folder stays as it is, and PATH and the Start menu are not touched. The previous programs wait for a day in a hidden `.obituary-update-…` folder in the same place, then go to the graveyard, where they can still be resurrected; if any step fails, including a new `obit` that does not start, the previous version is put back. This needs a stable release (not a development build), every program of the release in the folder as a plain file, and a folder the current user can write to without administrator rights. When one of these does not hold, the page says which, and you can still download a replacement from the release page. From a terminal, `obit update --apply` does the same. "What changed" shows the notes in the window's language, in English when there is no translation.
 
 ### Eight looks
 
-Switch in Settings → Appearance. It changes only how the window looks on this computer, at once.
+Switch under Settings → General → Appearance. It changes only how the window looks on this computer, at once. The default **Calendar** look supports a same-layout **Light / Dark / System** color mode toggle next to the topbar refresh button (with a smooth circular reveal respecting `prefers-reduced-motion`) and a 3-state selector in Appearance settings; the other seven looks keep their fixed palettes.
 
 | Look | What it is |
 |---|---|
-| Calendar | A column per day; each file sits on the day it is buried or cremated. Drag it to a later day to extend it, or click a day header to select all items for that day and extend, bury, resurrect, or permanently purge them in a batch from the bottom capsule bar (with separate confirmations for burial and permanent purge). |
+| Calendar | A column per day; each file sits on the day it is buried or cremated. Drag it to a later day to extend it, or click a day header to select all items for that day and extend, bury, resurrect, or permanently purge them in a batch from the bottom capsule bar (with separate confirmations for burial and permanent purge). Drag column edge handles to resize column widths independently (110–480 px, saved per view), double-click to reset a column, `Shift+drag` to resize all columns together, or `Shift+double-click` to reset all; widened columns reveal full filenames while narrow columns preserve prefixes, extensions, and ZWJ emoji without clipping leading CJK characters. |
 | One line | One line of input, all from the keyboard: find a file, press Enter to resurrect or extend. |
 | Tunnel | A 3D tunnel of time: the closer, the sooner it expires. Scroll to move through time. |
 | Vigil | Dark, with a lamp for each file; the dimmer the lamp, the sooner it expires. |
@@ -106,6 +110,7 @@ Switch in Settings → Appearance. It changes only how the window looks on this 
 `obit init` installs the Explorer context menu by default (for the current user only). Right-click a file or folder, choose "Add to FileTomb", then:
 
 - **1 day / 7 days / 30 days**: buried when the time is up; use it as usual until then;
+- **Spare (Keep forever)**: cancels the active countdown and protects the file from folder-policy cleanup;
 - **Bury now (recoverable)**: into the graveyard right away, restorable during the retention period (7 days by default).
 
 Select many files and add them at once. A notification says how many went in, when they will be buried, and how many failed. On Windows 11 with Developer Mode enabled, `obit init` registers the top-level "FileTomb" entry directly in the modern context menu without administrator privileges (covering both selected files/folders and folder backgrounds, while automatically clearing duplicate classic entries). When Developer Mode is off, it falls back cleanly to the classic menu ("Show more options", or Shift+right-click), and Settings includes a one-click shortcut to Windows Developer settings so you can enable it and refresh. `obit init --dry-run` lists every entry and its command, and `obit doctor` checks that it is installed correctly.
@@ -116,7 +121,7 @@ Use Quick Actions in Finder or Scripts → FileTomb in Nautilus. Dolphin passes 
 
 ## Icons and menus
 
-`obit init` sets all of these up by default, and each has a switch under Settings > Icons and menus:
+`obit init` sets all of these up by default, and each has a switch under Settings → Integration → Icons and menus:
 
 | Switch | What it covers |
 |---|---|

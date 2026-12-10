@@ -10,12 +10,12 @@ Windows 10 / 11、macOS、Linux（x64 と ARM64）：
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| インストール方法 | Scoop、`install.ps1` スクリプト（winget は審査中） | Homebrew、`install.sh` スクリプト | `install.sh` スクリプト |
+| インストール方法 | グラフィカルインストーラー `FileTomb-Setup-<バージョン>-windows-amd64.exe`（管理者権限不要）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、`install.ps1` スクリプト | ユニバーサル DMG `FileTomb-<バージョン>-darwin-universal.dmg`、Homebrew（`woodfishhhh/tap/obituary`）、`install.sh` スクリプト | `install.sh` スクリプト |
 | 期限の確認 | 常駐トレイプロセス、タスク スケジューラが代替 | ユーザーの launchd エージェント | `systemd --user` タイマー、systemd がない場合はユーザーの crontab |
-| CLI、墓地と復活、自動登録（任意）、削除ガード、エージェント連携（hook、Skill、MCP）、Docker・Podman コンテナ、フォルダーポリシー | あり | あり | あり |
+| CLI、墓地と復活、自動登録（任意）、削除ガード、エージェント連携（hook、Skill、MCP）、Docker・Podman・nerdctl コンテナ、フォルダーポリシー | あり | あり | あり |
 | トレイ、小さなウィンドウ、スタートメニューとデスクトップショートカット | あり | macOS ユニバーサル DMG：[小窓とメニューバー](./desktop) | Ubuntu 24.04 amd64：[ウィンドウとトレイ](./desktop) |
-| ファイルマネージャーのコンテキストメニューと埋葬日 | エクスプローラー | Finder: クイックアクション、日付タグ | Nautilus: スクリプト · Dolphin: メニュー、日付タグ |
-| ごみ箱モード | あり | 墓地のみ | あり |
+| ファイルマネージャーのコンテキストメニューと埋葬日 | エクスプローラー（Win11 開発者モード時は UAC 不要で最上位メニュー表示、無効時は従来メニュー） | Finder: クイックアクション、日付タグ | Nautilus: スクリプト · Dolphin: メニュー、日付タグ |
+| ごみ箱モード | あり | あり（macOS ごみ箱） | あり |
 
 **簡単な方法：エージェントに任せる。** 使用中のエージェント（Claude Code、Codex、Cursor など）にこの文を送ってください。FileTomb をインストールして自分自身に接続し、あなたの判断が必要なところで停止します。
 
@@ -51,6 +51,8 @@ Docker コンテナの overlayfs が永続的なファイル識別子を提供�
 
 ### Windows
 
+デスクトップユーザーは [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) または公式サイト [filetomb.woodfish.site](https://filetomb.woodfish.site) からグラフィカルインストーラー `FileTomb-Setup-<バージョン>-windows-amd64.exe` をダウンロードしてダブルクリックすると、管理者権限不要でインストールでき、初回の 30 秒セットアップウィザードも開きます（既定のインストール先は `%LOCALAPPDATA%\Programs\obituary` で、`install.ps1` や 1.x と互換性があります）。パッケージマネージャーまたはインストールスクリプトも利用できます。
+
 ::: code-group
 
 ```powershell [Scoop]
@@ -59,7 +61,6 @@ scoop install obituary
 ```
 
 ```powershell [winget]
-# In review, available once approved
 winget install woodfishhhh.FileTomb
 ```
 
@@ -72,10 +73,11 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 :::
 
-- 3 つとも GitHub リリースから同じアーカイブをダウンロードし、展開前に SHA-256 を検証します。一致しなければインストールを停止します。
+- いずれの方法でも GitHub リリースから同じ Windows プログラムが取得され（`checksums.txt` は `.exe` インストーラーと `.zip` アーカイブの両方に対応）、インストール前に SHA-256 を検証します。一致しなければインストールを停止します。
 - コード署名：無料のコード署名は [SignPath.io](https://about.signpath.io/) が提供し、証明書は [SignPath Foundation](https://signpath.org/) が提供します。[コード署名ポリシー](code-signing)と[プライバシーポリシー](privacy)を参照してください。
-- FileTomb はまだコード署名されていません。ブラウザーでアーカイブをダウンロードすると、Windows が「Windows によって PC が保護されました」と表示することがあります。「詳細情報 → 実行」を選択してください。Scoop、winget、インストールスクリプトでは通常表示されません。
+- ブラウザーで `.exe` インストーラーまたは `.zip` アーカイブを手動ダウンロードすると、Windows が「Windows によって PC が保護されました」と表示することがあります。SHA-256 を検証したうえで「詳細情報 → 実行」を選択してください。Scoop、WinGet、インストールスクリプトでは通常表示されません。
 - 小さなウィンドウ `obit-gui.exe` には WebView2 ランタイムが必要です（Windows 11 には組み込まれており、ほとんどの Windows 10 にもあります）。x64 専用で、ARM64 ビルドにはコマンドラインとトレイがあります。
+
 続いてインストールを確認します。
 
 ```powershell

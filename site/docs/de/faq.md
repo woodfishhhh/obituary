@@ -6,11 +6,11 @@ Löschst du eine Datei endgültig und brauchst sie doch noch, kannst du sie nich
 
 ## Läuft FileTomb unter macOS und Linux?
 
-Ja. Beide Systeme haben Kommandozeilen- und Hintergrundprogramme für x64 und ARM64, mit Friedhof, Wiederbelebung und automatischem Begraben. Fällige Einträge prüft unter macOS launchd, unter Linux ein systemd-Benutzertimer. Auch die Agenten-Hooks stoßen bei Bedarf eine Prüfung an. Siehe [Schnellstart](./index). Unter Windows und Linux aktiviert `graveyard.mode = "recycle"` den Systempapierkorb. Stelle die Dateien dort wieder her, nicht mit `obit resurrect`. Unter macOS gibt es nur den Friedhof.
+Ja. Beide Systeme haben Kommandozeilen- und Hintergrundprogramme für x64 und ARM64, mit Friedhof, Wiederbelebung und automatischem Begraben. Fällige Einträge prüft unter macOS launchd, unter Linux ein systemd-Benutzertimer. Auch die Agenten-Hooks stoßen bei Bedarf eine Prüfung an. Siehe [Schnellstart](./index). Unter Windows, macOS (Systempapierkorb) und Linux aktiviert `graveyard.mode = "recycle"` den Systempapierkorb für reguläre Dateien (stelle sie dort wieder her, nicht mit `obit resurrect`).
 
 ## Windows meldet, der Computer sei geschützt worden. Was tun?
 
-FileTomb ist noch nicht codesigniert. Erscheint die Meldung nach dem Download des Archivs im Browser, wähle „Weitere Informationen → Trotzdem ausführen“. Bei Scoop, winget und dem Installationsskript erscheint sie normalerweise nicht. Alle drei prüfen vorher die SHA-256-Prüfsumme des Archivs.
+Erscheint die Meldung beim manuellen Download des `.exe`-Installers oder des `.zip`-Archivs im Browser, prüfe zuerst die SHA-256-Prüfsumme mit `checksums.txt` und wähle dann „Weitere Informationen → Trotzdem ausführen“. Bei Scoop, WinGet und dem Installationsskript erscheint sie normalerweise nicht; alle Wege prüfen vorab den SHA-256-Wert.
 
 ## Gibt es ein kleines Fenster auf ARM64?
 

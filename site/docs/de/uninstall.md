@@ -43,15 +43,16 @@ Wie du die Programme entfernst, hängt davon ab, wie du sie installiert hast.
 
 | Installiert mit | Entfernen mit |
 | --- | --- |
+| dem Windows-Installer (`.exe`) | `obit uninstall`, dann FileTomb unter Windows in Einstellungen → Apps deinstallieren |
 | dem Windows-Installationsskript | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, dann `scoop uninstall obituary` |
 | winget | `obit uninstall`, dann `winget uninstall woodfishhhh.FileTomb` |
-| dem macOS-Fenster (DMG) | `obit uninstall` und „Start the tray at sign-in“ ausschalten, dann Obituary.app aus „Programme“ in den Papierkorb ziehen |
+| dem macOS-Fenster (DMG) | `obit uninstall` und „Start the tray at sign-in“ ausschalten, dann FileTomb.app aus „Programme“ in den Papierkorb ziehen |
 | Homebrew | `obit uninstall`, dann `brew uninstall --cask obituary` |
 | `install.sh` unter macOS oder Linux | `obit uninstall`, dann `obit` und `obitd` aus `~/.local/bin` löschen |
 | dem Ubuntu-Desktop-Paket (`.deb`) | „Start the tray at sign-in“ ausschalten und das Symbol im Infobereich beenden, dann `sudo apt remove obituary-desktop` |
 
-Die macOS-App und das Ubuntu-`.deb` bringen jeweils ein eigenes `obit` mit, legen es aber beide nicht in deinen PATH. Hast du die Befehlszeile nicht separat installiert, starte es vor dem Deinstallieren mit dem vollen Pfad: `/Applications/Obituary.app/Contents/MacOS/obit` in der App, `/usr/libexec/obituary/obit` beim `.deb`. `apt remove` löscht die Programme in diesem Ordner und lässt deinen Friedhof, deine Einstellungen und jede anders installierte Befehlszeile unangetastet.
+Die macOS-App und das Ubuntu-`.deb` bringen jeweils ein eigenes `obit` mit, legen es aber beide nicht in deinen PATH. Hast du die Befehlszeile nicht separat installiert, starte es vor dem Deinstallieren mit dem vollen Pfad: `/Applications/FileTomb.app/Contents/MacOS/obit` in der App, `/usr/libexec/obituary/obit` beim `.deb`. `apt remove` löscht die Programme in diesem Ordner und lässt deinen Friedhof, deine Einstellungen und jede anders installierte Befehlszeile unangetastet.
 
 ## Wo die Daten liegen
 

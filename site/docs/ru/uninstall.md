@@ -43,15 +43,16 @@ obit uninstall --purge-data
 
 | Установлено с помощью | Как удалить |
 | --- | --- |
+| Установщик Windows (`.exe`) | `obit uninstall`, затем удалите FileTomb через «Параметры Windows → Приложения» |
 | Скрипт установки для Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, затем `scoop uninstall obituary` |
 | winget | `obit uninstall`, затем `winget uninstall woodfishhhh.FileTomb` |
-| Окно для macOS (DMG) | `obit uninstall` и выключить «Start the tray at sign-in», затем перетащить Obituary.app из «Программ» в Корзину |
+| Окно для macOS (DMG) | `obit uninstall` и выключить «Start the tray at sign-in», затем перетащить FileTomb.app из «Программ» в Корзину |
 | Homebrew | `obit uninstall`, затем `brew uninstall --cask obituary` |
 | `install.sh` в macOS или Linux | `obit uninstall`, затем удалить `obit` и `obitd` из `~/.local/bin` |
 | Настольный пакет для Ubuntu (`.deb`) | выключить «Start the tray at sign-in» и выйти из значка в области уведомлений, затем `sudo apt remove obituary-desktop` |
 
-Приложение для macOS и `.deb` для Ubuntu содержат собственный `obit`, но ни то ни другое не добавляет его в PATH. Если вы не устанавливали командную строку отдельно, перед удалением запустите его по полному пути: `/Applications/Obituary.app/Contents/MacOS/obit` для приложения, `/usr/libexec/obituary/obit` для `.deb`. `apt remove` удаляет программы из этой папки, но оставляет ваше кладбище, настройки и командную строку, установленную другим способом.
+Приложение для macOS и `.deb` для Ubuntu содержат собственный `obit`, но ни то ни другое не добавляет его в PATH. Если вы не устанавливали командную строку отдельно, перед удалением запустите его по полному пути: `/Applications/FileTomb.app/Contents/MacOS/obit` для приложения, `/usr/libexec/obituary/obit` для `.deb`. `apt remove` удаляет программы из этой папки, но оставляет ваше кладбище, настройки и командную строку, установленную другим способом.
 
 ## Где лежат данные
 

@@ -53,12 +53,15 @@ $dir = obit mktemp 1d            # 會自動下葬的暫存目錄
 
 ```powershell
 obit watch C:\Users\你\Downloads 2w
+obit watch C:\Users\你\Downloads 2w --ignore-dir "archive/**" --apply-existing
 obit watch --list
 obit watch --remove C:\Users\你\Downloads
 obit docker add web-1 3d
 obit docker list
 obit podman add web-1 3d
 obit podman list
+obit nerdctl add web-1 3d
+obit nerdctl list
 ```
 
 執行 `obit mark --docker-volume cache 3d`（也可以用 `add`）讓 `cache` 在三天後下葬；要立即下葬，請執行 `obit bury --docker-volume -- cache`。Podman 僅支援獨立非 Pod 容器，不觸碰 Pod、映像檔與資料卷。[Docker 與 Podman 容器與資料卷](./docker)

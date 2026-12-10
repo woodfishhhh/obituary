@@ -20,9 +20,9 @@ Una línea `FAIL obitd` en `obit doctor` significa que el programa en segundo pl
 
 ## Un archivo descargado no supera la suma de comprobación
 
-Si usas el script de instalación, él mismo hace esta comprobación y se detiene sin instalar nada si el hash no coincide. Solo tienes que comprobarlo a mano cuando descargaste tú mismo un archivo comprimido, un DMG o un `.deb`. Una discrepancia suele significar que la descarga está incompleta, que el archivo se alteró por el camino o que `checksums.txt` es de otra versión, ya que los hashes son de cada versión.
+Si usas el script de instalación, él mismo hace esta comprobación y se detiene sin instalar nada si el hash no coincide. Solo tienes que comprobarlo a mano cuando descargaste tú mismo un instalador `.exe`, un archivo comprimido, un DMG o un `.deb`. Una discrepancia suele significar que la descarga está incompleta, que el archivo se alteró por el camino o que `checksums.txt` es de otra versión, ya que los hashes son de cada versión.
 
-Descarga de nuevo el paquete y `checksums.txt` desde la misma página de la versión (desde el espejo, si estás en China continental) y compruébalo otra vez; si sigue sin coincidir, no lo ejecutes. Sustituye `VERSION` y el nombre del archivo por los de lo que descargaste. En Linux:
+Descarga de nuevo el paquete y `checksums.txt` desde la misma página de la versión (desde el espejo, si estás en China continental) y compruébalo otra vez; si sigue sin coincidir, no lo ejecutes. Sustituye `VERSION` y el nombre del archivo por los de lo que descargaste (`FileTomb-Setup-VERSION-windows-amd64.exe` para el instalador de Windows, `FileTomb-VERSION-darwin-universal.dmg` para macOS). En Linux:
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Cuando los hashes coinciden, Linux y macOS imprimen el nombre del archivo seguid
 
 ## Windows muestra «Windows protegió tu PC»
 
-Windows SmartScreen puede detener un archivo comprimido que descargaste a mano con el navegador, porque los programas de FileTomb todavía no tienen firma de código. Con Scoop, winget o el script de instalación casi nunca ocurre. Primero comprueba el SHA-256 como se explica arriba; cuando coincida, elige «Más información» y luego «Ejecutar de todas formas». Si no puedes comprobarlo, o Windows informa de malware y no solo de un editor desconocido, no lo ejecutes.
+Windows SmartScreen puede detener un instalador `.exe` o un archivo `.zip` que descargaste a mano con el navegador. Con Scoop, winget o el script de instalación casi nunca ocurre. Primero comprueba el SHA-256 como se explica arriba; cuando coincida, elige «Más información» y luego «Ejecutar de todas formas». Si no puedes comprobarlo, o Windows informa de malware y no solo de un editor desconocido, no lo ejecutes.
 
 ## La ventana de Windows no se abre
 
@@ -60,7 +60,7 @@ La app del DMG no tiene firma de Developer ID ni está notarizada, así que Gate
 
 Tras iniciar sesión no hay icono de FileTomb en la barra de menús ni en la bandeja. El arranque al iniciar sesión depende de una entrada de inicio: en macOS, el LaunchAgent de usuario `site.woodfish.obituary.tray.supervised`; en Ubuntu, `obituary-tray.service`. Si el interruptor de Settings de la ventana está desactivado, o se movió la app, o el interruptor se activó mientras la app se ejecutaba directamente desde el DMG, la ruta guardada en la entrada ha quedado obsoleta y al iniciar sesión no se encuentra nada.
 
-Abre la ventana y, en Settings, desactiva y vuelve a activar «Start the tray at sign-in» para que FileTomb reescriba la entrada. En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio.
+Abre la ventana y, en Settings → Integration, desactiva y vuelve a activar «Start the tray at sign-in» para que FileTomb reescriba la entrada. En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio. En Windows 11, actualizar a 2.6.0 o posterior corrige las condiciones de carrera al iniciar sesión que dejaban un hueco en blanco en la bandeja.
 
 ## Ubuntu: la ventana no se abre, o no hay icono en la bandeja
 
@@ -130,3 +130,7 @@ Se comprueban los eventos de Docker antes y después de eliminar el volumen. Si 
 ## Un archivo caducado sigue en su sitio
 
 Cierra los programas que tengan abierto el archivo. Si solo falta información de procesos, puedes aprobar el archivo individualmente en el modo `propose`. El modo automático debe poder inspeccionar todos los procesos del propietario del archivo. Solo puede ignorar procesos inaccesibles de otros usuarios, incluido root, si el archivo es tuyo y ni el grupo ni los demás tienen permiso de escritura. Elige `propose` para revisar cada archivo. La aprobación admite información incompleta, pero si se detecta un archivo abierto, se conserva y se muestra el motivo. `obit doctor --verbose` · `obit watch --list`
+
+## La insignia de la bandeja no vuelve a cero tras borrar una carpeta con `.obitrules`
+
+Si confiaste en un `.obitrules` y luego borraste esa carpeta o el archivo, el registro figura como **File removed** (`missing-trusted`). Haz clic en **Remove record** en la ventana de escritorio, o ejecuta `obit untrust <dir>`, para limpiar la entrada obsoleta y reiniciar el contador.

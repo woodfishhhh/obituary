@@ -20,9 +20,9 @@ Windows 上把終端機關掉重開就行。macOS 和 Linux 要把 `~/.local/bin
 
 ## 下載的檔案核對不過
 
-用安裝腳本的話，這一步由腳本自己做，雜湊對不上它就會停下，什麼都不會裝。只有手動下載壓縮檔、DMG 或 `.deb` 時，才需要自己核對。對不上的原因通常是下載不完整、檔案在途中被改動，或是 `checksums.txt` 取自另一個版本，因為雜湊是依版本計算的。
+用安裝腳本的話，這一步由腳本自己做，雜湊對不上它就會停下，什麼都不會裝。只有手動下載 `.exe` 安裝程式、壓縮檔、DMG 或 `.deb` 時，才需要自己核對。對不上的原因通常是下載不完整、檔案在途中被改動，或是 `checksums.txt` 取自另一個版本，因為雜湊是依版本計算的。
 
-從同一個發行頁重新下載安裝檔和 `checksums.txt`（在中國大陸可以從鏡像下載），再核對一次，仍然對不上就不要執行。把下面的 `VERSION` 和檔名換成你下載的那一個。Linux：
+從同一個發行頁重新下載安裝檔和 `checksums.txt`（在中國大陸可以從鏡像下載），再核對一次，仍然對不上就不要執行。把下面的 `VERSION` 和檔名換成你下載的那一個（Windows 安裝程式為 `FileTomb-Setup-VERSION-windows-amd64.exe`，macOS 為 `FileTomb-VERSION-darwin-universal.dmg`）。Linux：
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Linux 和 macOS 印出檔名加 `OK`，PowerShell 印出 `True`，就表示對�
 
 ## Windows 跳出「Windows 已保護您的電腦」
 
-用瀏覽器手動下載的壓縮檔，Windows SmartScreen 可能會攔一下，原因是文件墓碑的程式還沒有程式碼簽章。用 Scoop、winget 或安裝腳本安裝，一般遇不到。先依上一條核對 SHA-256，對上了再按「其他資訊」，然後按「仍要執行」。核對不了，或系統回報的是惡意軟體，而不只是「未知的發行者」，就不要執行。
+用瀏覽器手動下載的 `.exe` 安裝程式或壓縮檔，Windows SmartScreen 可能會攔一下。用 Scoop、winget 或安裝腳本安裝，一般遇不到。先依上一條核對 SHA-256，對上了再按「其他資訊」，然後按「仍要執行」。核對不了，或系統回報的是惡意軟體，而不只是「未知的發行者」，就不要執行。
 
 ## Windows 的小視窗打不開
 
@@ -60,7 +60,7 @@ DMG 裡的 app 沒有 Developer ID 簽名，也沒有公證，所以第一次開
 
 登入之後選單列或系統匣裡沒有文件墓碑的圖示。隨登入啟動靠一個自動啟動項目：macOS 上是使用者 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小視窗設定裡的開關沒開，或是 app 搬過位置、是在 DMG 裡直接執行時開啟的，項目裡記的路徑就失效了，登入時找不到程式。
 
-開啟小視窗，在 Settings 裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。
+開啟小視窗，在「Settings → Integration」裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。Windows 11 若曾因開機登入搶跑導致系統匣空白占格，升級到 2.6.0 或更新版本即可解決。
 
 ## Ubuntu：小視窗打不開，或沒有系統匣圖示
 
@@ -130,3 +130,7 @@ obit doctor --verbose      # 每個 agent 的接入情況
 ## 到期的檔案仍在原處
 
 請關閉開啟檔案的程式後重試。若只是行程資訊不完整，可在 `propose` 模式逐項核准。 自動模式必須能檢查檔案擁有者的所有行程。只有檔案屬於目前使用者，且群組及其他人均無寫入權限時，才會忽略其他使用者（包括 root）無法讀取的行程。選擇 `propose` 可逐項核准。核准可以接受行程資訊不完整，但只要確認檔案仍開啟，就會保留檔案並顯示原因。 `obit doctor --verbose` · `obit watch --list`
+
+## 刪除含 `.obitrules` 的資料夾後，系統匣計數一直不歸零
+
+如果先前信任過某個資料夾的 `.obitrules`，後來直接把整個資料夾或 `.obitrules` 刪除，桌面端會標記為「原檔案已刪除」（`missing-trusted`）。直接在該筆紀錄上點「移除記錄」，或執行 `obit untrust <目錄>`，即可清除失效信任紀錄並同步歸零系統匣提醒計數。

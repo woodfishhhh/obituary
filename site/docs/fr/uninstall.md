@@ -43,15 +43,16 @@ La façon de supprimer les programmes dépend de la façon dont vous les avez in
 
 | Installé avec | Se supprime avec |
 | --- | --- |
+| L’installeur Windows (`.exe`) | `obit uninstall`, puis désinstaller FileTomb dans Paramètres Windows → Applications |
 | Le script d’installation Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, puis `scoop uninstall obituary` |
 | winget | `obit uninstall`, puis `winget uninstall woodfishhhh.FileTomb` |
-| La fenêtre macOS (DMG) | `obit uninstall` et désactiver « Start the tray at sign-in », puis glisser Obituary.app d’Applications vers la Corbeille |
+| La fenêtre macOS (DMG) | `obit uninstall` et désactiver « Start the tray at sign-in », puis glisser FileTomb.app d’Applications vers la Corbeille |
 | Homebrew | `obit uninstall`, puis `brew uninstall --cask obituary` |
 | `install.sh` sous macOS ou Linux | `obit uninstall`, puis supprimer `obit` et `obitd` dans `~/.local/bin` |
 | Le paquet de bureau Ubuntu (`.deb`) | désactiver « Start the tray at sign-in » et quitter l’icône de notification, puis `sudo apt remove obituary-desktop` |
 
-L’app macOS et le `.deb` Ubuntu apportent chacun leur propre `obit`, mais ni l’un ni l’autre ne le place dans votre PATH. Si vous n’avez pas installé la ligne de commande séparément, lancez-le avec son chemin complet avant de désinstaller : `/Applications/Obituary.app/Contents/MacOS/obit` pour l’app, `/usr/libexec/obituary/obit` pour le `.deb`. `apt remove` supprime les programmes de ce dossier et laisse votre cimetière, vos réglages et toute ligne de commande installée autrement.
+L’app macOS et le `.deb` Ubuntu apportent chacun leur propre `obit`, mais ni l’un ni l’autre ne le place dans votre PATH. Si vous n’avez pas installé la ligne de commande séparément, lancez-le avec son chemin complet avant de désinstaller : `/Applications/FileTomb.app/Contents/MacOS/obit` pour l’app, `/usr/libexec/obituary/obit` pour le `.deb`. `apt remove` supprime les programmes de ce dossier et laisse votre cimetière, vos réglages et toute ligne de commande installée autrement.
 
 ## Où se trouvent les données
 

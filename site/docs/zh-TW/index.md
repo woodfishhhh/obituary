@@ -10,12 +10,12 @@ Windows 10 / 11、macOS 和 Linux（x64 和 ARM64）：
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 安裝方式 | Scoop、`install.ps1` 指令碼（winget 審核中） | Homebrew、`install.sh` 指令碼 | `install.sh` 指令碼 |
+| 安裝方式 | 圖形安裝程式 `FileTomb-Setup-<版本>-windows-amd64.exe`（免系統管理員）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、`install.ps1` 指令碼 | 通用 DMG `FileTomb-<版本>-darwin-universal.dmg`、Homebrew（`woodfishhhh/tap/obituary`）、`install.sh` 指令碼 | `install.sh` 指令碼 |
 | 到期檢查 | 常駐系統匣程序，工作排程器作為備援 | 使用者的 launchd 代理程式 | `systemd --user` 計時器；沒有 systemd 時使用使用者 crontab |
-| 命令列、墓地與復活、自動登記（可選）、刪除護欄、agent 整合（hook、Skill、MCP）、Docker 與 Podman 容器、資料夾策略 | 有 | 有 | 有 |
+| 命令列、墓地與復活、自動登記（可選）、刪除護欄、agent 整合（hook、Skill、MCP）、Docker / Podman / nerdctl 容器、資料夾策略 | 有 | 有 | 有 |
 | 系統匣、小視窗、開始功能表和桌面捷徑 | 有 | macOS 通用 DMG：[小視窗與選單列系統匣](./desktop) | Ubuntu 24.04 amd64：[小視窗與系統匣](./desktop) |
-| 檔案管理員的右鍵選單與下葬日期 | 檔案總管 | Finder：快速動作、日期標籤 | Nautilus：指令稿 · Dolphin：選單、日期標籤 |
-| 資源回收筒模式 | 有 | 僅墓地 | 有 |
+| 檔案管理員的右鍵選單與下葬日期 | 檔案總管（Win11 開發人員模式免 UAC 一級頂層選單；未開啟自動降級傳統選單） | Finder：快速動作、日期標籤 | Nautilus：指令稿 · Dolphin：選單、日期標籤 |
+| 資源回收筒模式 | 有 | 有（系統垃圾桶） | 有 |
 
 **最簡單的方法：讓 agent 幫你處理。** 把這句話傳給你使用的 agent（Claude Code、Codex、Cursor……都可以）。它會安裝 FileTomb、連接到自己，並在需要你決定的地方停下來：
 
@@ -51,6 +51,8 @@ bash install.sh
 
 ### Windows
 
+桌面使用者建議直接從 [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) 或官網 [filetomb.woodfish.site](https://filetomb.woodfish.site)（提供中國大陸鏡像加速）下載圖形安裝精靈 `FileTomb-Setup-<版本>-windows-amd64.exe`，點兩下即可免系統管理員權限安裝並啟動 30 秒新手引導（預設安裝到 `%LOCALAPPDATA%\Programs\obituary`，相容 `install.ps1` 與 1.x）。也可改用套件管理器或安裝指令碼：
+
 ::: code-group
 
 ```powershell [Scoop]
@@ -59,7 +61,6 @@ scoop install obituary
 ```
 
 ```powershell [winget]
-# In review, available once approved
 winget install woodfishhhh.FileTomb
 ```
 
@@ -72,10 +73,11 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 :::
 
-- 三種方式都會從 GitHub 發行版下載同一個壓縮檔，並在解壓縮前核對 SHA-256；不一致就會停止安裝。
+- 以上方式下載的都是 GitHub 發行版中同一套 Windows 程式（`checksums.txt` 同時涵蓋 `.exe` 安裝程式與 `.zip` 壓縮檔），安裝前都會核對 SHA-256；不一致就會停止安裝。
 - 程式碼簽署：由 [SignPath.io](https://about.signpath.io/) 提供免費程式碼簽署，憑證由 [SignPath Foundation](https://signpath.org/) 提供。請參閱[程式碼簽署政策](code-signing)和[隱私政策](privacy)。
-- FileTomb 目前尚未簽署程式碼。如果用瀏覽器下載壓縮檔，Windows 可能顯示「Windows 已保護你的電腦」；請選擇「更多資訊 → 仍要執行」。Scoop、winget 和安裝指令碼通常不會觸發這個提示。
+- 如果用瀏覽器手動下載 `.exe` 安裝程式或 `.zip` 壓縮檔，Windows 可能顯示「Windows 已保護你的電腦」；核對 SHA-256 無誤後，請選擇「更多資訊 → 仍要執行」。Scoop、WinGet 和安裝指令碼通常不會觸發這個提示。
 - 小視窗 `obit-gui.exe` 需要 WebView2 執行階段（Windows 11 內建，多數 Windows 10 電腦也已具備），目前只有 x64 版本；ARM64 版本提供命令列和系統匣。
+
 然後檢查安裝：
 
 ```powershell

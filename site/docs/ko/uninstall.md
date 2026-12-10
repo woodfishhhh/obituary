@@ -43,15 +43,16 @@ FileTomb가 알아보는 파일만 지웁니다. 데이터 디렉터리에 다�
 
 | 설치 방법 | 제거 방법 |
 | --- | --- |
+| Windows 설치 프로그램(`.exe`) | `obit uninstall` 후 Windows ‘설정 → 앱’에서 FileTomb 제거 |
 | Windows 설치 스크립트 | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` 후 `scoop uninstall obituary` |
 | winget | `obit uninstall` 후 `winget uninstall woodfishhhh.FileTomb` |
-| macOS 작은 창(DMG) | `obit uninstall`을 실행하고 ‘Start the tray at sign-in’을 끈 뒤, 응용 프로그램 폴더의 Obituary.app을 휴지통으로 드래그 |
+| macOS 작은 창(DMG) | `obit uninstall`을 실행하고 ‘Start the tray at sign-in’을 끈 뒤, 응용 프로그램 폴더의 FileTomb.app을 휴지통으로 드래그 |
 | Homebrew | `obit uninstall` 후 `brew uninstall --cask obituary` |
 | macOS와 Linux의 `install.sh` | `obit uninstall` 후 `~/.local/bin`의 `obit`과 `obitd` 삭제 |
 | Ubuntu 데스크톱 패키지(`.deb`) | ‘Start the tray at sign-in’을 끄고 트레이를 종료한 뒤 `sudo apt remove obituary-desktop` |
 
-macOS app과 Ubuntu `.deb`는 각자 `obit`을 포함하지만 둘 다 PATH에는 넣지 않습니다. 명령줄을 따로 설치하지 않았다면 제거하기 전에 전체 경로로 실행하세요. app 안의 것은 `/Applications/Obituary.app/Contents/MacOS/obit`, `.deb`의 것은 `/usr/libexec/obituary/obit`입니다. `apt remove`는 그 폴더의 프로그램을 지우지만 묘지, 설정, 다른 방법으로 설치한 명령줄은 건드리지 않습니다.
+macOS app과 Ubuntu `.deb`는 각자 `obit`을 포함하지만 둘 다 PATH에는 넣지 않습니다. 명령줄을 따로 설치하지 않았다면 제거하기 전에 전체 경로로 실행하세요. app 안의 것은 `/Applications/FileTomb.app/Contents/MacOS/obit`, `.deb`의 것은 `/usr/libexec/obituary/obit`입니다. `apt remove`는 그 폴더의 프로그램을 지우지만 묘지, 설정, 다른 방법으로 설치한 명령줄은 건드리지 않습니다.
 
 ## 데이터가 있는 곳
 

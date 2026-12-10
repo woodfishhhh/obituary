@@ -20,9 +20,9 @@ Windows 上关掉终端重新打开就行。macOS 和 Linux 要把 `~/.local/bin
 
 ## 下载的文件校验不通过
 
-用安装脚本时，这一步由脚本自己做，哈希对不上它就停下，什么都不会装。只有手动下载压缩包、DMG 或 `.deb` 时，才需要自己核对。对不上的原因通常是下载不完整、文件在路上被改了，或者 `checksums.txt` 取自另一个版本，因为哈希是按版本算的。
+用安装脚本时，这一步由脚本自己做，哈希对不上它就停下，什么都不会装。只有手动下载 `.exe` 安装器、压缩包、DMG 或 `.deb` 时，才需要自己核对。对不上的原因通常是下载不完整、文件在路上被改了，或者 `checksums.txt` 取自另一个版本，因为哈希是按版本算的。
 
-从同一个发布页重新下载安装包和 `checksums.txt`（在国内可以从镜像下载），再核对一次，仍然对不上就不要运行它。把下面的 `VERSION` 和文件名换成你下载的那个。Linux：
+从同一个发布页重新下载安装包和 `checksums.txt`（在国内可以从镜像下载），再核对一次，仍然对不上就不要运行它。把下面的 `VERSION` 和文件名换成你下载的那个（Windows 安装器为 `FileTomb-Setup-VERSION-windows-amd64.exe`，macOS 为 `FileTomb-VERSION-darwin-universal.dmg`）。Linux：
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Linux 和 macOS 打印文件名加 `OK`，PowerShell 打印 `True`，就是对�
 
 ## Windows 弹出「已保护你的电脑」
 
-用浏览器手动下载的压缩包，Windows SmartScreen 可能拦一下，原因是文件墓碑的程序还没有代码签名。用 Scoop、winget 或安装脚本装一般遇不到。先按上一条核对 SHA-256，对上了再点「更多信息」，然后点「仍要运行」。核对不了，或者系统报告的是恶意软件，而不只是「未知发布者」，就不要运行。
+用浏览器手动下载的 `.exe` 安装器或压缩包，Windows SmartScreen 可能拦一下。用 Scoop、winget 或安装脚本装一般遇不到。先按上一条核对 SHA-256，对上了再点「更多信息」，然后点「仍要运行」。核对不了，或者系统报告的是恶意软件，而不只是「未知发布者」，就不要运行。
 
 ## Windows 的小窗口打不开
 
@@ -60,7 +60,7 @@ DMG 里的 app 没有 Developer ID 签名，也没有公证，所以第一次打
 
 登录之后菜单栏或托盘里没有文件墓碑的图标。随登录启动靠一个自启项：macOS 上是用户 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小窗口设置里的开关没开，或者 app 挪过位置、是在 DMG 里直接运行时开的，自启项里记的路径就失效了，登录时找不到程序。
 
-打开小窗口，在设置里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。
+打开小窗口，在「设置 → 系统集成」里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。Windows 11 早期版本若遇到登录同秒抢跑导致托盘空白占格，升级到 2.6.0 及以上即可解决。
 
 ## Ubuntu：小窗口打不开，或没有托盘图标
 
@@ -130,3 +130,7 @@ obit doctor --verbose      # 每个 agent 的接入情况
 ## 到期文件仍在原处
 
 关闭占用文件的程序后再试。如果只有进程信息不全，可以在 `propose` 模式逐项批准。 自动模式必须能检查文件属主的所有进程。只有文件属于当前用户、组和其他人都没有写权限时，才忽略其他用户（包括 root）不可读的进程。想逐项确认时请选择 `propose`。批准可以覆盖进程信息不全，只要发现文件仍被打开，就会保留并显示原因。 `obit doctor --verbose` · `obit watch --list`
+
+## 删除了含 `.obitrules` 的目录后，托盘角标一直不归零
+
+如果之前信任过某个项目的 `.obitrules`，后来直接把整个文件夹或 `.obitrules` 删掉了，桌面端「待你决定」和信任列表里会标成「原文件已删除」（`missing-trusted`）。直接在条目前点击「移除记录」，或运行 `obit untrust <目录>`，即可清理失效信任条目，托盘提醒和角标计数也会同步清零。

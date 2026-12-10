@@ -43,15 +43,16 @@ obit uninstall --purge-data
 
 | インストール方法 | 削除方法 |
 | --- | --- |
+| Windows インストーラー（`.exe`） | `obit uninstall` のあと Windows の「設定 → アプリ」から FileTomb をアンインストール |
 | Windows のインストールスクリプト | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` のあと `scoop uninstall obituary` |
 | winget | `obit uninstall` のあと `winget uninstall woodfishhhh.FileTomb` |
-| macOS の小窓（DMG） | `obit uninstall` を実行して「Start the tray at sign-in」をオフにし、「アプリケーション」の Obituary.app をゴミ箱へドラッグ |
+| macOS の小窓（DMG） | `obit uninstall` を実行して「Start the tray at sign-in」をオフにし、「アプリケーション」の FileTomb.app をゴミ箱へドラッグ |
 | Homebrew | `obit uninstall` のあと `brew uninstall --cask obituary` |
 | macOS と Linux の `install.sh` | `obit uninstall` のあと、`~/.local/bin` の `obit` と `obitd` を削除 |
 | Ubuntu のデスクトップパッケージ（`.deb`） | 「Start the tray at sign-in」をオフにしてトレイを終了し、`sudo apt remove obituary-desktop` |
 
-macOS の app と Ubuntu の `.deb` は、それぞれ独自の `obit` を含んでいますが、どちらも PATH には入りません。コマンドラインを別にインストールしていない場合は、アンインストールの前にフルパスで実行してください。app の中のものは `/Applications/Obituary.app/Contents/MacOS/obit`、`.deb` のものは `/usr/libexec/obituary/obit` です。`apt remove` はそのフォルダーのプログラムを削除しますが、墓地、設定、ほかの方法で入れたコマンドラインには触れません。
+macOS の app と Ubuntu の `.deb` は、それぞれ独自の `obit` を含んでいますが、どちらも PATH には入りません。コマンドラインを別にインストールしていない場合は、アンインストールの前にフルパスで実行してください。app の中のものは `/Applications/FileTomb.app/Contents/MacOS/obit`、`.deb` のものは `/usr/libexec/obituary/obit` です。`apt remove` はそのフォルダーのプログラムを削除しますが、墓地、設定、ほかの方法で入れたコマンドラインには触れません。
 
 ## データの場所
 

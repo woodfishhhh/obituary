@@ -43,15 +43,16 @@ obit uninstall --purge-data
 
 | 安裝方式 | 刪除方式 |
 | --- | --- |
+| Windows 安裝程式（`.exe`） | 先 `obit uninstall`，再到 Windows「設定 → 應用程式」解除安裝 FileTomb |
 | Windows 安裝腳本 | `.\install.ps1 -Uninstall` |
 | Scoop | 先 `obit uninstall`，再 `scoop uninstall obituary` |
 | winget | 先 `obit uninstall`，再 `winget uninstall woodfishhhh.FileTomb` |
-| macOS 小視窗（DMG） | 先 `obit uninstall` 並關閉「Start the tray at sign-in」，再把「應用程式」裡的 Obituary.app 拖進垃圾桶 |
+| macOS 小視窗（DMG） | 先 `obit uninstall` 並關閉「Start the tray at sign-in」，再把「應用程式」裡的 FileTomb.app 拖進垃圾桶 |
 | Homebrew | 先 `obit uninstall`，再 `brew uninstall --cask obituary` |
 | macOS 和 Linux 的 `install.sh` | 先 `obit uninstall`，再刪除 `~/.local/bin` 裡的 `obit` 和 `obitd` |
 | Ubuntu 桌面套件（`.deb`） | 先關閉「Start the tray at sign-in」並結束系統匣程式，再 `sudo apt remove obituary-desktop` |
 
-macOS 的 app 和 Ubuntu 的 `.deb` 都自帶 `obit`，但沒有放進 PATH。如果你沒有另外安裝過命令列，解除安裝前請用完整路徑執行它：app 裡的是 `/Applications/Obituary.app/Contents/MacOS/obit`，`.deb` 安裝的是 `/usr/libexec/obituary/obit`。`apt remove` 會刪掉那個資料夾裡的程式，但不會動你的墓地、設定，以及用別的方式安裝的命令列。
+macOS 的 app 和 Ubuntu 的 `.deb` 都自帶 `obit`，但沒有放進 PATH。如果你沒有另外安裝過命令列，解除安裝前請用完整路徑執行它：app 裡的是 `/Applications/FileTomb.app/Contents/MacOS/obit`，`.deb` 安裝的是 `/usr/libexec/obituary/obit`。`apt remove` 會刪掉那個資料夾裡的程式，但不會動你的墓地、設定，以及用別的方式安裝的命令列。
 
 ## 資料放在哪裡
 

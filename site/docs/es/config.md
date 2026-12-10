@@ -34,7 +34,7 @@ El directorio de configuración es `%APPDATA%\obituary` en Windows, `~/Library/A
 
 De forma predeterminada, lo que agota su vida útil va al cementerio de FileTomb. Durante `graveyard.retention_days` días (7 si no lo cambias) puedes devolverlo a su sitio con `obit resurrect`; solo pasado ese plazo se elimina para siempre. El número puede ser cualquiera entre 1 y 3650.
 
-En Windows y Linux, `graveyard.mode = "recycle"` usa la papelera del sistema. Restaura los archivos desde la papelera, no con `obit resurrect`. macOS solo admite el cementerio.
+En Windows, macOS (Papelera del sistema) y Linux, `graveyard.mode = "recycle"` envía los archivos ordinarios a la papelera del sistema (restáuralos desde ahí, no con `obit resurrect`); las carpetas siguen yendo al cementerio.
 
 `graveyard.max_size` está vacío por defecto (sin límite de capacidad). Si se define un tamaño como `500MB`, `5GB`, `10GiB` o una cantidad de bytes, FileTomb cuenta solo el espacio en disco de los archivos y carpetas locales enterrados (sin seguir enlaces simbólicos y excluyendo contenedores). Cuando un entierro normal hace que el total supere el límite, las tumbas más antiguas se purgan primero hasta volver al límite. Si un único elemento supera el límite por sí solo, permanece intacto en su sitio sin vaciar el cementerio y pasa a la cola de decisiones para que elijas eliminarlo permanentemente, ampliarlo, dejar de seguirlo o subir el límite. Reducir el límite con `obit config --max-size` muestra una vista previa y pide confirmación (`--dry-run` solo previsualiza y `--yes` confirma sin preguntar).
 

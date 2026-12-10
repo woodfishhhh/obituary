@@ -6,11 +6,11 @@ Se você excluir de vez um arquivo e perceber depois que precisava dele, não po
 
 ## Funciona no macOS e no Linux?
 
-Sim. Ambos oferecem a linha de comando e programas em segundo plano para x64 e ARM64, com cemitério, ressurreição e enterro automático. Para verificar os vencimentos, o macOS usa o launchd e o Linux, um temporizador de usuário do systemd. Os hooks do agente também iniciam verificações quando necessário. Veja o [guia de início rápido](./index). No Windows e no Linux, `graveyard.mode = "recycle"` usa a Lixeira do sistema. Restaure os arquivos pela Lixeira, não com `obit resurrect`. O macOS só oferece o cemitério.
+Sim. Ambos oferecem a linha de comando e programas em segundo plano para x64 e ARM64, com cemitério, ressurreição e enterro automático. Para verificar os vencimentos, o macOS usa o launchd e o Linux, um temporizador de usuário do systemd. Os hooks do agente também iniciam verificações quando necessário. Veja o [guia de início rápido](./index). No Windows, no macOS (Lixo do sistema) e no Linux, `graveyard.mode = "recycle"` envia arquivos comuns para a Lixeira do sistema (restaure por lá, não com `obit resurrect`).
 
 ## E se aparecer “O Windows protegeu o computador”?
 
-O FileTomb ainda não tem assinatura de código. Se você baixou o arquivo compactado pelo navegador e apareceu o aviso, escolha “Mais informações → Executar assim mesmo”. O Scoop, o winget e o script de instalação geralmente não acionam esse aviso. Os três conferem primeiro o SHA-256 do arquivo.
+Se você baixou o instalador `.exe` ou o arquivo `.zip` pelo navegador e apareceu o aviso, confira primeiro o SHA-256 com `checksums.txt` e depois escolha “Mais informações → Executar assim mesmo”. O Scoop, o WinGet e o script de instalação geralmente não acionam esse aviso; todos conferem o SHA-256 antes de instalar.
 
 ## A janela está disponível em ARM64?
 

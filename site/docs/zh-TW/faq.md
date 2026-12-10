@@ -6,11 +6,11 @@
 
 ## 支援 macOS 和 Linux 嗎？
 
-支援。macOS 和 Linux 都提供 x64／ARM64 命令列工具與背景程式，支援墓地、復活及自動下葬。macOS 用 launchd、Linux 用 systemd 使用者計時器檢查到期項目；agent hook 也會在需要時啟動檢查。詳見[快速開始](./index)。 Windows 和 Linux 可將 `graveyard.mode` 設為 `recycle`。請從系統資源回收筒還原，不能用 `obit resurrect`。macOS 僅支援墓地。
+支援。macOS 和 Linux 都提供 x64／ARM64 命令列工具與背景程式，支援墓地、復活及自動下葬。macOS 用 launchd、Linux 用 systemd 使用者計時器檢查到期項目；agent hook 也會在需要時啟動檢查。詳見[快速開始](./index)。Windows、macOS（系統垃圾桶）和 Linux 可將 `graveyard.mode` 設為 `recycle`，一般檔案會進系統資源回收筒或垃圾桶，請從該處還原，不能用 `obit resurrect`。
 
 ## 下載時 Windows 說「已保護你的電腦」？
 
-文件墓碑目前尚未簽署程式碼。如果用瀏覽器下載壓縮檔時看到警告，請選「其他資訊 → 仍要執行」。Scoop、winget 和安裝指令稿通常不會觸發這個提示，三者都會先核對壓縮檔的 SHA-256。
+如果用瀏覽器手動下載 `.exe` 安裝程式或 `.zip` 壓縮檔時看到這個提示，請先與 `checksums.txt` 核對 SHA-256，確認無誤後選「其他資訊 → 仍要執行」。Scoop、WinGet 和安裝指令稿通常不會觸發這個提示，且所有安裝方式都會先核對 SHA-256。
 
 ## ARM64 上有小視窗嗎？
 

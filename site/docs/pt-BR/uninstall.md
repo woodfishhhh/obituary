@@ -43,15 +43,16 @@ Como remover os programas depende de como você os instalou.
 
 | Instalado com | Remover com |
 | --- | --- |
+| O instalador do Windows (`.exe`) | `obit uninstall` e depois desinstale o FileTomb em Configurações do Windows → Aplicativos |
 | O script de instalação do Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` e depois `scoop uninstall obituary` |
 | winget | `obit uninstall` e depois `winget uninstall woodfishhhh.FileTomb` |
-| A janela do macOS (DMG) | `obit uninstall` e desativar “Start the tray at sign-in”; depois arrastar o Obituary.app de Aplicativos para o Lixo |
+| A janela do macOS (DMG) | `obit uninstall` e desativar “Start the tray at sign-in”; depois arrastar o FileTomb.app de Aplicativos para o Lixo |
 | Homebrew | `obit uninstall` e depois `brew uninstall --cask obituary` |
 | `install.sh` no macOS ou no Linux | `obit uninstall` e depois apagar `obit` e `obitd` de `~/.local/bin` |
 | O pacote de desktop do Ubuntu (`.deb`) | desativar “Start the tray at sign-in” e sair da bandeja; depois `sudo apt remove obituary-desktop` |
 
-O app do macOS e o `.deb` do Ubuntu trazem cada um o seu `obit`, mas nenhum deles o coloca no seu PATH. Se você não instalou a linha de comando separadamente, execute-o pelo caminho completo antes de desinstalar: `/Applications/Obituary.app/Contents/MacOS/obit` no app, `/usr/libexec/obituary/obit` no `.deb`. `apt remove` apaga os programas dessa pasta e deixa seu cemitério, suas configurações e qualquer linha de comando que você tenha instalado de outro jeito.
+O app do macOS e o `.deb` do Ubuntu trazem cada um o seu `obit`, mas nenhum deles o coloca no seu PATH. Se você não instalou a linha de comando separadamente, execute-o pelo caminho completo antes de desinstalar: `/Applications/FileTomb.app/Contents/MacOS/obit` no app, `/usr/libexec/obituary/obit` no `.deb`. `apt remove` apaga os programas dessa pasta e deixa seu cemitério, suas configurações e qualquer linha de comando que você tenha instalado de outro jeito.
 
 ## Onde ficam os dados
 

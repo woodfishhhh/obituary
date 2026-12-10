@@ -10,12 +10,12 @@ Windows 10 / 11, macOS e Linux (x64 e ARM64):
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Instalar com | Scoop, o script `install.ps1` (winget em revisão) | Homebrew, o script `install.sh` | o script `install.sh` |
+| Instalar com | Instalador gráfico `FileTomb-Setup-<version>-windows-amd64.exe` (sem privilégios de administrador), Scoop (`obituary`), WinGet (`winget install woodfishhhh.FileTomb`), o script `install.ps1` | DMG universal `FileTomb-<version>-darwin-universal.dmg`, Homebrew (`woodfishhhh/tap/obituary`), o script `install.sh` | o script `install.sh` |
 | Verificação de vencimentos | processo residente na bandeja, Agendador de Tarefas como alternativa | agente launchd do usuário | temporizador `systemd --user`; crontab do usuário sem systemd |
-| CLI, cemitério e ressurreição, registro automático (opcional), guardião de exclusão, integração com agentes (hooks, Skill, MCP), contêineres Docker e Podman, políticas de pastas | sim | sim | sim |
+| CLI, cemitério e ressurreição, registro automático (opcional), guardião de exclusão, integração com agentes (hooks, Skill, MCP), contêineres Docker, Podman e nerdctl, políticas de pastas | sim | sim | sim |
 | Bandeja, janela pequena, menu Iniciar e atalhos da área de trabalho | sim | DMG universal do macOS: [janela e barra de menus](./desktop) | Ubuntu 24.04 amd64: [janela e bandeja](./desktop) |
-| Menu de contexto e datas de enterro no gerenciador de arquivos | Explorador de Arquivos | Finder: Ações Rápidas, Etiquetas de data | Nautilus: Scripts · Dolphin: menu, Etiquetas de data |
-| Modo Lixeira | sim | apenas o cemitério | sim |
+| Menu de contexto e datas de enterro no gerenciador de arquivos | Explorador de Arquivos (menu principal no Win11 com Modo de Desenvolvedor sem UAC; menu clássico caso contrário) | Finder: Ações Rápidas, Etiquetas de data | Nautilus: Scripts · Dolphin: menu, Etiquetas de data |
+| Modo Lixeira | sim | sim (Lixo do macOS) | sim |
 
 **O jeito mais fácil: deixe o agente fazer isso.** Envie esta frase para o agente que você usa (Claude Code, Codex, Cursor e outros). Ele instala o FileTomb, conecta-o a si mesmo e para quando a decisão for sua.
 
@@ -51,6 +51,8 @@ No Docker, se o overlayfs do contêiner não fornecer identificadores persistent
 
 ### Windows
 
+Para uso em desktop, baixe o instalador gráfico `FileTomb-Setup-<version>-windows-amd64.exe` em [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) ou [filetomb.woodfish.site](https://filetomb.woodfish.site) e dê um clique duplo para instalar sem privilégios de administrador e abrir o assistente inicial de 30 segundos (instala em `%LOCALAPPDATA%\Programs\obituary`, compatível com `install.ps1` e 1.x). Você também pode usar um gerenciador de pacotes ou o script de instalação:
+
 ::: code-group
 
 ```powershell [Scoop]
@@ -59,7 +61,6 @@ scoop install obituary
 ```
 
 ```powershell [winget]
-# In review, available once approved
 winget install woodfishhhh.FileTomb
 ```
 
@@ -72,10 +73,11 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 :::
 
-- As três opções baixam o mesmo arquivo do release do GitHub e verificam o SHA-256 antes de descompactá-lo; uma divergência interrompe a instalação.
+- Todas essas opções distribuem os mesmos programas Windows do GitHub Releases (`checksums.txt` cobre tanto o instalador `.exe` quanto os arquivos `.zip`) e verificam o SHA-256 antes da instalação; uma divergência interrompe a instalação.
 - Assinatura de código: a [SignPath.io](https://about.signpath.io/) fornece assinatura de código gratuita, e o certificado é da [SignPath Foundation](https://signpath.org/). Consulte a [política de assinatura de código](code-signing) e a [política de privacidade](privacy).
-- O FileTomb ainda não tem assinatura de código. Se você baixar o arquivo pelo navegador, o Windows pode mostrar “O Windows protegeu o computador”; escolha “Mais informações → Executar assim mesmo”. O Scoop, o winget e o script de instalação normalmente não exibem esse aviso.
+- Se você baixar o instalador `.exe` ou o arquivo `.zip` pelo navegador, o Windows pode mostrar “O Windows protegeu o computador”; confira primeiro o SHA-256 e depois escolha “Mais informações → Executar assim mesmo”. O Scoop, o WinGet e o script de instalação normalmente não exibem esse aviso.
 - A janela pequena `obit-gui.exe` precisa do runtime WebView2 (integrado ao Windows 11 e presente na maioria dos computadores com Windows 10) e funciona apenas em x64; a versão ARM64 inclui a linha de comando e a bandeja.
+
 Depois, verifique a instalação:
 
 ```powershell

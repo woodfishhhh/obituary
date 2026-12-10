@@ -6,11 +6,11 @@ Something you are not sure about cannot come back once deleted. FileTomb buries 
 
 ## macOS and Linux?
 
-Yes. Both provide x64 / ARM64 command-line and background programs with a graveyard, resurrection and automatic burial. macOS uses launchd and Linux uses a systemd user timer to check expiries; agent hooks also start checks when needed. See [Quick start](./index). On Windows and Linux, set `graveyard.mode` to `recycle` to use the system Trash. Restore from the Trash, not with `obit resurrect`. macOS supports the graveyard only.
+Yes. Both provide x64 / ARM64 command-line and background programs with a graveyard, resurrection and automatic burial. macOS uses launchd and Linux uses a systemd user timer to check expiries; agent hooks also start checks when needed. See [Quick start](./index). On Windows, macOS (system Trash) and Linux, set `graveyard.mode` to `recycle` to send ordinary files to the system Trash. Restore them from the Trash, not with `obit resurrect`.
 
 ## Windows says "Windows protected your PC"?
 
-FileTomb is not code-signed yet. If you download the archive with a browser, choose "More info → Run anyway". Scoop, winget and the install script usually do not trigger this, and all three check the archive's SHA-256 first.
+If you download the `.exe` installer or `.zip` archive with a browser, Windows SmartScreen may show this warning. Verify its SHA-256 against `checksums.txt` first, then choose "More info → Run anyway". Scoop, WinGet and the install script usually do not trigger this, and all of them verify SHA-256 before installing.
 
 ## Is there a small window on ARM64?
 

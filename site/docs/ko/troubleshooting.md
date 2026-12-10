@@ -20,9 +20,9 @@ Windows에서는 터미널을 닫고 새로 여세요. macOS와 Linux에서는 `
 
 ## 내려받은 파일이 체크섬을 통과하지 못함
 
-설치 스크립트를 쓰면 이 확인은 스크립트가 직접 하며, 해시가 맞지 않으면 아무것도 설치하지 않고 멈춥니다. 압축 파일, DMG, `.deb`를 직접 내려받았을 때만 손으로 확인하면 됩니다. 맞지 않는 이유는 대개 다운로드가 덜 됐거나, 전송 중에 파일이 바뀌었거나, `checksums.txt`가 다른 버전의 것이기 때문입니다. 해시는 버전마다 계산되기 때문입니다.
+설치 스크립트를 쓰면 이 확인은 스크립트가 직접 하며, 해시가 맞지 않으면 아무것도 설치하지 않고 멈춥니다. `.exe` 설치 프로그램, 압축 파일, DMG, `.deb`를 직접 내려받았을 때만 손으로 확인하면 됩니다. 맞지 않는 이유는 대개 다운로드가 덜 됐거나, 전송 중에 파일이 바뀌었거나, `checksums.txt`가 다른 버전의 것이기 때문입니다. 해시는 버전마다 계산되기 때문입니다.
 
-같은 릴리스 페이지에서 패키지와 `checksums.txt`를 다시 내려받고(중국 본토라면 미러에서 받을 수도 있습니다) 한 번 더 확인하세요. 그래도 맞지 않으면 실행하지 마세요. 아래의 `VERSION`과 파일 이름은 실제로 내려받은 것으로 바꿉니다. Linux에서는 다음과 같습니다.
+같은 릴리스 페이지에서 패키지와 `checksums.txt`를 다시 내려받고(중국 본토라면 미러에서 받을 수도 있습니다) 한 번 더 확인하세요. 그래도 맞지 않으면 실행하지 마세요. 아래의 `VERSION`과 파일 이름은 실제로 내려받은 것으로 바꿉니다(Windows 설치 프로그램은 `FileTomb-Setup-VERSION-windows-amd64.exe`, macOS는 `FileTomb-VERSION-darwin-universal.dmg`). Linux에서는 다음과 같습니다.
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ $file = "obituary_VERSION_windows_amd64.zip"
 
 ## Windows가 ‘Windows의 PC 보호’ 화면을 띄움
 
-브라우저로 직접 내려받은 압축 파일은 Windows SmartScreen이 막을 수 있습니다. FileTomb의 프로그램에 아직 코드 서명이 없기 때문입니다. Scoop, winget, 설치 스크립트로 설치하면 대체로 마주치지 않습니다. 먼저 위의 방법으로 SHA-256을 확인하고, 일치하면 ‘추가 정보’를 누른 뒤 ‘실행’을 누르세요. 확인할 수 없거나, 시스템이 단순한 ‘알 수 없는 게시자’가 아니라 악성 코드로 보고한다면 실행하지 마세요.
+브라우저로 직접 내려받은 `.exe` 설치 프로그램이나 `.zip` 압축 파일은 Windows SmartScreen이 막을 수 있습니다. Scoop, winget, 설치 스크립트로 설치하면 대체로 마주치지 않습니다. 먼저 위의 방법으로 SHA-256을 확인하고, 일치하면 ‘추가 정보’를 누른 뒤 ‘실행’을 누르세요. 확인할 수 없거나, 시스템이 단순한 ‘알 수 없는 게시자’가 아니라 악성 코드로 보고한다면 실행하지 마세요.
 
 ## Windows 작은 창이 열리지 않음
 
@@ -60,7 +60,7 @@ DMG 안의 app에는 Developer ID 서명이 없고 공증도 되어 있지 않�
 
 로그인한 뒤에도 메뉴 막대나 트레이에 FileTomb 아이콘이 없습니다. 로그인 시 시작은 시작 항목에 의존합니다. macOS에서는 사용자 LaunchAgent `site.woodfish.obituary.tray.supervised`, Ubuntu에서는 `obituary-tray.service`입니다. 작은 창 Settings의 스위치가 꺼져 있거나, app을 옮겼거나, DMG 안에서 직접 실행하는 동안 스위치를 켰다면, 항목에 기록된 경로가 낡아서 로그인할 때 아무것도 찾지 못합니다.
 
-작은 창을 열고 Settings에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요. macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요.
+작은 창을 열고 ‘Settings → Integration’에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요. macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요. Windows 11에서 로그인 직후 경합으로 트레이 아이콘이 빈 칸으로 남던 문제는 2.6.0 이상으로 업데이트하면 해결됩니다.
 
 ## Ubuntu: 작은 창이 열리지 않거나 트레이 아이콘이 없음
 
@@ -130,3 +130,7 @@ obit doctor --verbose      # 각 에이전트의 연결 상태
 ## 만료된 파일이 그대로 남아 있을 때
 
 파일을 열고 있는 프로그램을 닫으세요. 프로세스 정보만 부족하다면 `propose` 모드에서 파일별로 승인할 수 있습니다. 자동 모드는 파일 소유자의 모든 프로세스를 확인할 수 있어야 합니다. 현재 사용자가 소유하고 그룹과 기타 사용자에게 쓰기 권한이 없는 파일에만 root를 포함한 다른 사용자의 읽을 수 없는 프로세스를 무시합니다. 파일별로 검토하려면 `propose`를 선택하세요. 승인하면 일부 프로세스 정보가 없어도 진행하지만 열린 파일이 확인되면 그대로 두고 이유를 표시합니다. `obit doctor --verbose` · `obit watch --list`
+
+## `.obitrules` 폴더를 지운 뒤에도 트레이 배지가 0으로 돌아가지 않음
+
+이전에 신뢰한 `.obitrules` 폴더나 `.obitrules` 파일을 직접 지웠다면 해당 신뢰 항목에 **File removed**(`missing-trusted`) 상태가 표시됩니다. 데스크톱 창의 항목에서 **Remove record**를 누르거나 `obit untrust <dir>`을 실행하면 오래된 기록이 정리되고 트레이 및 배지 수도 0으로 돌아갑니다.

@@ -10,12 +10,12 @@
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| 怎么装 | Scoop、安装脚本 `install.ps1`（winget 审核中） | Homebrew、安装脚本 `install.sh` | 安装脚本 `install.sh` |
+| 怎么装 | 图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员）、Scoop（`obituary`）、WinGet（`winget install woodfishhhh.FileTomb`）、安装脚本 `install.ps1` | 通用 DMG `FileTomb-<版本>-darwin-universal.dmg`、Homebrew（`woodfishhhh/tap/obituary`）、安装脚本 `install.sh` | 安装脚本 `install.sh` |
 | 到期检查 | 托盘常驻进程，任务计划程序兜底 | launchd 用户代理 | `systemd --user` 定时器；没有 systemd 时用用户 crontab |
-| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker 与 Podman 容器、文件夹策略 | 有 | 有 | 有 |
+| 命令行、墓地与复活、自动登记（可选）、删除护栏、agent 集成（hook、Skill、MCP）、Docker / Podman / nerdctl 容器、文件夹策略 | 有 | 有 | 有 |
 | 托盘、小窗口、开始菜单和桌面快捷方式 | 有 | macOS 通用 DMG：[小窗口和菜单栏托盘](./desktop) | Ubuntu 24.04 amd64：[小窗口和托盘](./desktop) |
-| 文件管理器里的右键菜单和下葬日期 | 资源管理器 | Finder：快速操作、日期标签 | Nautilus：脚本 · Dolphin：菜单、日期标签 |
-| 回收站模式 | 有 | 只用墓地 | 有 |
+| 文件管理器里的右键菜单和下葬日期 | 资源管理器（Win11 开发者模式免 UAC 一级顶层菜单；未开自动降级经典菜单） | Finder：快速操作、日期标签 | Nautilus：脚本 · Dolphin：菜单、日期标签 |
+| 回收站模式 | 有 | 有（系统废纸篓） | 有 |
 
 **最省事：让 agent 帮你装。** 把这句话发给你正在用的 agent（Claude Code、Codex、Cursor……都行），它会装好文件墓碑、接到自己身上，要你拍板的地方会停下来问你：
 
@@ -51,6 +51,8 @@ macOS 首次使用先运行 `obit --version` 和 `obitd --help`。若系统要�
 
 ### Windows
 
+桌面用户推荐直接从 [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) 或官网 [filetomb.woodfish.site](https://filetomb.woodfish.site)（提供国内镜像加速）下载图形安装向导 `FileTomb-Setup-<版本>-windows-amd64.exe`，双击即可免管理员权限完成安装并启动 30 秒新手引导（默认装到 `%LOCALAPPDATA%\Programs\obituary`，兼容 `install.ps1` 与 1.x）。也可用命令行包管理器或安装脚本：
+
 ::: code-group
 
 ```powershell [Scoop]
@@ -59,7 +61,6 @@ scoop install obituary
 ```
 
 ```powershell [winget]
-# 审核中，通过后可用
 winget install woodfishhhh.FileTomb
 ```
 
@@ -71,10 +72,11 @@ irm https://raw.githubusercontent.com/woodfishhhh/obituary/main/packaging/instal
 
 :::
 
-- 三种方式下载的都是 GitHub Release 里的同一个压缩包，安装前都会核对 SHA-256，对不上就不解压。
+- 以上方式下载的都是 GitHub Release 里的同一套 Windows 程序（`checksums.txt` 同时覆盖 `.exe` 安装包与 `.zip` 压缩包），安装前都会核对 SHA-256，对不上就不安装。
 - 代码签名：Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)。详见[代码签名政策](code-signing)和[隐私政策](privacy)。
-- 文件墓碑还没有代码签名。用浏览器手动下载压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，点「更多信息 → 仍要运行」即可；Scoop、winget 和安装脚本一般不会遇到。
+- 用浏览器手动下载 `.exe` 安装包或 `.zip` 压缩包时，Windows 可能弹出「Windows 已保护你的电脑」，核对 SHA-256 无误后点「更多信息 → 仍要运行」即可；Scoop、WinGet 和安装脚本一般不会遇到。
 - 小窗口 `obit-gui.exe` 需要 WebView2 运行时（Windows 11 自带，Windows 10 多数已经装好），目前只有 x64 版；ARM64 版只有命令行和后台托盘。
+
 装好后先体检一遍：
 
 ```powershell

@@ -6,11 +6,11 @@ Si eliminas un archivo y luego resulta que lo necesitabas, no puedes recuperarlo
 
 ## ¿Funciona en macOS y Linux?
 
-Sí. Ambos cuentan con programas de línea de comandos y en segundo plano para x64 y ARM64, con cementerio, resurrección y entierro automático. macOS usa launchd y Linux un temporizador de usuario de systemd para comprobar los vencimientos. Los hooks del agente también inician comprobaciones cuando hace falta. Consulta el [inicio rápido](./index). En Windows y Linux, `graveyard.mode = "recycle"` usa la papelera del sistema. Restaura los archivos desde la papelera, no con `obit resurrect`. macOS solo admite el cementerio.
+Sí. Ambos cuentan con programas de línea de comandos y en segundo plano para x64 y ARM64, con cementerio, resurrección y entierro automático. macOS usa launchd y Linux un temporizador de usuario de systemd para comprobar los vencimientos. Los hooks del agente también inician comprobaciones cuando hace falta. Consulta el [inicio rápido](./index). En Windows, macOS (Papelera del sistema) y Linux, `graveyard.mode = "recycle"` envía los archivos ordinarios a la papelera del sistema (restáuralos desde ahí, no con `obit resurrect`).
 
 ## ¿Qué hago si Windows dice que protegió mi equipo?
 
-FileTomb aún no tiene firma de código. Si descargas el archivo comprimido con un navegador y aparece ese aviso, elige «Más información → Ejecutar de todas formas». Scoop, winget y el script de instalación normalmente no provocan el aviso; los tres verifican primero el SHA-256 del archivo.
+Si descargas el instalador `.exe` o el archivo `.zip` con un navegador y aparece ese aviso, comprueba primero su SHA-256 con `checksums.txt` y elige «Más información → Ejecutar de todas formas». Scoop, WinGet y el script de instalación normalmente no provocan el aviso; todos verifican el SHA-256 antes de instalar.
 
 ## ¿Hay una ventana en ARM64?
 

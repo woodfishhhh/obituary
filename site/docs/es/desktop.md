@@ -8,16 +8,16 @@ La ventana, la bandeja y las notificaciones de escritorio existen en Windows, ma
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
-| Ventana | `obit-gui.exe`, solo x64 | `Obituary.app`, universal para Intel y Apple Silicon | un paquete `.deb`, solo amd64 |
+| Ventana | `obit-gui.exe`, solo x64 | `FileTomb.app` (migra sin problemas desde `Obituary.app`), universal para Intel y Apple Silicon | un paquete `.deb`, solo amd64 |
 | Bandeja | área de notificación | barra de menús | bandeja; requiere un escritorio que ofrezca StatusNotifierItem |
 | Bandeja al iniciar sesión | activada de forma predeterminada tras `obit init` | interruptor en Settings | interruptor en Settings |
 | Comprobación de caducidad | proceso residente de la bandeja | LaunchAgent | systemd |
 | Notificaciones de escritorio | sí | sí | sí |
 | Menú contextual | en el Explorador | Finder: Acciones rápidas | Nautilus: Scripts · Dolphin |
 | Etiquetas de fecha | sí | Finder | Dolphin |
-| Modo Papelera de reciclaje | sí | no, solo cementerio | sí |
-| Se instala con | el script de instalación, Scoop, winget o el archivo comprimido | el DMG | el `.deb` |
-| Primera apertura | un archivo descargado a mano puede mostrar un aviso de SmartScreen | requiere aprobación manual, ver [más abajo](#primer-inicio-de-una-app-sin-firma) | se abre directamente |
+| Modo Papelera de reciclaje | sí | sí (Papelera de macOS) | sí |
+| Se instala con | el instalador `.exe`, script de instalación, Scoop, WinGet o archivo comprimido | el DMG universal (`FileTomb-<versión>-darwin-universal.dmg`) | el `.deb` |
+| Primera apertura | un instalador `.exe` o archivo descargado del navegador puede mostrar un aviso de SmartScreen | requiere aprobación manual, ver [más abajo](#primer-inicio-de-una-app-sin-firma) | se abre directamente |
 | Requisitos | el runtime de WebView2 | la 1.6.0 necesita macOS 26 (corregido en la 1.6.1) | GTK 3 y WebKitGTK 4.1, que instala apt |
 
 Windows usa una tarea al iniciar sesión, macOS un LaunchAgent de usuario y Linux un servicio systemd de usuario en la sesión gráfica. Tras un cierre inesperado, espera 60 segundos antes de reiniciar; al tercer fallo en 15 minutos deja de intentarlo.
@@ -28,13 +28,13 @@ En Windows solo se migran las tareas antiguas que coinciden con la definición c
 
 ## Ventana pequeña e icono de la barra de menús en macOS
 
-Descarga el DMG universal (`obituary_<versión>_darwin_universal.dmg`) y `checksums.txt` desde la página de la versión, comprueba el SHA-256, abre el DMG, arrastra Obituary.app a Aplicaciones, expulsa el DMG y abre la app desde Aplicaciones. Arrástrala primero porque la entrada de inicio al iniciar sesión guarda dónde está la app, y una app ejecutada directamente desde el DMG ya no está allí cuando se expulsa.
+Descarga el DMG universal (`FileTomb-<versión>-darwin-universal.dmg`) y `checksums.txt` desde la página de la versión, comprueba el SHA-256, abre el DMG, arrastra `FileTomb.app` a Aplicaciones (las actualizaciones migran automáticamente desde `Obituary.app` y antiguas etiquetas LaunchAgent), expulsa el DMG y abre la app desde Aplicaciones. Arrástrala primero porque la entrada de inicio al iniciar sesión guarda dónde está la app, y una app ejecutada directamente desde el DMG ya no está allí cuando se expulsa.
 
-La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. Al activar «Start the tray at sign-in» en Settings de la ventana se instala el LaunchAgent de usuario propio de FileTomb para que el icono de la barra de menús aparezca al iniciar sesión; al desactivarlo, se elimina solo esa entrada.
+La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. Al activar «Start the tray at sign-in» en Settings de la ventana se instala el LaunchAgent de usuario propio de FileTomb para que el icono de la barra de menús aparezca al iniciar sesión; al desactivarlo, se elimina solo esa entrada. Cuando `FileTomb.app` está en una carpeta con permisos de escritura para el usuario (como `~/Applications/FileTomb.app`), también puedes actualizarla de forma atómica desde Settings → About (verifica el SHA-256 del DMG y revierte si falla).
 
 Instala la tarea independiente con `obit daemon enable`. Cerrar la ventana o salir desde el icono de la barra de menús no desactiva esa tarea.
 
-Al eliminar `Obituary.app`, tus datos permanecen por defecto en `~/Library/Application Support/obituary/`: `store.json` contiene el registro, `config.toml` los ajustes y `graveyard/` los archivos enterrados en ese volumen.
+Al eliminar `FileTomb.app`, tus datos permanecen por defecto en `~/Library/Application Support/obituary/`: `store.json` contiene el registro, `config.toml` los ajustes y `graveyard/` los archivos enterrados en ese volumen.
 
 ### Primer inicio de una app sin firma
 
@@ -59,39 +59,44 @@ La bandeja necesita un escritorio que ofrezca StatusNotifierItem, y GNOME no lo 
 
 ## Bandeja del sistema
 
-`obit init` hace que aparezca un icono en la bandeja al iniciar sesión. Un doble clic izquierdo en el icono abre o enfoca directamente la pequeña ventana, y un clic derecho abre el menú de la bandeja. Desde su menú puedes:
+`obit init` hace que aparezca un icono en la bandeja al iniciar sesión. El icono se carga en memoria sin escribir archivos temporales en `%TEMP%` y usa sincronización de escritor único (con reintentos de inicio y recuperación si se reinicia el Explorador) para evitar que aparezca en blanco al iniciar sesión en Windows 11. Un doble clic izquierdo en el icono abre o enfoca directamente la pequeña ventana, y un clic derecho abre el menú de la bandeja. Desde su menú puedes:
 
 - ver los entierros recientes y pulsar en uno para resucitarlo;
 - consultar los elementos que caducan en las próximas 24 horas;
+- abrir Space Checkup (va directo a Space Radar en la ventana, `--page radar`);
 - pausar o reanudar la limpieza automática;
 - abrir la ventana con «Open FileTomb» (si `obit-gui.exe` no está junto a `obitd.exe`, una notificación explica el problema);
 - salir de la bandeja sin detener la tarea programada.
 
 ## La pequeña ventana
 
-`obit-gui.exe` tiene cinco páginas: Expiring, Graveyard, For you, Settings y Logs. Puedes abrir la ventana desde «FileTomb» en Inicio, desde el acceso directo del escritorio, con un doble clic en el icono de la bandeja o con «Open FileTomb» en el menú de la bandeja.
+`obit-gui.exe` tiene cinco páginas principales: Expiring, Graveyard, For you, Settings y Logs. Puedes abrir la ventana desde «FileTomb» en Inicio, desde el acceso directo del escritorio, con un doble clic en el icono de la bandeja o con «Open FileTomb» en el menú de la bandeja. En una instalación nueva se abre un asistente inicial de 30 segundos con el menú contextual, el inicio de bandeja y una política de 30 días para Descargas premarcados (y 14 días opcionales para Escritorio); los usuarios existentes lo saltan automáticamente.
 
-- La barra superior de la página de inicio indica «Auto registration: off» u «on». Púlsala para abrir los ajustes. Tanto en la parte superior de For you como en Settings puedes elegir entre desactivado (por defecto: solo entra lo que registráis tú y el agente), escalonado, totalmente automático o preguntar siempre. Consulta [Qué se registra](./auto-register). Más abajo, «Handled automatically» muestra lo registrado sin preguntar. Con un clic puedes deshacer el registro (se detiene la cuenta atrás y el elemento queda en su sitio) o prolongar la vida útil.
-- Si un elemento caduca pero no se puede enterrar, por ejemplo porque otro programa mantiene abierto el archivo, aparece en «Burials that failed» de For you, con el motivo y la fecha del siguiente intento. FileTomb reintenta a intervalos cada vez mayores. Tras varios fallos se detiene: «Retry» vuelve a intentarlo ahora y «Stop tracking» deja el elemento en su sitio sin seguirlo.
-- En Settings puedes fijar un límite de capacidad del cementerio (preajustes o tamaño personalizado); al reducir el límite se muestra una vista previa de las tumbas que se eliminarán antes de confirmar. Con un límite activo, Graveyard muestra una barra de uso y cualquier elemento individual mayor que el límite permanece en su sitio dentro de For you para que puedas eliminarlo permanentemente, prolongarlo, dejar de seguirlo o subir el límite.
-- Mientras Docker o Podman no estén en ejecución, no podrás aprobar las propuestas de contenedores de ese motor. La tarjeta explica el motivo. Podrás aprobarlas cuando el motor esté en marcha.
-- Al confiar en un archivo `.obitrules`, solo confías en la versión exacta que aparece en la ventana.
-- La ventana, la bandeja y el menú contextual usan `[ui] language` de `config.toml` (`auto`, `zh-CN` o `en`; `auto` sigue el idioma de Windows). También puedes cambiarlo en los ajustes.
+- **Cinco pestañas en Settings con enlaces directos**: Settings se organiza en cinco pestañas (General, Cleanup & policies, Integration, Advanced & AI, About) con navegación por teclado, memoria de pestaña en la sesión, puntos de aviso para actualizaciones o menú clásico y enlaces directos desde avisos y For you que resaltan la sección correspondiente.
+- **Análisis Space Radar**: abre **Space Radar** (solo lectura, limitado a 3 s / 5000 entradas) desde el inicio, vistas vacías, asistente inicial, barra del cementerio o menú de la bandeja (`--page radar`). Analiza Descargas, Escritorio, Capturas de pantalla, carpetas de recepción detectadas (carpetas mensuales de WeChat 3.x/4.x, QQ `FileRecv`, grabaciones `Captures`, Telegram Desktop, Feishu/Lark, excluyendo estrictamente bases de datos de chat y cachés), archivos originales probablemente ya descomprimidos y, opcionalmente, elementos `%TEMP%` sin uso de más de 7 días respetando los filtros aprobados, para fijar 7 días de vida útil o enterrar en un clic con 7 días de recuperación.
+- **Autodiagnóstico del servicio**: permanece oculto cuando todo funciona bien y muestra un banner compacto y diálogo de reparación en un clic si se detiene el servicio, se desactiva el inicio automático o la bandeja, falta una carpeta vigilada o hay alertas del cementerio, sin borrar archivos personales ni tumbas.
+- **Registro automático**: la barra superior de la página de inicio indica «Auto registration: off» u «on». Púlsala para abrir Settings → Advanced & AI. Tanto en la parte superior de For you como en Settings puedes elegir entre desactivado (por defecto: solo entra lo que registráis tú y el agente), escalonado, totalmente automático o preguntar siempre. Consulta [Qué se registra](./auto-register). Más abajo, «Handled automatically» muestra lo registrado sin preguntar. Con un clic puedes deshacer el registro (se detiene la cuenta atrás y el elemento queda en su sitio) o prolongar la vida útil.
+- **Escaneo asíncrono en segundo plano**: añadir una política para una carpeta grande desde Settings → Cleanup & policies se guarda al instante y escanea en segundo plano con progreso en vivo sin congelar la ventana (cancelándose al instante si eliminas la política).
+- **Entierros fallidos**: si un elemento caduca pero no se puede enterrar, por ejemplo porque otro programa mantiene abierto el archivo, aparece en «Burials that failed» de For you, con el motivo y la fecha del siguiente intento. FileTomb reintenta a intervalos cada vez mayores. Tras varios fallos se detiene: «Retry» vuelve a intentarlo ahora y «Stop tracking» deja el elemento en su sitio sin seguirlo.
+- **Barra de estadísticas del cementerio, límite de capacidad y resumen mensual**: la barra de estadísticas de Graveyard separa las métricas de los botones de acción para adaptarse a ventanas estrechas e incluye el **Monthly Review** y la tarjeta **Space Freed** 100 % locales, sin red y sin nombres de archivo ni rutas (exportación SVG/PNG o copia de texto). En Settings → Cleanup & policies puedes fijar un límite de capacidad del cementerio (preajustes o tamaño personalizado); al reducir el límite se muestra una vista previa de las tumbas que se eliminarán antes de confirmar. Con un límite activo, Graveyard muestra una barra de uso y cualquier elemento individual mayor que el límite permanece en su sitio dentro de For you para que puedas eliminarlo permanentemente, prolongarlo, dejar de seguirlo o subir el límite.
+- **Aprobación en lote («Approve all»)**: cuando haya dos o más propuestas aprobables en For you → Proposals (incluidas propuestas de entierro de carpetas caducadas, excluidos los excesos de cuota y contenedores no disponibles), aparece «Approve all» a la derecha del encabezado: un diálogo enumera la instantánea exacta e indica cuántas carpetas caducadas irán al cementerio de inmediato (recuperables durante la retención), valida cada una con todas las comprobaciones de seguridad e informa cualquier fallo parcial manteniendo lo ya aprobado.
+- **Contenedores y confianza de `.obitrules`**: mientras Docker o Podman no estén en ejecución, no podrás aprobar las propuestas de contenedores de ese motor. La tarjeta explica el motivo. Podrás aprobarlas cuando el motor esté en marcha. Al confiar en un archivo `.obitrules`, solo confías en la versión exacta que aparece en la ventana; si un `.obitrules` ya confiado se borra del disco («File removed»), pulsa **Remove record** para limpiar el registro obsoleto con seguridad y actualizar de inmediato los contadores de la bandeja y de For you.
+- **Resurrección y cuatro idiomas**: tras resucitar un elemento, el aviso permite abrir su carpeta en el Explorador. La ventana, la bandeja y el menú contextual admiten English (`en`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`) y 日本語 (`ja`) según `[ui] language` en `config.toml` (`auto` sigue el idioma del sistema) o desde Settings → General.
 - La ventana solo está disponible para x64 y requiere el entorno de ejecución de WebView2, incluido en Windows 11 y presente en la mayoría de los equipos con Windows 10.
 
 ### Actualizaciones
 
-Instala una versión estable más reciente desde Settings → About and updates. FileTomb cierra la ventana y la bandeja, actualiza por el canal de instalación original (Scoop, WinGet o script) y luego intenta restaurar la bandeja y volver a abrir la ventana. Si falla, la misma página muestra el error y la ruta del log.
+Instala una versión estable más reciente desde Settings → About. FileTomb cierra la ventana y la bandeja, actualiza por el canal de instalación original (instalador gráfico `.exe`, Scoop, WinGet o script) y luego intenta restaurar la bandeja y volver a abrir la ventana. Si falla, la misma página muestra el error y la ruta del log.
 
-Una copia que descomprimiste tú mismo también se actualiza en su sitio; su botón dice «Download and restart to update». FileTomb descarga la versión desde GitHub (desde el espejo de China continental si GitHub no responde en diez segundos), comprueba su SHA-256 y solo entonces cierra la ventana y reemplaza los programas propios de FileTomb en esa carpeta (`obit`, `obitd` y `obit-gui`). Los demás archivos de la carpeta no se tocan, y tampoco PATH ni el menú Inicio. Los programas anteriores esperan un día en una carpeta oculta `.obituary-update-…` del mismo lugar y luego pasan al cementerio, donde aún se pueden resucitar; si falla cualquier paso, incluido un `obit` nuevo que no arranca, se restaura la versión anterior. Hace falta una versión estable (no una compilación de desarrollo), todos los programas de la versión en la carpeta como archivos normales y una carpeta donde el usuario actual pueda escribir sin permisos de administrador. Si algo de esto no se cumple, la página indica qué y puedes descargar la copia nueva desde la página de versiones. Desde un terminal, `obit update --apply` hace lo mismo. «What changed» muestra las notas en el idioma de la ventana, o en inglés si no hay traducción.
+Una copia que descomprimiste tú mismo también se actualiza en su sitio; su botón dice «Download and restart to update». FileTomb descarga la versión desde GitHub (desde el espejo de China continental si GitHub no responde en diez segundos), comprueba su SHA-256 y solo entonces cierra la ventana y reemplaza los programas propios de FileTomb en esa carpeta (`obit`, `obitd`, `obit-gui` y `filetomb-shell.dll`). Los demás archivos de la carpeta no se tocan, y tampoco PATH ni el menú Inicio. Los programas anteriores esperan un día en una carpeta oculta `.obituary-update-…` del mismo lugar y luego pasan al cementerio, donde aún se pueden resucitar; si falla cualquier paso, incluido un `obit` nuevo que no arranca, se restaura la versión anterior. Hace falta una versión estable (no una compilación de desarrollo), todos los programas de la versión en la carpeta como archivos normales y una carpeta donde el usuario actual pueda escribir sin permisos de administrador. Si algo de esto no se cumple, la página indica qué y puedes descargar la copia nueva desde la página de versiones. Desde un terminal, `obit update --apply` hace lo mismo. «What changed» muestra las notas en el idioma de la ventana, o en inglés si no hay traducción.
 
 ### Ocho estilos
 
-Elige uno en Settings → Appearance. El cambio es inmediato y solo afecta a la ventana de este equipo.
+Elige uno en Settings → General → Appearance. El cambio es inmediato y solo afecta a la ventana de este equipo. El estilo predeterminado **Calendario** permite alternar el modo **Claro / Oscuro / Sistema** con la misma disposición junto al botón de actualizar superior (con transición circular que respeta `prefers-reduced-motion`) y desde un selector de tres estados en Appearance; los otros siete estilos mantienen sus paletas fijas.
 
 | Estilo | Descripción |
 |---|---|
-| Calendario | Una columna por día. Cada archivo aparece en la fecha de su entierro o eliminación definitiva. Arrástralo a una fecha posterior para ampliar su vida útil, o haz clic en el encabezado de un día para seleccionar todos sus elementos y prolongar, enterrar, resucitar o eliminar definitivamente en lote desde la barra inferior (con confirmaciones distintas para entierro y eliminación definitiva). |
+| Calendario | Una columna por día. Cada archivo aparece en la fecha de su entierro o eliminación definitiva. Arrástralo a una fecha posterior para ampliar su vida útil, o haz clic en el encabezado de un día para seleccionar todos sus elementos y prolongar, enterrar, resucitar o eliminar definitivamente en lote desde la barra inferior (con confirmaciones distintas para entierro y eliminación definitiva). Arrastra los bordes de columna para ajustar su ancho por vista (110–480 px), haz doble clic en el tirador para restablecer una columna, mantén `Shift` al arrastrar para ajustar todas juntas o usa `Shift+doble clic` para restablecerlas todas; las columnas anchas muestran nombres completos y las estrechas preservan prefijos, extensiones y emojis ZWJ sin cortar caracteres CJK iniciales. |
 | Una línea | Un solo campo de entrada, todo desde el teclado: busca un archivo y pulsa Intro para resucitarlo o ampliar su vida útil. |
 | Túnel | Un túnel temporal en 3D. Cuanto más cerca está un archivo, antes caduca. Usa la rueda para recorrer el tiempo. |
 | Vigilia | Fondo oscuro con una luz por archivo. Cuanto más tenue es la luz, menos tiempo queda. |
@@ -105,6 +110,7 @@ Elige uno en Settings → Appearance. El cambio es inmediato y solo afecta a la 
 `obit init` instala por defecto el menú contextual del Explorador solo para el usuario actual. Haz clic con el botón derecho en un archivo o carpeta, elige «Add to FileTomb» y selecciona:
 
 - **1 día / 7 días / 30 días**: se entierra al caducar; hasta entonces puedes usarlo normalmente.
+- **Conservar siempre (Spare)**: cancela la cuenta atrás activa y protege el archivo frente a la limpieza automática por políticas de carpetas.
 - **Bury now (recoverable)**: va al cementerio de inmediato. Puedes resucitarlo durante la retención, que por defecto es de siete días.
 
 Puedes seleccionar varios archivos a la vez. Una notificación muestra cuántos se añadieron, cuándo se enterrarán y cuántos fallaron. En Windows 11 con el modo de programador activado, `obit init` registra la entrada «FileTomb» directamente en el primer nivel del menú contextual sin permisos de administrador (tanto sobre archivos o carpetas seleccionados como en el fondo de la carpeta, limpiando automáticamente las entradas clásicas duplicadas). Si el modo de programador está desactivado, usa automáticamente el menú clásico («Mostrar más opciones» o Mayús+clic derecho) y la página de Ajustes ofrece un acceso directo a la configuración para desarrolladores de Windows para activarlo y actualizar el menú. `obit init --dry-run` enumera las entradas con sus comandos y `obit doctor` comprueba la instalación.
@@ -115,7 +121,7 @@ En Finder usa Acciones rápidas; en Nautilus, Scripts → FileTomb. Dolphin pasa
 
 ## Iconos y menús
 
-`obit init` configura estas opciones de forma predeterminada. Cada una tiene su propio interruptor en Settings → Icons and menus:
+`obit init` configura estas opciones de forma predeterminada. Cada una tiene su propio interruptor en Settings → Integration → Icons and menus:
 
 | Opción | Qué controla |
 |---|---|

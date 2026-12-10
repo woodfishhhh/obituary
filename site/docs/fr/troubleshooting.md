@@ -20,9 +20,9 @@ Une ligne `FAIL obitd` dans `obit doctor` signifie que le programme d’arrière
 
 ## Un fichier téléchargé échoue à la vérification de somme de contrôle
 
-Avec le script d’installation, cette vérification est faite par le script lui-même, qui s’arrête sans rien installer si le hachage ne correspond pas. Vous n’avez à vérifier à la main que si vous avez téléchargé vous-même une archive, un DMG ou un `.deb`. Une différence signifie en général que le téléchargement est incomplet, que le fichier a été modifié en route, ou que `checksums.txt` provient d’une autre version, car les hachages sont propres à chaque version.
+Avec le script d’installation, cette vérification est faite par le script lui-même, qui s’arrête sans rien installer si le hachage ne correspond pas. Vous n’avez à vérifier à la main que si vous avez téléchargé vous-même un installeur `.exe`, une archive, un DMG ou un `.deb`. Une différence signifie en général que le téléchargement est incomplet, que le fichier a été modifié en route, ou que `checksums.txt` provient d’une autre version, car les hachages sont propres à chaque version.
 
-Téléchargez de nouveau le paquet et `checksums.txt` depuis la même page de version (depuis le miroir si vous êtes en Chine continentale) et vérifiez encore ; si cela ne correspond toujours pas, ne l’exécutez pas. Remplacez `VERSION` et le nom du fichier par ceux de votre téléchargement. Sous Linux :
+Téléchargez de nouveau le paquet et `checksums.txt` depuis la même page de version (depuis le miroir si vous êtes en Chine continentale) et vérifiez encore ; si cela ne correspond toujours pas, ne l’exécutez pas. Remplacez `VERSION` et le nom du fichier par ceux de votre téléchargement (`FileTomb-Setup-VERSION-windows-amd64.exe` pour l’installeur Windows, `FileTomb-VERSION-darwin-universal.dmg` pour macOS). Sous Linux :
 
 ```bash
 file=obituary_VERSION_linux_amd64.deb
@@ -40,7 +40,7 @@ Quand les hachages correspondent, Linux et macOS affichent le nom du fichier sui
 
 ## Windows affiche « Windows a protégé votre PC »
 
-Windows SmartScreen peut arrêter une archive que vous avez téléchargée à la main dans le navigateur, parce que les programmes de FileTomb ne sont pas encore signés. Avec Scoop, winget ou le script d’installation, cela se produit rarement. Vérifiez d’abord le SHA-256 comme indiqué plus haut ; s’il correspond, choisissez « Informations complémentaires », puis « Exécuter quand même ». Si vous ne pouvez pas le vérifier, ou si Windows signale un logiciel malveillant et pas seulement un éditeur inconnu, ne l’exécutez pas.
+Windows SmartScreen peut arrêter un installeur `.exe` ou une archive `.zip` que vous avez téléchargé à la main dans le navigateur. Avec Scoop, winget ou le script d’installation, cela se produit rarement. Vérifiez d’abord le SHA-256 comme indiqué plus haut ; s’il correspond, choisissez « Informations complémentaires », puis « Exécuter quand même ». Si vous ne pouvez pas le vérifier, ou si Windows signale un logiciel malveillant et pas seulement un éditeur inconnu, ne l’exécutez pas.
 
 ## La fenêtre Windows ne s’ouvre pas
 
@@ -60,7 +60,7 @@ L’app du DMG n’a pas de signature Developer ID et n’est pas notarisée ; G
 
 Après l’ouverture de session, il n’y a pas d’icône FileTomb dans la barre des menus ou la zone de notification. Le démarrage à l’ouverture de session repose sur une entrée de démarrage : sous macOS, le LaunchAgent utilisateur `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `obituary-tray.service`. Si l’interrupteur des Settings de la fenêtre est désactivé, si l’app a été déplacée, ou si l’interrupteur a été activé pendant que l’app tournait directement depuis le DMG, le chemin enregistré dans l’entrée est périmé et rien n’est trouvé à l’ouverture de session.
 
-Ouvrez la fenêtre et, dans Settings, désactivez puis réactivez « Start the tray at sign-in » pour qu’FileTomb réécrive l’entrée. Sous macOS, `launchctl list | grep obituary` doit maintenant afficher `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `systemctl --user status obituary-tray.service` indique l’état du service.
+Ouvrez la fenêtre et, dans Settings → Integration, désactivez puis réactivez « Start the tray at sign-in » pour que FileTomb réécrive l’entrée. Sous macOS, `launchctl list | grep obituary` doit maintenant afficher `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `systemctl --user status obituary-tray.service` indique l’état du service. Sous Windows 11, passer à la version 2.6.0 ou plus récente corrige les courses au démarrage à l’ouverture de session pouvant laisser une icône vide.
 
 ## Ubuntu : la fenêtre ne s’ouvre pas, ou il n’y a pas d’icône de notification
 
@@ -130,3 +130,7 @@ Les événements Docker sont vérifiés avant et après la suppression. Si celle
 ## Un fichier expiré reste en place
 
 Fermez les programmes qui utilisent le fichier. Si seules les informations sur les processus sont incomplètes, vous pouvez approuver ce fichier en mode `propose`. Le mode automatique doit pouvoir examiner tous les processus du propriétaire du fichier. Il ne peut ignorer les processus inaccessibles d’autres utilisateurs, y compris root, que si le fichier vous appartient et que ni le groupe ni les autres ne peuvent y écrire. Choisissez `propose` pour examiner chaque fichier. L’approbation accepte les lacunes de la liste des processus. Un fichier ouvert reste en place et le motif est affiché. `obit doctor --verbose` · `obit watch --list`
+
+## Le compteur de la barre d’état reste non nul après suppression d’un dossier `.obitrules`
+
+Si un dossier contenant un fichier `.obitrules` approuvé a été supprimé, l’entrée apparaît comme **File removed** (`missing-trusted`). Cliquez sur **Remove record** dans la fenêtre, ou exécutez `obit untrust <dir>`, pour effacer l’entrée obsolète et remettre le compteur à zéro.
