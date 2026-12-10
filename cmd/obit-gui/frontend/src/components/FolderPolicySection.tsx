@@ -437,6 +437,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                   <Button kind="primary" icon={Check} disabled={savingId === p.id} onClick={() => saveEdit(p)}>
                     {t("set.save")}
                   </Button>
+                  {editAge === "first-seen" ? <p className="hint fp-age-hint">{t("set.age.firstSeenHint")}</p> : null}
                   {api.UpdateWatchFilters ? (
                     <WatchFilterEditor
                       draft={editFilters}
@@ -570,6 +571,7 @@ function AddWatchForm({
           {submitting ? t("set.addingWatch") : t("set.addWatch")}
         </Button>
       </div>
+      {age === "first-seen" ? <p className="hint watch-age-hint">{t("set.age.firstSeenHint")}</p> : null}
       <p className="hint watch-preview">{path.trim() ? t("set.watchPreview", path.trim(), lifespanText(lifespan), age === "modified") : t("set.watchHint")}</p>
     </div>
   );

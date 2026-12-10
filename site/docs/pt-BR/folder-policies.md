@@ -27,6 +27,19 @@ obit watch "$HOME/Downloads" 2w
 - **Cada subpasta tem uma proposta separada.** Quando a vida útil da subpasta expira, o FileTomb apenas cria uma proposta. Ela só é enterrada depois da sua aprovação.
 - Remover uma política cancela as vidas úteis que ela registrou.
 
+## Base de idade e varredura de nível superior
+
+- **Acompanhamento por itens diretos (unidades de nível superior)**: Por padrão, uma política de pasta registra e conta o prazo de cada arquivo ou subpasta direta dentro da pasta monitorada como uma unidade isolada. Apenas pastas pai acima de uma subpasta protegida (`--ignore-dir`) são percorridas de forma transparente para que os demais itens irmãos continuem expirando normalmente.
+- **Diferença entre `first-seen` e `modified`**: O padrão `first-seen` (a partir da primeira detecção) faz a contagem regressiva desde quando o FileTomb encontra o item; **edições posteriores em um arquivo ou alterações dentro de uma subpasta não adiam o prazo** (arquivos comuns ainda aguardam 10 minutos sem alterações após vencer, e subpastas vencidas aguardam sua aprovação). Se você quiser que pastas ativas editadas com frequência sejam estendidas automaticamente, escolha `modified` (desde a última alteração, ou `--age modified` na CLI).
+
+## Por que não existe um modo por último acesso (`atime`)? {#why-not-atime}
+
+A segurança vem em primeiro lugar, por isso o FileTomb opta explicitamente por não oferecer contagem baseada no horário de último acesso do sistema de arquivos (`atime`):
+
+- **O Windows desativa a atualização de horário de acesso por padrão**: Em volumes NTFS maiores, o Windows 10 e o 11 mantêm `LastAccessTime` desativado por padrão, fazendo com que dependências ou arquivos usados todos os dias mantenham a data de download de meses atrás e acabem marcados por engano para limpeza.
+- **Outras plataformas e verificações em segundo plano distorcem o `atime`**: Opções comuns de montagem no Linux como `relatime` / `noatime` e atualizações preguiçosas do APFS no macOS não gravam o acesso a cada leitura, enquanto antivírus, indexadores de busca e miniaturas podem alterar o `atime` sem você abrir o arquivo.
+- **Alternativa mais segura**: Para caches ou pastas de dependências (como Gradle, Maven ou npm), combine `modified` com subpastas protegidas (`--ignore-dir`) para isentar diretórios essenciais de dependências e deixe a coleta granular de cache interno a cargo da própria ferramenta de build.
+
 ## Datas no Explorador de Arquivos {#dates-in-explorer}
 
 Em Downloads, na Área de Trabalho e nas pastas com uma política, o Explorador exibe os itens monitorados como “name (11-13 burial)”. O nome real do arquivo não muda. O rótulo segue o idioma da interface do FileTomb: em chinês simplificado, aparece como “name（11-13 下葬）”; nos demais casos, fica em inglês.

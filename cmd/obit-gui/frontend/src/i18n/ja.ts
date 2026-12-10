@@ -300,6 +300,7 @@ export const ja: Messages = {
 
   // ── 設定 ───────────────────────────────────────────────
   "set.age.firstSeen": "FileTomb が検出した日時から",
+  "set.age.firstSeenHint": "初回検出日時からカウントダウンされ、その後の編集で期限は延びません。頻繁に編集するフォルダーで自動延長したい場合は「最終更新日時から」をお選びください。",
   "set.age.modified": "最終更新日時から",
   "set.action.settings": "config.toml に書き込みます。",
   "set.action.contextMenu": "エクスプローラー右クリックメニューのレジストリ（現在のユーザーのみ）を更新します。",

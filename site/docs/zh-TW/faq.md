@@ -49,3 +49,7 @@
 ## 解除安裝會刪掉墓地嗎？
 
 不會。`obit uninstall` 預設保留墓地和帳本，只有確定要一併刪除時才加上 `--purge-data`。詳見[解除安裝](./uninstall)。
+
+## 為什麼資料夾策略不支援依「最後存取時間（`atime`）」起算？
+
+因為作業系統記錄的存取時間並不可靠：Windows 10／11 在大容量 NTFS 磁碟區上預設停用 `LastAccessTime` 更新，會使每天都在使用的依賴套件或檔案仍顯示數個月前的下載時間；Linux 的 `relatime`／`noatime`、macOS APFS 延遲更新，以及防毒軟體與系統索引的背景掃描也會讓 `atime` 失真。為避免誤傷活躍檔案，文件墓碑明確不做依存取時間計齡，建議改用「從最後修改時間起算（`modified`）」並搭配「保護的資料夾（`--ignore-dir`）」管理快取目錄。詳見[資料夾策略](./folder-policies#why-not-atime)。

@@ -27,6 +27,19 @@ obit watch "$HOME/Downloads" 2w
 - **Las subcarpetas requieren una propuesta aparte.** Cuando caduca una subcarpeta, solo se crea la propuesta. No se entierra hasta que la apruebas.
 - Al quitar una política se cancelan las vidas útiles que esa política registró.
 
+## Criterio de antigüedad y escaneo de nivel superior
+
+- **Seguimiento por elementos directos (unidades de nivel superior)**: Por defecto, una política de carpetas registra y cuenta el plazo de cada archivo o subcarpeta directa dentro de la carpeta vigilada como una unidad independiente. Solo las carpetas padre situadas encima de una subcarpeta protegida (`--ignore-dir`) se recorren de forma transparente para que los archivos y subcarpetas hermanos sigan caducando con normalidad.
+- **Diferencia entre `first-seen` y `modified`**: El modo predeterminado `first-seen` (desde la primera detección) inicia la cuenta atrás cuando FileTomb descubre el elemento, y **las ediciones posteriores en un archivo o dentro de una subcarpeta no prorrogan la fecha límite** (los archivos normales siguen esperando el periodo de 10 minutos sin cambios tras caducar, y las subcarpetas caducadas esperan tu aprobación). Si quieres que las carpetas activas que editas a menudo se prorroguen automáticamente, elige `modified` (desde su última modificación, o `--age modified` en la CLI).
+
+## ¿Por qué no hay un modo por última hora de acceso (`atime`)? {#why-not-atime}
+
+La seguridad es lo primero, por lo que FileTomb descarta expresamente calcular la antigüedad según la hora de último acceso del sistema de archivos (`atime`):
+
+- **Windows desactiva de forma predeterminada la actualización de acceso**: En volúmenes NTFS grandes, Windows 10 y 11 desactivan por defecto `LastAccessTime`, de modo que dependencias o archivos que usas a diario conservan la fecha de descarga de hace meses y podrían marcarse por error para limpieza.
+- **Otras plataformas y análisis en segundo plano distorsionan `atime`**: Opciones habituales de montaje en Linux como `relatime` / `noatime` y las actualizaciones diferidas de APFS en macOS no actualizan la marca tras cada lectura, mientras que los antivirus, indexadores de búsqueda y vistas previas pueden tocar `atime` sin que abras el archivo.
+- **Alternativa más segura**: Para cachés o directorios de dependencias (como Gradle, Maven o npm), combina `modified` con subcarpetas protegidas (`--ignore-dir`) para eximir los directorios de dependencias clave, y deja la recolección granular de caché interna en manos de la propia herramienta de compilación.
+
 ## Fechas en el Explorador de archivos {#dates-in-explorer}
 
 En Descargas, en el Escritorio y en las carpetas con política, el Explorador muestra los elementos en seguimiento como «name (11-13 burial)». El nombre real del archivo no cambia. La etiqueta sigue el idioma de FileTomb: si la interfaz está en chino simplificado, se muestra «name（11-13 下葬）»; en los demás casos, se usa la forma inglesa.

@@ -49,3 +49,7 @@ No. With `mode = "recycle"` in `config.toml`, burials go to the system Recycle B
 ## Does uninstalling delete the graveyard?
 
 No. `obit uninstall` keeps the graveyard and ledger by default; add `--purge-data` if you really want them gone. See [Uninstall](./uninstall).
+
+## Why don't folder policies support counting from last access time (`atime`)?
+
+Because filesystem access times are unreliable: Windows 10/11 disables `LastAccessTime` updates by default on larger NTFS volumes, leaving dependencies and files you use every day with months-old download timestamps; Linux `relatime`/`noatime`, macOS APFS lazy updates, and background antivirus or search scans also skew `atime`. To keep active files safe, FileTomb deliberately does not support `atime`-based expiry—use `modified` ("counting from its last change") with protected subfolders (`--ignore-dir`) instead. See [Folder policies](./folder-policies#why-not-atime).

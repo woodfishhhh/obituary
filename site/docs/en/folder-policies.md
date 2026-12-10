@@ -28,6 +28,19 @@ obit watch "$HOME/Downloads" 2w
 - **Protect specific subfolders (`--ignore-dir`).** Pass relative paths, absolute paths inside the watched folder, or `.gitignore`-style patterns (such as `deps`, `/top-only`, `android/ndk/deps`, `cache/*/deps`, `**/vendor`; pass `""` to clear), or pick nested subfolders in the desktop app under "Protection & filters". Matching directories and everything inside them are pruned from policy scans and never buried by the policy, while their parent folders drill down transparently so sibling folders and files still expire normally. Adding protected folders takes effect immediately; removing one asks for confirmation. This exemption applies only to the folder policy and Space Radar recommendations and never blocks an explicit `obit bury` or `obit mark`.
 - Removing a policy cancels the lifespans it registered.
 
+## Age basis & top-level unit scanning
+
+- **Tracked by direct children (top-level units)**: By default, a folder policy registers and counts down each direct file or subfolder inside the watched folder as a single unit. Only parent folders above a protected subfolder (`--ignore-dir`) drill down transparently so sibling folders and files continue expiring normally.
+- **`first-seen` vs. `modified`**: The default `first-seen` ("counting from when FileTomb finds it") counts down from first detection—**later edits to a file or changes inside a subfolder do not extend its deadline** (regular files still wait for the 10-minute quiet period after expiry before burial, and expired subfolders wait for your approval). If you want active folders you edit frequently to extend automatically, choose `modified` ("counting from its last change", or `--age modified` in CLI).
+
+## Why there is no "last access time (`atime`)" mode? {#why-not-atime}
+
+Safety comes first, so FileTomb deliberately does not support an age basis built on filesystem last-access time (`atime`):
+
+- **Windows disables access-time updates by default**: On larger NTFS volumes, Windows 10 and 11 turn off `LastAccessTime` updates by default. Dependencies or files you read every day can keep a months-old download timestamp and get falsely flagged for cleanup.
+- **Other platforms and background scanners distort `atime`**: Common Linux `relatime` / `noatime` mount options and macOS APFS lazy updates skip updating access time on routine reads, while antivirus scanners, desktop search indexers, and thumbnail previews can touch `atime` without you opening the file.
+- **Safer alternative**: For tool caches or dependency directories (such as Gradle, Maven, or npm), combine `modified` with protected subfolders (`--ignore-dir`) to exempt core dependency directories, and leave fine-grained internal cache garbage collection to the build tool itself.
+
 ## Dates in Explorer
 
 Tracked items in Downloads, on the Desktop and in folders under a policy show in Explorer as "name (11-13 burial)" while the real file name stays the same.

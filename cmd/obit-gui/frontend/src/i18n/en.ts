@@ -306,6 +306,7 @@ export const en: Messages = {
 
   // ── Settings ───────────────────────────────────────────
   "set.age.firstSeen": "counting from when FileTomb finds it",
+  "set.age.firstSeenHint": "Counts down from when FileTomb first finds it—later edits do not extend the deadline. For active folders you edit often, choose \"counting from its last change\" instead.",
   "set.age.modified": "counting from its last change",
   "set.action.settings": "Writes config.toml.",
   "set.action.contextMenu": "Changes the Explorer right-click menu keys in the registry (current user only).",

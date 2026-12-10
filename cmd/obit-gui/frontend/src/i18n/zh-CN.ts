@@ -312,6 +312,7 @@ export const zh = {
 
   // ── 设置 ───────────────────────────────────────────────
   "set.age.firstSeen": "从文件墓碑发现它时算",
+  "set.age.firstSeenHint": "按首次发现时间倒计时，后续修改不会顺延；若希望常改动的活跃文件夹自动延后，请改选「从它最后修改时算」。",
   "set.age.modified": "从它最后修改时算",
   "set.action.settings": "写入 config.toml。",
   "set.action.contextMenu": "改资源管理器右键菜单的注册表项（只动当前用户）。",

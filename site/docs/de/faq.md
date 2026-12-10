@@ -49,3 +49,7 @@ Nein. Bei `mode = "recycle"` in `config.toml` landen begrabene Einträge im Papi
 ## Löscht die Deinstallation den Friedhof?
 
 Nein. `obit uninstall` behält Friedhof und Register standardmäßig bei. Gib `--purge-data` nur an, wenn du beides löschen möchtest. Siehe [Deinstallation](./uninstall).
+
+## Warum unterstützen Ordnerrichtlinien keine Zählung nach letztem Zugriff (`atime`)?
+
+Weil Zugriffszeiten des Dateisystems unzuverlässig sind: Auf größeren NTFS-Laufwerken deaktivieren Windows 10 und 11 `LastAccessTime` standardmäßig, sodass täglich genutzte Abhängigkeiten oder Dateien ihren monatealten Download-Zeitstempel behalten; Linux-Optionen wie `relatime`/`noatime`, verzögerte APFS-Updates unter macOS sowie Virenscanner und Suchindizes verfälschen `atime` zusätzlich. Um aktive Dateien sicher zu schützen, verzichtet FileTomb bewusst auf `atime`; nutze stattdessen `modified` (ab letzter Änderung) zusammen mit geschützten Unterordnern (`--ignore-dir`). Siehe [Ordnerrichtlinien](./folder-policies#why-not-atime).

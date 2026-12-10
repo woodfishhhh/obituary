@@ -199,6 +199,19 @@
   }
 }
 
+.fp-age-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 0.84em;
+  line-height: 1.45;
+}
+
+.watch-age-hint {
+  margin: 8px 0 0;
+  font-size: 0.86em;
+  line-height: 1.45;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fp-spin {
     animation: none;

@@ -27,6 +27,19 @@ obit watch "$HOME/Downloads" 2w
 - **Für Unterordner gibt es eigene Vorschläge.** Läuft die Lebensdauer eines Unterordners ab, entsteht zunächst nur ein Vorschlag. Begraben wird er erst mit deiner Zustimmung.
 - Wenn Sie eine Richtlinie entfernen, werden die von ihr registrierten Lebensdauern aufgehoben.
 
+## Altersbasis und Prüfung auf oberster Ebene
+
+- **Erfassung pro direktem Eintrag (Einheiten oberster Ebene)**: Standardmäßig erfasst und zählt eine Ordnerrichtlinie jede direkte Datei und jeden direkten Unterordner im überwachten Ordner als eigene Einheit. Nur übergeordnete Ordner oberhalb eines geschützten Unterordners (`--ignore-dir`) werden transparent durchdrungen, sodass benachbarte Ordner und Dateien weiterhin normal ablaufen.
+- **Unterschied zwischen `first-seen` und `modified`**: Die Standardeinstellung `first-seen` (ab erster Erkennung) zählt ab dem ersten Fund durch FileTomb herunter; **spätere Änderungen an einer Datei oder in einem Unterordner verlängern die Frist nicht** (reguläre Dateien warten nach Ablauf weiterhin 10 Minuten ohne Änderungen auf das Begraben, abgelaufene Unterordner warten auf deine Bestätigung). Wenn sich oft bearbeitete aktive Ordner automatisch verlängern sollen, wähle `modified` (ab letzter Änderung bzw. `--age modified` in der CLI).
+
+## Warum gibt es keinen Modus nach letztem Zugriff (`atime`)? {#why-not-atime}
+
+Sicherheit steht an erster Stelle, weshalb FileTomb bewusst auf eine Altersberechnung anhand der letzten Zugriffszeit (`atime`) verzichtet:
+
+- **Windows deaktiviert Zugriffszeit-Updates standardmäßig**: Auf größeren NTFS-Laufwerken schalten Windows 10 und 11 `LastAccessTime`-Aktualisierungen standardmäßig ab. Täglich genutzte Abhängigkeiten oder Dateien behalten so monatealte Download-Zeitstempel und würden fälschlich zur Bereinigung markiert.
+- **Andere Plattformen und Hintergrund-Scanner verfälschen `atime`**: Gängige Linux-Mount-Optionen wie `relatime` / `noatime` sowie verzögerte APFS-Updates unter macOS aktualisieren die Zeit bei normalen Lesezugriffen nicht zuverlässig, während Virenscanner, Suchindizes und Vorschauprozesse `atime` im Hintergrund berühren können.
+- **Sicherere Alternative**: Kombiniere für Tool-Caches oder Abhängigkeitsordner (etwa Gradle, Maven oder npm) `modified` mit geschützten Unterordnern (`--ignore-dir`), um wichtige Abhängigkeiten auszunehmen, und überlasse feinkörnige interne Cache-Bereinigung dem jeweiligen Build-Tool.
+
 ## Datumsanzeige im Explorer {#dates-in-explorer}
 
 Im Downloadordner, auf dem Desktop und in Ordnern mit Richtlinie zeigt der Explorer registrierte Elemente etwa als „name (11-13 burial)“ an. Der tatsächliche Dateiname bleibt unverändert. Der Zusatz folgt der Sprache von FileTomb: Bei vereinfachtem Chinesisch erscheint „name（11-13 下葬）“, sonst die englische Form.

@@ -49,3 +49,7 @@ Non. Avec `mode = "recycle"` dans `config.toml`, les éléments enterrés vont d
 ## Est-ce que la désinstallation supprime le cimetière ?
 
 Non. `obit uninstall` conserve le cimetière et le registre par défaut. N’ajoutez `--purge-data` que si vous voulez vraiment les supprimer. Voir [Désinstallation](./uninstall).
+
+## Pourquoi les règles de dossier ne comptent-elles pas depuis le dernier accès (`atime`) ?
+
+Parce que les dates d’accès du système de fichiers ne sont pas fiables : sur les grands volumes NTFS, Windows 10 et 11 désactivent `LastAccessTime` par défaut, laissant aux dépendances et fichiers utilisés tous les jours leur date de téléchargement vieille de plusieurs mois ; les options `relatime`/`noatime` sous Linux, les mises à jour différées d’APFS sous macOS et les analyses d’antivirus ou d’indexation faussent également `atime`. Pour ne jamais risquer vos fichiers actifs, FileTomb exclut délibérément le mode `atime` ; utilisez plutôt `modified` (depuis la dernière modification) avec les sous-dossiers protégés (`--ignore-dir`). Voir [Règles de dossier](./folder-policies#why-not-atime).

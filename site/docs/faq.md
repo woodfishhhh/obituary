@@ -49,3 +49,7 @@
 ## 卸载会删掉墓地吗？
 
 不会。`obit uninstall` 默认保留墓地和账本，确实不要了再加 `--purge-data`。见[卸载](./uninstall)。
+
+## 为什么文件夹策略不按「最后访问时间（`atime`）」算？
+
+因为操作系统的访问时间并不可靠：Windows 10/11 在大容量 NTFS 卷上默认关闭 `LastAccessTime` 更新，会导致每天在用的依赖或文件仍显示几个月前的下载时间；Linux 的 `relatime`/`noatime`、macOS APFS 懒更新以及杀毒软件和系统索引扫描也会让 `atime` 失真。为了不误伤活跃文件，文件墓碑明确不做按访问时间计龄，建议改用「从最后修改时算（`modified`）」并结合「保护的文件夹（`--ignore-dir`）」管理缓存目录。详情见[文件夹策略](./folder-policies#why-not-atime)。

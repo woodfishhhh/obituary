@@ -309,6 +309,7 @@ export const zhTW: Messages = {
 
   // ── 設定 ───────────────────────────────────────────────
   "set.age.firstSeen": "從文件墓碑發現它時起算",
+  "set.age.firstSeenHint": "依首次發現時間倒數，後續修改不會順延；若希望常更動的活躍資料夾自動延後，請改選「從最後修改時間起算」。",
   "set.age.modified": "從最後修改時間起算",
   "set.action.settings": "寫入 config.toml。",
   "set.action.contextMenu": "更新檔案總管右鍵選單的登錄機碼（僅限目前使用者）。",

@@ -49,3 +49,7 @@ Não. Com `mode = "recycle"` em `config.toml`, os itens enterrados vão para a L
 ## A desinstalação apaga o cemitério?
 
 Não. `obit uninstall` mantém o cemitério e o registro por padrão. Só acrescente `--purge-data` se quiser excluir os dois. Veja [Desinstalação](./uninstall).
+
+## Por que as políticas de pastas não contam a partir do último acesso (`atime`)?
+
+Porque os horários de acesso do sistema de arquivos não são confiáveis: em volumes NTFS maiores, o Windows 10 e o 11 desativam `LastAccessTime` por padrão, mantendo dependências e arquivos usados todo dia com a data de download de meses atrás; opções `relatime`/`noatime` no Linux, atualizações preguiçosas do APFS no macOS e varreduras de antivírus ou indexadores também distorcem o `atime`. Para proteger arquivos ativos, o FileTomb descarta propositalmente o modo `atime` — use `modified` (desde a última alteração) com subpastas protegidas (`--ignore-dir`). Veja [Políticas de pastas](./folder-policies#why-not-atime).
