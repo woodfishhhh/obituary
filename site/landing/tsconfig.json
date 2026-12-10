@@ -17,8 +17,12 @@
       "@gui/*": ["../../cmd/obit-gui/frontend/src/*"],
       "react": ["./node_modules/@types/react"],
       "react/jsx-runtime": ["./node_modules/@types/react/jsx-runtime"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"],
       "lucide-react": ["./node_modules/lucide-react"],
-      "@radix-ui/react-dialog": ["./node_modules/@radix-ui/react-dialog"]
+      "@radix-ui/react-dialog": ["./node_modules/@radix-ui/react-dialog"],
+      "@theme-toggles/react": ["./node_modules/@theme-toggles/react/dist/index.d.ts"],
+      "@theme-toggles/react/*": ["./node_modules/@theme-toggles/react/dist/*"]
     }
   },
   "include": ["src", "playground", "vite.config.ts", "vite.playground.config.ts", "../../cmd/obit-gui/frontend/src/**/*"],
