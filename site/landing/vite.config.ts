@@ -59,7 +59,11 @@ export default defineConfig(({ isSsrBuild }) => ({
   // Rounded rectangles become squircles where the engine can draw them (the window's own styles pass through here too).
   css: { postcss: { plugins: [fontsOptional, squircleCorners()] } },
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)), "@gui": `${guiRoot}/src` },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@gui": `${guiRoot}/src`,
+      "@theme-toggles/react/styles": fileURLToPath(new URL("./node_modules/@theme-toggles/react/dist/styles", import.meta.url)),
+    },
     // The front end sits outside this package: its imports resolve to the copies installed here.
     dedupe: ["react", "react-dom", "lucide-react", "@radix-ui/react-dialog", "@theme-toggles/react"],
   },
