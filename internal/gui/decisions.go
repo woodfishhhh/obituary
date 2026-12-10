@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/auto"
@@ -175,7 +176,8 @@ func proposalErrorCode(err error) string {
 
 type RuleFile struct {
 	rules.FileState
-	Content string `json:"content"`
+	Content    string `json:"content"`
+	ParseError string `json:"parseError,omitempty"`
 }
 type RuleList struct {
 	Rules []RuleFile `json:"rules"`
@@ -215,7 +217,13 @@ func (a *API) ruleFiles() (RuleList, error) {
 		} else if !os.IsNotExist(err) {
 			return rows, err
 		}
-		rows.Rules = append(rows.Rules, RuleFile{FileState: file, Content: file.Content()})
+		rf := RuleFile{FileState: file, Content: file.Content()}
+		if file.Status != rules.Missing && file.Status != rules.Absent {
+			if _, parseErr := rules.Parse(file.Content(), file.Path); parseErr != nil {
+				rf.ParseError = parseErr.Error()
+			}
+		}
+		rows.Rules = append(rows.Rules, rf)
 		seen[file.Path] = true
 	}
 	return rows, nil
@@ -257,6 +265,9 @@ func (a *API) Trust(path, reviewedSHA256 string) (RuleFile, error) {
 func (a *API) Untrust(path string) (Receipt, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if strings.TrimSpace(path) == "" {
+		return Receipt{Action: "untrust"}, fmt.Errorf("rules file path is required")
+	}
 	changed, err := a.deps.Engine.Trust.Untrust(path)
 	return Receipt{Action: "untrust", Path: path, Changed: changed}, err
 }

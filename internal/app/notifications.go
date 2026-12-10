@@ -296,9 +296,9 @@ func collectPendingRules(svc *lifecycle.Service, state ledger.State, out *Attent
 			continue
 		}
 		seen[file.Path] = true
-		if file.Status == rules.Untrusted || file.Status == rules.Changed {
+		if file.Status == rules.Untrusted || file.Status == rules.Changed || file.Status == rules.Missing {
 			out.Decisions++
-			out.Fingerprints = append(out.Fingerprints, fmt.Sprintf("rule:%s:%s", hashDirectory(file.Path), file.SHA256))
+			out.Fingerprints = append(out.Fingerprints, fmt.Sprintf("rule:%s:%s:%s", hashDirectory(file.Path), file.Status, file.SHA256))
 		}
 	}
 	return complete

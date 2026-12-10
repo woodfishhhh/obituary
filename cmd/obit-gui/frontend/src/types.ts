@@ -157,10 +157,11 @@ export interface ProposalResult {
 
 export interface RuleFile {
   path: string;
-  status: "untrusted" | "trusted" | "changed" | string;
+  status: "untrusted" | "trusted" | "changed" | "missing-trusted" | "env-override" | string;
   sha256?: string;
   warning?: string;
   content: string;
+  parseError?: string;
 }
 
 export interface WatchFilters {

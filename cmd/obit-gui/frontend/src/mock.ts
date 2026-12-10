@@ -81,6 +81,7 @@ type Receipt = { id: number; class: AutoHandled["class"]; at: string };
 export function createMockApi(scenario: Scenario = "normal"): Api {
   const s = seed(scenario);
   const quotaDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("quotaDemo") === "1";
+  const rulesDemo = typeof location !== "undefined" ? new URLSearchParams(location.search).get("rulesDemo") ?? "" : "";
   const MiB = 1024 ** 2;
   const GiB = 1024 ** 3;
   const parseQuota = (raw: string): { norm: string; bytes: number } => {
@@ -104,6 +105,17 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       candidates: [{ path: `${SHOP}\\models\\training-weights-fp16.bin`, lifespan: "quota", rule: "单件体积 850.0 MB 超出墓地容量上限 500.0 MB，未移入墓地；请选择永久删除、延长、不再跟踪，或调高墓地容量上限", size: 850 * MiB }],
       quotaReview: { itemBytes: 850 * MiB, maxBytes: 500 * MiB, reason: "bury", isDir: false },
     });
+  }
+  if (rulesDemo === "missing") {
+    s.proposals.length = 0;
+    s.receipts.length = 0;
+    s.items.forEach((it) => { it.lastError = undefined; it.nextAttempt = undefined; });
+    s.rules.splice(0, s.rules.length,
+      { path: "C:\\Users\\me\\workspaces\\obituary\\lookdown\\.obitrules", status: "missing-trusted", content: "" },
+      { path: "C:\\Users\\me\\workspaces\\theme\\tellin\\.obitrules", status: "missing-trusted", content: "" },
+      { path: `${SHOP}\\.obitrules`, status: "untrusted", sha256: "9f2c4e1a7b3d5f60a1c2d3e4", content: "# 构建产物一周后清理\ndist/ 1w\n*.log 3d\n" },
+      { path: `${SHOP}\\broken\\.obitrules`, status: "untrusted", sha256: "3a9b7c1d2e4f5a6b7c8d9e0f", content: "[broken 2h\n", parseError: ".obitrules:1: pattern: invalid glob" },
+    );
   }
   const diskBurials = () => s.burials.filter((b) => !b.kind);
   const diskBytes = () => diskBurials().reduce((n, b) => n + b.size, 0);
@@ -245,7 +257,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       trackedCount: s.items.length, graveCount: s.burials.length, graveBytes: s.burials.reduce((n, b) => n + b.size, 0),
       graveMaxBytes: settings.graveyardMaxBytes ?? 0,
       quotaPendingCount: s.proposals.filter((p) => p.kind === "graveyard-quota").length,
-      pendingGraveCount: 0, decisionCount: s.proposals.length + s.rules.filter((r) => r.status !== "trusted").length + s.items.filter((x) => x.nextAttempt?.startsWith("9999")).length, paused: settings.paused,
+      pendingGraveCount: 0, decisionCount: s.proposals.length + s.rules.filter((r) => r.status !== "trusted" && r.status !== "env-override").length + s.items.filter((x) => x.nextAttempt?.startsWith("9999")).length, paused: settings.paused,
       autoMode: proposalMode, mode: settings.mode,
     }),
     Graveyard: ({ filter }) => {
@@ -410,7 +422,16 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     },
     Rules: () => wait({ rules: s.rules.map((r) => ({ ...r })) }),
     Trust: (path) => { const r = s.rules.find((x) => x.path === path)!; r.status = "trusted"; return wait({ ...r }); },
-    Untrust: (path) => { const r = s.rules.find((x) => x.path === path)!; r.status = "untrusted"; return wait({ action: "untrusted", path, changed: true }); },
+    Untrust: (path) => {
+      const i = s.rules.findIndex((x) => x.path === path);
+      if (i < 0) return wait({ action: "untrust", path, changed: false });
+      if (s.rules[i].status === "missing-trusted") {
+        s.rules.splice(i, 1);
+      } else {
+        s.rules[i].status = "untrusted";
+      }
+      return wait({ action: "untrust", path, changed: true });
+    },
     Watches: () => wait({ policies: [...watches] }),
     SuggestedFolders: () => {
       if (scenario === "empty") return wait({ folders: [] });

@@ -527,6 +527,56 @@ func TestUntrustedRulesCountedAndDeduplicated(t *testing.T) {
 	}
 }
 
+func TestMissingTrustedRulesCountedAndClearedAfterUntrust(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	now := time.Date(2026, 12, 4, 17, 30, 0, 0, time.Local)
+	proj := filepath.Join(t.TempDir(), "proj-missing")
+	if err := os.MkdirAll(proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rulesPath := filepath.Join(proj, ".obitrules")
+	if err := os.WriteFile(rulesPath, []byte("*.tmp 1d\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := newNotificationFixture(t, ledger.Stats{}, []ledger.Item{
+		{ID: 1, Path: filepath.Join(proj, "keep.txt"), Project: proj, ExpiresAt: now.Add(72 * time.Hour)},
+	}, nil)
+	trust := Engine(svc).Trust
+	if _, err := trust.Trust(rulesPath, ""); err != nil {
+		t.Fatal(err)
+	}
+	r := &Resident{Service: svc}
+	if decisions, diagnostics, err := r.AttentionCounts(); err != nil || decisions != 0 || diagnostics != 0 {
+		t.Fatalf("AttentionCounts while trusted = (%d, %d, %v); want (0, 0, nil)", decisions, diagnostics, err)
+	}
+	if err := os.RemoveAll(proj); err != nil {
+		t.Fatal(err)
+	}
+	if decisions, diagnostics, err := r.AttentionCounts(); err != nil || decisions != 1 || diagnostics != 0 {
+		t.Fatalf("AttentionCounts with missing-trusted .obitrules = (%d, %d, %v); want (1, 0, nil)", decisions, diagnostics, err)
+	}
+	spy := &spyNotifier{}
+	cfg := defaultNotifyConfig("en")
+	if err := EvaluateAndNotify(svc, cfg, now, spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 1 || spy.sent[0].Kind != NotifyAttention {
+		t.Fatalf("expected attention alert for missing-trusted rules, got %+v", spy.sent)
+	}
+	if err := EvaluateAndNotify(svc, cfg, now.Add(time.Minute), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 1 {
+		t.Fatalf("missing-trusted rule alert repeated: %+v", spy.sent)
+	}
+	if was, err := trust.Untrust(rulesPath); err != nil || !was {
+		t.Fatalf("Untrust(missing) = (%v, %v); want (true, nil)", was, err)
+	}
+	if decisions, diagnostics, err := r.AttentionCounts(); err != nil || decisions != 0 || diagnostics != 0 {
+		t.Fatalf("AttentionCounts after Untrust = (%d, %d, %v); want (0, 0, nil)", decisions, diagnostics, err)
+	}
+}
+
 func TestMilestoneOverflowBoundAndClickabilityCopy(t *testing.T) {
 	t.Setenv("OBIT_LANG", "")
 	now := time.Date(2026, 12, 4, 18, 0, 0, 0, time.Local)

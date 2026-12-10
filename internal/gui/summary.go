@@ -63,7 +63,7 @@ func (a *API) Summary() (Summary, error) {
 		}
 	}
 	for _, f := range files.Rules {
-		if f.Status == rules.Untrusted || f.Status == rules.Changed {
+		if f.Status == rules.Untrusted || f.Status == rules.Changed || f.Status == rules.Missing {
 			out.DecisionCount++
 		}
 	}

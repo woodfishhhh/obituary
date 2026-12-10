@@ -289,8 +289,9 @@ func (t TrustStore) Untrust(path string) (bool, error) {
 	return was, err
 }
 
-// Revocation must also work after a checkout removes the rules. Resolve the
-// surviving parent for aliases; never use Unicode folding to match a name.
+// Revocation must also work after a checkout removes the rules or the entire
+// project directory. Resolve the nearest surviving ancestor for aliases and
+// rejoin removed path segments verbatim without Unicode folding.
 func revocationPath(path string) (string, error) {
 	real, err := rulePath(path)
 	if err == nil || !errors.Is(err, os.ErrNotExist) && !errors.Is(err, corefs.ErrNotFound) {
@@ -300,10 +301,28 @@ func revocationPath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if parent, err := winfs.Resolve(filepath.Dir(abs)); err == nil {
-		return filepath.Join(parent, filepath.Base(abs)), nil
+	abs = filepath.Clean(abs)
+	cur := filepath.Dir(abs)
+	if cur == abs {
+		return abs, nil
 	}
-	return abs, nil
+	tail := []string{filepath.Base(abs)}
+	for {
+		if resolved, rErr := winfs.Resolve(cur); rErr == nil {
+			parts := make([]string, 0, len(tail)+1)
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Join(parts...), nil
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs, nil
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+	}
 }
 
 // Content returns the rules text read by Check (empty when absent).

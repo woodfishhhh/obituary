@@ -265,3 +265,66 @@ func TestBuiltinRulesCoverBackups(t *testing.T) {
 		}
 	}
 }
+
+func TestUntrustDeletedProjectDirectoryIsIdempotentAndPreservesOthers(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	goneDir := filepath.Join(base, "worktree-gone")
+	keptDir := filepath.Join(base, "worktree-kept")
+	for _, dir := range []string{goneDir, keptDir} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, FileName), []byte("*.log 1d\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	store := TrustStore{Path: filepath.Join(t.TempDir(), "trusted_rules.json")}
+	gonePath := filepath.Join(goneDir, FileName)
+	keptPath := filepath.Join(keptDir, FileName)
+	if _, err := store.Trust(gonePath, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Trust(keptPath, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(goneDir); err != nil {
+		t.Fatal(err)
+	}
+	if state, err := store.Check(gonePath); err != nil || state.Status != Missing {
+		t.Fatalf("Check(deleted dir) = %+v %v; want %s", state, err, Missing)
+	}
+	if was, err := store.Untrust(gonePath); err != nil || !was {
+		t.Fatalf("first Untrust = (%v, %v); want (true, nil)", was, err)
+	}
+	if was, err := store.Untrust(gonePath); err != nil || was {
+		t.Fatalf("second Untrust = (%v, %v); want (false, nil)", was, err)
+	}
+	if state, err := store.Check(gonePath); err != nil || state.Status != Absent {
+		t.Fatalf("Check(after Untrust) = %+v %v; want %s", state, err, Absent)
+	}
+	if state, err := store.Check(keptPath); err != nil || state.Status != Trusted {
+		t.Fatalf("kept project trust affected: %+v %v", state, err)
+	}
+}
+
+func TestRevocationPathHandlesTrailingSeparatorOnMissingDir(t *testing.T) {
+	t.Parallel()
+	base := t.TempDir()
+	resolvedBase, err := revocationPath(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sep := string(os.PathSeparator)
+	for _, rel := range [][]string{{"gone"}, {"gone", "nested"}} {
+		target := filepath.Join(append([]string{base}, rel...)...)
+		want := filepath.Join(append([]string{resolvedBase}, rel...)...)
+		got, err := revocationPath(target + sep)
+		if err != nil {
+			t.Fatalf("revocationPath(%q): %v", target+sep, err)
+		}
+		if got != want {
+			t.Fatalf("revocationPath(%q) = %q; want %q", target+sep, got, want)
+		}
+	}
+}

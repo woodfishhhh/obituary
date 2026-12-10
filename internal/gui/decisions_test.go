@@ -422,6 +422,77 @@ func TestRulesReviewDigestTrustAndUntrust(t *testing.T) {
 	}
 }
 
+func TestUntrustMissingTrustedRulesRemovesRecordAndUpdatesCounts(t *testing.T) {
+	a, root := fixture(t)
+	goneRepo, keptRepo := filepath.Join(root, "worktree-gone"), filepath.Join(root, "worktree-kept")
+	gonePath, keptPath := filepath.Join(goneRepo, ".obitrules"), filepath.Join(keptRepo, ".obitrules")
+	write(t, gonePath, "*.log 2d\n")
+	write(t, keptPath, "*.tmp 1d\n")
+	if err := a.deps.Service.Store.Update(func(st *ledger.State) error {
+		st.Projects = map[string]ledger.ProjectState{
+			goneRepo: {Consent: ledger.ConsentApproved, At: time.Now()},
+			keptRepo: {Consent: ledger.ConsentApproved, At: time.Now()},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	trustRuleFile(t, a, gonePath)
+	trustRuleFile(t, a, keptPath)
+	if err := os.RemoveAll(goneRepo); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.Rules()
+	if err != nil || len(list.Rules) != 2 {
+		t.Fatalf("Rules before untrust = %+v %v", list, err)
+	}
+	missingPath := ""
+	for _, r := range list.Rules {
+		if r.Status == rules.Missing {
+			missingPath = r.Path
+		}
+	}
+	if missingPath == "" {
+		t.Fatalf("expected a missing-trusted rule, got %+v", list.Rules)
+	}
+	if sum, err := a.Summary(); err != nil || sum.DecisionCount != 1 {
+		t.Fatalf("Summary before untrust = %+v %v; want DecisionCount=1", sum, err)
+	}
+	if receipt, err := a.Untrust(missingPath); err != nil || !receipt.Changed {
+		t.Fatalf("first Untrust = %+v %v; want Changed=true", receipt, err)
+	}
+	if again, err := a.Untrust(missingPath); err != nil || again.Changed {
+		t.Fatalf("second Untrust = %+v %v; want idempotent Changed=false", again, err)
+	}
+	if after, err := a.Rules(); err != nil || len(after.Rules) != 1 || after.Rules[0].Status != rules.Trusted {
+		t.Fatalf("Rules after untrust = %+v %v; want only kept trusted rule", after, err)
+	}
+	if sum, err := a.Summary(); err != nil || sum.DecisionCount != 0 {
+		t.Fatalf("Summary after untrust = %+v %v; want DecisionCount=0", sum, err)
+	}
+	if _, err := a.Untrust("   "); err == nil {
+		t.Fatal("blank path accepted by Untrust")
+	}
+}
+
+func TestRulesReportsParseError(t *testing.T) {
+	a, root := fixture(t)
+	repo := filepath.Join(root, "broken-repo")
+	write(t, filepath.Join(repo, ".obitrules"), "[broken 2h\n")
+	if err := a.deps.Service.Store.Update(func(st *ledger.State) error {
+		st.Projects = map[string]ledger.ProjectState{
+			repo: {Consent: ledger.ConsentApproved, At: time.Now()},
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := a.Rules()
+	if err != nil || len(list.Rules) != 1 || list.Rules[0].ParseError == "" {
+		t.Fatalf("expected parse error for invalid .obitrules, got %+v %v", list, err)
+	}
+}
+
 func TestWatchesReusePolicyConsent(t *testing.T) {
 	a, root := fixture(t)
 	folder := filepath.Join(root, "downloads")

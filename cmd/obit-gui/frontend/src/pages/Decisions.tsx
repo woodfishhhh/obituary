@@ -1,4 +1,4 @@
-import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox, RotateCcw, Settings as SettingsIcon, ShieldCheck, ShieldOff, TimerReset, X } from "lucide-react";
+import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox, RotateCcw, Settings as SettingsIcon, ShieldCheck, ShieldOff, TimerReset, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { errorText, useApi } from "../api";
 import { approvalReceipt } from "../approval";
@@ -13,11 +13,19 @@ import { extendSpans, spanLabel } from "../variants/shared";
 
 const kinds = ["onboard", "large", "leftovers", "watch-policy", "watch-burial", "graveyard-quota", "container"] as const;
 const kindText = (kind: string) => ((kinds as readonly string[]).includes(kind) ? t(`kind.${kind as (typeof kinds)[number]}`) : kind);
-const ruleTone: Record<string, string> = { untrusted: "warn", changed: "danger", trusted: "ok" };
+const ruleTone = { untrusted: "warn", changed: "danger", trusted: "ok", "missing-trusted": "warn", "env-override": "ok" } as const;
+type KnownRuleStatus = keyof typeof ruleTone;
 export const modes: ProposalMode[] = ["off", "tiered", "auto", "ask"];
 const classes = ["created", "regenerable", "container", "auto"] as const;
 const classText = (c: string) => ((classes as readonly string[]).includes(c) ? t(`dec.class.${c as (typeof classes)[number]}`) : c);
-const ruleText = (status: string): [string, string] => (ruleTone[status] ? [t(`rule.${status as "untrusted" | "changed" | "trusted"}`), ruleTone[status]] : [status, ""]);
+const ruleText = (r: RuleFile): [string, string] => {
+  if (r.parseError && r.status !== "missing-trusted") return [t("rule.invalid"), "danger"];
+  if (r.status in ruleTone) {
+    const key = r.status as KnownRuleStatus;
+    return [t(`rule.${key}`), ruleTone[key]];
+  }
+  return [r.status, ""];
+};
 
 export default function Decisions() {
   const api = useApi();
@@ -40,8 +48,8 @@ export default function Decisions() {
   const mode = data?.[0].mode;
   const graveMaxBytes = data?.[0].graveMaxBytes;
   const rules = data?.[1].rules ?? [];
-  const pending = rules.filter((r) => r.status !== "trusted");
-  const trusted = rules.filter((r) => r.status === "trusted");
+  const pending = rules.filter((r) => r.status !== "trusted" && r.status !== "env-override");
+  const trusted = rules.filter((r) => r.status === "trusted" || r.status === "env-override");
   // A failed burial is due by definition, so the next 24 hours hold them all.
   const failed = (data?.[2].items ?? []).filter((it) => it.lastError && (stuck(it) || !waitingWatch(it.lastError)));
   const diagnostics = data?.[3] ?? { graves: [], explorerConflicts: [] };
@@ -489,44 +497,103 @@ function RuleCard({ r }: { r: RuleFile }) {
   const { bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
-  const [label, tone] = ruleText(r.status);
-  const rules = ruleLines(r.content);
+  const [busy, setBusy] = useState(false);
+  const [label, tone] = ruleText(r);
+  const missing = r.status === "missing-trusted";
+  const envOverride = r.status === "env-override";
+  const rules = missing ? [] : ruleLines(r.content);
+  const trustBlockedReason = r.parseError
+    ? t("dec.ruleCannotTrustInvalid")
+    : !r.sha256
+      ? t("dec.ruleCannotTrustNoDigest")
+      : undefined;
+  const footHint = missing
+    ? ""
+    : r.status !== "trusted" && !envOverride && trustBlockedReason
+      ? trustBlockedReason
+      : rules.length
+        ? t("dec.ruleCount", rules.length)
+        : "";
   async function trust() {
+    if (busy || trustBlockedReason) return;
     const ok = await confirm({ title: t("dec.askTrust"), body: <><p>{t("dec.trustBody")}</p><ul><li>{r.path}</li>{rules.map((x, i) => <li key={i}>{x.pattern}<b className="moves">{x.lifespan ? t("dec.ruleBury", lifespanText(x.lifespan)) : t("dec.ruleKeep")}</b></li>)}</ul></>, ok: t("trust") });
     if (!ok) return;
-    // The reviewed hash pins exactly the content shown; a later edit is refused.
-    await api.Trust(r.path, r.sha256 ?? "");
-    toast(t("dec.trustedToast"));
-    bump();
+    setBusy(true);
+    try {
+      // The reviewed hash pins exactly the content shown; a later edit is refused.
+      await api.Trust(r.path, r.sha256 ?? "");
+      toast(t("dec.trustedToast"));
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      setBusy(false);
+      bump();
+    }
   }
   async function untrust() {
+    if (busy) return;
     if (!await confirm({ title: t("dec.askUntrust"), body: <ul><li>{r.path}</li></ul>, ok: t("untrust"), danger: true })) return;
-    await api.Untrust(r.path);
-    bump();
+    setBusy(true);
+    try {
+      await api.Untrust(r.path);
+      toast(t("dec.untrustedToast"));
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      setBusy(false);
+      bump();
+    }
+  }
+  async function removeMissing() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api.Untrust(r.path);
+      toast(t("dec.removedRuleToast"));
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      setBusy(false);
+      bump();
+    }
   }
   return (
     <section className="card panel">
       <div className="panel-head">
         <FileCode2 size={16} aria-hidden />
-        <span className="name-sub grow">{r.path}</span>
+        <span className="name-sub grow" title={r.path}>{r.path}</span>
         <span className={`tag ${tone}`}>{label}</span>
       </div>
       {r.warning ? <div className="notice warn">{r.warning}</div> : null}
-      {rules.length ? (
-        <ul className="rule-summary" aria-label={t("dec.ruleEffect")}>
-          {rules.map((x, i) => <li key={i}><code>{x.pattern}</code><span>{x.lifespan ? t("dec.ruleBury", lifespanText(x.lifespan)) : t("dec.ruleKeep")}</span></li>)}
-        </ul>
+      {missing ? (
+        <p className="hint rule-note">{t("dec.ruleMissingHint")}</p>
+      ) : (
+        <>
+          {r.parseError ? <div className="notice error">{t("dec.ruleParseError", r.parseError)}</div> : null}
+          {!r.parseError && rules.length ? (
+            <ul className="rule-summary" aria-label={t("dec.ruleEffect")}>
+              {rules.map((x, i) => <li key={i}><code>{x.pattern}</code><span>{x.lifespan ? t("dec.ruleBury", lifespanText(x.lifespan)) : t("dec.ruleKeep")}</span></li>)}
+            </ul>
+          ) : null}
+          {envOverride ? <p className="hint rule-note">{t("dec.ruleEnvOverrideHint")}</p> : null}
+          <details className="rule-raw">
+            <summary className="hint">{t("dec.ruleRaw")}{r.sha256 ? ` · ${t("dec.sha", r.sha256.slice(0, 12))}` : ""}</summary>
+            <pre className="well">{r.content || t("dec.emptyFile")}</pre>
+          </details>
+        </>
+      )}
+      {!envOverride ? (
+        <div className="panel-foot">
+          <span className="hint grow">{footHint}</span>
+          {missing ? (
+            <Button icon={Trash2} disabled={busy} onClick={removeMissing}>{t("dec.ruleRemoveRecord")}</Button>
+          ) : r.status === "trusted" ? (
+            <Button kind="danger" icon={ShieldOff} disabled={busy} onClick={untrust}>{t("untrust")}</Button>
+          ) : (
+            <Button kind="primary" icon={ShieldCheck} disabled={busy || !!trustBlockedReason} title={trustBlockedReason} onClick={trust}>{t("trust")}</Button>
+          )}
+        </div>
       ) : null}
-      <details className="rule-raw">
-        <summary className="hint">{t("dec.ruleRaw")}{r.sha256 ? ` · ${t("dec.sha", r.sha256.slice(0, 12))}` : ""}</summary>
-        <pre className="well">{r.content || t("dec.emptyFile")}</pre>
-      </details>
-      <div className="panel-foot">
-        <span className="hint grow">{rules.length ? t("dec.ruleCount", rules.length) : ""}</span>
-        {r.status === "trusted"
-          ? <Button kind="danger" icon={ShieldOff} onClick={untrust}>{t("untrust")}</Button>
-          : <Button kind="primary" icon={ShieldCheck} disabled={!r.sha256} onClick={trust}>{t("trust")}</Button>}
-      </div>
     </section>
   );
 }
