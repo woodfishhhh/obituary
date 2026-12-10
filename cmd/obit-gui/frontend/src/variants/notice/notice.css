@@ -79,7 +79,10 @@
 /* ── Page ─────────────────────────────────────────────── */
 .nt-stage { position: relative; min-height: 0; }
 .nt-main { height: 100%; overflow: auto; padding: 22px 28px 96px; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
-.nt-head { display: flex; align-items: flex-end; gap: 24px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line-2); }
+.nt-head { display: flex; flex-direction: column; gap: 14px; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line-2); }
+.nt-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
+.nt-head-bars { display: flex; flex-direction: column; gap: 8px; }
+.nt-head-bars .space-bar-wrap, .nt-head-bars .quota-bar { margin-top: 0; }
 .nt-head-text { flex: 1; min-width: 0; }
 .nt-head h2 { margin: 0; font-size: 30px; font-weight: 800; line-height: 1.15; overflow-wrap: break-word; }
 .nt-deck { margin: 6px 0 0; color: var(--text-2); font-size: 15px; line-height: 1.6; }

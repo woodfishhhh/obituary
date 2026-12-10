@@ -64,12 +64,14 @@ export default function NoticeShell({ page, nav, setPage, summary: s, refresh }:
 function PageHead({ title, deck, extra, tools }: { title: string; deck: ReactNode; extra?: ReactNode; tools?: ReactNode }) {
   return (
     <div className="nt-head">
-      <div className="nt-head-text">
-        <h2>{title}</h2>
-        <p className="nt-deck">{deck}</p>
-        {extra}
+      <div className="nt-head-row">
+        <div className="nt-head-text">
+          <h2>{title}</h2>
+          <p className="nt-deck">{deck}</p>
+        </div>
+        {tools ? <div className="nt-tools">{tools}</div> : null}
       </div>
-      {tools ? <div className="nt-tools">{tools}</div> : null}
+      {extra ? <div className="nt-head-bars">{extra}</div> : null}
     </div>
   );
 }
@@ -103,7 +105,7 @@ function Graves() {
         deck={n
           ? (sort === "recent" ? t("grave.recentDeck", n, recentCount, bytes(g.bytes)) : t("nt.deck", n, bytes(g.bytes)))
           : t("nt.deckEmpty")}
-        extra={<><SpaceAchievementBar graveBytes={g.graveBytes} compact /><GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} /></>}
+        extra={<><SpaceAchievementBar graveBytes={g.graveBytes} /><GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} /></>}
         tools={<>
           <div className="nt-ranges" role="group" aria-label={t("grave.sortLabel")}>
             <button type="button" aria-pressed={sort === "purge"} onClick={() => setSort("purge")}>{t("grave.sortPurge")}</button>

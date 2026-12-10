@@ -36,45 +36,45 @@ export default function SpaceAchievementBar({ graveBytes, compact = false }: { g
 
   return (
     <>
-      <div className={`space-bar${compact ? " compact" : ""}`} role="region" aria-label={t("space.label")}>
-        <div className="space-stat primary">
-          <span className="space-stat-label"><Flame size={13} aria-hidden />{t("space.freed")}</span>
-          <b className="space-stat-val">{bytes(data.purgedBytes)}</b>
-        </div>
-        <span className="space-sep" aria-hidden />
-        <div className="space-stat">
-          <span className="space-stat-label"><Archive size={13} aria-hidden />{t("space.recoverable")}</span>
-          <b className="space-stat-val">{bytes(recoverable)}</b>
-        </div>
-        <span className="space-sep" aria-hidden />
-        <div className="space-stat">
-          <span className="space-stat-label"><Sparkles size={13} aria-hidden />{t("space.rescued")}</span>
-          <b className="space-stat-val">{t("space.rescuedCount", data.resurrected)}</b>
-        </div>
-        <span className="space-sep" aria-hidden />
-        {canOpenRadar ? (
-          <>
+      <div className={`space-bar-wrap${compact ? " compact" : ""}`}>
+        <div className={`space-bar${compact ? " compact" : ""}`} role="region" aria-label={t("space.label")}>
+          <div className="space-metrics">
+            <div className="space-stat primary">
+              <span className="space-stat-label"><Flame size={12.5} aria-hidden /><span>{t("space.freed")}</span></span>
+              <b className="space-stat-val">{bytes(data.purgedBytes)}</b>
+            </div>
+            <div className="space-stat">
+              <span className="space-stat-label"><Archive size={12.5} aria-hidden /><span>{t("space.recoverable")}</span></span>
+              <b className="space-stat-val">{bytes(recoverable)}</b>
+            </div>
+            <div className="space-stat">
+              <span className="space-stat-label"><Sparkles size={12.5} aria-hidden /><span>{t("space.rescued")}</span></span>
+              <b className="space-stat-val">{t("space.rescuedCount", data.resurrected)}</b>
+            </div>
+          </div>
+          <div className="space-actions">
+            {canOpenRadar ? (
+              <button
+                type="button"
+                className="space-radar-btn"
+                onClick={handleOpenRadar}
+                title={t("radar.openBtn")}
+              >
+                <Radar size={13.5} aria-hidden />
+                <span>{t("radar.openBtn")}</span>
+              </button>
+            ) : null}
             <button
               type="button"
-              className="space-radar-btn"
-              onClick={handleOpenRadar}
-              title={t("radar.openBtn")}
+              className="space-share-btn"
+              onClick={() => setCardOpen(true)}
+              title={t("space.shareBtn")}
             >
-              <Radar size={13} aria-hidden />
-              <span>{t("radar.openBtn")}</span>
+              <Share2 size={13.5} aria-hidden />
+              <span>{t("space.shareBtn")}</span>
             </button>
-            <span className="space-sep" aria-hidden />
-          </>
-        ) : null}
-        <button
-          type="button"
-          className="space-share-btn"
-          onClick={() => setCardOpen(true)}
-          title={t("space.shareBtn")}
-        >
-          <Share2 size={13} aria-hidden />
-          <span>{t("space.shareBtn")}</span>
-        </button>
+          </div>
+        </div>
       </div>
       <AchievementCardModal
         open={cardOpen}

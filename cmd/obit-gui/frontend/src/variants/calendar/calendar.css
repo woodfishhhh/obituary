@@ -34,7 +34,8 @@
 .cal-page { display: flex; flex-direction: column; min-width: 0; height: 100%; padding: 18px 20px 16px; }
 
 /* ── Head with its clean hint / search ────────────────── */
-.cal-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; margin-bottom: 14px; padding: 0 4px; }
+.cal-head { display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding: 0 4px; }
+.cal-head-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
 .cal-head-text { flex: 1; min-width: 200px; }
 .cal-head h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; }
 .cal-head p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
@@ -373,9 +374,14 @@ body.cal-col-resizing * {
   .cal-tabs button { height: 26px; }
   .cal-icon { width: 28px; height: 28px; }
   .cal-page { padding: 8px 14px 8px; }
-  .cal-head { align-items: center; gap: 10px; margin-bottom: 6px; }
+  .cal-head { gap: 6px; margin-bottom: 6px; }
+  .cal-head-row { align-items: center; gap: 8px 10px; }
   .cal-head h1 { font-size: 18px; line-height: 1.15; }
   .cal-head p { margin-top: 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal-head-bars .space-bar { padding: 7px 12px; }
+  .cal-head-bars .space-stat-val { font-size: 14.5px; }
+  .cal-head-bars .space-stat.primary .space-stat-val { font-size: 15.5px; }
+  .cal-head-bars .space-radar-btn, .cal-head-bars .space-share-btn { height: 28px; }
   .cal-search { height: 28px; }
   .cal-day-head { padding: 5px 8px 7px 10px; }
   .cal-day-label b { font-size: 18px; }
@@ -406,8 +412,8 @@ body.cal-col-resizing * {
   [data-variant="calendar"]:has(.cal-capsule) .toasts { bottom: 64px; }
 }
 
-.cal-head-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 6px; }
-.cal-head-bars .space-bar, .cal-head-bars .quota-bar { margin-top: 0; }
+.cal-head-bars { display: flex; flex-direction: column; gap: 8px; margin: 0 -4px; }
+.cal-head-bars .space-bar-wrap, .cal-head-bars .quota-bar { margin-top: 0; }
 .cal-sort {
   display: inline-flex; padding: 2px; gap: 2px;
   border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel-2);

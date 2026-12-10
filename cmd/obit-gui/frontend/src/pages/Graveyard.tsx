@@ -85,9 +85,11 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
         {data?.total
           ? (sort === "recent" ? t("grave.recentDeck", data.total, recentCount, bytes(size)) : t("grave.deck", data.total, bytes(size)))
           : t("grave.deckEmpty")}
+      </Head>
+      <div className="grave-head-bars">
         <SpaceAchievementBar graveBytes={data?.graveBytes ?? size} />
         <GraveQuotaBar used={data?.graveBytes ?? size} max={data?.graveMaxBytes} />
-      </Head>
+      </div>
       {error ? <div className="notice error">{t("grave.readError", error)}</div> : null}
       {data?.pendingCount ? <RecoveryDiagnosticsCard scope="graves" /> : null}
       {data?.pendingCount && !api.RecoveryDiagnostics ? <div className="notice warn">{t("grave.pending", data.pendingCount)}</div> : null}

@@ -437,8 +437,11 @@ function Name({ name }: { name: string }) {
 function Head({ title, deck, extra, children }: { title: string; deck: ReactNode; extra?: ReactNode; children?: ReactNode }) {
   return (
     <div className="cal-head">
-      <div className="cal-head-text"><h1>{title}</h1><p>{deck}</p>{extra}</div>
-      <div className="cal-actions">{children}</div>
+      <div className="cal-head-row">
+        <div className="cal-head-text"><h1>{title}</h1><p>{deck}</p></div>
+        <div className="cal-actions">{children}</div>
+      </div>
+      {extra}
     </div>
   );
 }
@@ -562,7 +565,7 @@ function Graves() {
           : t("cal.graveDeckEmpty")}
         extra={
           <div className="cal-head-bars">
-            <SpaceAchievementBar graveBytes={g.graveBytes} compact />
+            <SpaceAchievementBar graveBytes={g.graveBytes} />
             <GraveQuotaBar used={g.graveBytes} max={g.graveMaxBytes} />
           </div>
         }

@@ -90,6 +90,7 @@
 .tn-hud { position: absolute; left: 24px; top: 72px; z-index: 3; max-width: 330px; padding: 16px 18px 18px; border-radius: 16px; background: var(--hud); backdrop-filter: blur(10px); box-shadow: inset 0 0 0 1px var(--glass-edge-dark); }
 .tn-hud h1 { margin: 0; font-family: var(--display); font-size: 32px; font-weight: 600; line-height: 1.15; text-shadow: 0 2px 24px var(--deep-3); overflow-wrap: break-word; }
 .tn-hud p { margin: 8px 0 14px; color: var(--on-dark-2); font-size: 13px; line-height: 1.6; text-shadow: 0 1px 12px var(--deep-3); }
+.tn-hud .space-bar-wrap { margin: 0 0 10px; }
 .tn-search { display: flex; align-items: center; gap: 7px; width: 230px; height: 34px; padding: 0 12px; border-radius: 10px; background: var(--glass-dark); box-shadow: inset 0 0 0 1px var(--glass-edge-dark); color: var(--on-dark-2); }
 .tn-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--on-dark); }
 .tn-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--on-dark); font-size: 13px; }
