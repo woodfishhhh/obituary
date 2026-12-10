@@ -43,26 +43,37 @@ func Reconcile(svc *lifecycle.Service) error {
 	if err != nil {
 		return err
 	}
+	changed := false
+	batchSvc := *svc
+	batchSvc.Store = batchSvc.Store.WithChangeFlag(&changed)
 	var errs []error
 	for _, p := range policies {
 		if p.Consent == ledger.ConsentApproved {
-			errs = append(errs, reconcileFolder(svc, p))
+			errs = append(errs, reconcileFolder(&batchSvc, p))
 		}
 	}
+	notifyWatchChange(svc, changed)
 	return errors.Join(errs...)
 }
 
 // ReconcilePolicy scans one approved folder policy under ctx, emitting throttled
 // progress updates and summarizing non-fatal per-child errors without blocking
 // callers or aborting sibling entries.
-func ReconcilePolicy(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, onProgress func(ReconcileProgress)) ReconcilePolicyResult {
+func ReconcilePolicy(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, onProgress func(ReconcileProgress)) (res ReconcilePolicyResult) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	if ctx.Err() != nil {
 		return ReconcilePolicyResult{Canceled: true}
 	}
+	changed := false
 	runSvc := svc.WithContext(ctx)
+	runSvc.Store = runSvc.Store.WithChangeFlag(&changed)
+	defer func() {
+		if !res.Canceled && ctx.Err() == nil {
+			notifyWatchChange(svc, changed)
+		}
+	}()
 	path, err := runSvc.WatchPath(p)
 	if err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
@@ -78,6 +89,12 @@ func ReconcilePolicy(ctx context.Context, svc *lifecycle.Service, p ledger.Watch
 		return ReconcilePolicyResult{WarningCount: 1, SampleError: err.Error()}
 	}
 	return scanPolicyTargets(ctx, runSvc, p, discovered, onProgress)
+}
+
+func notifyWatchChange(svc *lifecycle.Service, changed bool) {
+	if changed && svc != nil && svc.AfterChange != nil && svc.Store.Context().Err() == nil {
+		svc.AfterChange(svc)
+	}
 }
 
 func scanPolicyTargets(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, discovered discoveredEntries, onProgress func(ReconcileProgress)) ReconcilePolicyResult {

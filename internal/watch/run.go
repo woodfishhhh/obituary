@@ -116,6 +116,9 @@ func (r *resident) refresh(all bool) {
 		r.record(err)
 		return
 	}
+	changed := false
+	batchSvc := *r.svc
+	batchSvc.Store = batchSvc.Store.WithChangeFlag(&changed)
 	next := make(map[int64]coreledger.WatchPolicy)
 	for _, p := range policies {
 		if p.Consent != coreledger.ConsentApproved {
@@ -137,7 +140,7 @@ func (r *resident) refresh(all bool) {
 		next[key] = p
 		wantDirs := r.policyDirs[key]
 		if all || !exists || old.ID != p.ID || old.Rev != p.Rev {
-			ancestors, recErr := reconcileFolderWithAncestors(r.svc, p)
+			ancestors, recErr := reconcileFolderWithAncestors(&batchSvc, p)
 			r.record(recErr)
 			wantDirs = buildPolicyWatchDirs(path, ancestors)
 		}
@@ -149,6 +152,7 @@ func (r *resident) refresh(all bool) {
 		}
 	}
 	r.policies = next
+	notifyWatchChange(r.svc, changed)
 }
 
 func buildPolicyWatchDirs(root string, ancestors []string) []string {

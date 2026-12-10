@@ -392,6 +392,12 @@ func (s *Service) Reject(refs []string) ([]ProposalResult, error) {
 }
 
 func (s *Service) reject(refs []string, review func(int, Proposal) error) ([]ProposalResult, error) {
+	itemsChanged := false
+	defer func() {
+		if itemsChanged {
+			s.notifyChange()
+		}
+	}()
 	release, err := s.lockProposals()
 	if err != nil {
 		return nil, err
@@ -399,44 +405,55 @@ func (s *Service) reject(refs []string, review func(int, Proposal) error) ([]Pro
 	defer release()
 	var out []ProposalResult
 	for i, ref := range refs {
-		r := ProposalResult{Ref: ref}
-		id, err := parseProposalRef(ref)
-		if err != nil {
-			r.Error = err.Error()
-			out = append(out, r)
-			continue
+		r, mutated, err := s.rejectOne(i, ref, review)
+		if mutated {
+			itemsChanged = true
 		}
-		err = s.Store.UpdateHot(func(st *State) error {
-			idx := st.ProposalIndex(id)
-			if idx < 0 {
-				r.Error = fmt.Sprintf("#%d is not a pending proposal", id)
-				return nil
-			}
-			r.Proposal = st.Proposals[idx]
-			if r.Proposal.Kind == ProposalWatchBurial {
-				if _, err := watchBurialItem(st, r.Proposal); err != nil {
-					r.Error = err.Error()
-					return nil
-				}
-			}
-			if review != nil {
-				if err := review(i, r.Proposal); err != nil {
-					r.Error = err.Error()
-					if errors.Is(err, ErrProposalChanged) {
-						r.ErrorCode = ErrorCodeProposalChanged
-					}
-					return nil
-				}
-			}
-			s.recordProposalRejection(st, idx, r)
-			return nil
-		})
 		if err != nil {
 			return out, err
 		}
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+func (s *Service) rejectOne(i int, ref string, review func(int, Proposal) error) (ProposalResult, bool, error) {
+	r := ProposalResult{Ref: ref}
+	id, err := parseProposalRef(ref)
+	if err != nil {
+		r.Error = err.Error()
+		return r, false, nil
+	}
+	committed := false
+	itemMutated := false
+	err = s.Store.WithChangeFlag(&committed).UpdateHot(func(st *State) error {
+		idx := st.ProposalIndex(id)
+		if idx < 0 {
+			r.Error = fmt.Sprintf("#%d is not a pending proposal", id)
+			return nil
+		}
+		r.Proposal = st.Proposals[idx]
+		if r.Proposal.Kind == ProposalWatchBurial {
+			if _, err := watchBurialItem(st, r.Proposal); err != nil {
+				r.Error = err.Error()
+				return nil
+			}
+		}
+		if review != nil {
+			if err := review(i, r.Proposal); err != nil {
+				r.Error = err.Error()
+				if errors.Is(err, ErrProposalChanged) {
+					r.ErrorCode = ErrorCodeProposalChanged
+				}
+				return nil
+			}
+		}
+		beforeItems := len(st.Items)
+		s.recordProposalRejection(st, idx, r)
+		itemMutated = len(st.Items) != beforeItems
+		return nil
+	})
+	return r, committed && itemMutated, err
 }
 
 func (s *Service) recordProposalRejection(st *State, idx int, r ProposalResult) {

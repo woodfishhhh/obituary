@@ -11,6 +11,8 @@ import (
 // RemoveWatch resolves extant aliases by identity, retaining exact saved names
 // for missing directories. A failed identity read requires an explicit ID.
 func (s *Service) RemoveWatch(path string) error {
+	s, notify := s.trackChanges()
+	defer notify()
 	path, _, err := s.FS.LongPath(path)
 	if err != nil {
 		return err
@@ -45,6 +47,8 @@ func (s *Service) RemoveWatch(path string) error {
 
 // RemoveWatchID also works when the original directory cannot be resolved.
 func (s *Service) RemoveWatchID(id int64) error {
+	s, notify := s.trackChanges()
+	defer notify()
 	return s.Store.UpdateHot(func(st *State) error {
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
 		if idx < 0 {
@@ -71,7 +75,13 @@ func (s *Service) removeWatch(st *State, idx int) error {
 			reviseScope(p)
 		}
 	}
-	st.Items = slices.DeleteFunc(st.Items, func(it Item) bool { return it.WatchID == removed.ID })
+	st.Items = slices.DeleteFunc(st.Items, func(it Item) bool {
+		if it.WatchID != removed.ID {
+			return false
+		}
+		dropQuotaProposal(st, it.ID, it.Identity)
+		return true
+	})
 	st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == removed.ID })
 	st.WatchExemptions = slices.DeleteFunc(st.WatchExemptions, func(e WatchExemption) bool { return e.WatchID == removed.ID })
 	st.Watches = slices.Delete(st.Watches, idx, idx+1)

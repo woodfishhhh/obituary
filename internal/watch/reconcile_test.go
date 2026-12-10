@@ -12,6 +12,7 @@ import (
 
 	"github.com/woodfishhhh/obituary/internal/auto"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/explorer"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 	"github.com/woodfishhhh/obituary/internal/watch"
@@ -229,4 +230,67 @@ func TestReconcilePolicyGracefullySummarizesWalkLimitErrors(t *testing.T) {
 	if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "keep-me-tracked.txt" {
 		t.Fatalf("sibling file should still register cleanly: %+v %v", st.Items, err)
 	}
+}
+
+func TestReconcileAndReconcilePolicyBatchAfterChange(t *testing.T) {
+	t.Run("Reconcile", func(t *testing.T) {
+		svc, dir := fixture(t)
+		for i := range 5 {
+			write(t, filepath.Join(dir, fmt.Sprintf("item-%d.txt", i)))
+		}
+		if _, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen); err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		svc.AfterChange = func(*lifecycle.Service) { calls++ }
+		if err := watch.Reconcile(svc); err != nil {
+			t.Fatal(err)
+		}
+		if calls != 1 {
+			t.Fatalf("expected Reconcile to aggregate 5 files into 1 AfterChange call, got %d", calls)
+		}
+		// Second unchanged scan must stay silent.
+		if err := watch.Reconcile(svc); err != nil {
+			t.Fatal(err)
+		}
+		if calls != 1 {
+			t.Fatalf("unchanged Reconcile unexpectedly triggered AfterChange: %d", calls)
+		}
+	})
+
+	t.Run("ReconcilePolicy", func(t *testing.T) {
+		svc, dir := fixture(t)
+		for i := range 5 {
+			write(t, filepath.Join(dir, fmt.Sprintf("p-%d.txt", i)))
+		}
+		p, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		svc.AfterChange = func(*lifecycle.Service) { calls++ }
+		res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+		if res.Canceled || res.Scanned != 5 || calls != 1 {
+			t.Fatalf("expected 1 batched AfterChange for 5 files, res=%+v calls=%d", res, calls)
+		}
+		// Unchanged rerun stays silent.
+		res = watch.ReconcilePolicy(t.Context(), svc, p, nil)
+		if res.Canceled || calls != 1 {
+			t.Fatalf("unchanged ReconcilePolicy triggered AfterChange: res=%+v calls=%d", res, calls)
+		}
+		// Canceled mid-scan does not invoke AfterChange (need >16 files for mid-scan progress tick).
+		for i := range 20 {
+			write(t, filepath.Join(dir, fmt.Sprintf("late-%02d.txt", i)))
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		res = watch.ReconcilePolicy(ctx, svc, p, func(prog watch.ReconcileProgress) {
+			if prog.Scanned > 0 {
+				cancel()
+			}
+		})
+		if !res.Canceled || calls != 1 {
+			t.Fatalf("canceled ReconcilePolicy triggered AfterChange: res=%+v calls=%d", res, calls)
+		}
+	})
 }

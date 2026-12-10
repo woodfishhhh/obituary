@@ -13,6 +13,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/cli/proposals"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/testenv"
 	folderwatch "github.com/woodfishhhh/obituary/internal/watch"
 )
 
@@ -533,5 +534,53 @@ func TestWatchApplyExistingOnApprovedPolicyWithStaleLongItemsRequiresApproval(t 
 		if !it.ExpiresAt.Before(origExpiry[filepath.Clean(it.Path)]) {
 			t.Fatalf("item %s was not recalculated after approve", it.Path)
 		}
+	}
+}
+
+func TestWatchCLIRemoveClearsExplorerLabelsImmediately(t *testing.T) {
+	testenv.WindowsOnly(t, "Explorer desktop.ini labels are Windows-only")
+	for _, byID := range []bool{false, true} {
+		name := "remove-path"
+		if byID {
+			name = "remove-id"
+		}
+		t.Run(name, func(t *testing.T) {
+			clitest.IsolateRunner(t)
+			root := t.TempDir()
+			cfgDir := filepath.Join(root, "config")
+			t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+			t.Setenv("OBIT_CONFIG_DIR", cfgDir)
+			clitest.WriteFixture(t, filepath.Join(cfgDir, "config.toml"), "[explorer]\neverywhere=true\n")
+
+			dir := filepath.Join(root, "downloads")
+			clitest.WriteFixture(t, filepath.Join(dir, "report.log"), "payload")
+			svc, err := cmdutil.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := folderwatch.Reconcile(svc); err != nil {
+				t.Fatal(err)
+			}
+			iniPath := filepath.Join(dir, "desktop.ini")
+			if _, err := os.Stat(iniPath); err != nil {
+				t.Fatalf("expected desktop.ini after watch reconcile: %v", err)
+			}
+
+			if byID {
+				_, _, err = clitest.Execute(t, NewCmd(), "--remove-id", fmt.Sprint(p.ID))
+			} else {
+				_, _, err = clitest.Execute(t, NewCmd(), "--remove", dir)
+			}
+			if err != nil {
+				t.Fatalf("watch remove failed: %v", err)
+			}
+			if _, err := os.Stat(iniPath); !os.IsNotExist(err) {
+				t.Fatalf("desktop.ini still exists after obit watch %s: %v", name, err)
+			}
+		})
 	}
 }

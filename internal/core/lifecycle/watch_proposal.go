@@ -225,5 +225,6 @@ func rejectWatchBurial(st *State, p Proposal, at time.Time) {
 		return
 	}
 	spareWatch(st, p.WatchID, st.Items[i].Identity, st.Items[i].Path, "rejected", at)
+	dropQuotaProposal(st, st.Items[i].ID, st.Items[i].Identity)
 	st.Items = append(st.Items[:i], st.Items[i+1:]...)
 }

@@ -4,6 +4,7 @@ package app
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -18,7 +19,9 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/testenv"
+	"github.com/woodfishhhh/obituary/internal/watch"
 	"github.com/woodfishhhh/obituary/internal/winfs"
+	"golang.org/x/sys/windows"
 )
 
 func explorerService(t *testing.T) (*lifecycle.Service, string) {
@@ -383,5 +386,80 @@ func TestExplorerLogRotates(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || len(data) > 200 || !strings.Contains(string(data), "Explorer labels: "+os.ErrPermission.Error()) {
 		t.Fatalf("new log: %q %v", data, err)
+	}
+}
+
+func TestExplorerRemoveWatchClearsLabelsImmediately(t *testing.T) {
+	t.Setenv("OBIT_LANG", "zh-CN")
+	for _, byID := range []bool{false, true} {
+		name := "RemoveWatch"
+		if byID {
+			name = "RemoveWatchID"
+		}
+		t.Run(name, func(t *testing.T) {
+			svc, dir := explorerService(t)
+			subDir := filepath.Join(dir, "bundle")
+			if err := os.MkdirAll(subDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			subFile := filepath.Join(subDir, "note.txt")
+			if err := os.WriteFile(subFile, []byte("keep"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			policy, err := svc.SetWatchApproved(dir, "3d", ledger.WatchFirstSeen)
+			if err != nil {
+				t.Fatalf("SetWatchApproved: %v", err)
+			}
+			if err := watch.Reconcile(svc); err != nil {
+				t.Fatalf("watch.Reconcile: %v", err)
+			}
+
+			// Verify desktop.ini burial labels, folder READONLY bit, and explorer.json entry exist.
+			text := labelText(t, dir)
+			if !strings.Contains(text, "report.log=report（11-13 下葬）") || !strings.Contains(text, "bundle=bundle（11-13 下葬）") {
+				t.Fatalf("missing expected folder-policy labels in desktop.ini: %q", text)
+			}
+			dirPtr, err := windows.UTF16PtrFromString(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			attrsBefore, err := windows.GetFileAttributes(dirPtr)
+			if err != nil || attrsBefore&windows.FILE_ATTRIBUTE_READONLY == 0 {
+				t.Fatalf("expected READONLY attribute on labelled folder, attrs=%#x err=%v", attrsBefore, err)
+			}
+			indexPath := filepath.Join(svc.Store.Home, "explorer.json")
+			var beforeDirs map[string]any
+			if raw, err := os.ReadFile(indexPath); err != nil || json.Unmarshal(raw, &beforeDirs) != nil || len(beforeDirs) == 0 {
+				t.Fatalf("expected explorer.json to record watched folder, raw=%q err=%v", raw, err)
+			}
+
+			// Remove the folder policy without calling Tick or manually invoking AfterChange.
+			if byID {
+				err = svc.RemoveWatchID(policy.ID)
+			} else {
+				err = svc.RemoveWatch(dir)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+
+			// Immediately verify desktop.ini is removed, READONLY bit is restored, and explorer.json is cleared.
+			assertNoINI(t, dir)
+			attrsAfter, err := windows.GetFileAttributes(dirPtr)
+			if err != nil || attrsAfter&windows.FILE_ATTRIBUTE_READONLY != 0 {
+				t.Fatalf("READONLY attribute lingered after %s: attrs=%#x err=%v", name, attrsAfter, err)
+			}
+			var afterDirs map[string]any
+			if raw, err := os.ReadFile(indexPath); err != nil || json.Unmarshal(raw, &afterDirs) != nil || len(afterDirs) != 0 {
+				t.Fatalf("explorer.json retained directory after %s: raw=%q err=%v", name, raw, err)
+			}
+			if data, err := os.ReadFile(filepath.Join(dir, "report.log")); err != nil || string(data) != "payload" {
+				t.Fatalf("user file modified: %q %v", data, err)
+			}
+			if data, err := os.ReadFile(subFile); err != nil || string(data) != "keep" {
+				t.Fatalf("user subdir file modified: %q %v", data, err)
+			}
+		})
 	}
 }

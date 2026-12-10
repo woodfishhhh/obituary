@@ -141,7 +141,12 @@ func Tick(svc *lifecycle.Service) ([]lifecycle.Outcome, []lifecycle.GraveResult,
 	}()
 	queuedErr := Engine(svc).ReplayObservations()
 	proposalErr := Engine(svc).RefreshProposals()
-	watchErr := watch.Reconcile(svc)
+	// Defer Explorer refresh to svc.Tick() or this tick's trailing explorerStale
+	// check so newly discovered already-expired items are not labelled and then
+	// immediately unlabelled in the same tick.
+	reconcileSvc := *svc
+	reconcileSvc.AfterChange = nil
+	watchErr := watch.Reconcile(&reconcileSvc)
 	outcomes, purged, err := svc.Tick()
 	if errors.Is(err, lifecycle.ErrSweepBusy) {
 		err = nil // another worker owns this round; callers must not log an error

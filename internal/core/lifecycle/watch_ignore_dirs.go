@@ -292,6 +292,7 @@ func (s *Service) WithdrawFilteredWatchItem(policy WatchPolicy, path, reason str
 		}
 		it := st.Items[idx]
 		dropWatchBurial(st, it.ID)
+		dropQuotaProposal(st, it.ID, it.Identity)
 		st.Items = slices.Delete(st.Items, idx, idx+1)
 		event = &Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: path, Detail: "folder policy filter: " + reason}
 		return nil
@@ -306,7 +307,10 @@ func (s *Service) WithdrawFilteredWatchItem(policy WatchPolicy, path, reason str
 // and pending burial proposals under policy that match or contain newly added
 // IgnoreDirs rules. Probing runs outside store.lock.
 func (s *Service) pruneWatchItemsForIgnoreDirs(policy WatchPolicy) error {
-	_, err := s.pruneWatchItemsForIgnoreDirsCount(policy)
+	pruned, err := s.pruneWatchItemsForIgnoreDirsCount(policy)
+	if pruned > 0 {
+		s.notifyChange()
+	}
 	return err
 }
 
@@ -335,7 +339,7 @@ func (s *Service) pruneWatchItemsForIgnoreDirsCount(policy WatchPolicy) (int, er
 	if len(dropIDs) == 0 {
 		return 0, nil
 	}
-	return len(dropIDs), s.commitDroppedWatchItems(policy.ID, dropIDs, reasons)
+	return s.commitDroppedWatchItems(policy.ID, dropIDs, reasons)
 }
 
 func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string, owned []Item) (map[int64]string, map[int64]string) {
@@ -381,14 +385,16 @@ func (s *Service) resolveWatchItemRealPath(it Item) (string, bool) {
 	return "", false
 }
 
-func (s *Service) commitDroppedWatchItems(watchID int64, paths, reasons map[int64]string) error {
+func (s *Service) commitDroppedWatchItems(watchID int64, paths, reasons map[int64]string) (int, error) {
 	var events []Event
-	err := s.Store.UpdateHot(func(st *State) error {
+	changed := false
+	err := s.Store.WithChangeFlag(&changed).UpdateHot(func(st *State) error {
 		kept := st.Items[:0]
 		for _, it := range st.Items {
 			reason, drop := reasons[it.ID]
 			if drop && it.Source == "watch" && it.WatchID == watchID {
 				dropWatchBurial(st, it.ID)
+				dropQuotaProposal(st, it.ID, it.Identity)
 				events = append(events, Event{
 					Time:   s.now(),
 					Action: ActionCanceled,
@@ -403,10 +409,13 @@ func (s *Service) commitDroppedWatchItems(watchID int64, paths, reasons map[int6
 		st.Items = kept
 		return nil
 	})
-	if err != nil || len(events) == 0 {
-		return err
+	if !changed {
+		return 0, err
 	}
-	return s.Store.RecordCommitted(events...)
+	if err != nil || len(events) == 0 {
+		return len(events), err
+	}
+	return len(events), s.Store.RecordCommitted(events...)
 }
 
 // WatchIgnoreDirSkips reports directories skipped fail-closed because a

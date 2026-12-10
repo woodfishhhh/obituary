@@ -9,6 +9,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/clitest"
 	cliproposals "github.com/woodfishhhh/obituary/internal/cli/proposals"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -807,5 +808,40 @@ func TestSetWatchApprovedAndUpdateWatchInPlace(t *testing.T) {
 	bad, err := a.UpdateWatch(reply.Policy.ID, "invalid", ledger.WatchFirstSeen)
 	if err == nil && bad.Error == "" {
 		t.Fatal("UpdateWatch accepted invalid lifespan")
+	}
+}
+
+func TestGUIRemoveWatchAndInitialScanTriggerAfterChange(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "downloads")
+	write(t, filepath.Join(folder, "a.txt"), "one")
+	write(t, filepath.Join(folder, "b.txt"), "two")
+	write(t, filepath.Join(folder, "c.txt"), "three")
+
+	var changes atomic.Int32
+	a.deps.Service.AfterChange = func(*lifecycle.Service) { changes.Add(1) }
+
+	reply, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || reply.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", reply, err)
+	}
+	waitWatchScans(t, a)
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("expected initial 3-file watch scan to invoke AfterChange once, got %d", got)
+	}
+
+	removed, err := a.RemoveWatch(folder)
+	if err != nil || !removed.Changed {
+		t.Fatalf("RemoveWatch: %+v %v", removed, err)
+	}
+	if got := changes.Load(); got != 2 {
+		t.Fatalf("expected API.RemoveWatch to invoke AfterChange once, got %d", got)
+	}
+
+	if _, err := a.RemoveWatch(folder); err == nil {
+		t.Fatal("expected missing policy error")
+	}
+	if got := changes.Load(); got != 2 {
+		t.Fatalf("failed API.RemoveWatch unexpectedly invoked AfterChange: %d", got)
 	}
 }

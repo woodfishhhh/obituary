@@ -203,6 +203,7 @@ func (s *Service) dropFilteredWatchItem(st *State, watchID int64, c *candidate, 
 	}
 	it := st.Items[idx]
 	dropWatchBurial(st, it.ID)
+	dropQuotaProposal(st, it.ID, it.Identity)
 	st.Items = slices.Delete(st.Items, idx, idx+1)
 	return &Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: c.path, Detail: "folder policy filter: " + refused.Reason}, true
 }
