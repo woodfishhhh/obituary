@@ -90,12 +90,13 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 	sameBase := sameWatchIdentity(old.Identity, out.Identity) && old.Project == out.Project && oldDuration == newDuration && old.Age == out.Age
 	reviewed := out
 	reviewed.ID, reviewed.Rev, reviewed.Consent = old.ID, old.Rev, old.Consent
-	if sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed, applyToExisting) {
+	needsReapplyConsent := applyToExisting && explicitlyApproved(old) && hasPendingWatchReapplyCandidates(st, old.ID, out)
+	if !needsReapplyConsent && sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed, applyToExisting) {
 		out.ID, out.Rev, out.Consent, out.CreatedAt = old.ID, old.Rev, old.Consent, old.CreatedAt
 		out.ApprovedRev = old.ApprovedRev
 		return out, nil, nil
 	}
-	if sameBase && explicitlyApproved(old) && ledger.WatchFiltersTighterOrEqual(old.Filters(), out.Filters()) {
+	if !needsReapplyConsent && sameBase && explicitlyApproved(old) && ledger.WatchFiltersTighterOrEqual(old.Filters(), out.Filters()) {
 		out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = old.ID, old.Rev, old.Consent, old.ApprovedRev, old.CreatedAt
 		reviseScope(&out)
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
@@ -119,7 +120,7 @@ func (s *Service) ApproveWatch(proposal Proposal) error {
 // recalculates eligible active watch items in the same hot-ledger transaction.
 func (s *Service) ApproveWatchWithResult(proposal Proposal) (WatchReapplyResult, error) {
 	wantReapply := proposal.WatchReview != nil && proposal.WatchReview.ApplyToExisting
-	obs := s.preObserveWatchReapply(proposal.WatchID, proposal.WatchReview, wantReapply)
+	prepared := s.preObserveWatchReapply(proposal.WatchID, proposal.WatchReview, wantReapply)
 	var approved WatchPolicy
 	var reapplyRes WatchReapplyResult
 	err := s.Store.UpdateHot(func(st *State) error {
@@ -149,7 +150,7 @@ func (s *Service) ApproveWatchWithResult(proposal Proposal) (WatchReapplyResult,
 			if durErr != nil {
 				return durErr
 			}
-			reapplyRes, err = s.applyWatchReapplyInState(st, approved, dur, obs, s.now(), false, nil)
+			reapplyRes, err = s.applyWatchReapplyInState(st, approved, dur, prepared, s.now(), false)
 			return err
 		}
 		return nil
@@ -170,12 +171,12 @@ func (s *Service) finishApprovedWatch(approved WatchPolicy, reapplyRes WatchReap
 			Path:   approved.Path,
 			Detail: formatWatchReapplyDetail(approved, reapplyRes),
 		})
+	}
+	pruned, pruneErr := s.pruneWatchItemsForIgnoreDirsCount(approved)
+	if reapplyRes.RecalculatedCount > 0 || pruned > 0 {
 		s.notifyChange()
 	}
-	if len(approved.IgnoreDirs) > 0 {
-		return errors.Join(auditErr, s.pruneWatchItemsForIgnoreDirs(approved))
-	}
-	return auditErr
+	return errors.Join(auditErr, pruneErr)
 }
 
 func (s *Service) watchDirectory(path string) (string, Identity, error) {

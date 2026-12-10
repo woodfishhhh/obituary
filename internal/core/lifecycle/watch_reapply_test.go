@@ -510,3 +510,216 @@ func assertItemExpiry(t *testing.T, f *fixture, path string, want time.Time) {
 		t.Fatalf("%s expiry = %v, want %v", path, got, want)
 	}
 }
+
+func TestWatchReapplyIgnoreDirsCrossFeatureSynergy(t *testing.T) {
+	t.Run("preview_and_approve_exclude_ignored_dirs", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		autoPath := f.file("downloads/auto.txt")
+		keepNested := f.file("downloads/keep/secret.bin")
+		keepDir := filepath.Dir(keepNested)
+		watchDir := filepath.Dir(autoPath)
+
+		if _, err := f.svc.SetWatchApproved(watchDir, "14d", core.WatchFirstSeen); err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		// Change lifespan to 7d + add IgnoreDirs ["/keep"] + ApplyToExisting=true (pending).
+		ignoreDirs := []string{"/keep"}
+		pending, err := f.svc.SetWatchWithFilterPatchAndOptions(watchDir, "7d", core.WatchFirstSeen, core.WatchFilterPatch{IgnoreDirs: &ignoreDirs}, true)
+		if err != nil || pending.Consent != "pending" {
+			t.Fatalf("SetWatchWithFilterPatchAndOptions: %+v %v", pending, err)
+		}
+		// Preview MUST exclude /keep and count only auto.txt.
+		preview, err := f.svc.PreviewWatchReapply(pending.ID, "7d", core.WatchFirstSeen)
+		if err != nil || preview.AffectedCount != 1 || preview.ShortenedCount != 1 || preview.SkippedErrorCount != 0 {
+			t.Fatalf("PreviewWatchReapply counted ignored dir: %+v err=%v", preview, err)
+		}
+		st, err := f.svc.Store.Read()
+		if err != nil || len(st.Proposals) != 1 {
+			t.Fatalf("proposals: %+v %v", st.Proposals, err)
+		}
+		// ApproveWatchWithResult MUST recalculate only auto.txt and prune /keep BEFORE AfterChange.
+		afterItems := -1
+		f.svc.AfterChange = func(svc *core.Service) {
+			if cur, readErr := svc.Store.ReadHot(); readErr == nil {
+				afterItems = len(cur.Items)
+			}
+		}
+		res, err := f.svc.ApproveWatchWithResult(st.Proposals[0])
+		if err != nil || res.RecalculatedCount != 1 || res.ShortenedCount != 1 {
+			t.Fatalf("ApproveWatchWithResult counted ignored dir: res=%+v err=%v", res, err)
+		}
+		if afterItems != 1 {
+			t.Fatalf("AfterChange observed unpruned state: items=%d want 1", afterItems)
+		}
+		if len(f.items()) != 1 || !samePath(f.items()[0].Path, autoPath) || !exists(keepDir) {
+			t.Fatalf("unexpected remaining items: %+v", f.items())
+		}
+	})
+
+	t.Run("existing_dynamic_ignore_dir_without_filter_edit_and_reapply_existing", func(t *testing.T) {
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		autoPath := f.file("downloads/auto.txt")
+		fooNested := f.file("downloads/foo/work.txt")
+		fooDir := filepath.Dir(fooNested)
+		watchDir := filepath.Dir(autoPath)
+
+		p, err := f.svc.SetWatchApprovedWithFilters(watchDir, "14d", core.WatchFirstSeen, core.WatchFilters{
+			IgnoreDirs: []string{"**/vendor"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		// New vendor/ appears inside already-tracked foo/ before next Reconcile.
+		f.file("downloads/foo/vendor/lib.go")
+		origFooExpiry := findItemByPath(t, f, fooDir).ExpiresAt
+
+		// Update timing ONLY (Filters == nil) with ApplyToExisting=true: foo/ MUST NOT be shortened.
+		_, res, err := f.svc.UpdateWatchWithOptions(p.ID, core.WatchUpdateOptions{
+			Lifespan:        "7d",
+			Age:             core.WatchFirstSeen,
+			ApplyToExisting: true,
+		})
+		if err != nil || res.RecalculatedCount != 1 || res.ShortenedCount != 1 {
+			t.Fatalf("dynamic ignore-dir !hasFilters reapply: res=%+v err=%v", res, err)
+		}
+		if len(f.items()) != 1 || !samePath(f.items()[0].Path, autoPath) {
+			t.Fatalf("foo/ ancestor was not pruned after dynamic ignore-dir detection: %+v (origFooExpiry=%v)", f.items(), origFooExpiry)
+		}
+
+		// Also verify ReapplyWatchExisting excludes dynamic IgnoreDirs on a fresh tracked dir.
+		// Reconcile drills into foo/ (registering sibling foo/work.txt) and registers bar/.
+		barNested := f.file("downloads/bar/work.txt")
+		barDir := filepath.Dir(barNested)
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		f.file("downloads/bar/vendor/dep.go")
+		if _, err := f.svc.UpdateWatch(p.ID, "3d", core.WatchFirstSeen); err != nil {
+			t.Fatal(err)
+		}
+		reRes, err := f.svc.ReapplyWatchExisting(p.ID)
+		if err != nil || reRes.RecalculatedCount != 2 {
+			t.Fatalf("ReapplyWatchExisting expected 2 (auto.txt + foo/work.txt), excluding %s: res=%+v err=%v", barDir, reRes, err)
+		}
+		for _, it := range f.items() {
+			if samePath(it.Path, barDir) {
+				t.Fatalf("ReapplyWatchExisting left dynamic ignored ancestor %s: %+v", barDir, f.items())
+			}
+		}
+	})
+
+	t.Run("probe_walk_limit_error_fails_closed", func(t *testing.T) {
+		core.SetWatchIgnoreWalkLimit(t, 2)
+		f := newFixture(t)
+		f.svc.Owner = auto.Owner
+		autoPath := f.file("downloads/auto.txt")
+		f.file("downloads/deep/a/1.txt")
+		f.file("downloads/deep/b/2.txt")
+		f.file("downloads/deep/c/3.txt")
+		deepDir := filepath.Join(filepath.Dir(autoPath), "deep")
+		watchDir := filepath.Dir(autoPath)
+
+		p, err := f.svc.SetWatchApproved(watchDir, "14d", core.WatchFirstSeen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := watch.Reconcile(f.svc); err != nil {
+			t.Fatal(err)
+		}
+		// Attach dynamic IgnoreDirs rule "**/vendor" to policy without pruning yet via pending update.
+		ignoreDirs := []string{"**/vendor"}
+		if _, err := f.svc.SetWatchWithFilterPatchAndOptions(watchDir, "7d", core.WatchFirstSeen, core.WatchFilterPatch{IgnoreDirs: &ignoreDirs}, true); err != nil {
+			t.Fatal(err)
+		}
+		// Preview MUST fail closed on deep/ (walk limit exceeded -> SkippedErrorCount == 1, AffectedCount == 1 for auto.txt).
+		preview, err := f.svc.PreviewWatchReapply(p.ID, "7d", core.WatchFirstSeen)
+		if err != nil || preview.AffectedCount != 1 || preview.SkippedErrorCount != 1 {
+			t.Fatalf("PreviewWatchReapply did not fail closed on probe error: %+v err=%v", preview, err)
+		}
+		// Approving MUST skip deep/ from recalculation and withdraw it fail-closed via prune.
+		st, _ := f.svc.Store.Read()
+		res, err := f.svc.ApproveWatchWithResult(st.Proposals[0])
+		if err != nil || res.RecalculatedCount != 1 || res.SkippedErrorCount != 1 {
+			t.Fatalf("ApproveWatchWithResult did not fail closed on probe error: res=%+v err=%v", res, err)
+		}
+		if len(f.items()) != 1 || !samePath(f.items()[0].Path, autoPath) || !exists(deepDir) {
+			t.Fatalf("probe error directory was not withdrawn fail-closed: items=%+v", f.items())
+		}
+	})
+}
+
+func TestWatchReapplyPendingPreservesApplyToExistingAndPrunesBeforeNotify(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = auto.Owner
+	autoPath := f.file("downloads/auto.txt")
+	keepNested := f.file("downloads/keep/secret.bin")
+	_ = keepNested
+	watchDir := filepath.Dir(autoPath)
+
+	p, err := f.svc.SetWatchApprovedWithFilters(watchDir, "14d", core.WatchFirstSeen, core.WatchFilters{
+		IgnoreExts: []string{".pdf"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	origAutoExpiry := findItemByPath(t, f, autoPath).ExpiresAt
+
+	// P2-1: Widening filter with ExplicitConfirm=false and ApplyToExisting=true moves to pending
+	// AND preserves WatchReview.ApplyToExisting == true so approving later recalculates auto.txt.
+	empty := core.WatchFilters{}
+	pending, res, err := f.svc.UpdateWatchWithOptions(p.ID, core.WatchUpdateOptions{
+		Lifespan:        "7d",
+		Age:             core.WatchFirstSeen,
+		Filters:         &empty,
+		ExplicitConfirm: false,
+		ApplyToExisting: true,
+	})
+	if err != nil || pending.Consent != "pending" || res.RecalculatedCount != 0 {
+		t.Fatalf("widening pending update: policy=%+v res=%+v err=%v", pending, res, err)
+	}
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || st.Proposals[0].WatchReview == nil || !st.Proposals[0].WatchReview.ApplyToExisting {
+		t.Fatalf("pending proposal lost ApplyToExisting: %+v %v", st.Proposals, err)
+	}
+	assertItemExpiry(t, f, autoPath, origAutoExpiry)
+
+	// Approve pending proposal -> auto.txt is recalculated to 7d.
+	appRes, err := f.svc.ApproveWatchWithResult(st.Proposals[0])
+	if err != nil || appRes.RecalculatedCount != 2 {
+		t.Fatalf("ApproveWatchWithResult after pending widening: res=%+v err=%v", appRes, err)
+	}
+	if !findItemByPath(t, f, autoPath).ExpiresAt.Before(origAutoExpiry) {
+		t.Fatalf("auto.txt was not recalculated after approving preserved ApplyToExisting")
+	}
+
+	// P2-2: Simultaneous ApplyToExisting + new IgnoreDirs ["/keep"] prunes /keep BEFORE AfterChange fires.
+	observedItemsInNotify := -1
+	notifyCount := 0
+	f.svc.AfterChange = func(svc *core.Service) {
+		notifyCount++
+		if cur, readErr := svc.Store.ReadHot(); readErr == nil {
+			observedItemsInNotify = len(cur.Items)
+		}
+	}
+	filters := core.WatchFilters{IgnoreDirs: []string{"/keep"}}
+	_, updRes, err := f.svc.UpdateWatchWithOptions(p.ID, core.WatchUpdateOptions{
+		Lifespan:        "3d",
+		Age:             core.WatchFirstSeen,
+		Filters:         &filters,
+		ApplyToExisting: true,
+	})
+	if err != nil || updRes.RecalculatedCount != 1 || notifyCount != 1 || observedItemsInNotify != 1 {
+		t.Fatalf("P2-2 prune-before-notify failed: res=%+v notifyCount=%d observedItems=%d err=%v", updRes, notifyCount, observedItemsInNotify, err)
+	}
+}

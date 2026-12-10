@@ -119,16 +119,18 @@ func (o *options) handleApplyExisting(svc *lifecycle.Service, p ledger.WatchPoli
 	if !o.applyExisting {
 		return nil, nil, nil
 	}
-	if ledger.ExplicitlyApproved(p) {
-		res, err := svc.ReapplyWatchExisting(p.ID)
-		if err != nil && !ledger.OnlyAuditErrors(err) {
-			return nil, nil, err
-		}
-		return &res, nil, cmdutil.Committed(err)
-	}
 	prev, err := svc.PreviewWatchReapply(p.ID, p.Lifespan, p.Age)
 	if err != nil {
 		return nil, nil, err
+	}
+	if ledger.ExplicitlyApproved(p) {
+		// Policy only stays approved when zero existing items require recalculation;
+		// never mutate existing lifespans from CLI without going through obit approve.
+		res := lifecycle.WatchReapplyResult{
+			SkippedCustomCount: prev.SkippedCustomCount,
+			SkippedErrorCount:  prev.SkippedErrorCount,
+		}
+		return &res, nil, nil
 	}
 	return nil, &prev, nil
 }

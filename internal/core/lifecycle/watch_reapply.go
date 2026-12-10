@@ -3,7 +3,9 @@ package lifecycle
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
@@ -49,6 +51,12 @@ type watchItemObservation struct {
 	err     error
 }
 
+type watchReapplyPrepared struct {
+	obs        map[int64]watchItemObservation
+	skipIDs    map[int64]bool
+	errSkipIDs map[int64]bool
+}
+
 // PreviewWatchReapply computes how many existing active items under policy id
 // would be recalculated for (lifespan, age) without modifying ledger state.
 func (s *Service) PreviewWatchReapply(id int64, lifespan, age string) (WatchReapplyPreview, error) {
@@ -60,11 +68,12 @@ func (s *Service) PreviewWatchReapply(id int64, lifespan, age string) (WatchReap
 	if err != nil {
 		return WatchReapplyPreview{}, err
 	}
-	if !slices.ContainsFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id }) {
+	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
+	if idx < 0 {
 		return WatchReapplyPreview{}, fmt.Errorf("no folder policy #%d", id)
 	}
-	obs := s.observeWatchItemsForReapply(&st, id, age)
-	return computeWatchReapplyPreview(&st, id, lifespan, age, newDur, obs, s.now()), nil
+	prepared := s.prepareWatchReapplyForPolicy(&st, st.Watches[idx], age)
+	return computeWatchReapplyPreview(&st, id, age, newDur, prepared, s.now()), nil
 }
 
 // UpdateWatchWithOptions atomically updates a folder policy's lifespan, age
@@ -75,13 +84,13 @@ func (s *Service) UpdateWatchWithOptions(id int64, opts WatchUpdateOptions) (Wat
 	if err != nil {
 		return WatchPolicy{}, WatchReapplyResult{}, err
 	}
-	obs, skipIDs := s.prepareWatchReapplyInputs(id, opts, norm, hasFilters)
+	prepared := s.prepareWatchReapplyInputs(id, opts, norm, hasFilters)
 	var out WatchPolicy
 	var reapplyRes WatchReapplyResult
 	var action, detail string
 	err = s.Store.UpdateHot(func(st *State) error {
 		var txErr error
-		out, reapplyRes, action, detail, txErr = s.applyWatchUpdateTx(st, id, opts, newDur, norm, hasFilters, obs, skipIDs)
+		out, reapplyRes, action, detail, txErr = s.applyWatchUpdateTx(st, id, opts, newDur, norm, hasFilters, prepared)
 		return txErr
 	})
 	if err != nil {
@@ -105,7 +114,7 @@ func (s *Service) ReapplyWatchExisting(id int64) (WatchReapplyResult, error) {
 	if !explicitlyApproved(snapPolicy) {
 		return WatchReapplyResult{}, fmt.Errorf("folder policy #%d awaits approval", id)
 	}
-	obs := s.observeWatchItemsForReapply(&st, id, snapPolicy.Age)
+	prepared := s.prepareWatchReapplyForPolicy(&st, snapPolicy, snapPolicy.Age)
 	var out WatchPolicy
 	var res WatchReapplyResult
 	err = s.Store.UpdateHot(func(st *State) error {
@@ -125,24 +134,13 @@ func (s *Service) ReapplyWatchExisting(id int64) (WatchReapplyResult, error) {
 			return err
 		}
 		out = p
-		res, err = s.applyWatchReapplyInState(st, p, dur, obs, s.now(), false, nil)
+		res, err = s.applyWatchReapplyInState(st, p, dur, prepared, s.now(), false)
 		return err
 	})
 	if err != nil {
 		return WatchReapplyResult{}, err
 	}
-	if res.RecalculatedCount == 0 {
-		return res, nil
-	}
-	auditErr := s.Store.RecordCommitted(Event{
-		Time:   s.now(),
-		Action: "watch-reapplied",
-		ID:     out.ID,
-		Path:   out.Path,
-		Detail: formatWatchReapplyDetail(out, res),
-	})
-	s.notifyChange()
-	return res, auditErr
+	return res, s.finishApprovedWatch(out, res)
 }
 
 func validateWatchTiming(lifespan, age string) (time.Duration, error) {
@@ -171,46 +169,95 @@ func validateWatchUpdateOptions(opts WatchUpdateOptions) (time.Duration, WatchFi
 	return dur, norm, true, nil
 }
 
-func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, norm WatchFilters, hasFilters bool) (map[int64]watchItemObservation, map[int64]bool) {
+func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, norm WatchFilters, hasFilters bool) watchReapplyPrepared {
 	if !opts.ApplyToExisting {
-		return nil, nil
+		return watchReapplyPrepared{}
 	}
 	st, err := s.Store.ReadHot()
 	if err != nil {
-		return nil, nil
-	}
-	obs := s.observeWatchItemsForReapply(&st, id, opts.Age)
-	if !hasFilters || len(norm.IgnoreDirs) == 0 {
-		return obs, nil
+		return watchReapplyPrepared{}
 	}
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
 	if idx < 0 {
-		return obs, nil
+		return watchReapplyPrepared{}
 	}
 	probePolicy := st.Watches[idx]
-	probePolicy.ApplyFilters(norm)
-	watchRoot, err := s.WatchPath(probePolicy)
-	if err != nil {
-		return obs, nil
+	if hasFilters {
+		probePolicy.ApplyFilters(norm)
 	}
-	var owned []Item
-	for _, it := range st.Items {
-		if it.Source == ledger.SourceWatch && it.WatchID == id {
-			owned = append(owned, it)
-		}
-	}
-	dropped, _ := s.findIgnoreDirItemsToDrop(probePolicy, watchRoot, owned)
-	if len(dropped) == 0 {
-		return obs, nil
-	}
-	skipIDs := make(map[int64]bool, len(dropped))
-	for itemID := range dropped {
-		skipIDs[itemID] = true
-	}
-	return obs, skipIDs
+	return s.prepareWatchReapplyForPolicy(&st, probePolicy, opts.Age)
 }
 
-func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOptions, newDur time.Duration, norm WatchFilters, hasFilters bool, obs map[int64]watchItemObservation, skipIDs map[int64]bool) (WatchPolicy, WatchReapplyResult, string, string, error) {
+func (s *Service) preObserveWatchReapply(watchID int64, review *WatchReview, wantReapply bool) watchReapplyPrepared {
+	if !wantReapply || review == nil {
+		return watchReapplyPrepared{}
+	}
+	st, err := s.Store.ReadHot()
+	if err != nil {
+		return watchReapplyPrepared{}
+	}
+	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == watchID })
+	if idx < 0 {
+		return watchReapplyPrepared{}
+	}
+	probePolicy := st.Watches[idx]
+	probePolicy.IgnoreDirs = slices.Clone(review.IgnoreDirs)
+	return s.prepareWatchReapplyForPolicy(&st, probePolicy, review.Age)
+}
+
+func (s *Service) prepareWatchReapplyForPolicy(st *State, policy WatchPolicy, age string) watchReapplyPrepared {
+	skipIDs, errSkipIDs := s.watchReapplyIgnoreDirExclusions(st, policy)
+	obs := s.observeWatchItemsForReapply(st, policy.ID, age, skipIDs, errSkipIDs)
+	return watchReapplyPrepared{obs: obs, skipIDs: skipIDs, errSkipIDs: errSkipIDs}
+}
+
+func (s *Service) watchReapplyIgnoreDirExclusions(st *State, policy WatchPolicy) (map[int64]bool, map[int64]bool) {
+	if len(policy.IgnoreDirs) == 0 {
+		return nil, nil
+	}
+	skipIDs := make(map[int64]bool)
+	errSkipIDs := make(map[int64]bool)
+	watchRoot, rootErr := s.WatchPath(policy)
+	for _, it := range st.Items {
+		eligible, _ := isEligibleWatchReapplyItem(st, policy.ID, it)
+		if !eligible {
+			continue
+		}
+		if rootErr != nil {
+			errSkipIDs[it.ID] = true
+			continue
+		}
+		s.classifyIgnoreDirReapplyItem(policy, watchRoot, it, skipIDs, errSkipIDs)
+	}
+	return skipIDs, errSkipIDs
+}
+
+func (s *Service) classifyIgnoreDirReapplyItem(policy WatchPolicy, watchRoot string, it Item, skipIDs, errSkipIDs map[int64]bool) {
+	real, ok := s.resolveWatchItemRealPath(it)
+	if !ok || !isInside(real, watchRoot) {
+		errSkipIDs[it.ID] = true
+		return
+	}
+	rel, err := filepath.Rel(watchRoot, real)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		errSkipIDs[it.ID] = true
+		return
+	}
+	err = s.checkWatchIgnoreDirTarget(policy, real, filepath.ToSlash(rel), it.IsDir)
+	if err == nil {
+		return
+	}
+	var refused *RefusedError
+	if errors.As(err, &refused) {
+		skipIDs[it.ID] = true
+		return
+	}
+	// Fail closed on non-RefusedError probe failures (permission error or
+	// exceeding WatchIgnoreWalkLimit) so unverifiable folders are never shortened.
+	errSkipIDs[it.ID] = true
+}
+
+func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOptions, newDur time.Duration, norm WatchFilters, hasFilters bool, prepared watchReapplyPrepared) (WatchPolicy, WatchReapplyResult, string, string, error) {
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
 	if idx < 0 {
 		return WatchPolicy{}, WatchReapplyResult{}, "", "", fmt.Errorf("no folder policy #%d", id)
@@ -230,12 +277,15 @@ func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOption
 		}
 		tightened := !filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
-		action, detail = applyWatchCombinedConsent(st, &p, old, timingChanged, filtersChanged, tightened, opts.ExplicitConfirm, s.now())
+		action, detail = applyWatchCombinedConsent(st, &p, old, timingChanged, filtersChanged, tightened, opts.ExplicitConfirm, opts.ApplyToExisting, s.now())
+	} else if opts.ApplyToExisting && !explicitlyApproved(p) && !hasWatchReview(st, p, true) {
+		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
+		proposeWatchWithOptions(st, p, s.now(), true)
 	}
 	var reapplyRes WatchReapplyResult
 	if opts.ApplyToExisting && explicitlyApproved(p) {
 		var err error
-		reapplyRes, err = s.applyWatchReapplyInState(st, p, newDur, obs, s.now(), opts.RequireShortenConfirm, skipIDs)
+		reapplyRes, err = s.applyWatchReapplyInState(st, p, newDur, prepared, s.now(), opts.RequireShortenConfirm)
 		if err != nil {
 			return WatchPolicy{}, WatchReapplyResult{}, "", "", err
 		}
@@ -262,34 +312,49 @@ func (s *Service) finishWatchUpdate(out WatchPolicy, reapplyRes WatchReapplyResu
 	if action != "" {
 		auditErr = s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
 	}
-	if reapplyRes.RecalculatedCount > 0 {
+	var pruned int
+	var pruneErr error
+	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
+		pruned, pruneErr = s.pruneWatchItemsForIgnoreDirsCount(out)
+	}
+	if reapplyRes.RecalculatedCount > 0 || pruned > 0 {
 		s.notifyChange()
 	}
-	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
-		if pruneErr := s.pruneWatchItemsForIgnoreDirs(out); pruneErr != nil {
-			return errors.Join(auditErr, pruneErr)
+	return errors.Join(auditErr, pruneErr)
+}
+
+func hasPendingWatchReapplyCandidates(st *State, watchID int64, policy WatchPolicy) bool {
+	newDur, err := ParseDuration(policy.Lifespan)
+	if err != nil {
+		return false
+	}
+	for _, it := range st.Items {
+		eligible, _ := isEligibleWatchReapplyItem(st, watchID, it)
+		if !eligible {
+			continue
+		}
+		if policy.Age == WatchModified {
+			return true
+		}
+		if it.CreatedAt.IsZero() {
+			continue
+		}
+		if watchReapplyItemChanged(it, policy.Age, newDur, it.CreatedAt.Add(newDur)) {
+			return true
 		}
 	}
-	return auditErr
+	return false
 }
 
-func (s *Service) preObserveWatchReapply(watchID int64, review *WatchReview, wantReapply bool) map[int64]watchItemObservation {
-	if !wantReapply || review == nil || review.Age != WatchModified {
-		return nil
-	}
-	st, err := s.Store.ReadHot()
-	if err != nil {
-		return nil
-	}
-	return s.observeWatchItemsForReapply(&st, watchID, WatchModified)
-}
-
-func (s *Service) observeWatchItemsForReapply(st *State, watchID int64, age string) map[int64]watchItemObservation {
+func (s *Service) observeWatchItemsForReapply(st *State, watchID int64, age string, skipIDs, errSkipIDs map[int64]bool) map[int64]watchItemObservation {
 	if age != WatchModified {
 		return nil
 	}
 	obs := make(map[int64]watchItemObservation)
 	for _, it := range st.Items {
+		if skipIDs[it.ID] || errSkipIDs[it.ID] {
+			continue
+		}
 		eligible, _ := isEligibleWatchReapplyItem(st, watchID, it)
 		if !eligible {
 			continue
@@ -351,9 +416,12 @@ func watchReapplyItemChanged(it Item, age string, newDur time.Duration, newExpir
 	return err != nil || oldDur != newDur || it.Watch.Age != age || !it.ExpiresAt.Equal(newExpires)
 }
 
-func computeWatchReapplyPreview(st *State, watchID int64, _, age string, newDur time.Duration, obs map[int64]watchItemObservation, now time.Time) WatchReapplyPreview {
+func computeWatchReapplyPreview(st *State, watchID int64, age string, newDur time.Duration, prepared watchReapplyPrepared, now time.Time) WatchReapplyPreview {
 	var preview WatchReapplyPreview
 	for _, it := range st.Items {
+		if prepared.skipIDs[it.ID] {
+			continue
+		}
 		eligible, custom := isEligibleWatchReapplyItem(st, watchID, it)
 		if custom {
 			preview.SkippedCustomCount++
@@ -362,7 +430,11 @@ func computeWatchReapplyPreview(st *State, watchID int64, _, age string, newDur 
 		if !eligible {
 			continue
 		}
-		newExpires, _, ok := computeWatchReapplyDeadline(it, age, newDur, obs)
+		if prepared.errSkipIDs[it.ID] {
+			preview.SkippedErrorCount++
+			continue
+		}
+		newExpires, _, ok := computeWatchReapplyDeadline(it, age, newDur, prepared.obs)
 		if !ok {
 			preview.SkippedErrorCount++
 			continue
@@ -381,32 +453,32 @@ func computeWatchReapplyPreview(st *State, watchID int64, _, age string, newDur 
 	return preview
 }
 
-func (s *Service) applyWatchReapplyInState(st *State, p WatchPolicy, newDur time.Duration, obs map[int64]watchItemObservation, now time.Time, requireConfirm bool, skipIDs map[int64]bool) (WatchReapplyResult, error) {
-	if requireConfirm && hasWatchReapplyRisk(st, p, newDur, obs, now, skipIDs) {
+func (s *Service) applyWatchReapplyInState(st *State, p WatchPolicy, newDur time.Duration, prepared watchReapplyPrepared, now time.Time, requireConfirm bool) (WatchReapplyResult, error) {
+	if requireConfirm && hasWatchReapplyRisk(st, p, newDur, prepared, now) {
 		return WatchReapplyResult{}, ErrWatchReapplyConfirmRequired
 	}
 	var res WatchReapplyResult
 	window := s.watchStableWindow()
 	for i := range st.Items {
 		it := &st.Items[i]
-		if skipIDs[it.ID] {
+		if prepared.skipIDs[it.ID] {
 			continue
 		}
-		reapplyOneWatchItem(st, it, p, newDur, obs, now, window, &res)
+		reapplyOneWatchItem(st, it, p, newDur, prepared, now, window, &res)
 	}
 	return res, nil
 }
 
-func hasWatchReapplyRisk(st *State, p WatchPolicy, newDur time.Duration, obs map[int64]watchItemObservation, now time.Time, skipIDs map[int64]bool) bool {
+func hasWatchReapplyRisk(st *State, p WatchPolicy, newDur time.Duration, prepared watchReapplyPrepared, now time.Time) bool {
 	for _, it := range st.Items {
-		if skipIDs[it.ID] {
+		if prepared.skipIDs[it.ID] || prepared.errSkipIDs[it.ID] {
 			continue
 		}
 		eligible, _ := isEligibleWatchReapplyItem(st, p.ID, it)
 		if !eligible {
 			continue
 		}
-		newExpires, _, ok := computeWatchReapplyDeadline(it, p.Age, newDur, obs)
+		newExpires, _, ok := computeWatchReapplyDeadline(it, p.Age, newDur, prepared.obs)
 		if !ok || !watchReapplyItemChanged(it, p.Age, newDur, newExpires) {
 			continue
 		}
@@ -417,7 +489,7 @@ func hasWatchReapplyRisk(st *State, p WatchPolicy, newDur time.Duration, obs map
 	return false
 }
 
-func reapplyOneWatchItem(st *State, it *Item, p WatchPolicy, newDur time.Duration, obs map[int64]watchItemObservation, now time.Time, window time.Duration, res *WatchReapplyResult) {
+func reapplyOneWatchItem(st *State, it *Item, p WatchPolicy, newDur time.Duration, prepared watchReapplyPrepared, now time.Time, window time.Duration, res *WatchReapplyResult) {
 	eligible, custom := isEligibleWatchReapplyItem(st, p.ID, *it)
 	if custom {
 		res.SkippedCustomCount++
@@ -426,7 +498,11 @@ func reapplyOneWatchItem(st *State, it *Item, p WatchPolicy, newDur time.Duratio
 	if !eligible {
 		return
 	}
-	newExpires, snap, ok := computeWatchReapplyDeadline(*it, p.Age, newDur, obs)
+	if prepared.errSkipIDs[it.ID] {
+		res.SkippedErrorCount++
+		return
+	}
+	newExpires, snap, ok := computeWatchReapplyDeadline(*it, p.Age, newDur, prepared.obs)
 	if !ok {
 		res.SkippedErrorCount++
 		return

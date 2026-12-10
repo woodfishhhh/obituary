@@ -259,3 +259,62 @@ func TestPreviewWatchReapplyAndUpdateWatchWithOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestUpdateWatchWithOptionsIsolatesFilterConfirmFromReapplyConfirm(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "downloads")
+	autoPath := filepath.Join(folder, "auto.txt")
+	pdfPath := filepath.Join(folder, "doc.pdf")
+	write(t, autoPath, "auto")
+	write(t, pdfPath, "doc")
+
+	created, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+	if tightened, err := a.UpdateWatchFilters(created.Policy.ID, WatchFilters{IgnoreExts: []string{".pdf"}}, false); err != nil || tightened.Error != "" {
+		t.Fatalf("UpdateWatchFilters: %+v %v", tightened, err)
+	}
+	waitWatchScans(t, a)
+	origUp, err := a.Upcoming("")
+	if err != nil || len(origUp.Items) != 1 || filepath.Clean(origUp.Items[0].Path) != filepath.Clean(autoPath) {
+		t.Fatalf("initial Upcoming: %+v %v", origUp, err)
+	}
+	origExpiry := origUp.Items[0].ExpiresAt
+
+	// Confirmed=true (filter widening confirmation) MUST NOT bypass ReapplyConfirmed=false
+	// when recalculating would shorten existing items (P1-1 TOCTOU isolation).
+	emptyFilters := WatchFilters{}
+	blocked, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan:         "7d",
+		Age:              ledger.WatchFirstSeen,
+		Filters:          &emptyFilters,
+		Confirmed:        true,
+		ApplyToExisting:  true,
+		ReapplyConfirmed: false,
+	})
+	if err != nil || blocked.Error == "" {
+		t.Fatalf("Confirmed=true bypassed ReapplyConfirmed=false: %+v %v", blocked, err)
+	}
+	list, err := a.Watches()
+	if err != nil || len(list.Policies) != 1 || list.Policies[0].Lifespan != "14d" || len(list.Policies[0].IgnoreExts) != 1 {
+		t.Fatalf("rejected update mutated policy: %+v %v", list, err)
+	}
+	afterBlocked, _ := a.Upcoming("")
+	if len(afterBlocked.Items) != 1 || !afterBlocked.Items[0].ExpiresAt.Equal(origExpiry) {
+		t.Fatalf("rejected update mutated item expiry: %+v", afterBlocked.Items)
+	}
+
+	// Providing both Confirmed=true and ReapplyConfirmed=true commits atomically.
+	ok, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan:         "7d",
+		Age:              ledger.WatchFirstSeen,
+		Filters:          &emptyFilters,
+		Confirmed:        true,
+		ApplyToExisting:  true,
+		ReapplyConfirmed: true,
+	})
+	if err != nil || ok.Error != "" || ok.RecalculatedCount != 1 || ok.ShortenedCount != 1 || len(ok.Policy.IgnoreExts) != 0 {
+		t.Fatalf("confirmed both gates failed: %+v %v", ok, err)
+	}
+}

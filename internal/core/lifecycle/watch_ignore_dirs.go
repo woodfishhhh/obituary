@@ -306,31 +306,36 @@ func (s *Service) WithdrawFilteredWatchItem(policy WatchPolicy, path, reason str
 // and pending burial proposals under policy that match or contain newly added
 // IgnoreDirs rules. Probing runs outside store.lock.
 func (s *Service) pruneWatchItemsForIgnoreDirs(policy WatchPolicy) error {
+	_, err := s.pruneWatchItemsForIgnoreDirsCount(policy)
+	return err
+}
+
+func (s *Service) pruneWatchItemsForIgnoreDirsCount(policy WatchPolicy) (int, error) {
 	if len(policy.IgnoreDirs) == 0 {
-		return nil
+		return 0, nil
 	}
 	st, err := s.Store.ReadHot()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var owned []Item
 	for _, it := range st.Items {
-		if it.Source == "watch" && it.WatchID == policy.ID {
+		if it.Source == ledger.SourceWatch && it.WatchID == policy.ID {
 			owned = append(owned, it)
 		}
 	}
 	if len(owned) == 0 {
-		return nil
+		return 0, nil
 	}
 	watchRoot, err := s.WatchPath(policy)
 	if err != nil {
-		return nil
+		return 0, nil
 	}
 	dropIDs, reasons := s.findIgnoreDirItemsToDrop(policy, watchRoot, owned)
 	if len(dropIDs) == 0 {
-		return nil
+		return 0, nil
 	}
-	return s.commitDroppedWatchItems(policy.ID, dropIDs, reasons)
+	return len(dropIDs), s.commitDroppedWatchItems(policy.ID, dropIDs, reasons)
 }
 
 func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string, owned []Item) (map[int64]string, map[int64]string) {
@@ -346,10 +351,17 @@ func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string,
 			continue
 		}
 		err = s.checkWatchIgnoreDirTarget(policy, real, filepath.ToSlash(rel), it.IsDir)
+		if err == nil {
+			continue
+		}
+		paths[it.ID] = real
 		var refused *RefusedError
 		if errors.As(err, &refused) {
-			paths[it.ID] = real
 			reasons[it.ID] = refused.Reason
+		} else {
+			// Fail closed when descendant probes cannot verify IgnoreDirs (e.g.
+			// permission error or exceeding WatchIgnoreWalkLimit), matching reconcile.
+			reasons[it.ID] = err.Error()
 		}
 	}
 	return paths, reasons

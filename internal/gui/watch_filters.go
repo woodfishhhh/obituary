@@ -137,7 +137,7 @@ func (a *API) UpdateWatchWithOptions(id int64, req WatchUpdateRequest) (WatchRep
 		Filters:               req.Filters,
 		ExplicitConfirm:       req.Confirmed,
 		ApplyToExisting:       req.ApplyToExisting,
-		RequireShortenConfirm: req.ApplyToExisting && !req.ReapplyConfirmed && !req.Confirmed,
+		RequireShortenConfirm: req.ApplyToExisting && !req.ReapplyConfirmed,
 	})
 	if err != nil && !ledger.OnlyAuditErrors(err) {
 		return WatchReply{Policy: policy, Error: errorText(err)}, nil

@@ -454,3 +454,84 @@ func TestWatchApplyExistingFlagRespectsApprovalAndRecalculates(t *testing.T) {
 		t.Fatalf("already-approved --apply-existing --json: %s %v", jsonOut, err)
 	}
 }
+
+func TestWatchApplyExistingOnApprovedPolicyWithStaleLongItemsRequiresApproval(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	t.Setenv("OBIT_LANG", "zh-CN")
+	dir := filepath.Join(root, "downloads")
+	oldFile := filepath.Join(dir, "old.txt")
+	pdfFile := filepath.Join(dir, "doc.pdf")
+	clitest.WriteFixture(t, oldFile, "old")
+	clitest.WriteFixture(t, pdfFile, "pdf")
+
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Step 1: Activate 30d policy and register existing items with 30d expiry.
+	p, err := svc.SetWatchApproved(dir, "30d", ledger.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := folderwatch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	// Step 2: Change policy to 1d (default new-files-only, approved) while old items keep 30d.
+	if _, err := svc.UpdateWatch(p.ID, "1d", ledger.WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := svc.Store.Read()
+	origExpiry := map[string]time.Time{}
+	for _, it := range before.Items {
+		origExpiry[filepath.Clean(it.Path)] = it.ExpiresAt
+	}
+
+	// Step 3a: Same-lifespan --apply-existing on approved 1d policy MUST require approval (P1-2).
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "1d", "--apply-existing", "--no-daemon")
+	if err != nil || !strings.Contains(out, "批准后将重算 2 个已有条目") {
+		t.Fatalf("expected pending approval for stale 30d items: %s %v", out, err)
+	}
+	st, _ := svc.Store.Read()
+	if len(st.Watches) != 1 || st.Watches[0].Consent != "pending" || len(st.Proposals) != 1 {
+		t.Fatalf("same-lifespan --apply-existing bypassed pending approval: watches=%+v proposals=%+v", st.Watches, st.Proposals)
+	}
+	for _, it := range st.Items {
+		if !it.ExpiresAt.Equal(origExpiry[filepath.Clean(it.Path)]) {
+			t.Fatalf("item %s shortened before approval", it.Path)
+		}
+	}
+
+	// Step 3b: Tightening filter (--ignore-ext .pdf) + same lifespan + --apply-existing on
+	// an approved 1d policy MUST also require approval when stale 30d items remain.
+	if _, err := svc.SetWatchApproved(dir, "1d", ledger.WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	out2, _, err := clitest.Execute(t, NewCmd(), dir, "1d", "--ignore-ext", ".pdf", "--apply-existing", "--no-daemon")
+	if err != nil || !strings.Contains(out2, "obit approve") {
+		t.Fatalf("expected pending approval with tightened filter + --apply-existing: %s %v", out2, err)
+	}
+	st2, _ := svc.Store.Read()
+	if st2.Watches[0].Consent != "pending" || len(st2.Proposals) != 1 || st2.Proposals[0].WatchReview == nil || !st2.Proposals[0].WatchReview.ApplyToExisting {
+		t.Fatalf("tightened filter + --apply-existing bypassed approval: watches=%+v proposals=%+v", st2.Watches, st2.Proposals)
+	}
+	for _, it := range st2.Items {
+		if !it.ExpiresAt.Equal(origExpiry[filepath.Clean(it.Path)]) {
+			t.Fatalf("item %s shortened before approval with tightened filter", it.Path)
+		}
+	}
+
+	// Step 4: Approving the pending proposal recalculates old items cleanly.
+	approveOut, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(st2.Proposals[0].ID))
+	if err != nil || !strings.Contains(approveOut, "已重算 2 个已有条目") {
+		t.Fatalf("approve output: %s %v", approveOut, err)
+	}
+	after, _ := svc.Store.Read()
+	for _, it := range after.Items {
+		if !it.ExpiresAt.Before(origExpiry[filepath.Clean(it.Path)]) {
+			t.Fatalf("item %s was not recalculated after approve", it.Path)
+		}
+	}
+}

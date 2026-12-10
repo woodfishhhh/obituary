@@ -107,9 +107,9 @@ func (s *Service) UpdateWatchWithFilters(id int64, lifespan, age string, filters
 	return out, err
 }
 
-func applyWatchCombinedConsent(st *State, p *WatchPolicy, old WatchPolicy, timingChanged, filtersChanged, tightened, explicitConfirm bool, now time.Time) (string, string) {
+func applyWatchCombinedConsent(st *State, p *WatchPolicy, old WatchPolicy, timingChanged, filtersChanged, tightened, explicitConfirm, applyToExisting bool, now time.Time) (string, string) {
 	if !timingChanged {
-		return applyWatchFilterConsent(st, p, old, tightened, explicitConfirm, now)
+		return applyWatchFilterConsent(st, p, old, tightened, explicitConfirm, applyToExisting, now)
 	}
 	if explicitlyApproved(old) && (tightened || explicitConfirm) {
 		reviseScope(p)
@@ -120,7 +120,7 @@ func applyWatchCombinedConsent(st *State, p *WatchPolicy, old WatchPolicy, timin
 	}
 	p.Rev = old.Rev + 1
 	p.Consent, p.ApprovedRev = "pending", 0
-	proposeWatch(st, *p, now)
+	proposeWatchWithOptions(st, *p, now, applyToExisting)
 	if explicitlyApproved(old) {
 		return "watch-filters-pending", "folder policy updated with widened filters; approval required"
 	}
@@ -151,7 +151,7 @@ func (s *Service) updateWatchFilters(id int64, filters WatchFilters, explicitCon
 		p.ApplyFilters(norm)
 		tightened := ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
-		action, detail = applyWatchFilterConsent(st, &p, old, tightened, explicitConfirm, s.now())
+		action, detail = applyWatchFilterConsent(st, &p, old, tightened, explicitConfirm, false, s.now())
 		st.Watches[idx] = p
 		out = p
 		return nil
@@ -171,7 +171,7 @@ func (s *Service) updateWatchFilters(id int64, filters WatchFilters, explicitCon
 	return out, auditErr
 }
 
-func applyWatchFilterConsent(st *State, p *WatchPolicy, old WatchPolicy, tightened, explicitConfirm bool, now time.Time) (string, string) {
+func applyWatchFilterConsent(st *State, p *WatchPolicy, old WatchPolicy, tightened, explicitConfirm, applyToExisting bool, now time.Time) (string, string) {
 	if explicitlyApproved(old) && (tightened || explicitConfirm) {
 		reviseScope(p)
 		if tightened {
@@ -181,7 +181,7 @@ func applyWatchFilterConsent(st *State, p *WatchPolicy, old WatchPolicy, tighten
 	}
 	p.Rev = old.Rev + 1
 	p.Consent, p.ApprovedRev = "pending", 0
-	proposeWatch(st, *p, now)
+	proposeWatchWithOptions(st, *p, now, applyToExisting)
 	if explicitlyApproved(old) {
 		return "watch-filters-pending", "folder policy filters widened; approval required"
 	}
