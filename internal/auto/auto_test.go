@@ -999,15 +999,16 @@ func TestRegistrationMatchesFullLocate(t *testing.T) {
 	if testing.Short() {
 		t.Skip("compares registration using real Git and Windows file identities")
 	}
-	for _, kind := range []string{"unrelated", "renamed-file", "renamed-parent", "hardlink", "replacement", "case", "directory"} {
+	for _, kind := range []string{"unrelated", "renamed-file", "renamed-parent", "hardlink", "replacement", "case", "directory", "directory-hardlink-inside", "directory-moved-inside"} {
 		for _, full := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/full=%v", kind, full), func(t *testing.T) {
 				r := newRepo(t)
 				path, kept, want := registrationConflictFixture(t, r, kind)
 				if full {
 					// Hide only the optional proof capability; all native safety
-					// operations still run against the same real filesystem.
-					r.engine.Svc.FS = struct{ corefs.FS }{r.engine.Svc.FS}
+					// operations (including HardlinkLocator) still run against
+					// the same real filesystem.
+					r.engine.Svc.FS = withoutAncestryProofFS{r.engine.Svc.FS}
 				}
 				got, err := r.engine.Apply([]string{path}, Options{})
 				if err != nil || len(got) != 1 || got[0].Action != want {
@@ -1021,6 +1022,15 @@ func TestRegistrationMatchesFullLocate(t *testing.T) {
 			})
 		}
 	}
+}
+
+type withoutAncestryProofFS struct{ corefs.FS }
+
+func (f withoutAncestryProofFS) LocateHardlinks(id corefs.Identity) ([]string, error) {
+	if locator, ok := f.FS.(corefs.HardlinkLocator); ok {
+		return locator.LocateHardlinks(id)
+	}
+	return nil, corefs.ErrUnsupported
 }
 
 func registrationConflictFixture(t *testing.T, r *repo, kind string) (string, ledger.Item, string) {
@@ -1055,7 +1065,15 @@ func registrationConflictFixture(t *testing.T, r *repo, kind string) (string, le
 		path = strings.ToUpper(old)
 	case "directory":
 		err = os.Link(old, old+".alias")
-		path, want = filepath.Dir(r.write("test-results/report.xml", "report")), Retry
+		path, want = filepath.Dir(r.write("test-results/report.xml", "report")), Registered
+	case "directory-hardlink-inside":
+		path = filepath.Dir(r.write("test-results/report.xml", "report"))
+		err = os.Link(old, filepath.Join(path, "keep-link.txt"))
+		want = Skipped
+	case "directory-moved-inside":
+		path = filepath.Dir(r.write("test-results/report.xml", "report"))
+		err = os.Rename(old, filepath.Join(path, "moved.txt"))
+		want = Skipped
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -1101,6 +1119,44 @@ func TestRegistrationRetainsUnverifiableRecord(t *testing.T) {
 
 func (unavailableFileAncestry) OpenFileAncestry(string, corefs.Identity) (corefs.FileAncestry, error) {
 	return nil, os.ErrPermission
+}
+
+func TestCheckDirectoryHardlinkIsolation(t *testing.T) {
+	if testing.Short() {
+		t.Skip("uses a real Git repository and Windows file identities")
+	}
+	t.Run("unrelated", func(t *testing.T) {
+		r := newRepo(t)
+		old := r.write("keep.txt", "keep")
+		rows, err := r.engine.Svc.Add([]string{old}, lifecycle.AddOptions{ExpiresAt: time.Now().Add(30 * 24 * time.Hour)})
+		if err != nil || lifecycle.Failed(rows) {
+			t.Fatalf("seed lifespan: %+v %v", rows, err)
+		}
+		if err := os.Link(old, old+".alias"); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Dir(r.write("test-results/report.xml", "report"))
+		got, err := r.engine.Apply([]string{dir}, Options{DryRun: true})
+		if err != nil || len(got) != 1 || got[0].Action != WouldRegister {
+			t.Fatalf("unrelated hardlink blocked directory check: %+v %v", got, err)
+		}
+	})
+	t.Run("contained", func(t *testing.T) {
+		r := newRepo(t)
+		old := r.write("keep.txt", "keep")
+		rows, err := r.engine.Svc.Add([]string{old}, lifecycle.AddOptions{ExpiresAt: time.Now().Add(30 * 24 * time.Hour)})
+		if err != nil || lifecycle.Failed(rows) {
+			t.Fatalf("seed lifespan: %+v %v", rows, err)
+		}
+		dir := filepath.Dir(r.write("test-results/report.xml", "report"))
+		if err := os.Link(old, filepath.Join(dir, "keep-link.txt")); err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.engine.Apply([]string{dir}, Options{DryRun: true})
+		if err != nil || len(got) != 1 || got[0].Action != Skipped {
+			t.Fatalf("contained hardlink bypassed directory check: %+v %v", got, err)
+		}
+	})
 }
 
 func TestRegistrationAncestryFailureKeepsFullLookup(t *testing.T) {

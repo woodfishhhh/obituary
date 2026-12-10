@@ -703,3 +703,60 @@ func TestRegistrationExpandsShortNames(t *testing.T) {
 		})
 	}
 }
+
+func TestAddOnlyNewDirectoryHardlinkIsolation(t *testing.T) {
+	t.Run("unrelated-hardlink-allows-directory", func(t *testing.T) {
+		f := newFixture(t)
+		other := f.file("dirA/backup.bak")
+		f.add(other, 30*24*time.Hour)
+		if err := os.MkdirAll(filepath.Join(f.dir, "dirB"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(other, filepath.Join(f.dir, "dirB", "backup.bak")); err != nil {
+			t.Fatal(err)
+		}
+		dirC := filepath.Dir(f.file("dirC/report.txt"))
+		rows, err := f.svc.Add([]string{dirC}, core.AddOptions{ExpiresAt: f.clock.Add(time.Hour), OnlyNew: true, Source: "rule"})
+		if err != nil || len(rows) != 1 || rows[0].Action != core.ActionAdded || rows[0].Error != "" {
+			t.Fatalf("unrelated hardlink blocked automatic directory registration: rows=%+v err=%v", rows, err)
+		}
+	})
+
+	t.Run("contained-hardlink-refuses-directory", func(t *testing.T) {
+		f := newFixture(t)
+		other := f.file("dirA/backup.bak")
+		kept := f.add(other, 30*24*time.Hour)
+		dirC := filepath.Dir(f.file("dirC/sub/report.txt"))
+		rootC := filepath.Join(f.dir, "dirC")
+		if err := os.Link(other, filepath.Join(dirC, "alias.bak")); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := f.svc.Add([]string{rootC}, core.AddOptions{ExpiresAt: f.clock.Add(time.Hour), OnlyNew: true, Source: "rule"})
+		var refused *core.RefusedError
+		if err != nil || len(rows) != 1 || !errors.As(rows[0].Err, &refused) || !strings.Contains(rows[0].Error, fmt.Sprintf("#%d", kept.ID)) {
+			t.Fatalf("hardlink inside directory must refuse automatic registration: rows=%+v err=%v", rows, err)
+		}
+	})
+
+	t.Run("junction-directory-with-contained-hardlink-refuses", func(t *testing.T) {
+		if testing.Short() {
+			t.Skip("creates a junction via cmd.exe")
+		}
+		f := newFixture(t)
+		other := f.file("dirA/backup.bak")
+		kept := f.add(other, 30*24*time.Hour)
+		realDir := filepath.Dir(f.file("dirC/sub/report.txt"))
+		rootC := filepath.Join(f.dir, "dirC")
+		if err := os.Link(other, filepath.Join(realDir, "alias.bak")); err != nil {
+			t.Fatal(err)
+		}
+		juncParent := filepath.Join(f.dir, "junc-root")
+		directoryLink(t, juncParent, rootC)
+		target := filepath.Join(juncParent, "sub")
+		rows, err := f.svc.Add([]string{target}, core.AddOptions{ExpiresAt: f.clock.Add(time.Hour), OnlyNew: true, Source: "rule"})
+		var refused *core.RefusedError
+		if err != nil || len(rows) != 1 || !errors.As(rows[0].Err, &refused) || !strings.Contains(rows[0].Error, fmt.Sprintf("#%d", kept.ID)) {
+			t.Fatalf("junction directory holding hardlink must refuse automatic registration: rows=%+v err=%v", rows, err)
+		}
+	})
+}

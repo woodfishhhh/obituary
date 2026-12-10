@@ -339,20 +339,55 @@ func (s *Service) checkNew(st *State, c *candidate, roots []resolvedGraveyardRoo
 				continue
 			}
 			if err != nil {
-				// This is another record's failure, not a definitive refusal
-				// of the candidate being approved.
-				return fmt.Errorf("could not locate #%d: %v", it.ID, err) //nolint:errorlint // Another record's ErrUnsafe or RefusedError must not discard this candidate.
+				if hlErr := s.checkNewLookupError(it, c, err); hlErr != nil {
+					return hlErr
+				}
+				continue
 			}
 			if samePath(it.Path, c.path) {
 				return refuse()
 			}
 			path = current
 		}
-		if samePath(path, c.path) || isInside(path, c.path) || isInside(c.path, path) {
+		if overlapsPath(path, c.path) {
 			return refuse()
 		}
 	}
 	return nil
+}
+
+func (s *Service) checkNewLookupError(it Item, c *candidate, origErr error) error {
+	if !errors.Is(origErr, ErrUnsafe) {
+		// This is another record's failure, not a definitive refusal
+		// of the candidate being approved.
+		return fmt.Errorf("could not locate #%d: %v", it.ID, origErr) //nolint:errorlint // Another record's ErrUnsafe or RefusedError must not discard this candidate.
+	}
+	paths, err := s.LocateKnownHardlinks(it.Path, *it.Identity)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		if samePath(it.Path, c.path) {
+			return lifespanConflict(c.path, it.ID)
+		}
+		cReal, realErr := s.FS.RealPath(c.path)
+		if realErr != nil {
+			return fmt.Errorf("could not locate #%d: %v", it.ID, origErr) //nolint:errorlint // Fail closed when candidate real path cannot be verified.
+		}
+		for _, p := range paths {
+			if overlapsPath(p, c.path) || overlapsPath(p, cReal) {
+				return lifespanConflict(c.path, it.ID)
+			}
+		}
+		return nil
+	}
+	if !c.isDir && errors.Is(err, ErrUnsupported) && s.isOutsideHardlinkPOSIX(it.Path, *it.Identity, "") {
+		if samePath(it.Path, c.path) {
+			return lifespanConflict(c.path, it.ID)
+		}
+		return nil
+	}
+	return fmt.Errorf("could not locate #%d: %v", it.ID, origErr) //nolint:errorlint // Another record's ErrUnsafe or RefusedError must not discard this candidate.
 }
 
 var errRegistrationChanged = fmt.Errorf("registration target changed during inspection: %w", ErrUnsafe)

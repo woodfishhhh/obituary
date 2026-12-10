@@ -79,6 +79,12 @@ func (s *Service) preflightContained(st *State, item Item, real string, expires 
 			continue
 		}
 		if err != nil {
+			if other.Identity != nil && errors.Is(err, ErrUnsafe) {
+				if hlErr := s.preflightHardlinkContained(other, real, expires, err); hlErr != nil {
+					return hlErr
+				}
+				continue
+			}
 			return fmt.Errorf("could not locate #%d: %v", other.ID, err) //nolint:errorlint // Another item's lookup error must retry this parent.
 		}
 		if isInside(current, real) {
@@ -91,6 +97,31 @@ func (s *Service) preflightContained(st *State, item Item, real string, expires 
 		}
 	}
 	return nil
+}
+
+func (s *Service) preflightHardlinkContained(other Item, real string, expires time.Time, origErr error) error {
+	paths, err := s.LocateKnownHardlinks(other.Path, *other.Identity)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err == nil {
+		for _, p := range paths {
+			if !samePath(p, real) && !isInside(p, real) {
+				continue
+			}
+			if other.ExpiresAt.After(expires) {
+				return fmt.Errorf("holds #%d, which has a later expiry", other.ID)
+			}
+			return fmt.Errorf("could not locate #%d: %v", other.ID, origErr) //nolint:errorlint // Another item's hard link inside target must retry this parent.
+		}
+		return nil
+	}
+	// On POSIX, volume-wide hard-link enumeration is unavailable; commit-time
+	// walkBurialTree still verifies every physical descendant for Nlink > 1.
+	if errors.Is(err, ErrUnsupported) && s.isOutsideHardlinkPOSIX(other.Path, *other.Identity, real) {
+		return nil
+	}
+	return fmt.Errorf("could not locate #%d: %v", other.ID, origErr) //nolint:errorlint // Unverified hard links must fail closed and retry this parent.
 }
 
 // Called under store.lock, before changing any matching registration. Listing

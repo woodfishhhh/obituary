@@ -215,6 +215,16 @@ func (f *lookupFS) Locate(id corefs.Identity) (string, error) {
 	return f.FS.Locate(id)
 }
 
+func (f *lookupFS) LocateHardlinks(id corefs.Identity) ([]string, error) {
+	if id == f.failID && f.err != nil {
+		return nil, f.err
+	}
+	if locator, ok := any(f.FS).(corefs.HardlinkLocator); ok {
+		return locator.LocateHardlinks(id)
+	}
+	return nil, corefs.ErrUnsupported
+}
+
 func denyEnumeration(t *testing.T, path string) { testenv.DenyEnumeration(t, path) }
 
 type approvalFS struct {

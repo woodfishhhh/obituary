@@ -19,8 +19,91 @@ var (
 )
 
 var _ corefs.HardlinkInspector = FS{}
+var _ corefs.HardlinkLocator = FS{}
 
 func (FS) HardlinkNames(path string) ([]string, error) { return HardlinkNames(path) }
+
+// LocateHardlinks opens a multiply linked regular file by its file ID and
+// returns every verified canonical path on the volume. Single-linked files,
+// directories, reparse points, incomplete enumerations, or concurrent link
+// changes fail closed.
+func (FS) LocateHardlinks(id corefs.Identity) ([]string, error) {
+	id = id.Normalized()
+	h, err := openByFileID(id)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseHandle(h)
+	got, mode, links, err := inspectHandleAllowHardlinks(h, id.Volume)
+	if err != nil {
+		return nil, err
+	}
+	if got != id {
+		return nil, fmt.Errorf("file identity mismatch while locating hard links: %w", corefs.ErrUnsafe)
+	}
+	if mode.IsDir() || mode&(iofs.ModeSymlink|iofs.ModeIrregular) != 0 || links <= 1 {
+		return nil, fmt.Errorf("expected multiply linked regular file, got links=%d: %w", links, corefs.ErrUnsafe)
+	}
+	return verifiedHandleHardlinkPaths(h, id, mode, links)
+}
+
+func openByFileID(id corefs.Identity) (windows.Handle, error) {
+	raw, err := hex.DecodeString(id.FileID)
+	if err != nil || len(raw) != 16 {
+		return 0, fmt.Errorf("bad file ID %q", id.FileID)
+	}
+	root, err := open(id.Volume)
+	if err != nil {
+		return 0, fmt.Errorf("volume %s is not available: %w", id.Volume, err)
+	}
+	defer windows.CloseHandle(root)
+	if info, err := queryID(root); err != nil || info.VolumeSerialNumber != id.Serial {
+		return 0, fmt.Errorf("volume %s is not the one the item was on", id.Volume)
+	}
+	desc := fileIDDescriptor{Size: uint32(unsafe.Sizeof(fileIDDescriptor{})), Type: extendedFileIDType}
+	copy(desc.FileID[:], raw)
+	r, _, callErr := procOpenFileByID.Call(uintptr(root), uintptr(unsafe.Pointer(&desc)),
+		windows.FILE_READ_ATTRIBUTES, shareAll, 0, openFlags)
+	h := windows.Handle(r)
+	if h == windows.InvalidHandle {
+		return 0, mapNotFound(callErr)
+	}
+	return h, nil
+}
+
+func verifiedHandleHardlinkPaths(h windows.Handle, id corefs.Identity, mode iofs.FileMode, links uint32) ([]string, error) {
+	resolved, err := checkedFinalPath(h, open)
+	if err != nil {
+		return nil, fmt.Errorf("resolve hard-linked object (%w): %w", err, corefs.ErrUnsafe)
+	}
+	names, err := enumerateHardlinkNames(resolved)
+	if err != nil {
+		return nil, fmt.Errorf("cannot verify hard links (%w): %w", err, corefs.ErrUnsafe)
+	}
+	if uint32(len(names)) < links {
+		return nil, fmt.Errorf("incomplete hard-link list (%d < %d): %w", len(names), links, corefs.ErrUnsafe)
+	}
+	seen := make(map[string]bool, len(names))
+	paths := make([]string, 0, len(names))
+	for _, name := range names {
+		canon, err := Canonical(longPath(name))
+		if err != nil {
+			return nil, fmt.Errorf("cannot resolve hard link %q: %w", name, corefs.ErrUnsafe)
+		}
+		if err := verifyLinkIdentity(canon, id); err != nil {
+			return nil, err
+		}
+		if !seen[canon] {
+			seen[canon] = true
+			paths = append(paths, canon)
+		}
+	}
+	gotAfter, modeAfter, linksAfter, err := inspectHandleAllowHardlinks(h, id.Volume)
+	if err != nil || gotAfter != id || modeAfter != mode || linksAfter != links || uint32(len(paths)) != linksAfter {
+		return nil, fmt.Errorf("hard-link set changed while locating: %w", corefs.ErrUnsafe)
+	}
+	return paths, nil
+}
 
 // InspectHardlinks reads the literal object's identity, mode and link count
 // without rejecting multiply linked regular files.

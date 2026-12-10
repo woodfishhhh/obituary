@@ -172,3 +172,12 @@ type HardlinkInspector interface {
 	HardlinkNames(path string) ([]string, error)
 	InspectHardlinks(path string) (id Identity, mode fs.FileMode, links uint32, err error)
 }
+
+// HardlinkLocator is an optional backend capability for read-only containment
+// checks against another tracked entry that now has multiple hard links. It
+// returns every verified canonical path on the volume only when id still
+// denotes a multiply linked regular file and the complete link set matches the
+// pinned handle; otherwise it fails closed.
+type HardlinkLocator interface {
+	LocateHardlinks(id Identity) ([]string, error)
+}

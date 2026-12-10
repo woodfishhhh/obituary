@@ -412,6 +412,18 @@ func (f *testFS) Locate(id core.Identity) (string, error) {
 	return f.FS.Locate(id)
 }
 
+func (f *testFS) LocateHardlinks(id core.Identity) ([]string, error) {
+	if f.locateErr != nil {
+		return nil, f.locateErr
+	}
+	if locator, ok := any(f.FS).(interface {
+		LocateHardlinks(core.Identity) ([]string, error)
+	}); ok {
+		return locator.LocateHardlinks(id)
+	}
+	return nil, core.ErrUnsupported
+}
+
 func (f *testFS) Recycle(path string, want core.Identity) error {
 	if f.onRecycle != nil {
 		f.onRecycle(path)

@@ -305,36 +305,45 @@ func (e *Engine) vetLifespans(unit string, id corefs.Identity, items []ledger.It
 		if err := scope.CheckIdentity(it); err != nil {
 			return "", err
 		}
-		path := it.Path
+		paths := []string{it.Path}
 		cached := false
 		if it.Identity != nil && (scope != nil || it.Identity.Serial == id.Serial) {
 			_, cached = located[*it.Identity]
 			if current, err := located.locate(e.Svc, it); err == nil {
-				path = current
+				paths = current
 			} else if errors.Is(err, corefs.ErrNotFound) {
 				continue
 			} else {
 				return "", fmt.Errorf("could not locate #%d: %w", it.ID, err)
 			}
 		}
-		if cached && lifespanConflict(path, unit, it.ID) != "" {
+		if cached && lifespanConflictAny(paths, unit, it.ID) != "" {
 			// Cached positions may only suggest a refusal. Confirm it against
 			// the live object before settling a proposal or skipping a unit.
 			delete(located, *it.Identity)
 			current, err := located.locate(e.Svc, it)
 			if err == nil {
-				path = current
+				paths = current
 			} else if errors.Is(err, corefs.ErrNotFound) {
 				continue
 			} else {
 				return "", fmt.Errorf("could not locate #%d: %w", it.ID, err)
 			}
 		}
-		if reason := lifespanConflict(path, unit, it.ID); reason != "" {
+		if reason := lifespanConflictAny(paths, unit, it.ID); reason != "" {
 			return reason, nil
 		}
 	}
 	return "", nil
+}
+
+func lifespanConflictAny(paths []string, unit string, id int64) string {
+	for _, path := range paths {
+		if reason := lifespanConflict(path, unit, id); reason != "" {
+			return reason
+		}
+	}
+	return ""
 }
 
 func (e *Engine) trackedByGit(proj project.Project, path string) (bool, error) {
@@ -357,22 +366,33 @@ func lifespanConflict(path, unit string, id int64) string {
 }
 
 type location struct {
-	path string
-	err  error
+	path  string
+	paths []string
+	err   error
 }
 
 // locations belongs to one batch, including nested Observe/Apply calls.
 // Cache errors too, without changing their retry/not-found semantics.
 type locations map[corefs.Identity]location
 
-func (l locations) locate(svc *lifecycle.Service, it ledger.Item) (string, error) {
+func (l locations) locate(svc *lifecycle.Service, it ledger.Item) ([]string, error) {
 	id := *it.Identity
 	got, ok := l[id]
 	if !ok {
 		got.path, got.err = svc.LocateKnown(it.Path, id)
+		if got.err != nil && errors.Is(got.err, corefs.ErrUnsafe) {
+			if paths, hlErr := svc.LocateKnownHardlinks(it.Path, id); hlErr == nil {
+				got.paths, got.err = paths, nil
+			} else if errors.Is(hlErr, corefs.ErrNotFound) {
+				got.err = hlErr
+			}
+		}
+		if got.err == nil && len(got.paths) == 0 {
+			got.paths = []string{got.path}
+		}
 		l[id] = got
 	}
-	return got.path, got.err
+	return got.paths, got.err
 }
 
 // inside reports whether child lies strictly below parent.
