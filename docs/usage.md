@@ -10,6 +10,7 @@
 obit init                                   # 装 Claude Code 的 hook，并让托盘随登录启动
 obit init --context-menu --yes              # 兼容写法，右键菜单默认安装（Win11 开发者模式下免 UAC 启用一级顶层菜单，未开自动降级经典菜单；--dry-run 列出每一项菜单名和命令）
 obit watch C:\Users\你\Downloads 2w          # 下载文件夹：放进来的每样东西两周后进墓地（生成提议，obit approve 或在「待你决定」里批准后才生效；文件到期、并且安静 10 分钟没被改动后自动下葬，子文件夹到期另出提议）
+obit watch C:\Users\你\SDKCache 14d --ignore-dir android/ndk/deps,**/vendor # 保护单级或多级子目录（支持 .gitignore 规则，传 "" 清空）；受保护子目录及内容永不参与策略清理，祖先目录透明下钻，兄弟目录照常清理
 obit watch --list                           # 有哪些文件夹策略，各自的豁免和安静期
 obit watch --remove C:\Users\你\Downloads    # 移除策略，它登记过的寿命一起取消
 ```

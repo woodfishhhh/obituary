@@ -110,7 +110,7 @@ func VerifyDataOwner(root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	if owner.Owner != "obituary-data-v1" || owner.Directory != identity || owner.DataID == "" || owner.DataID != state.DataID || state.Version < 1 || state.Version > stateVersion || state.NextID < 1 {
+	if owner.Owner != "obituary-data-v1" || owner.Directory != identity || owner.DataID == "" || owner.DataID != state.DataID || state.Version < 1 || state.Version > maxStateVersion || state.NextID < 1 {
 		return errors.New("data retained: directory marker and ledger ownership do not match")
 	}
 	return nil

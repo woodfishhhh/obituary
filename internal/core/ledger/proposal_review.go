@@ -16,6 +16,7 @@ type WatchReview struct {
 	Identity     Identity `json:"identity"`
 	Lifespan     string   `json:"lifespan"`
 	Age          string   `json:"age"`
+	IgnoreDirs   []string `json:"ignoreDirs,omitempty"`
 	IgnoreExts   []string `json:"ignoreExts,omitempty"`
 	OnlyExts     []string `json:"onlyExts,omitempty"`
 	MinSizeBytes int64    `json:"minSizeBytes,omitempty"`
@@ -30,6 +31,7 @@ func (r WatchReview) Equal(other WatchReview) bool {
 		r.Identity == other.Identity &&
 		r.Lifespan == other.Lifespan &&
 		r.Age == other.Age &&
+		slices.Equal(r.IgnoreDirs, other.IgnoreDirs) &&
 		slices.Equal(r.IgnoreExts, other.IgnoreExts) &&
 		slices.Equal(r.OnlyExts, other.OnlyExts) &&
 		r.MinSizeBytes == other.MinSizeBytes &&
@@ -45,6 +47,7 @@ func WatchReviewOf(p WatchPolicy) WatchReview {
 		Identity:     p.Identity,
 		Lifespan:     p.Lifespan,
 		Age:          p.Age,
+		IgnoreDirs:   slices.Clone(p.IgnoreDirs),
 		IgnoreExts:   slices.Clone(p.IgnoreExts),
 		OnlyExts:     slices.Clone(p.OnlyExts),
 		MinSizeBytes: p.MinSizeBytes,
@@ -68,6 +71,9 @@ func WatchProposal(p WatchPolicy, id int64) Proposal {
 
 func watchFilterRuleSummary(p WatchPolicy) string {
 	var parts []string
+	if len(p.IgnoreDirs) > 0 {
+		parts = append(parts, "ignore-dir="+strings.Join(p.IgnoreDirs, ","))
+	}
 	if len(p.IgnoreExts) > 0 {
 		parts = append(parts, "ignore-ext="+strings.Join(p.IgnoreExts, ","))
 	}

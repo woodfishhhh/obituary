@@ -149,6 +149,12 @@ func (s *Service) ApproveWatchBurial(p Proposal) (Outcome, error) {
 		}
 		return out, errors.Join(out.err, s.Store.RecordCommitted(Event{Time: s.now(), Action: out.Action, ID: it.ID, Path: out.Path, Detail: out.Detail}))
 	}
+	if out.Action == ActionRefused {
+		if err := tx.commit(out); err != nil {
+			return out, err
+		}
+		return out, errors.Join(out.err, s.Store.RecordCommitted(Event{Time: s.now(), Action: out.Action, ID: it.ID, Path: out.Path, Detail: out.Detail}))
+	}
 	return out, out.err
 }
 

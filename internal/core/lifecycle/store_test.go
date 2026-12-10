@@ -93,7 +93,7 @@ func TestStoreContainerMigration(t *testing.T) {
 	if !bytes.Equal(beforeFile, afterFile) {
 		t.Fatal("container migration changed file record")
 	}
-	read.Version = 19
+	read.Version = 20
 	data, _ = json.Marshal(read)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)

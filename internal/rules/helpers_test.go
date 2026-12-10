@@ -1,8 +1,15 @@
 package rules
 
 import (
+	"regexp"
 	"testing"
+
+	"github.com/woodfishhhh/obituary/internal/globmatch"
 )
+
+func compile(pattern string) (*regexp.Regexp, error) { return globmatch.Compile(pattern) }
+
+func charClass(runes []rune, i int) (string, int, error) { return globmatch.CharClass(runes, i) }
 
 func set(t *testing.T, base, text string) Set {
 	t.Helper()

@@ -52,8 +52,12 @@ func marshalGraveyard(st State, generation string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	version := st.Version
+	if version < stateVersion {
+		version = stateVersion
+	}
 	return json.Marshal(graveyardSnapshot{
-		Owner: graveyardSnapshotOwner, Version: stateVersion, DataID: st.DataID, Generation: generation,
+		Owner: graveyardSnapshotOwner, Version: version, DataID: st.DataID, Generation: generation,
 		Burials: wire.Burials, RestoreCleanups: wire.RestoreCleanups, ParentChains: wire.ParentChains,
 		Operations: wire.Operations, Volumes: wire.Volumes, Origins: wire.Origins,
 	})
@@ -121,7 +125,7 @@ func (s Store) loadGraveyard(st *State) error {
 		return errors.New("graveyard safety index does not match committed snapshot")
 	}
 	next.graveyardOriginal, err = graveyardFingerprint(next)
-	if normalizeSnapshotIdentities(&next) || st.Version < stateVersion {
+	if normalizeSnapshotIdentities(&next) || st.Version < targetStateVersion(*st) {
 		next.graveyardOriginal, err = graveyardFingerprint(next)
 	}
 	if err != nil {

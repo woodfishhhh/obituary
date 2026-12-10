@@ -172,6 +172,10 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     const n = Math.max(1, Math.floor(Number(editCount) || 0));
     const lifespan = `${n}${editUnit}`;
     const parsed = draftToWatchFilters(editFilters);
+    if (parsed.invalidDir) {
+      toast(t("filter.invalidDir", parsed.invalidDir), "error");
+      return;
+    }
     if (parsed.invalidExt) {
       toast(t("filter.invalidExt", parsed.invalidExt), "error");
       return;
@@ -439,6 +443,18 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                       onChange={setEditFilters}
                       defaultOpen={hasAnyWatchFilter(p)}
                       policyPath={p.path}
+                      onPickIgnoreDir={api.PickWatchIgnoreDir || (api.PickFolder && api.ResolveWatchIgnoreDir) ? async () => {
+                        try {
+                          if (api.PickWatchIgnoreDir) {
+                            return await api.PickWatchIgnoreDir(p.id);
+                          }
+                          const picked = await api.PickFolder!();
+                          if (!picked) return null;
+                          return await api.ResolveWatchIgnoreDir!(p.id, picked);
+                        } catch (error) {
+                          return { error: errorText(error) };
+                        }
+                      } : undefined}
                     />
                   ) : null}
                 </div>

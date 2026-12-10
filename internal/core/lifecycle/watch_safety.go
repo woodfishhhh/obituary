@@ -89,7 +89,7 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if it.Identity == nil || watchExempt(st, p.ID, *it.Identity) {
 		return &RefusedError{Path: path, Reason: "object was explicitly spared or restored"}
 	}
-	_, err := s.WatchPath(p)
+	watchRoot, err := s.WatchPath(p)
 	if err != nil {
 		return err
 	}
@@ -97,12 +97,13 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if err != nil {
 		return err
 	}
-	parent, err := s.FS.IdentifyFollowing(filepath.Dir(real))
+	const leftWatched = "it left the watched folder"
+	rel, ancestors, err := s.walkWatchAncestors(p, watchRoot, path, real, leftWatched)
 	if err != nil {
 		return err
 	}
-	if !sameWatchIdentity(parent, p.Identity) {
-		return &RefusedError{Path: path, Reason: "it left the watched folder"}
+	if err := s.checkWatchAncestors(p, real, ancestors, leftWatched); err != nil {
+		return err
 	}
 	if pathutil.IsExplorerMetadata(filepath.Base(path)) || guard.IsSystemMetadata(filepath.Base(path)) {
 		return &RefusedError{Path: path, Reason: "system metadata is never buried automatically"}
@@ -113,5 +114,5 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if err := s.checkWatchExclusions(p, path, *it.Identity); err != nil {
 		return err
 	}
-	return s.checkWatchFilter(p, real, *it.Identity, it.IsDir)
+	return s.checkWatchFilter(p, real, rel, *it.Identity, it.IsDir)
 }

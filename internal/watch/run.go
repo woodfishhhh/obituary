@@ -89,11 +89,15 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 // settleQuiet and settleMax bound how long a burst of events is held back.
 const settleQuiet, settleMax = 300 * time.Millisecond, 2 * time.Second
 
+const maxExtraWatchedDirs = 256
+
 type resident struct {
-	svc      *lifecycle.Service
-	watcher  watchSource
-	policies map[int64]coreledger.WatchPolicy
-	report   func(error)
+	svc        *lifecycle.Service
+	watcher    watchSource
+	policies   map[int64]coreledger.WatchPolicy
+	policyDirs map[int64][]string
+	dirRefs    map[string]int
+	report     func(error)
 }
 
 func (r *resident) record(err error) {
@@ -103,6 +107,10 @@ func (r *resident) record(err error) {
 }
 
 func (r *resident) refresh(all bool) {
+	if r.policyDirs == nil {
+		r.policyDirs = make(map[int64][]string)
+		r.dirRefs = make(map[string]int)
+	}
 	policies, err := r.svc.Watches()
 	if err != nil {
 		r.record(err)
@@ -121,25 +129,93 @@ func (r *resident) refresh(all bool) {
 		key := p.ID
 		old, exists := r.policies[key]
 		if !exists || old.Path != path {
-			if err := r.watcher.Add(path); err != nil {
+			if err := r.watchRootDir(key, path); err != nil {
 				r.record(err)
 				continue
 			}
 		}
 		next[key] = p
+		wantDirs := r.policyDirs[key]
 		if all || !exists || old.ID != p.ID || old.Rev != p.Rev {
-			r.record(reconcileFolder(r.svc, p))
+			ancestors, recErr := reconcileFolderWithAncestors(r.svc, p)
+			r.record(recErr)
+			wantDirs = buildPolicyWatchDirs(path, ancestors)
+		}
+		r.syncPolicyDirs(key, wantDirs)
+	}
+	for key := range r.policies {
+		if _, keep := next[key]; !keep {
+			r.syncPolicyDirs(key, nil)
 		}
 	}
-	for key, p := range r.policies {
-		if _, keep := next[key]; !keep {
-			err := r.watcher.Remove(p.Path)
-			if !errors.Is(err, fsnotify.ErrNonExistentWatch) {
+	r.policies = next
+}
+
+func buildPolicyWatchDirs(root string, ancestors []string) []string {
+	limit := min(len(ancestors), maxExtraWatchedDirs)
+	out := make([]string, 0, 1+limit)
+	out = append(out, root)
+	out = append(out, ancestors[:limit]...)
+	return out
+}
+
+func (r *resident) watchRootDir(policyID int64, dir string) error {
+	for _, existing := range r.policyDirs[policyID] {
+		if existing == dir {
+			return nil
+		}
+	}
+	if r.dirRefs[dir] == 0 {
+		if err := r.watcher.Add(dir); err != nil {
+			return err
+		}
+	}
+	r.dirRefs[dir]++
+	r.policyDirs[policyID] = append(r.policyDirs[policyID], dir)
+	return nil
+}
+
+func (r *resident) syncPolicyDirs(policyID int64, want []string) {
+	old := r.policyDirs[policyID]
+	oldSet := make(map[string]struct{}, len(old))
+	for _, d := range old {
+		oldSet[d] = struct{}{}
+	}
+	kept := make([]string, 0, len(want))
+	wantSet := make(map[string]struct{}, len(want))
+	for _, d := range want {
+		if _, dup := wantSet[d]; dup {
+			continue
+		}
+		wantSet[d] = struct{}{}
+		if _, had := oldSet[d]; !had {
+			if r.dirRefs[d] == 0 {
+				if err := r.watcher.Add(d); err != nil {
+					r.record(err)
+					continue
+				}
+			}
+			r.dirRefs[d]++
+		}
+		kept = append(kept, d)
+	}
+	for _, d := range old {
+		if _, still := wantSet[d]; still {
+			continue
+		}
+		r.dirRefs[d]--
+		if r.dirRefs[d] <= 0 {
+			delete(r.dirRefs, d)
+			if err := r.watcher.Remove(d); err != nil && !errors.Is(err, fsnotify.ErrNonExistentWatch) {
 				r.record(err)
 			}
 		}
 	}
-	r.policies = next
+	if len(kept) == 0 {
+		delete(r.policyDirs, policyID)
+	} else {
+		r.policyDirs[policyID] = kept
+	}
 }
 
 // fsnotify/backend_windows.go sends events while servicing Add/Remove/Close.

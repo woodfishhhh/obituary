@@ -25,8 +25,9 @@ type SpaceRadarOptions struct {
 type SpaceRadarReport = scanner.Report
 
 type radarWatchRule struct {
-	policy ledger.WatchPolicy
-	roots  []string
+	policy        ledger.WatchPolicy
+	roots         []string
+	ignoreMatcher *ledger.WatchIgnoreMatcher
 }
 
 type radarSnapshot struct {
@@ -134,9 +135,14 @@ func buildRadarSnapshot(st *ledger.State, home, configDir string, g guard.Guard,
 			for _, alias := range w.Aliases {
 				roots = appendPathAndReal(roots, alias, fs)
 			}
+			var matcher *ledger.WatchIgnoreMatcher
+			if len(w.IgnoreDirs) > 0 {
+				matcher, _ = ledger.CompileWatchIgnoreDirs(w.IgnoreDirs)
+			}
 			snap.watchRules = append(snap.watchRules, radarWatchRule{
-				policy: w,
-				roots:  roots,
+				policy:        w,
+				roots:         roots,
+				ignoreMatcher: matcher,
 			})
 		}
 	}
@@ -176,6 +182,9 @@ func (s *radarSnapshot) excludedByWatchRule(path string, isDir bool) bool {
 		if resolved, err := s.fs.RealPath(path); err == nil && resolved != "" {
 			real = resolved
 		}
+	}
+	if s.excludedByWatchIgnoreDir(real, isDir) {
+		return true
 	}
 	parent := filepath.Dir(real)
 	var parentID corefs.Identity
@@ -249,6 +258,49 @@ func (s *radarSnapshot) allowPath(ctx context.Context, path string, isDir bool) 
 		}
 	}
 	return true
+}
+
+func (s *radarSnapshot) excludedByWatchIgnoreDir(real string, isDir bool) bool {
+	for _, rule := range s.watchRules {
+		if rule.ignoreMatcher == nil || rule.ignoreMatcher.Empty() {
+			continue
+		}
+		for _, root := range rule.roots {
+			rel, ok := radarRelInside(root, real)
+			if !ok {
+				continue
+			}
+			if _, matched := rule.ignoreMatcher.MatchesPath(rel, isDir); matched {
+				return true
+			}
+			if isDir && rule.ignoreMatcher.IsStaticAncestor(rel) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func radarRelInside(root, target string) (string, bool) {
+	rClean := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(root)), `\/`)
+	tClean := strings.TrimRight(pathutil.ComparisonPath(filepath.Clean(target)), `\/`)
+	if rClean == "" || tClean == "" || len(tClean) <= len(rClean)+1 {
+		return "", false
+	}
+	rCmp, tCmp := rClean, tClean
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		rCmp = strings.ToLower(rCmp)
+		tCmp = strings.ToLower(tCmp)
+	}
+	sep := tCmp[len(rCmp)]
+	if tCmp[:len(rCmp)] != rCmp || (sep != '\\' && sep != '/') {
+		return "", false
+	}
+	rel := filepath.ToSlash(tClean[len(rClean)+1:])
+	if rel == "" {
+		return "", false
+	}
+	return rel, true
 }
 
 func radarSameOrAncestor(dir, watched string) bool {

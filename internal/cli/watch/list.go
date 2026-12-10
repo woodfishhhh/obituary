@@ -48,6 +48,13 @@ func policyListing(svc *lifecycle.Service, st ledger.State, p ledger.WatchPolicy
 	if err == nil {
 		row.Skipped, err = lifecycle.WatchDownloadSkips(path)
 	}
+	if err == nil && len(p.IgnoreDirs) > 0 {
+		ignoreSkips, skipErr := lifecycle.WatchIgnoreDirSkips(svc.Store.Context(), path, p.IgnoreDirs)
+		row.Skipped = append(row.Skipped, ignoreSkips...)
+		if skipErr != nil {
+			err = skipErr
+		}
+	}
 	if err != nil {
 		row.ScanError = err.Error()
 	}

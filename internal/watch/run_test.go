@@ -172,3 +172,96 @@ func TestLedgerCommitsDoNotRescanFolders(t *testing.T) {
 	events <- fsnotify.Event{Name: late, Op: fsnotify.Create}
 	waitItems(t, ctx, svc, 2)
 }
+
+func TestRunWatchesAndUnwatchesIgnoreDirAncestors(t *testing.T) {
+	svc, dir := fixture(t)
+	write(t, filepath.Join(dir, "android", "ndk", "deps", "keep.jar"))
+	write(t, filepath.Join(dir, "android", "ndk", "temp.bin"))
+	p, err := svc.SetWatchWithFilters(dir, "1d", ledger.WatchFirstSeen, ledger.WatchFilters{
+		IgnoreDirs: []string{"android/ndk/deps"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	approvePolicies(t, svc)
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	events, errs := make(chan fsnotify.Event), make(chan error)
+	added := make(chan string, 16)
+	removed := make(chan string, 16)
+	addFn := func(path string) error { added <- path; return nil }
+	removeFn := func(path string) error { removed <- path; return nil }
+	closeWatcher := func() error { close(events); close(errs); return nil }
+	done := make(chan error, 1)
+	go func() {
+		done <- watch.RunWithSource(ctx, svc, addFn, removeFn, closeWatcher, events, errs)
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+
+	waitItems(t, ctx, svc, 1)
+	wantWatched := map[string]bool{
+		filepath.Clean(dir):                                  false,
+		filepath.Clean(filepath.Join(dir, "android")):        false,
+		filepath.Clean(filepath.Join(dir, "android", "ndk")): false,
+	}
+	deadline := time.After(3 * time.Second)
+	for {
+		allFound := true
+		for _, ok := range wantWatched {
+			if !ok {
+				allFound = false
+				break
+			}
+		}
+		if allFound {
+			break
+		}
+		select {
+		case pth := <-added:
+			clean := filepath.Clean(pth)
+			if _, ok := wantWatched[clean]; ok {
+				wantWatched[clean] = true
+			}
+		case <-deadline:
+			t.Fatalf("expected root and drill-down ancestors to be watched: %+v", wantWatched)
+		}
+	}
+
+	// Clearing IgnoreDirs (approved) + notifying ledger drops ancestor watches.
+	if _, err := svc.UpdateWatchFiltersApproved(p.ID, ledger.WatchFilters{}); err != nil {
+		t.Fatal(err)
+	}
+	events <- fsnotify.Event{Name: filepath.Join(svc.Store.Home, "store.json"), Op: fsnotify.Write}
+	wantRemoved := map[string]bool{
+		filepath.Clean(filepath.Join(dir, "android")):        false,
+		filepath.Clean(filepath.Join(dir, "android", "ndk")): false,
+	}
+	deadline = time.After(5 * time.Second)
+	for {
+		allRemoved := true
+		for _, ok := range wantRemoved {
+			if !ok {
+				allRemoved = false
+				break
+			}
+		}
+		if allRemoved {
+			break
+		}
+		select {
+		case pth := <-removed:
+			clean := filepath.Clean(pth)
+			if _, ok := wantRemoved[clean]; ok {
+				wantRemoved[clean] = true
+			}
+		case <-deadline:
+			t.Fatalf("expected drill-down ancestors to be unwatched after clearing IgnoreDirs: %+v", wantRemoved)
+		}
+	}
+}

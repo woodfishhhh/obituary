@@ -23,9 +23,11 @@ func (s *Service) SetWatchWithFilters(path, lifespan, age string, filters WatchF
 	if err != nil {
 		return WatchPolicy{}, err
 	}
+	ignoreDirs := norm.IgnoreDirs
 	ignore, only := norm.IgnoreExts, norm.OnlyExts
 	minB, maxB := norm.MinSizeBytes, norm.MaxSizeBytes
 	patch := WatchFilterPatch{
+		IgnoreDirs:   &ignoreDirs,
 		IgnoreExts:   &ignore,
 		OnlyExts:     &only,
 		MinSizeBytes: &minB,
@@ -45,7 +47,11 @@ func (s *Service) SetWatchWithFilterPatch(path, lifespan, age string, patch Watc
 	if err != nil {
 		return WatchPolicy{}, err
 	}
-	return s.saveWatchPolicy(policy, &patch)
+	out, err := s.saveWatchPolicy(policy, &patch)
+	if err == nil && out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
+		err = s.pruneWatchItemsForIgnoreDirs(out)
+	}
+	return out, err
 }
 
 // SetWatchApprovedWithFilters creates or updates a folder policy with filters
@@ -60,7 +66,11 @@ func (s *Service) SetWatchApprovedWithFilters(path, lifespan, age string, filter
 		return WatchPolicy{}, err
 	}
 	policy.ApplyFilters(norm)
-	return s.commitApprovedWatch(policy, true)
+	out, err := s.commitApprovedWatch(policy, true)
+	if err == nil && len(out.IgnoreDirs) > 0 {
+		err = s.pruneWatchItemsForIgnoreDirs(out)
+	}
+	return out, err
 }
 
 // UpdateWatchFilters updates an existing policy's filters. Tightening protection
@@ -118,10 +128,19 @@ func (s *Service) UpdateWatchWithFilters(id int64, lifespan, age string, filters
 		out = p
 		return nil
 	})
-	if err != nil || action == "" {
+	if err != nil {
 		return out, err
 	}
-	return out, s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
+	var auditErr error
+	if action != "" {
+		auditErr = s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
+	}
+	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
+		if pruneErr := s.pruneWatchItemsForIgnoreDirs(out); pruneErr != nil {
+			return out, errors.Join(auditErr, pruneErr)
+		}
+	}
+	return out, auditErr
 }
 
 func applyWatchCombinedConsent(st *State, p *WatchPolicy, old WatchPolicy, timingChanged, filtersChanged, tightened, explicitConfirm bool, now time.Time) (string, string) {
@@ -173,10 +192,19 @@ func (s *Service) updateWatchFilters(id int64, filters WatchFilters, explicitCon
 		out = p
 		return nil
 	})
-	if err != nil || action == "" {
+	if err != nil {
 		return out, err
 	}
-	return out, s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
+	var auditErr error
+	if action != "" {
+		auditErr = s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
+	}
+	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
+		if pruneErr := s.pruneWatchItemsForIgnoreDirs(out); pruneErr != nil {
+			return out, errors.Join(auditErr, pruneErr)
+		}
+	}
+	return out, auditErr
 }
 
 func applyWatchFilterConsent(st *State, p *WatchPolicy, old WatchPolicy, tightened, explicitConfirm bool, now time.Time) (string, string) {
@@ -215,13 +243,18 @@ func (s *Service) dropFilteredWatchItem(st *State, watchID int64, c *candidate, 
 	return &Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: c.path, Detail: "folder policy filter: " + refused.Reason}, true
 }
 
-// checkWatchFilter enforces extension and size filters on the canonical path
-// and verified file identity.
-func (s *Service) checkWatchFilter(p WatchPolicy, realPath string, id Identity, isDir bool) error {
+// checkWatchFilter enforces protected-folder, extension and size filters on
+// the canonical path and verified file identity.
+func (s *Service) checkWatchFilter(p WatchPolicy, realPath, rel string, id Identity, isDir bool) error {
 	if !p.HasFilters() {
 		return nil
 	}
-	name := filepath.Base(realPath)
+	if err := s.checkWatchIgnoreDirTarget(p, realPath, rel, isDir); err != nil {
+		return err
+	}
+	if rel == "" {
+		rel = filepath.Base(realPath)
+	}
 	var size int64
 	if !isDir && p.HasSizeFilter() {
 		snap, release, err := s.FS.ObserveWatch(realPath, false)
@@ -234,7 +267,7 @@ func (s *Service) checkWatchFilter(p WatchPolicy, realPath string, id Identity, 
 		}
 		size = snap.Size
 	}
-	if reason := watchFilterSkipReason(p, name, size, isDir); reason != "" {
+	if reason := watchFilterSkipReason(p, rel, size, isDir); reason != "" {
 		return &RefusedError{Path: realPath, Reason: reason}
 	}
 	return nil

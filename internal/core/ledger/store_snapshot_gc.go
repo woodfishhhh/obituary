@@ -9,7 +9,7 @@ import (
 
 // Recognize content as well as the filename. A malformed/foreign file is never
 // ours to collect, including partially written snapshots after interruption.
-func ownedGraveyardSnapshot(root *os.Root, name, dataID string) bool {
+func ownedGraveyardSnapshot(root *os.Root, name, dataID string, version int) bool {
 	if dataID == "" || !graveyardSnapshotName(name) {
 		return false
 	}
@@ -22,7 +22,7 @@ func ownedGraveyardSnapshot(root *os.Root, name, dataID string) bool {
 		return false
 	}
 	var snap graveyardSummarySnapshot
-	if json.Unmarshal(data, &snap) != nil || snap.Owner != graveyardSnapshotOwner || snap.Version != stateVersion || snap.DataID != dataID {
+	if json.Unmarshal(data, &snap) != nil || snap.Owner != graveyardSnapshotOwner || snap.Version != version || snap.DataID != dataID {
 		return false
 	}
 	if !validGraveyardGeneration(snap.Generation) {
@@ -116,7 +116,7 @@ func (s Store) collectGraveyardSnapshots(st State, names []string) {
 	}
 	defer root.Close()
 	for _, name := range names {
-		if !ownedGraveyardSnapshot(root, name, st.DataID) {
+		if !ownedGraveyardSnapshot(root, name, st.DataID, st.Version) {
 			continue
 		}
 		// Failure retains an orphan; it never invalidates the committed state.
@@ -135,5 +135,5 @@ func OwnedLedgerFile(root *os.Root, name string) bool {
 	if err != nil {
 		return false
 	}
-	return ownedGraveyardSnapshot(root, name, st.DataID)
+	return ownedGraveyardSnapshot(root, name, st.DataID, st.Version)
 }

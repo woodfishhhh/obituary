@@ -341,3 +341,40 @@ func TestScanSpaceRadarDiscoversAppFoldersAndRespectsWatchFiltersAndChatDBSafety
 		}
 	}
 }
+
+func TestRadarExcludesWatchIgnoreDirsAndDescendants(t *testing.T) {
+	root := t.TempDir()
+	sdkRoot := filepath.Join(root, "sdk-cache")
+	protectedDir := filepath.Join(sdkRoot, "android", "ndk", "deps")
+	protectedDeepFile := filepath.Join(protectedDir, "sub", "huge-sdk.zip")
+	siblingFile := filepath.Join(sdkRoot, "android", "ndk", "temp", "old.exe")
+	ancestorDir := filepath.Join(sdkRoot, "android", "ndk")
+	write(t, protectedDeepFile, "keep")
+	write(t, siblingFile, "cleanable")
+
+	fs := winfs.FS{}
+	id, err := fs.Identify(sdkRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &ledger.State{
+		Watches: []ledger.WatchPolicy{{
+			ID: 1, Rev: 1, ApprovedRev: 1, Consent: ledger.ConsentApproved,
+			Path: sdkRoot, Identity: id, Lifespan: "14d", Age: ledger.WatchFirstSeen,
+			IgnoreDirs: []string{"android/ndk/deps"},
+		}},
+	}
+	snap := buildRadarSnapshot(st, filepath.Join(root, "home"), filepath.Join(root, "cfg"), guard.Guard{}, fs)
+	if !snap.excludedByWatchRule(protectedDir, true) {
+		t.Fatal("protected directory must be excluded from Space Radar")
+	}
+	if !snap.excludedByWatchRule(protectedDeepFile, false) {
+		t.Fatal("file deeply nested inside protected directory must be excluded from Space Radar")
+	}
+	if !snap.excludedByWatchRule(ancestorDir, true) {
+		t.Fatal("ancestor directory containing protected subfolder must be excluded from Space Radar")
+	}
+	if snap.excludedByWatchRule(siblingFile, false) {
+		t.Fatal("sibling file outside protected directory should remain eligible in Space Radar")
+	}
+}

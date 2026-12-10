@@ -1118,6 +1118,7 @@ FileTomb 연동과 백그라운드 서비스를 제거합니다. 기본적으로
 | `--age` | 없음 | `"first-seen"` | 경과 시간의 기준: first-seen 또는 modified(승인 필요) |
 | `--clear-exclusion` | 없음 | `0` | 이 제외 ID를 명시적으로 해제합니다(--policy와 함께 사용) |
 | `--help` | `-h` | `false` | watch 도움말 |
+| `--ignore-dir` | 없음 | `` | 일치하는 하위 폴더를 정리 대상에서 보호합니다(반복 지정 또는 쉼표 구분 가능, .gitignore 구문, 예: deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | 없음 | `` | 일치하는 확장자를 정리 대상에서 보호합니다(반복 지정 또는 쉼표 구분 가능, 예: .pdf,.docx) |
 | `--json` | 없음 | `false` | JSON으로 출력합니다 |
 | `--list` | 없음 | `false` | 폴더 정책을 나열합니다 |

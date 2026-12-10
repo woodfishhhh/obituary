@@ -4400,6 +4400,20 @@
         "ru": "Справка по watch"
       }
     },
+    "--ignore-dir": {
+      "source": "protect matching subfolders from cleanup (repeatable or comma-separated, .gitignore syntax, e.g. deps,android/ndk/deps,**/vendor)",
+      "translations": {
+        "zh": "保护匹配的子文件夹免于清理（可重复指定或用逗号分隔，支持 .gitignore 语法，例如 deps,android/ndk/deps,**/vendor）",
+        "zh-TW": "保護符合的子資料夾免於清理（可重複指定或以逗號分隔，支援 .gitignore 語法，例如 deps,android/ndk/deps,**/vendor）",
+        "ja": "一致するサブフォルダーをクリーンアップから保護する（複数回指定・カンマ区切り可、.gitignore 形式。例：deps,android/ndk/deps,**/vendor）",
+        "ko": "일치하는 하위 폴더를 정리 대상에서 보호합니다(반복 지정 또는 쉼표 구분 가능, .gitignore 구문, 예: deps,android/ndk/deps,**/vendor)",
+        "es": "Proteger de la limpieza las subcarpetas que coincidan (repetible o separado por comas, sintaxis .gitignore, p. ej., deps,android/ndk/deps,**/vendor)",
+        "fr": "Protéger du nettoyage les sous-dossiers correspondants (répétable ou séparés par des virgules, syntaxe .gitignore, ex. deps,android/ndk/deps,**/vendor)",
+        "de": "Passende Unterordner vor der Bereinigung schützen (wiederholbar oder kommagetrennt, .gitignore-Syntax, z. B. deps,android/ndk/deps,**/vendor)",
+        "pt-BR": "Proteger da limpeza as subpastas correspondentes (repetível ou separadas por vírgula, sintaxe .gitignore, ex.: deps,android/ndk/deps,**/vendor)",
+        "ru": "Защитить указанные подпапки от очистки (можно повторять флаг или перечислять через запятую, синтаксис .gitignore, напр. deps,android/ndk/deps,**/vendor)"
+      }
+    },
     "--ignore-ext": {
       "source": "protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx)",
       "translations": {

@@ -164,10 +164,16 @@ export interface RuleFile {
 }
 
 export interface WatchFilters {
+  ignoreDirs?: string[];
   ignoreExts?: string[];
   onlyExts?: string[];
   minSizeBytes?: number;
   maxSizeBytes?: number;
+}
+
+export interface ResolveWatchIgnoreDirReply {
+  pattern?: string;
+  error?: string;
 }
 
 export interface WatchPolicy {
@@ -181,6 +187,7 @@ export interface WatchPolicy {
   rev?: number;
   approvedRev?: number;
   aliases?: string[];
+  ignoreDirs?: string[];
   ignoreExts?: string[];
   onlyExts?: string[];
   minSizeBytes?: number;
@@ -612,6 +619,8 @@ export interface Api {
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<WatchReply>;
   UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
   UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
+  ResolveWatchIgnoreDir?(policyId: number, pickedPath: string): Promise<ResolveWatchIgnoreDirReply>;
+  PickWatchIgnoreDir?(policyId: number): Promise<ResolveWatchIgnoreDirReply>;
   // The native folder/file dialogs; empty when cancelled. Missing on older backends.
   PickFolder?(): Promise<string>;
   PickFiles?(): Promise<string[]>;

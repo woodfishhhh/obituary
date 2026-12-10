@@ -469,11 +469,13 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         return wait({ policy: { ...old }, error: "min size must not exceed max size" });
       }
       const norm = (list?: string[]) => [...new Set((list ?? []).map((x) => (x.trim().startsWith(".") ? x.trim().toLowerCase() : `.${x.trim().toLowerCase()}`)).filter((x) => x.length > 1))].sort();
+      const ignoreDirs = [...new Set((filters.ignoreDirs ?? []).map((x) => x.trim().replace(/\\/g, "/").replace(/\/+$/, "")).filter(Boolean))].sort();
       const ignoreExts = norm(filters.ignoreExts);
       const onlyExts = norm(filters.onlyExts);
       const rev = (old.rev ?? 0) + 1;
       const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
       Object.assign(old, {
+        ignoreDirs: ignoreDirs.length ? ignoreDirs : undefined,
         ignoreExts: ignoreExts.length ? ignoreExts : undefined,
         onlyExts: onlyExts.length ? onlyExts : undefined,
         minSizeBytes: minSizeBytes || undefined,
@@ -493,6 +495,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         return wait({ policy: { ...old }, error: "min size must not exceed max size" });
       }
       const norm = (list?: string[]) => [...new Set((list ?? []).map((x) => (x.trim().startsWith(".") ? x.trim().toLowerCase() : `.${x.trim().toLowerCase()}`)).filter((x) => x.length > 1))].sort();
+      const ignoreDirs = [...new Set((filters.ignoreDirs ?? []).map((x) => x.trim().replace(/\\/g, "/").replace(/\/+$/, "")).filter(Boolean))].sort();
       const ignoreExts = norm(filters.ignoreExts);
       const onlyExts = norm(filters.onlyExts);
       const rev = (old.rev ?? 0) + 1;
@@ -500,6 +503,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       Object.assign(old, {
         lifespan,
         age: age || old.age,
+        ignoreDirs: ignoreDirs.length ? ignoreDirs : undefined,
         ignoreExts: ignoreExts.length ? ignoreExts : undefined,
         onlyExts: onlyExts.length ? onlyExts : undefined,
         minSizeBytes: minSizeBytes || undefined,
@@ -509,6 +513,21 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         approvedRev: approved ? rev : 0,
       });
       return wait({ policy: { ...old } });
+    },
+    ResolveWatchIgnoreDir: (id, pickedPath) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ error: `no folder policy #${id}` });
+      const root = old.path.replace(/\\/g, "/").replace(/\/+$/, "");
+      const target = pickedPath.replace(/\\/g, "/").replace(/\/+$/, "");
+      if (target.toLowerCase() === root.toLowerCase()) return wait({ error: "cannot protect the watched folder itself" });
+      if (!target.toLowerCase().startsWith(`${root.toLowerCase()}/`)) return wait({ error: "folder must be inside the watched folder" });
+      const rel = target.slice(root.length + 1);
+      return wait({ pattern: rel.includes("/") ? rel : `/${rel}` });
+    },
+    PickWatchIgnoreDir: (id) => {
+      const old = watches.find((w) => w.id === id);
+      if (!old) return wait({ error: `no folder policy #${id}` });
+      return wait({ pattern: "sdk/deps" });
     },
     PickFolder: () => wait(DL.replace("Downloads", "Videos\\Captures")),
     PickFiles: () => wait([`${DL}\\demo-installer.exe`, `${DL}\\scratch-screenshot.png`]),

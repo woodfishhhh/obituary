@@ -354,7 +354,7 @@ func TestLedgerRejectsInvalidOperationReferences(t *testing.T) {
 func TestLedgerNewerVersionIsNotCorrupt(t *testing.T) {
 	for _, suffix := range []string{`"burials":[{"operationRef":0}]`, `"operations":"future layout"`} {
 		store := Store{Home: t.TempDir()}
-		data := []byte(fmt.Sprintf(`{"version":%d,%s}`, stateVersion+1, suffix))
+		data := []byte(fmt.Sprintf(`{"version":%d,%s}`, maxStateVersion+1, suffix))
 		if err := os.WriteFile(store.statePath(), data, 0600); err != nil {
 			t.Fatal(err)
 		}

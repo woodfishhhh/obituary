@@ -10,6 +10,7 @@ Everything FileTomb (formerly Obituary — CLI stays `obit`, 100% compatible wit
 obit init                                   # Claude Code hooks, and the tray starts at login
 obit init --context-menu --yes              # compatibility flag; context menu is enabled by default (Win11 top-level menu in Developer Mode without UAC, classic fallback otherwise; --dry-run lists every entry)
 obit watch C:\Users\you\Downloads 2w        # files that land in Downloads are buried two weeks later, once they have been left untouched for 10 minutes (a proposal you approve first; expired subfolders get their own proposal)
+obit watch C:\Users\you\SDKCache 14d --ignore-dir android/ndk/deps,**/vendor # protect top-level or nested subfolders (.gitignore syntax; "" clears); parent folders drill down transparently so sibling folders still expire normally
 obit watch --list                           # folder policies, their exemptions and quiet periods
 obit watch --remove C:\Users\you\Downloads  # remove a policy and the lifespans it registered
 ```

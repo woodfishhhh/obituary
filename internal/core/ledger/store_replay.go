@@ -169,7 +169,7 @@ func (s Store) replayBase(raw []byte) (State, bool, error) {
 			return State{}, false, err
 		}
 	}
-	return st, st.Version == stateVersion && st.Graveyard != nil, nil
+	return st, isCurrentStateVersion(st) && st.Graveyard != nil, nil
 }
 
 func (s Store) replayRun(st *State, fn func(Store) error) error {
@@ -195,8 +195,9 @@ func (s Store) replayCommit(st State, events []Event) error {
 	if err := s.Context().Err(); err != nil {
 		return err
 	}
-	if st.Graveyard == nil || st.Version < stateVersion {
-		if err := s.save(st); err != nil {
+	target := targetStateVersion(st)
+	if st.Graveyard == nil || st.Version < target {
+		if err := s.saveWithLoadedGraveyard(st); err != nil {
 			return err
 		}
 	} else {

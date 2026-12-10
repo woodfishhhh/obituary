@@ -8,9 +8,12 @@ import (
 	"unicode"
 )
 
-// WatchFilters holds optional extension whitelist/blacklist and byte-size bounds
-// for a WatchPolicy. All fields are omitempty for zero-migration v18 compatibility.
+// WatchFilters holds optional protected-folder, extension whitelist/blacklist
+// and byte-size bounds for a WatchPolicy. Empty fields are omitempty for v18
+// compatibility; non-empty IgnoreDirs upgrades persisted ledgers to v19 so
+// older binaries never silently drop folder protections on write.
 type WatchFilters struct {
+	IgnoreDirs   []string `json:"ignoreDirs,omitempty"`
 	IgnoreExts   []string `json:"ignoreExts,omitempty"`
 	OnlyExts     []string `json:"onlyExts,omitempty"`
 	MinSizeBytes int64    `json:"minSizeBytes,omitempty"`
@@ -20,6 +23,7 @@ type WatchFilters struct {
 // WatchFilterPatch updates only explicitly supplied filter fields on an
 // existing WatchPolicy. Nil fields preserve their existing values.
 type WatchFilterPatch struct {
+	IgnoreDirs   *[]string
 	IgnoreExts   *[]string
 	OnlyExts     *[]string
 	MinSizeBytes *int64
@@ -33,6 +37,11 @@ func (p WatchFilterPatch) Validate() error {
 	}
 	if p.MaxSizeBytes != nil && *p.MaxSizeBytes < 0 {
 		return fmt.Errorf("max size must not be negative")
+	}
+	if p.IgnoreDirs != nil {
+		if _, err := NormalizeWatchIgnoreDirs(*p.IgnoreDirs); err != nil {
+			return fmt.Errorf("ignore-dir: %w", err)
+		}
 	}
 	if p.IgnoreExts != nil {
 		if _, err := NormalizeWatchExts(*p.IgnoreExts); err != nil {
@@ -50,10 +59,14 @@ func (p WatchFilterPatch) Validate() error {
 // Apply merges non-nil patch fields onto base and normalizes/validates the result.
 func (p WatchFilterPatch) Apply(base WatchFilters) (WatchFilters, error) {
 	merged := WatchFilters{
+		IgnoreDirs:   slices.Clone(base.IgnoreDirs),
 		IgnoreExts:   slices.Clone(base.IgnoreExts),
 		OnlyExts:     slices.Clone(base.OnlyExts),
 		MinSizeBytes: base.MinSizeBytes,
 		MaxSizeBytes: base.MaxSizeBytes,
+	}
+	if p.IgnoreDirs != nil {
+		merged.IgnoreDirs = slices.Clone(*p.IgnoreDirs)
 	}
 	if p.IgnoreExts != nil {
 		merged.IgnoreExts = slices.Clone(*p.IgnoreExts)
@@ -73,6 +86,7 @@ func (p WatchFilterPatch) Apply(base WatchFilters) (WatchFilters, error) {
 // Filters extracts the policy's current filter configuration.
 func (p WatchPolicy) Filters() WatchFilters {
 	return WatchFilters{
+		IgnoreDirs:   slices.Clone(p.IgnoreDirs),
 		IgnoreExts:   slices.Clone(p.IgnoreExts),
 		OnlyExts:     slices.Clone(p.OnlyExts),
 		MinSizeBytes: p.MinSizeBytes,
@@ -82,15 +96,16 @@ func (p WatchPolicy) Filters() WatchFilters {
 
 // ApplyFilters writes normalized filter fields onto the policy.
 func (p *WatchPolicy) ApplyFilters(f WatchFilters) {
+	p.IgnoreDirs = slices.Clone(f.IgnoreDirs)
 	p.IgnoreExts = slices.Clone(f.IgnoreExts)
 	p.OnlyExts = slices.Clone(f.OnlyExts)
 	p.MinSizeBytes = f.MinSizeBytes
 	p.MaxSizeBytes = f.MaxSizeBytes
 }
 
-// HasFilters reports whether any extension or size filter is active.
+// HasFilters reports whether any protected-folder, extension, or size filter is active.
 func (p WatchPolicy) HasFilters() bool {
-	return len(p.IgnoreExts) > 0 || len(p.OnlyExts) > 0 || p.MinSizeBytes > 0 || p.MaxSizeBytes > 0
+	return len(p.IgnoreDirs) > 0 || len(p.IgnoreExts) > 0 || len(p.OnlyExts) > 0 || p.MinSizeBytes > 0 || p.MaxSizeBytes > 0
 }
 
 // HasSizeFilter reports whether a minimum or maximum byte-size threshold is set.
@@ -100,12 +115,13 @@ func (p WatchPolicy) HasSizeFilter() bool {
 
 // Empty reports whether all filter fields are unset.
 func (f WatchFilters) Empty() bool {
-	return len(f.IgnoreExts) == 0 && len(f.OnlyExts) == 0 && f.MinSizeBytes == 0 && f.MaxSizeBytes == 0
+	return len(f.IgnoreDirs) == 0 && len(f.IgnoreExts) == 0 && len(f.OnlyExts) == 0 && f.MinSizeBytes == 0 && f.MaxSizeBytes == 0
 }
 
 // Equal reports whether two normalized WatchFilters represent the same rules.
 func (f WatchFilters) Equal(other WatchFilters) bool {
-	return slices.Equal(f.IgnoreExts, other.IgnoreExts) &&
+	return slices.Equal(f.IgnoreDirs, other.IgnoreDirs) &&
+		slices.Equal(f.IgnoreExts, other.IgnoreExts) &&
 		slices.Equal(f.OnlyExts, other.OnlyExts) &&
 		f.MinSizeBytes == other.MinSizeBytes &&
 		f.MaxSizeBytes == other.MaxSizeBytes
@@ -179,6 +195,10 @@ func NormalizeWatchFilters(f WatchFilters) (WatchFilters, error) {
 	if f.MinSizeBytes > 0 && f.MaxSizeBytes > 0 && f.MinSizeBytes > f.MaxSizeBytes {
 		return WatchFilters{}, fmt.Errorf("min size (%d) must not exceed max size (%d)", f.MinSizeBytes, f.MaxSizeBytes)
 	}
+	ignoreDirs, err := NormalizeWatchIgnoreDirs(f.IgnoreDirs)
+	if err != nil {
+		return WatchFilters{}, fmt.Errorf("ignore-dir: %w", err)
+	}
 	ignore, err := NormalizeWatchExts(f.IgnoreExts)
 	if err != nil {
 		return WatchFilters{}, fmt.Errorf("ignore-ext: %w", err)
@@ -188,6 +208,7 @@ func NormalizeWatchFilters(f WatchFilters) (WatchFilters, error) {
 		return WatchFilters{}, fmt.Errorf("only-ext: %w", err)
 	}
 	return WatchFilters{
+		IgnoreDirs:   ignoreDirs,
 		IgnoreExts:   ignore,
 		OnlyExts:     only,
 		MinSizeBytes: f.MinSizeBytes,
@@ -199,6 +220,11 @@ func NormalizeWatchFilters(f WatchFilters) (WatchFilters, error) {
 // was already eligible under old (i.e. next only tightens protection or keeps
 // the exact same cleanup scope).
 func WatchFiltersTighterOrEqual(old, next WatchFilters) bool {
+	for _, dir := range old.IgnoreDirs {
+		if !slices.Contains(next.IgnoreDirs, dir) {
+			return false
+		}
+	}
 	for _, ext := range old.IgnoreExts {
 		if !slices.Contains(next.IgnoreExts, ext) {
 			return false
@@ -231,10 +257,20 @@ func WatchFilterMatch(policy WatchPolicy, name string, sizeBytes int64, isDir bo
 }
 
 // WatchFilterSkipReason returns a clear reason when policy's filters exclude
-// this child, or "" when it is eligible.
+// this child, or "" when it is eligible. name may be a base name or a
+// slash-separated path relative to the watched folder root.
 func WatchFilterSkipReason(policy WatchPolicy, name string, sizeBytes int64, isDir bool) string {
 	if !policy.HasFilters() {
 		return ""
+	}
+	if len(policy.IgnoreDirs) > 0 {
+		matcher, err := CompileWatchIgnoreDirs(policy.IgnoreDirs)
+		if err != nil {
+			return fmt.Sprintf("folder policy ignore-dir rule is invalid: %v", err)
+		}
+		if rule, matched := matcher.MatchesPath(name, isDir); matched {
+			return fmt.Sprintf("folder %q is protected by folder policy ignore-dir", rule)
+		}
 	}
 	base := strings.ToLower(filepath.Base(name))
 	if ext, matched := matchAnyWatchExt(base, policy.IgnoreExts); matched {

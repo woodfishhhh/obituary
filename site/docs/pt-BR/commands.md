@@ -1127,6 +1127,7 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | `--age` | nenhum | `"first-seen"` | Base da idade: first-seen ou modified (requer aprovação) |
 | `--clear-exclusion` | nenhum | `0` | Remover explicitamente a exceção com este ID (com --policy) |
 | `--help` | `-h` | `false` | Ajuda de watch |
+| `--ignore-dir` | nenhum | `` | Proteger da limpeza as subpastas correspondentes (repetível ou separadas por vírgula, sintaxe .gitignore, ex.: deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | nenhum | `` | Proteger da limpeza as extensões correspondentes (repetível ou separadas por vírgula, ex.: .pdf,.docx) |
 | `--json` | nenhum | `false` | Exibir JSON |
 | `--list` | nenhum | `false` | Listar as políticas de pasta |

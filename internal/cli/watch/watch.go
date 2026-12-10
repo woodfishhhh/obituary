@@ -2,7 +2,9 @@ package watch
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -20,7 +22,7 @@ type options struct {
 	list, asJSON, noDaemon             bool
 	remove, age                        string
 	minSize, maxSize                   string
-	ignoreExts, onlyExts               []string
+	ignoreDirs, ignoreExts, onlyExts   []string
 	removeID, policyID, clearExclusion int64
 }
 
@@ -45,6 +47,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&o.list, "list", false, "list folder policies")
 	cmd.Flags().StringVar(&o.remove, "remove", "", "remove a policy and cancel its registered lifespans")
 	cmd.Flags().StringVar(&o.age, "age", ledger.WatchFirstSeen, "age basis: first-seen or modified (requires approval)")
+	cmd.Flags().StringSliceVar(&o.ignoreDirs, "ignore-dir", nil, "protect matching subfolders from cleanup (repeatable or comma-separated, .gitignore syntax, e.g. deps,android/ndk/deps,**/vendor)")
 	cmd.Flags().StringSliceVar(&o.ignoreExts, "ignore-ext", nil, "protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx)")
 	cmd.Flags().StringSliceVar(&o.onlyExts, "only-ext", nil, "only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip)")
 	cmd.Flags().StringVar(&o.minSize, "min-size", "", "skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears)")
@@ -55,11 +58,12 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().Int64Var(&o.policyID, "policy", 0, "policy ID whose exclusion should be cleared")
 	cmd.Flags().Int64Var(&o.clearExclusion, "clear-exclusion", 0, "explicitly clear this exclusion ID (with --policy)")
 	cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", "age")
-	for _, flag := range []string{"ignore-ext", "only-ext", "min-size", "max-size"} {
+	for _, flag := range []string{"ignore-dir", "ignore-ext", "only-ext", "min-size", "max-size"} {
 		cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", flag)
 	}
 	cmd.MarkFlagsRequiredTogether("policy", "clear-exclusion")
 	cmdutil.SetLocalizedHelp(cmd, func(l *i18n.Localizer, c *cobra.Command) {
+		c.Flags().Lookup("ignore-dir").Usage = l.Text("cli.watch.flag_ignore_dir", nil)
 		c.Flags().Lookup("ignore-ext").Usage = l.Text("cli.watch.flag_ignore_ext", nil)
 		c.Flags().Lookup("only-ext").Usage = l.Text("cli.watch.flag_only_ext", nil)
 		c.Flags().Lookup("min-size").Usage = l.Text("cli.watch.flag_min_size", nil)
@@ -117,7 +121,7 @@ func (o *options) setPolicy(cmd *cobra.Command, svc *lifecycle.Service, path, li
 	if !o.hasFilterFlags(cmd) {
 		return svc.SetWatch(path, lifespan, o.age)
 	}
-	patch, err := o.parseFilterPatch(cmd)
+	patch, err := o.parseFilterPatch(cmd, svc, path)
 	if err != nil {
 		return ledger.WatchPolicy{}, err
 	}
@@ -126,12 +130,19 @@ func (o *options) setPolicy(cmd *cobra.Command, svc *lifecycle.Service, path, li
 
 func (o *options) hasFilterFlags(cmd *cobra.Command) bool {
 	flags := cmd.Flags()
-	return flags.Changed("ignore-ext") || flags.Changed("only-ext") || flags.Changed("min-size") || flags.Changed("max-size")
+	return flags.Changed("ignore-dir") || flags.Changed("ignore-ext") || flags.Changed("only-ext") || flags.Changed("min-size") || flags.Changed("max-size")
 }
 
-func (o *options) parseFilterPatch(cmd *cobra.Command) (ledger.WatchFilterPatch, error) {
+func (o *options) parseFilterPatch(cmd *cobra.Command, svc *lifecycle.Service, watchDir string) (ledger.WatchFilterPatch, error) {
 	flags := cmd.Flags()
 	var patch ledger.WatchFilterPatch
+	if flags.Changed("ignore-dir") {
+		dirs, err := resolveCLIIgnoreDirs(svc, watchDir, cleanExtSlice(o.ignoreDirs))
+		if err != nil {
+			return ledger.WatchFilterPatch{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_ignore_dir"), err)
+		}
+		patch.IgnoreDirs = &dirs
+	}
 	if flags.Changed("ignore-ext") {
 		exts := cleanExtSlice(o.ignoreExts)
 		patch.IgnoreExts = &exts
@@ -177,6 +188,9 @@ func (o *options) printPolicy(svc *lifecycle.Service, p ledger.WatchPolicy) erro
 }
 
 func printPolicyFilters(p ledger.WatchPolicy) {
+	if len(p.IgnoreDirs) > 0 {
+		fmt.Printf(cmdutil.Text("cli.watch.filter_ignore_dir"), strings.Join(p.IgnoreDirs, ", "))
+	}
 	if len(p.IgnoreExts) > 0 {
 		fmt.Printf(cmdutil.Text("cli.watch.filter_ignore_ext"), strings.Join(p.IgnoreExts, ", "))
 	}
@@ -245,4 +259,58 @@ func expandHome(path string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, strings.TrimLeft(path[1:], `/\`)), nil
+}
+
+func resolveCLIIgnoreDirs(svc *lifecycle.Service, watchDir string, raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return nil, nil
+	}
+	out := make([]string, 0, len(raw))
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		expanded, err := expandHome(trimmed)
+		if err != nil {
+			return nil, err
+		}
+		if shouldResolveAbsIgnoreDir(watchDir, trimmed, expanded) {
+			norm, err := svc.ResolveWatchIgnoreDirAt(watchDir, expanded)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, norm)
+			continue
+		}
+		out = append(out, trimmed)
+	}
+	return out, nil
+}
+
+func shouldResolveAbsIgnoreDir(watchDir, raw, expanded string) bool {
+	if raw == "~" || strings.HasPrefix(raw, "~/") || strings.HasPrefix(raw, `~\`) {
+		return true
+	}
+	if !filepath.IsAbs(expanded) {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	// On POSIX, a root-anchored .gitignore pattern like "/deps" looks absolute.
+	// Treat it as an OS path when it matches/sits inside watchDir or actually
+	// exists (or its non-root parent exists) on the local filesystem.
+	cleanWatch := filepath.Clean(watchDir)
+	cleanExp := filepath.Clean(expanded)
+	if cleanExp == cleanWatch || strings.HasPrefix(cleanExp, cleanWatch+string(filepath.Separator)) {
+		return true
+	}
+	if _, err := os.Lstat(cleanExp); err == nil {
+		return true
+	}
+	parent := filepath.Dir(cleanExp)
+	if parent != "/" && parent != cleanExp {
+		if _, err := os.Lstat(parent); err == nil {
+			return true
+		}
+	}
+	return false
 }

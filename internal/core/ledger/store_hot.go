@@ -61,7 +61,7 @@ func (s Store) ReadHot() (State, error) {
 // read returns one whole committed version. A ledger that still needs migration
 // or normalisation is read under the lock, which is where those are done.
 func (s Store) ReadCommittedHot() (State, error) {
-	if st, events, err := s.loadHot(); err == nil && st.Version == stateVersion && len(events) == 0 {
+	if st, events, err := s.loadHot(); err == nil && isCurrentStateVersion(st) && len(events) == 0 {
 		return st, nil
 	}
 	return s.ReadHot()
@@ -109,7 +109,7 @@ func (s Store) readCommittedSummary() (State, GraveyardSummary, bool) {
 // committedSummary finishes readCommittedSummary for a hot ledger that was
 // already read; a caller that holds the bytes it decoded shares the decision.
 func (s Store) committedSummary(st State, events []Event, err error, summarize func(State) (GraveyardSummary, error)) (State, GraveyardSummary, bool) {
-	if err != nil || st.Version != stateVersion || len(events) != 0 {
+	if err != nil || !isCurrentStateVersion(st) || len(events) != 0 {
 		return State{}, GraveyardSummary{}, false
 	}
 	if st.Graveyard == nil {
@@ -214,7 +214,7 @@ func (s Store) loadSummarySnapshot(st State) (graveyardSummarySnapshot, error) {
 	if len(bytes.Trim(data[decoder.InputOffset():], " \t\n\r")) != 0 {
 		return graveyardSummarySnapshot{}, errors.New("trailing data in graveyard snapshot")
 	}
-	if snap.Owner != graveyardSnapshotOwner || snap.Version != stateVersion || snap.DataID == "" || snap.DataID != st.DataID || snap.Generation != st.Graveyard.Generation {
+	if snap.Owner != graveyardSnapshotOwner || snap.Version != st.Version || snap.Version < stateVersion || snap.Version > maxStateVersion || snap.DataID == "" || snap.DataID != st.DataID || snap.Generation != st.Graveyard.Generation {
 		return graveyardSummarySnapshot{}, errors.New("invalid referenced graveyard snapshot: graveyard snapshot version, data owner or generation mismatch")
 	}
 	if err := validateSummaryRefs(snap); err != nil {
@@ -279,7 +279,7 @@ func (s Store) summarize(st State, snap graveyardSummarySnapshot) (GraveyardSumm
 
 func validateSummaryIndex(st State, snap graveyardSummarySnapshot) error {
 	idx := &graveyardIndex{}
-	wire := ledgerState{plainState: &plainState{Version: stateVersion}, Volumes: snap.Volumes}
+	wire := ledgerState{plainState: &plainState{Version: snap.Version}, Volumes: snap.Volumes}
 	add := func(b graveyardSummaryBurial) error {
 		if _, err := wire.unpackIdentity(b.GraveID); err != nil {
 			return err
@@ -440,7 +440,8 @@ func (s Store) commitHot(st State, before []byte, events []Event) error {
 	if err != nil {
 		return err
 	}
-	if st.Version == stateVersion && len(events) == 0 && bytes.Equal(before, after) {
+	target := targetStateVersion(st)
+	if st.Version == target && len(events) == 0 && bytes.Equal(before, after) {
 		if _, err := os.Stat(s.statePath()); err == nil {
 			return nil
 		}
@@ -448,8 +449,8 @@ func (s Store) commitHot(st State, before []byte, events []Event) error {
 	if err := s.Context().Err(); err != nil {
 		return err
 	}
-	if st.Graveyard == nil || st.Version < stateVersion {
-		err = s.save(st)
+	if st.Graveyard == nil || st.Version < target {
+		err = s.saveWithLoadedGraveyard(st)
 	} else {
 		sort.Slice(st.Items, func(i, j int) bool { return st.Items[i].ExpiresAt.Before(st.Items[j].ExpiresAt) })
 		if s.auditPending != nil && len(st.PendingAudit) > 0 {
@@ -461,6 +462,16 @@ func (s Store) commitHot(st State, before []byte, events []Event) error {
 		return err
 	}
 	return s.RecordCommitted(events...)
+}
+
+func (s Store) saveWithLoadedGraveyard(st State) error {
+	if !st.graveyardLoaded {
+		st.Burials, st.RestoreCleanups = nil, nil
+		if err := s.loadGraveyard(&st); err != nil {
+			return err
+		}
+	}
+	return s.save(st)
 }
 
 // Diagnostics create no locks. A retired snapshot can race an unlocked reader

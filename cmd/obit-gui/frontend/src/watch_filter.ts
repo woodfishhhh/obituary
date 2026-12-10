@@ -8,7 +8,10 @@ export const DOC_PRESET_EXTS = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt"
 export const INSTALLER_PRESET_EXTS = [".exe", ".msi", ".dmg", ".pkg", ".deb", ".zip", ".rar", ".7z", ".tar", ".gz"] as const;
 export const LARGE_FILE_PRESET_BYTES = 500 * MIB;
 
+const MAX_IGNORE_DIR_LEN = 512;
+
 export interface WatchFilterDraft {
+  ignoreDirs: string[];
   ignoreExts: string[];
   onlyExts: string[];
   minSizeMb: string;
@@ -18,19 +21,22 @@ export interface WatchFilterDraft {
   origMaxSizeBytes: number;
   minSizeDirty: boolean;
   maxSizeDirty: boolean;
-  // Pending extension text not yet confirmed with Enter/blur.
+  // Pending rule text not yet confirmed with Enter/blur.
+  ignoreDirInput: string;
   ignoreInput: string;
   onlyInput: string;
 }
 
 export interface WatchFilterParseResult {
   filters?: WatchFilters;
+  invalidDir?: string;
   invalidExt?: string;
   invalidSizeRange?: boolean;
 }
 
 export function emptyWatchFilterDraft(): WatchFilterDraft {
   return {
+    ignoreDirs: [],
     ignoreExts: [],
     onlyExts: [],
     minSizeMb: "",
@@ -39,6 +45,7 @@ export function emptyWatchFilterDraft(): WatchFilterDraft {
     origMaxSizeBytes: 0,
     minSizeDirty: false,
     maxSizeDirty: false,
+    ignoreDirInput: "",
     ignoreInput: "",
     onlyInput: "",
   };
@@ -65,6 +72,7 @@ export function policyToFilterDraft(p: WatchPolicy): WatchFilterDraft {
   const minBytes = p.minSizeBytes && p.minSizeBytes > 0 ? p.minSizeBytes : 0;
   const maxBytes = p.maxSizeBytes && p.maxSizeBytes > 0 ? p.maxSizeBytes : 0;
   return {
+    ignoreDirs: [...(p.ignoreDirs ?? [])],
     ignoreExts: [...(p.ignoreExts ?? [])],
     onlyExts: [...(p.onlyExts ?? [])],
     minSizeMb: formatBytesAsMbInput(minBytes),
@@ -73,6 +81,7 @@ export function policyToFilterDraft(p: WatchPolicy): WatchFilterDraft {
     origMaxSizeBytes: maxBytes,
     minSizeDirty: false,
     maxSizeDirty: false,
+    ignoreDirInput: "",
     ignoreInput: "",
     onlyInput: "",
   };
@@ -80,6 +89,7 @@ export function policyToFilterDraft(p: WatchPolicy): WatchFilterDraft {
 
 export function policyToFilters(p: WatchPolicy): WatchFilters {
   return {
+    ignoreDirs: [...(p.ignoreDirs ?? [])].sort(),
     ignoreExts: [...(p.ignoreExts ?? [])].sort(),
     onlyExts: [...(p.onlyExts ?? [])].sort(),
     minSizeBytes: p.minSizeBytes ?? 0,
@@ -89,6 +99,7 @@ export function policyToFilters(p: WatchPolicy): WatchFilters {
 
 export function hasAnyWatchFilter(p: WatchPolicy): boolean {
   return Boolean(
+    (p.ignoreDirs && p.ignoreDirs.length > 0) ||
     (p.ignoreExts && p.ignoreExts.length > 0) ||
     (p.onlyExts && p.onlyExts.length > 0) ||
     (p.minSizeBytes && p.minSizeBytes > 0) ||
@@ -105,6 +116,94 @@ export function normalizeExtInput(raw: string): string | null {
   if (body.startsWith(".") || body.endsWith(".") || body.includes("..")) return null;
   if (/[\s/\\*?:<>|"',;[\]\u0000-\u001f]/.test(body)) return null;
   return s;
+}
+
+// Mirrors ledger.NormalizeWatchIgnoreDir for immediate client-side feedback.
+// The Go backend remains the authoritative validator on save and folder pick.
+export function normalizeIgnoreDirInput(raw: string): string | null {
+  if (/[\u0000-\u001f\u007f:]/.test(raw)) return null;
+  let s = raw.replace(/^ +| +$/g, "");
+  if (!s || s.length > MAX_IGNORE_DIR_LEN) return null;
+  if (s.startsWith("\\\\") || s.startsWith("//")) return null;
+  s = s.replace(/\\/g, "/");
+  if (s.startsWith("//")) return null;
+  const leadingSlash = s.startsWith("/");
+  s = s.replace(/\/+/g, "/");
+  while (s.startsWith("./")) s = s.slice(2);
+  s = s.replace(/\/+$/, "");
+  if (!s) return null;
+  if (leadingSlash) {
+    const rest = s.replace(/^\/+/, "");
+    if (!rest) return null;
+    s = rest.includes("/") ? rest : `/${rest}`;
+  }
+  const body = s.startsWith("/") ? s.slice(1) : s;
+  for (const seg of body.split("/")) {
+    if (!seg || seg === "." || seg === "..") return null;
+  }
+  if (!hasBalancedCharClasses(body)) return null;
+  return s;
+}
+
+function hasBalancedCharClasses(pattern: string): boolean {
+  let i = 0;
+  while (i < pattern.length) {
+    if (pattern[i] !== "[") {
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    if (j < pattern.length && (pattern[j] === "!" || pattern[j] === "^")) j++;
+    let first = true;
+    let closed = false;
+    while (j < pattern.length) {
+      if (pattern[j] === "]" && !first) {
+        closed = true;
+        i = j + 1;
+        break;
+      }
+      first = false;
+      j++;
+    }
+    if (!closed) return false;
+  }
+  return true;
+}
+
+// Commits any pending comma/newline-separated protected folder rules.
+// Spaces inside folder names (e.g. "My SDK/deps") are preserved.
+export function commitPendingIgnoreDirs(
+  draft: WatchFilterDraft,
+): { draft: WatchFilterDraft; invalidToken?: string } {
+  const raw = draft.ignoreDirInput;
+  const tokens = raw.split(/[,\n]+/).map((tok) => tok.trim()).filter(Boolean);
+  if (!tokens.length) {
+    return raw ? { draft: { ...draft, ignoreDirInput: "" } } : { draft };
+  }
+  const added: string[] = [];
+  for (const token of tokens) {
+    const norm = normalizeIgnoreDirInput(token);
+    if (!norm) {
+      return { draft, invalidToken: token };
+    }
+    added.push(norm);
+  }
+  return {
+    draft: {
+      ...draft,
+      ignoreDirs: [...new Set([...draft.ignoreDirs, ...added])].sort(),
+      ignoreDirInput: "",
+    },
+  };
+}
+
+export function addIgnoreDirPattern(draft: WatchFilterDraft, pattern: string): WatchFilterDraft {
+  const norm = normalizeIgnoreDirInput(pattern);
+  if (!norm) return draft;
+  return {
+    ...draft,
+    ignoreDirs: [...new Set([...draft.ignoreDirs, norm])].sort(),
+  };
 }
 
 // Commits any pending typed extensions for the given list, preserving user text
@@ -157,7 +256,11 @@ function parseMbField(raw: string, origBytes: number, dirty: boolean): { bytes?:
 }
 
 export function draftToWatchFilters(d: WatchFilterDraft): WatchFilterParseResult {
-  const afterIgnore = commitPendingExts(d, "ignore");
+  const afterDirs = commitPendingIgnoreDirs(d);
+  if (afterDirs.invalidToken) {
+    return { invalidDir: afterDirs.invalidToken };
+  }
+  const afterIgnore = commitPendingExts(afterDirs.draft, "ignore");
   if (afterIgnore.invalidToken) {
     return { invalidExt: afterIgnore.invalidToken };
   }
@@ -176,6 +279,7 @@ export function draftToWatchFilters(d: WatchFilterDraft): WatchFilterParseResult
   }
   return {
     filters: {
+      ignoreDirs: [...new Set(merged.ignoreDirs)].sort(),
       ignoreExts: [...new Set(merged.ignoreExts)].sort(),
       onlyExts: [...new Set(merged.onlyExts)].sort(),
       minSizeBytes: minParsed.bytes,
@@ -191,6 +295,7 @@ export function watchFiltersEqual(a: WatchFilters, b: WatchFilters): boolean {
     return sx.length === sy.length && sx.every((v, i) => v === sy[i]);
   };
   return (
+    eq(a.ignoreDirs, b.ignoreDirs) &&
     eq(a.ignoreExts, b.ignoreExts) &&
     eq(a.onlyExts, b.onlyExts) &&
     (a.minSizeBytes ?? 0) === (b.minSizeBytes ?? 0) &&
@@ -201,6 +306,10 @@ export function watchFiltersEqual(a: WatchFilters, b: WatchFilters): boolean {
 // Mirrors ledger.WatchFiltersTighterOrEqual: returns true when next expands
 // cleanup scope relative to old and therefore warrants explicit confirmation.
 export function isWatchFilterWidening(old: WatchFilters, next: WatchFilters): boolean {
+  const oldDirs = old.ignoreDirs ?? [];
+  const nextDirs = next.ignoreDirs ?? [];
+  if (oldDirs.some((dir) => !nextDirs.includes(dir))) return true;
+
   const oldIgnore = old.ignoreExts ?? [];
   const nextIgnore = next.ignoreExts ?? [];
   if (oldIgnore.some((ext) => !nextIgnore.includes(ext))) return true;

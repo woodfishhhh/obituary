@@ -251,12 +251,12 @@ func unmarshalLedger(data []byte) (State, error) {
 		var header struct {
 			Version int `json:"version"`
 		}
-		if json.Unmarshal(data, &header) == nil && header.Version > stateVersion {
+		if json.Unmarshal(data, &header) == nil && header.Version > maxStateVersion {
 			return State{}, newerStoreError{header.Version}
 		}
 		return State{}, err
 	}
-	if decoded.Version > stateVersion {
+	if decoded.Version > maxStateVersion {
 		return State{}, newerStoreError{decoded.Version}
 	}
 	return unpackLedger(wire)

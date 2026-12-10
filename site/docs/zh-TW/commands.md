@@ -1127,6 +1127,7 @@ obit mktemp 2h --name screenshots
 | `--age` | 無 | `"first-seen"` | 計齡基準：first-seen 或 modified（需要核准） |
 | `--clear-exclusion` | 無 | `0` | 明確清除這個排除項 ID（須與 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的說明 |
+| `--ignore-dir` | 無 | `` | 保護符合的子資料夾免於清理（可重複指定或以逗號分隔，支援 .gitignore 語法，例如 deps,android/ndk/deps,**/vendor） |
 | `--ignore-ext` | 無 | `` | 保護符合的副檔名免於清理（可重複指定或以逗號分隔，例如 .pdf,.docx） |
 | `--json` | 無 | `false` | 輸出 JSON |
 | `--list` | 無 | `false` | 列出資料夾策略 |

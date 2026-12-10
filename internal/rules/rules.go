@@ -24,8 +24,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/woodfishhhh/obituary/internal/globmatch"
 )
 
 // FileName is the project rules file, kept at the project root.
@@ -158,8 +158,8 @@ func (s Set) collapsible(prefix string) (bool, error) {
 	}
 	scope := prefix + "/"
 	for _, r := range negations {
-		if lit := literalPrefix(r.Pattern); strings.Contains(strings.TrimSuffix(strings.TrimPrefix(r.Pattern, "/"), "/"), "/") &&
-			(hasPrefixFold(lit, scope) || hasPrefixFold(scope, lit)) {
+		if lit := globmatch.LiteralPrefix(r.Pattern); strings.Contains(strings.TrimSuffix(strings.TrimPrefix(r.Pattern, "/"), "/"), "/") &&
+			(globmatch.HasPrefixFold(lit, scope) || globmatch.HasPrefixFold(scope, lit)) {
 			return false, nil // an anchored negation reaches into this directory
 		}
 	}
@@ -192,51 +192,6 @@ func (s Set) collapsible(prefix string) (bool, error) {
 		return nil
 	})
 	return collapsible, err
-}
-
-// literalPrefix is the part of an anchored pattern before its first wildcard.
-func literalPrefix(pattern string) string {
-	pattern = strings.TrimPrefix(pattern, "/")
-	if i := strings.IndexAny(pattern, "*?[\\"); i >= 0 {
-		return pattern[:i]
-	}
-	return strings.TrimSuffix(pattern, "/") + "/"
-}
-
-func hasPrefixFold(s, prefix string) bool {
-	for len(prefix) > 0 {
-		if len(s) == 0 {
-			return false
-		}
-		sr, sn := utf8.DecodeRuneInString(s)
-		pr, pn := utf8.DecodeRuneInString(prefix)
-		if !equalFoldRune(sr, pr) {
-			return false
-		}
-		s, prefix = s[sn:], prefix[pn:]
-	}
-	return true
-}
-
-func equalFoldRune(a, b rune) bool {
-	if a == b {
-		return true
-	}
-	if a < utf8.RuneSelf && b < utf8.RuneSelf {
-		if a >= 'A' && a <= 'Z' {
-			a += 'a' - 'A'
-		}
-		if b >= 'A' && b <= 'Z' {
-			b += 'a' - 'A'
-		}
-		return a == b
-	}
-	for r := unicode.SimpleFold(a); r != a; r = unicode.SimpleFold(r) {
-		if r == b {
-			return true
-		}
-	}
-	return false
 }
 
 // decide returns the last rule matching rel, if any.

@@ -86,6 +86,7 @@ type WatchPolicy struct {
 	CreatedAt    time.Time        `json:"createdAt"`
 	Aliases      []string         `json:"aliases,omitempty"`
 	Exclusions   []WatchExclusion `json:"exclusions,omitempty"`
+	IgnoreDirs   []string         `json:"ignoreDirs,omitempty"`
 	IgnoreExts   []string         `json:"ignoreExts,omitempty"`
 	OnlyExts     []string         `json:"onlyExts,omitempty"`
 	MinSizeBytes int64            `json:"minSizeBytes,omitempty"`

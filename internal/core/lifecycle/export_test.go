@@ -128,3 +128,11 @@ func RecoverManifestsCachedState(s *Service) (*State, error) {
 func PrepareRestoreParent(s *Service, b Burial) (*restoreParentChain, error) {
 	return s.prepareRestoreParent(b, b.Path)
 }
+
+// SetWatchIgnoreWalkLimit lowers the IgnoreDirs probe budget in tests.
+func SetWatchIgnoreWalkLimit(t *testing.T, limit int) {
+	t.Helper()
+	before := watchIgnoreWalkLimit
+	watchIgnoreWalkLimit = limit
+	t.Cleanup(func() { watchIgnoreWalkLimit = before })
+}

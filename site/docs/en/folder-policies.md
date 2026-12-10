@@ -25,6 +25,7 @@ obit watch "$HOME/Downloads" 2w
 - **The policy itself needs your approval.** `obit watch` creates a proposal; it takes effect after `obit approve` or approval in the small window's "For you" page.
 - **Ten quiet minutes first.** A file is buried once it has expired and has been left untouched for 10 minutes.
 - **Subfolders get their own proposal.** An expired subfolder only produces a proposal and is buried after you approve it.
+- **Protect specific subfolders (`--ignore-dir`).** Pass relative paths, absolute paths inside the watched folder, or `.gitignore`-style patterns (such as `deps`, `/top-only`, `android/ndk/deps`, `cache/*/deps`, `**/vendor`; pass `""` to clear), or pick nested subfolders in the desktop app under "Protection & filters". Matching directories and everything inside them are pruned from policy scans and never buried by the policy, while their parent folders drill down transparently so sibling folders and files still expire normally. Adding protected folders takes effect immediately; removing one asks for confirmation. This exemption applies only to the folder policy and Space Radar recommendations and never blocks an explicit `obit bury` or `obit mark`.
 - Removing a policy cancels the lifespans it registered.
 
 ## Dates in Explorer

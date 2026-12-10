@@ -1127,6 +1127,7 @@ obit mktemp 2h --name screenshots
 | `--age` | 无 | `"first-seen"` | 计龄基准：first-seen 或 modified（需要批准） |
 | `--clear-exclusion` | 无 | `0` | 明确清除这个豁免 ID（与 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的帮助 |
+| `--ignore-dir` | 无 | `` | 保护匹配的子文件夹免于清理（可重复指定或用逗号分隔，支持 .gitignore 语法，例如 deps,android/ndk/deps,**/vendor） |
 | `--ignore-ext` | 无 | `` | 保护匹配的扩展名免于清理（可重复指定或用逗号分隔，例如 .pdf,.docx） |
 | `--json` | 无 | `false` | 输出 JSON |
 | `--list` | 无 | `false` | 列出文件夹策略 |

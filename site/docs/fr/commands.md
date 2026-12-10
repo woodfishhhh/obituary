@@ -1127,6 +1127,7 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | `--age` | aucun | `"first-seen"` | Base de l’âge : first-seen ou modified (nécessite une approbation) |
 | `--clear-exclusion` | aucun | `0` | Effacer explicitement cet ID d’exclusion (avec --policy) |
 | `--help` | `-h` | `false` | Aide pour watch |
+| `--ignore-dir` | aucun | `` | Protéger du nettoyage les sous-dossiers correspondants (répétable ou séparés par des virgules, syntaxe .gitignore, ex. deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | aucun | `` | Protéger du nettoyage les extensions correspondantes (répétable ou séparées par des virgules, ex. .pdf,.docx) |
 | `--json` | aucun | `false` | Afficher le JSON |
 | `--list` | aucun | `false` | Lister les règles de dossier |

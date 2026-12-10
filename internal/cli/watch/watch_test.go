@@ -246,3 +246,64 @@ func TestWatchFilterFlagsPartialUpdatePreservesUnpassedRules(t *testing.T) {
 		t.Fatalf("clearing ignore-ext should keep min-size: %+v", clearedIgnore)
 	}
 }
+
+func TestWatchIgnoreDirFlagAbsPathConversionPartialPatchAndList(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	dir := filepath.Join(root, "sdk-cache")
+	outside := filepath.Join(root, "outside-dir")
+	clitest.WriteFixture(t, filepath.Join(dir, "android", "ndk", "deps", "lib.a"), "keep")
+	clitest.WriteFixture(t, filepath.Join(dir, "top-keep", "meta.txt"), "keep")
+	clitest.WriteFixture(t, filepath.Join(outside, "x.txt"), "outside")
+
+	// Rejects policy root itself and outside absolute path.
+	if _, _, err := clitest.Execute(t, NewCmd(), dir, "14d", "--ignore-dir", dir, "--no-daemon"); err == nil {
+		t.Fatal("accepted policy root itself in --ignore-dir")
+	}
+	if _, _, err := clitest.Execute(t, NewCmd(), dir, "14d", "--ignore-dir", outside, "--no-daemon"); err == nil {
+		t.Fatal("accepted outside directory in --ignore-dir")
+	}
+	if _, _, err := clitest.Execute(t, NewCmd(), dir, "14d", "--ignore-dir", "../escape", "--no-daemon"); err == nil {
+		t.Fatal("accepted path traversal in --ignore-dir")
+	}
+
+	// Accepts mix of absolute nested path, absolute top-level path, and .gitignore pattern,
+	// alongside --ignore-ext.
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "14d",
+		"--ignore-dir", filepath.Join(dir, "android", "ndk", "deps"),
+		"--ignore-dir", filepath.Join(dir, "top-keep"),
+		"--ignore-dir", "**/vendor",
+		"--ignore-ext", ".pdf",
+		"--json", "--no-daemon",
+	)
+	var p ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil {
+		t.Fatalf("watch --ignore-dir: %s %v", out, err)
+	}
+	wantDirs := []string{"**/vendor", "/top-keep", "android/ndk/deps"}
+	if strings.Join(p.IgnoreDirs, ",") != strings.Join(wantDirs, ",") || len(p.IgnoreExts) != 1 {
+		t.Fatalf("unexpected ignoreDirs/ignoreExts: %+v", p)
+	}
+
+	// --list (human & JSON) shows ignore-dir.
+	listText, _, err := clitest.Execute(t, NewCmd(), "--list")
+	if err != nil || !strings.Contains(listText, "android/ndk/deps") {
+		t.Fatalf("list text omitted ignore-dir: %s %v", listText, err)
+	}
+	listJSON, _, err := clitest.Execute(t, NewCmd(), "--list", "--json")
+	if err != nil || !strings.Contains(listJSON, `"ignoreDirs"`) {
+		t.Fatalf("list json omitted ignoreDirs: %s %v", listJSON, err)
+	}
+
+	// Clearing --ignore-dir "" preserves --ignore-ext.
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "14d", "--ignore-dir", "", "--json", "--no-daemon")
+	var cleared ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &cleared) != nil {
+		t.Fatalf("clear ignore-dir: %s %v", out, err)
+	}
+	if len(cleared.IgnoreDirs) != 0 || len(cleared.IgnoreExts) != 1 {
+		t.Fatalf("clearing ignore-dir should preserve ignore-ext: %+v", cleared)
+	}
+}

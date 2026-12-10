@@ -2,13 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { WatchPolicy } from "./types.ts";
 import {
+  addIgnoreDirPattern,
   commitPendingExts,
+  commitPendingIgnoreDirs,
   draftToWatchFilters,
   formatBytesAsMbInput,
+  hasAnyWatchFilter,
   isWatchFilterWidening,
   isWeChatMonthlyPath,
   MIB,
   normalizeExtInput,
+  normalizeIgnoreDirInput,
   policyToFilterDraft,
   policyToFilters,
   watchFiltersEqual,
@@ -105,4 +109,58 @@ test("isWeChatMonthlyPath detects WeChat received-file directories", () => {
   assert.equal(isWeChatMonthlyPath("D:\\xwechat_files\\wxid_123\\msg\\file"), true);
   assert.equal(isWeChatMonthlyPath("/Users/alice/Downloads"), false);
   assert.equal(isWeChatMonthlyPath(""), false);
+});
+
+test("normalizeIgnoreDirInput canonicalizes relative/.gitignore rules and rejects unsafe paths", () => {
+  assert.equal(normalizeIgnoreDirInput("deps/"), "deps");
+  assert.equal(normalizeIgnoreDirInput("/deps/"), "/deps");
+  assert.equal(normalizeIgnoreDirInput("./deps"), "deps");
+  assert.equal(normalizeIgnoreDirInput("android\\ndk\\deps\\"), "android/ndk/deps");
+  assert.equal(normalizeIgnoreDirInput("/android/ndk/deps/"), "android/ndk/deps");
+  assert.equal(normalizeIgnoreDirInput("**/node_modules/"), "**/node_modules");
+  assert.equal(normalizeIgnoreDirInput("My SDK/v1/deps"), "My SDK/v1/deps");
+  assert.equal(normalizeIgnoreDirInput("cache/[0-9]/deps"), "cache/[0-9]/deps");
+  for (const bad of [
+    "", "   ", ".", "..", "/", "./", "../deps", "a/../b", "a/./b",
+    "C:\\sdk\\deps", "C:deps", "deps:stream", "\\\\server\\share", "//server/share",
+    "deps\nother", "deps\x00x", "cache/[unclosed/deps",
+  ]) {
+    assert.equal(normalizeIgnoreDirInput(bad), null, `should reject ${JSON.stringify(bad)}`);
+  }
+});
+
+test("commitPendingIgnoreDirs, draftToWatchFilters, and widening handle ignoreDirs consistently", () => {
+  const base = policyToFilterDraft(basePolicy({ ignoreDirs: ["android/ndk/deps"] }));
+  assert.equal(hasAnyWatchFilter(basePolicy({ ignoreDirs: ["deps"] })), true);
+
+  // Comma-separated pending input preserves spaces inside folder names.
+  const committed = commitPendingIgnoreDirs({ ...base, ignoreDirInput: "My SDK/deps, **/vendor/" });
+  assert.equal(committed.invalidToken, undefined);
+  assert.deepEqual(committed.draft.ignoreDirs, ["**/vendor", "My SDK/deps", "android/ndk/deps"]);
+  assert.equal(committed.draft.ignoreDirInput, "");
+
+  // Invalid pending dir blocks draft conversion.
+  const bad = draftToWatchFilters({ ...base, ignoreDirInput: "ok, ../escape" });
+  assert.equal(bad.invalidDir, "../escape");
+  assert.equal(bad.filters, undefined);
+
+  // Adding a protected folder tightens (not widening); removing one widens!
+  assert.equal(isWatchFilterWidening({}, { ignoreDirs: ["deps"] }), false);
+  assert.equal(
+    isWatchFilterWidening({ ignoreDirs: ["deps"] }, { ignoreDirs: ["android/ndk/deps", "deps"] }),
+    false,
+  );
+  assert.equal(
+    isWatchFilterWidening({ ignoreDirs: ["android/ndk/deps", "deps"] }, { ignoreDirs: ["deps"] }),
+    true,
+  );
+  assert.equal(isWatchFilterWidening({ ignoreDirs: ["deps"] }, {}), true);
+
+  // addIgnoreDirPattern deduplicates and sorts.
+  const added = addIgnoreDirPattern(base, "/top-keep/");
+  assert.deepEqual(added.ignoreDirs, ["/top-keep", "android/ndk/deps"]);
+  assert.equal(
+    watchFiltersEqual({ ignoreDirs: ["b", "a"] }, { ignoreDirs: ["a", "b"] }),
+    true,
+  );
 });

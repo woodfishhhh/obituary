@@ -113,3 +113,65 @@ func TestUpdateWatchWithFiltersAtomicCommitAndRollback(t *testing.T) {
 		t.Fatalf("reconcile after atomic combined update: %+v %v", up.Items, err)
 	}
 }
+
+func TestResolveAndPickWatchIgnoreDirAndFilterReconcile(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "sdk-cache")
+	depsDir := filepath.Join(folder, "android", "ndk", "deps")
+	siblingFile := filepath.Join(folder, "android", "ndk", "temp.log")
+	topKeep := filepath.Join(folder, "top-keep")
+	outside := filepath.Join(root, "outside")
+	write(t, filepath.Join(depsDir, "lib.jar"), "protected")
+	write(t, siblingFile, "expirable")
+	write(t, filepath.Join(topKeep, "keep.txt"), "protected")
+	write(t, filepath.Join(outside, "other.txt"), "outside")
+
+	created, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+	waitWatchScans(t, a)
+
+	// ResolveWatchIgnoreDir converts nested path and top-level path cleanly.
+	r1, err := a.ResolveWatchIgnoreDir(created.Policy.ID, depsDir)
+	if err != nil || r1.Error != "" || r1.Pattern != "android/ndk/deps" {
+		t.Fatalf("nested ResolveWatchIgnoreDir = %+v %v", r1, err)
+	}
+	r2, err := a.ResolveWatchIgnoreDir(created.Policy.ID, topKeep)
+	if err != nil || r2.Error != "" || r2.Pattern != "/top-keep" {
+		t.Fatalf("top-level ResolveWatchIgnoreDir = %+v %v", r2, err)
+	}
+	// Rejects watch root itself and outside paths.
+	if bad, err := a.ResolveWatchIgnoreDir(created.Policy.ID, folder); err != nil || bad.Error == "" {
+		t.Fatalf("expected error for policy root itself: %+v %v", bad, err)
+	}
+	if bad, err := a.ResolveWatchIgnoreDir(created.Policy.ID, outside); err != nil || bad.Error == "" {
+		t.Fatalf("expected error for outside path: %+v %v", bad, err)
+	}
+
+	// PickWatchIgnoreDir delegates to folder picker and resolves result.
+	SetFolderPicker(a, func() (string, error) { return depsDir, nil })
+	picked, err := a.PickWatchIgnoreDir(created.Policy.ID)
+	if err != nil || picked.Error != "" || picked.Pattern != "android/ndk/deps" {
+		t.Fatalf("PickWatchIgnoreDir = %+v %v", picked, err)
+	}
+	// Cancelled picker returns empty reply without error.
+	SetFolderPicker(a, func() (string, error) { return "", nil })
+	cancelled, err := a.PickWatchIgnoreDir(created.Policy.ID)
+	if err != nil || cancelled.Error != "" || cancelled.Pattern != "" {
+		t.Fatalf("cancelled PickWatchIgnoreDir = %+v %v", cancelled, err)
+	}
+
+	// Applying IgnoreDirs tightens immediately and reconciles sibling temp.log only.
+	tight, err := a.UpdateWatchFilters(created.Policy.ID, WatchFilters{
+		IgnoreDirs: []string{r1.Pattern, r2.Pattern},
+	}, false)
+	if err != nil || tight.Error != "" || !ledger.ExplicitlyApproved(tight.Policy) {
+		t.Fatalf("UpdateWatchFilters IgnoreDirs: %+v %v", tight, err)
+	}
+	waitWatchScans(t, a)
+	up, err := a.Upcoming("")
+	if err != nil || len(up.Items) != 1 || filepath.Clean(up.Items[0].Path) != filepath.Clean(siblingFile) {
+		t.Fatalf("expected only sibling temp.log tracked, got %+v %v", up.Items, err)
+	}
+}

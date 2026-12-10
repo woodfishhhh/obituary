@@ -71,7 +71,40 @@ func (s Store) WithDeadline(deadline time.Time) Store {
 // Version 16 interns operations, origins and identity volumes only in the ledger.
 // Version 17 commits an immutable graveyard snapshot through the hot ledger.
 // Version 18 reserves Docker volume identities, archive receipts and restore ownership.
-const stateVersion = 18
+// Version 19 preserves folder-policy IgnoreDirs protection rules. Ledgers without
+// IgnoreDirs remain v18 for seamless rollback; once any watch policy or review
+// stores IgnoreDirs, persistence upgrades to v19 so older binaries refuse to
+// silently drop folder protections on write.
+const (
+	stateVersion           = 18
+	ignoreDirsStateVersion = 19
+	maxStateVersion        = ignoreDirsStateVersion
+)
+
+func hasWatchIgnoreDirs(st State) bool {
+	for i := range st.Watches {
+		if len(st.Watches[i].IgnoreDirs) > 0 {
+			return true
+		}
+	}
+	for i := range st.Proposals {
+		if st.Proposals[i].WatchReview != nil && len(st.Proposals[i].WatchReview.IgnoreDirs) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func targetStateVersion(st State) int {
+	if hasWatchIgnoreDirs(st) || st.Version >= ignoreDirsStateVersion {
+		return ignoreDirsStateVersion
+	}
+	return stateVersion
+}
+
+func isCurrentStateVersion(st State) bool {
+	return st.Version >= stateVersion && st.Version <= maxStateVersion && st.Version >= targetStateVersion(st)
+}
 
 func (s Store) statePath() string { return filepath.Join(s.Home, "store.json") }
 
@@ -160,7 +193,7 @@ func (s Store) update(fn func(*State) error, confirm bool) error {
 		if err != nil {
 			return err
 		}
-		if !confirm && state.Version == stateVersion && len(events) == 0 && !coldChanged {
+		if !confirm && isCurrentStateVersion(state) && len(events) == 0 && !coldChanged {
 			if unchanged, err := s.hotUnchanged(before, state); err != nil {
 				return err
 			} else if unchanged {
@@ -410,8 +443,9 @@ func (s Store) save(state State) error {
 }
 
 func (s Store) saveWithCold(state State, changed bool) error {
-	migrating := state.Version < stateVersion
-	if err := s.prepareLedgerMigration(&state); err != nil {
+	target := targetStateVersion(state)
+	migrating := state.Version < target
+	if err := s.prepareLedgerMigration(&state, target); err != nil {
 		return err
 	}
 	if err := s.prepareDataOwner(&state); err != nil {
@@ -425,7 +459,7 @@ func (s Store) saveWithCold(state State, changed bool) error {
 	if s.auditPending != nil && len(state.PendingAudit) > 0 {
 		*s.auditPending = true
 	}
-	state.Version = stateVersion
+	state.Version = target
 	sort.Slice(state.Items, func(i, j int) bool { return state.Items[i].ExpiresAt.Before(state.Items[j].ExpiresAt) })
 	if changed || migrating {
 		if err := s.writeGraveyard(&state, migrating); err != nil {
