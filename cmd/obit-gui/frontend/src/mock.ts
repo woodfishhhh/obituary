@@ -82,6 +82,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   const s = seed(scenario);
   const quotaDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("quotaDemo") === "1";
   const rulesDemo = typeof location !== "undefined" ? new URLSearchParams(location.search).get("rulesDemo") ?? "" : "";
+  const burialDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("burialDemo") === "1";
   const MiB = 1024 ** 2;
   const GiB = 1024 ** 3;
   const parseQuota = (raw: string): { norm: string; bytes: number } => {
@@ -115,6 +116,24 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       { path: "C:\\Users\\me\\workspaces\\theme\\tellin\\.obitrules", status: "missing-trusted", content: "" },
       { path: `${SHOP}\\.obitrules`, status: "untrusted", sha256: "9f2c4e1a7b3d5f60a1c2d3e4", content: "# 构建产物一周后清理\ndist/ 1w\n*.log 3d\n" },
       { path: `${SHOP}\\broken\\.obitrules`, status: "untrusted", sha256: "3a9b7c1d2e4f5a6b7c8d9e0f", content: "[broken 2h\n", parseError: ".obitrules:1: pattern: invalid glob" },
+    );
+  }
+  if (burialDemo) {
+    s.proposals.unshift(
+      {
+        id: 12443,
+        kind: "watch-burial",
+        project: "",
+        createdAt: at(-18),
+        candidates: [{ path: `${DL}\\old-exports`, lifespan: "expired", rule: "已到期，批准后下葬；4 个文件；饶过或复活过的对象：无", size: 12_582_912 }],
+      },
+      {
+        id: 12444,
+        kind: "watch-burial",
+        project: "",
+        createdAt: at(-12),
+        candidates: [{ path: `${DL}\\archive-bundle`, lifespan: "expired", rule: "已到期，批准后下葬；18 个文件；饶过或复活过的对象：无", size: 67_108_864 }],
+      },
     );
   }
   const diskBurials = () => s.burials.filter((b) => !b.kind);
@@ -186,6 +205,21 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     if (seen !== fingerprint(p)) return { ref, error: "提议已变化，请重新查看", errorCode: "proposal_changed" };
     s.proposals.splice(i, 1);
     if (!approve) return { ref, proposal: view(p) };
+    if (p.kind === "watch-burial") {
+      const c = p.candidates[0];
+      const nowIso = new Date().toISOString();
+      if (c) {
+        s.burials.unshift({
+          id: ++nextItem,
+          path: c.path,
+          isDir: true,
+          size: c.size,
+          buriedAt: nowIso,
+          purgeAt: new Date(Date.now() + settings.retentionDays * 24 * hour).toISOString(),
+        });
+      }
+      return { ref, proposal: view(p), results: c ? [{ ref: c.path, action: "buried" }] : [] };
+    }
     const results = p.candidates.map((c) => {
       const error = p.fail?.[c.path];
       if (!error && p.kind !== "watch-policy") {
@@ -398,9 +432,40 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       refs.forEach((ref) => { const i = s.items.findIndex((x) => x.id === idOf(ref)); if (i >= 0) s.items.splice(i, 1); });
       return wait({ results: refs.map((ref) => ({ ref, action: "canceled" })) });
     },
-    Proposals: () => wait({ proposals: s.proposals.map(view), handled: handled(), mode: proposalMode }),
+    Proposals: () => wait({ proposals: s.proposals.map(view), handled: handled(), mode: proposalMode, graveMaxBytes: settings.graveyardMaxBytes ?? 0, retentionDays: settings.retentionDays }),
     PlanProposalMode: (mode) => plan("proposalMode", mode === proposalMode ? [] : [{ target: "[proposals] mode", before: proposalMode, after: mode }], () => { proposalMode = mode; }),
     Approve: (refs, fingerprints) => wait({ results: refs.map((ref, i) => decide(ref, fingerprints[i], true)) }),
+    ApproveAllProposals: (refs, fingerprints) => {
+      const results: ProposalResult[] = [];
+      const failures: { ref: string; error: string; errorCode?: string }[] = [];
+      let approvedCount = 0;
+      let buriedCount = 0;
+      let failedCount = 0;
+      refs.forEach((ref, i) => {
+        const current = s.proposals.find((p) => p.id === idOf(ref));
+        if (current?.kind === "graveyard-quota") {
+          const error = "oversized graveyard quota decisions must be handled individually";
+          results.push({ ref, proposal: view(current), error });
+          failures.push({ ref, error });
+          failedCount++;
+          return;
+        }
+        const res = decide(ref, fingerprints[i], true);
+        results.push(res);
+        const failedRows = (res.results ?? []).filter((r) => r.error);
+        if (res.error) {
+          failedCount++;
+          failures.push({ ref, error: res.error, errorCode: res.errorCode });
+        } else if (failedRows.length > 0 || (res.remaining?.length ?? 0) > 0) {
+          failedCount++;
+          failures.push({ ref, error: failedRows.map((r) => `${r.ref}: ${r.error}`).join("; ") });
+        } else {
+          approvedCount++;
+          if (res.proposal?.kind === "watch-burial") buriedCount++;
+        }
+      });
+      return wait({ results, approvedCount, buriedCount, failedCount, failures });
+    },
     Reject: (refs, fingerprints) => wait({ results: refs.map((ref, i) => decide(ref, fingerprints[i], false)) }),
     PurgeQuotaProposal: (ref, seen) => {
       const i = s.proposals.findIndex((p) => p.id === idOf(ref));

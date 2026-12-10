@@ -441,7 +441,8 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 /* "Don't ask again" sits apart from cancel and confirm. */
 .dialog-quiet { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; color: var(--text-2); font-size: 0.92em; cursor: pointer; user-select: none; }
 .dialog-quiet input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.section-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.section-row .btn { flex-shrink: 0; white-space: nowrap; }
 
 /* ── Graveyard capacity quota bar, settings card & overflow decision ─── */
 .quota-bar { display: inline-flex; flex-direction: column; gap: 5px; margin-top: 8px; max-width: 440px; width: 100%; }

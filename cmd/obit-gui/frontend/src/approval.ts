@@ -1,4 +1,4 @@
-import type { BatchReply, ProposalResult } from "./types";
+import type { ApproveAllProposalsReply, BatchReply, Proposal, ProposalFailure, ProposalResult, QuotaEviction } from "./types";
 
 // A transport or settlement error can accompany valid per-candidate results.
 export function approvalReceipt(reply: BatchReply<ProposalResult>, noReply: string) {
@@ -7,4 +7,74 @@ export function approvalReceipt(reply: BatchReply<ProposalResult>, noReply: stri
   const rows = (result?.results ?? []).map(({ ref, error }) => ({ ref, error, pending: remaining.has(ref) }));
   const error = result?.error || reply.error || (!result ? noReply : undefined);
   return { rows, error, code: result?.errorCode ?? reply.errorCode, quotaEviction: result?.quotaEviction, partial: !!error || rows.some(r => r.error || r.pending) };
+}
+
+// Proposals eligible for batch "Approve all": includes expired watch folders
+// (guarded by an explicit confirmation warning) and excludes oversized quota
+// decisions (four-way choice) as well as currently blocked proposals.
+export function batchableProposals(proposals: Proposal[]): Proposal[] {
+  return proposals.filter((p) => p.kind !== "graveyard-quota" && !p.blocked);
+}
+
+// Display target for a proposal line in confirmation dialogs: watch-burial
+// proposals may omit project when their watch root is outside Git, so prefer
+// the expired folder path itself.
+export function proposalDisplayTarget(p: Proposal): string {
+  if (p.kind === "watch-burial") return p.candidates[0]?.path || p.project || "";
+  return p.project || p.candidates[0]?.path || "";
+}
+
+export function formatFailureSummary(failures: ProposalFailure[], sep: string, maxItems = 2): string {
+  if (!failures.length) return "";
+  const shown = failures.slice(0, maxItems).map((f) => `${f.ref} ${f.error}`);
+  return failures.length > maxItems ? `${shown.join(sep)}${sep}…` : shown.join(sep);
+}
+
+// Aggregate FIFO graveyard quota evictions across all proposals settled in a
+// single batch so per-item eviction counts and freed bytes are never dropped.
+export function aggregateBatchQuotaEviction(results: ProposalResult[] | undefined): QuotaEviction | undefined {
+  let maxBytes = 0;
+  let beforeBytes = 0;
+  let afterBytes = 0;
+  let freedBytes = 0;
+  let purgedCount = 0;
+  let failedCount = 0;
+  let seen = false;
+  for (const res of results ?? []) {
+    const ev = res.quotaEviction;
+    if (!ev || (ev.purgedCount <= 0 && (ev.failedCount ?? 0) <= 0)) continue;
+    if (!seen) {
+      beforeBytes = ev.beforeBytes;
+      seen = true;
+    }
+    maxBytes = ev.maxBytes;
+    afterBytes = ev.afterBytes;
+    freedBytes += ev.freedBytes;
+    purgedCount += ev.purgedCount;
+    failedCount += ev.failedCount ?? 0;
+  }
+  if (!seen) return undefined;
+  return { maxBytes, beforeBytes, afterBytes, freedBytes, purgedCount, failedCount };
+}
+
+export function batchApprovalDetails(
+  reply: ApproveAllProposalsReply,
+  appliedText: string,
+  pendingText: (reason: string) => string,
+  failedText: (reason: string) => string,
+): [string, string][] {
+  const details: [string, string][] = [];
+  for (const res of reply.results ?? []) {
+    const remaining = new Set(res.remaining);
+    const rows = (res.results ?? []).map(({ ref, error }) => ({ ref, error, pending: remaining.has(ref) }));
+    const failed = !!res.error || rows.some((r) => r.error || r.pending);
+    if (!failed) continue;
+    for (const r of rows) {
+      details.push([`${res.ref}: ${r.ref}`, r.pending ? pendingText(r.error ?? "") : r.error ? failedText(r.error) : appliedText]);
+    }
+    if (res.error || !rows.length) {
+      details.push([res.ref, res.error || appliedText]);
+    }
+  }
+  return details;
 }

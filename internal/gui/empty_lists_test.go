@@ -14,7 +14,7 @@ import (
 // window when Settings read policies.length.
 func TestEmptyLedgerListsAreArrays(t *testing.T) {
 	a, _ := fixture(t)
-	null := regexp.MustCompile(`"(policies|proposals|rules|rows|restored|items|lines|results|buriedIds|changes|applied|remaining)":null`)
+	null := regexp.MustCompile(`"(policies|proposals|rules|rows|restored|items|lines|results|failures|buriedIds|changes|applied|remaining)":null`)
 	check := func(name string, v any, err error) {
 		t.Helper()
 		data, merr := json.Marshal(v)
@@ -52,6 +52,8 @@ func TestEmptyLedgerListsAreArrays(t *testing.T) {
 	check("Cancel", cancel, err)
 	approve, err := a.Approve(unknown, []string{""})
 	check("Approve", approve, err)
+	approveAll, err := a.ApproveAllProposals(unknown, []string{""})
+	check("ApproveAllProposals", approveAll, err)
 	reject, err := a.Reject(unknown, []string{""})
 	check("Reject", reject, err)
 	summary, err := a.PlanSessionSummary(false)

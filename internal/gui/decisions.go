@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/auto"
@@ -31,11 +32,20 @@ type ProposalList struct {
 	Mode string `json:"mode"`
 	// GraveMaxBytes is the currently effective [graveyard] max_size (0 means unlimited).
 	GraveMaxBytes int64 `json:"graveMaxBytes"`
+	// RetentionDays is the currently effective graveyard retention period in days.
+	RetentionDays int `json:"retentionDays,omitempty"`
 }
 type ProposalReply struct {
 	ErrorCode string                     `json:"errorCode,omitempty"`
 	Results   []lifecycle.ProposalResult `json:"results"`
 	Error     string                     `json:"error,omitempty"`
+}
+
+func retentionDaysOf(d time.Duration) int {
+	if d <= 0 {
+		d = lifecycle.DefaultRetention
+	}
+	return max(1, int(d/(24*time.Hour)))
 }
 
 func (a *API) Proposals() (ProposalList, error) {
@@ -52,9 +62,11 @@ func (a *API) Proposals() (ProposalList, error) {
 	if svc, svcErr := a.service(); svcErr == nil {
 		rows.Mode = svc.Proposals()
 		rows.GraveMaxBytes = svc.GraveyardMaxBytes
+		rows.RetentionDays = retentionDaysOf(svc.Retention)
 	} else {
 		rows.Mode = a.deps.Service.Proposals()
 		rows.GraveMaxBytes = a.deps.Service.GraveyardMaxBytes
+		rows.RetentionDays = retentionDaysOf(a.deps.Service.Retention)
 	}
 	return rows, err
 }

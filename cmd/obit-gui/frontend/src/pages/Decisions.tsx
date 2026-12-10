@@ -1,13 +1,13 @@
 import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox, RotateCcw, Settings as SettingsIcon, ShieldCheck, ShieldOff, TimerReset, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorText, useApi } from "../api";
-import { approvalReceipt } from "../approval";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, formatFailureSummary, proposalDisplayTarget } from "../approval";
 import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import { t } from "../i18n";
 import { bytes, extendedTo, lifespanText, ruleOrigin, rulePattern, underProject, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
-import type { AutoHandled, Item, Proposal, ProposalMode, RuleFile } from "../types";
+import type { ApproveAllProposalsReply, AutoHandled, Item, Proposal, ProposalFailure, ProposalMode, RuleFile } from "../types";
 import { Button, Empty, Head, LifeLine, NameCell, Outcome, Seg, Skeleton, isContainer, useConfirm, useNavigate, useToast, type OutcomeNote } from "../ui";
 import { extendSpans, spanLabel } from "../variants/shared";
 
@@ -42,11 +42,14 @@ export default function Decisions() {
     [api, version],
   );
   const [note, setNote] = useState<OutcomeNote | null>(null);
+  const [approvingAll, setApprovingAll] = useState(false);
+  const approvingAllRef = useRef(false);
   if (loading && !data) return <><Head title={t("page.decisions")} /><div className="card"><Skeleton /></div></>;
   const proposals = data?.[0].proposals ?? [];
   const handled = data?.[0].handled ?? [];
   const mode = data?.[0].mode;
   const graveMaxBytes = data?.[0].graveMaxBytes;
+  const retentionDays = data?.[0].retentionDays || 7;
   const rules = data?.[1].rules ?? [];
   const pending = rules.filter((r) => r.status !== "trusted" && r.status !== "env-override");
   const trusted = rules.filter((r) => r.status === "trusted" || r.status === "env-override");
@@ -55,41 +58,119 @@ export default function Decisions() {
   const diagnostics = data?.[3] ?? { graves: [], explorerConflicts: [] };
   const recoveryCount = (diagnostics.graves?.length ?? 0) + (diagnostics.explorerConflicts?.length ?? 0);
   const waiting = proposals.length + pending.length + failed.filter(stuck).length + recoveryCount;
-  // An expired folder or oversized quota item is never part of "approve all".
-  const batchable = proposals.filter((p) => p.kind !== "watch-burial" && p.kind !== "graveyard-quota");
+  const batchable = batchableProposals(proposals);
+  const quotaExcludedCount = proposals.filter((p) => p.kind === "graveyard-quota").length;
 
-  // One proposal at a time, each with the fingerprint shown on its card, so a
-  // proposal that changed meanwhile is refused instead of half-applied.
-  async function approveAll() {
-    const ok = !askDecisions() || await confirm({
-      title: t("dec.askApproveAll", batchable.length),
-      body: <><p>{t("dec.approveAllBody")}</p><ul>{batchable.map((p) => <li key={p.id}>{t("dec.allLine", p.id, p.project, p.candidates.length)}</li>)}</ul></>,
-      ok: t("dec.approveAllOk"),
-      remember: { label: t("dec.noAsk"), onRemember: () => { setAskDecisions(false); toast(t("dec.noAskToast")); } },
-    });
-    if (!ok) return;
-    const details: [string, string][] = [];
-    let failed = 0;
-    let done = 0;
-    for (const p of batchable) {
+  function applyBatchReply(reply: ApproveAllProposalsReply) {
+    const failedCount = reply.failedCount ?? 0;
+    const approvedCount = reply.approvedCount ?? 0;
+    const buriedCount = reply.buriedCount ?? 0;
+    const ev = aggregateBatchQuotaEviction(reply.results);
+    if (failedCount > 0 || reply.error) {
+      const details = batchApprovalDetails(reply, t("dec.appliedItem"), (r) => t("dec.pendingItem", r), (r) => t("dec.failedItem", r));
+      const summary = formatFailureSummary(reply.failures ?? [], "; ") || reply.error || "";
+      const title = t("dec.allPartial", approvedCount, failedCount);
+      setNote({ title, text: reply.error || t("dec.allPartialText"), items: details.length ? details : undefined });
+      toast(summary ? t("dec.allPartialReason", approvedCount, failedCount, summary) : title, "error");
+      if (ev && ev.purgedCount > 0) {
+        toast(t("quota.dec.buriedEvicted", ev.purgedCount, bytes(ev.freedBytes), bytes(ev.afterBytes)));
+      }
+      if (ev && (ev.failedCount ?? 0) > 0) {
+        toast(t("quota.dec.buriedFailed", ev.failedCount!), "error");
+      }
+      return;
+    }
+    setNote(null);
+    if (ev && ev.purgedCount > 0) {
+      toast(t("quota.dec.buriedEvicted", ev.purgedCount, bytes(ev.freedBytes), bytes(ev.afterBytes)));
+      if ((ev.failedCount ?? 0) > 0) toast(t("quota.dec.buriedFailed", ev.failedCount!), "error");
+    } else if (ev && (ev.failedCount ?? 0) > 0) {
+      toast(t("quota.dec.buriedFailed", ev.failedCount!), "error");
+    } else {
+      toast(buriedCount > 0 ? t("dec.allDoneBuried", approvedCount, buriedCount) : t("dec.allDone", approvedCount));
+    }
+  }
+
+  async function runSequentialApproveFallback(snapshot: Proposal[]): Promise<ApproveAllProposalsReply> {
+    const results: ApproveAllProposalsReply["results"] = [];
+    const failures: ProposalFailure[] = [];
+    let approvedCount = 0;
+    let buriedCount = 0;
+    let failedCount = 0;
+    for (const p of snapshot) {
+      const ref = `#${p.id}`;
       try {
-        const reply = await api.Approve([`#${p.id}`], [p.fingerprint]);
+        const reply = await api.Approve([ref], [p.fingerprint]);
         const receipt = approvalReceipt(reply, t("dec.noReply"));
-        if (receipt.partial) failed++; else done++;
-        details.push(...candidateDetails(receipt).map(([path, why]): [string,string] => [`#${p.id}: ${path}`, why]));
-        if (receipt.error || !receipt.rows.length) details.push([`#${p.id}`, receipt.error || t("dec.appliedItem")]);
-      } catch (error) {
-        failed++;
-        details.push([`#${p.id}`, errorText(error)]);
+        const res = reply.results?.[0] ?? { ref, error: receipt.error };
+        results.push(res);
+        if (receipt.partial) {
+          failedCount++;
+          const reason = receipt.error || receipt.rows.filter((r) => r.error).map((r) => `${r.ref}: ${r.error}`).join("; ") || t("dec.noReply");
+          failures.push({ ref, error: reason, errorCode: receipt.code });
+        } else {
+          approvedCount++;
+          if (p.kind === "watch-burial") buriedCount++;
+        }
+      } catch (err) {
+        const reason = errorText(err);
+        failedCount++;
+        results.push({ ref, error: reason });
+        failures.push({ ref, error: reason });
       }
     }
-    bump();
-    if (failed) {
-      setNote({ title: t("dec.allPartial", done, failed), items: details });
-      toast(t("dec.allPartial", done, failed), "error");
-    } else {
-      setNote(null);
-      toast(t("dec.allDone", done));
+    return { results, approvedCount, buriedCount, failedCount, failures };
+  }
+
+  // Always snapshot the reviewed proposals before confirming so concurrent
+  // proposals arriving while the dialog is open are never approved blindly.
+  async function approveAll() {
+    if (approvingAllRef.current || batchable.length < 2) return;
+    const snapshot = batchable;
+    const quotaExcluded = quotaExcludedCount;
+    const burialCount = snapshot.filter((p) => p.kind === "watch-burial").length;
+    const otherCount = snapshot.length - burialCount;
+    const leadText = burialCount > 0
+      ? (otherCount > 0
+        ? t("dec.approveAllMixedBody", burialCount, otherCount, retentionDays)
+        : t("dec.approveAllBurialOnlyBody", burialCount, retentionDays))
+      : t("dec.approveAllBody", snapshot.length);
+    const ok = await confirm({
+      title: t("dec.askApproveAll", snapshot.length),
+      body: (
+        <>
+          <p>{leadText}</p>
+          {quotaExcluded > 0 ? <p className="hint">{t("dec.approveAllQuotaExcluded", quotaExcluded)}</p> : null}
+          <ul>
+            {snapshot.map((p) => (
+              <li key={p.id}>
+                {p.kind === "watch-burial"
+                  ? t("dec.allLineBurial", p.id, proposalDisplayTarget(p))
+                  : t("dec.allLine", p.id, proposalDisplayTarget(p), p.candidates.length)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ),
+      ok: t("dec.approveAllOk"),
+      danger: burialCount > 0,
+    });
+    if (!ok || approvingAllRef.current) return;
+    approvingAllRef.current = true;
+    setApprovingAll(true);
+    try {
+      const refs = snapshot.map((p) => `#${p.id}`);
+      const fingerprints = snapshot.map((p) => p.fingerprint);
+      const reply = api.ApproveAllProposals
+        ? await api.ApproveAllProposals(refs, fingerprints)
+        : await runSequentialApproveFallback(snapshot);
+      applyBatchReply(reply);
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      approvingAllRef.current = false;
+      setApprovingAll(false);
+      bump();
     }
   }
   return (
@@ -106,7 +187,11 @@ export default function Decisions() {
       {proposals.length ? (
         <div className="section-title section-row">
           <span>{t("dec.proposals")}</span>
-          {batchable.length > 1 ? <Button kind="primary" icon={CheckCheck} onClick={approveAll}>{t("dec.approveAll", batchable.length)}</Button> : null}
+          {batchable.length > 1 ? (
+            <Button kind="primary" icon={CheckCheck} disabled={approvingAll} onClick={approveAll}>
+              {approvingAll ? t("dec.approvingAll") : t("dec.approveAll", batchable.length)}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {proposals.map((p) => p.kind === "graveyard-quota"

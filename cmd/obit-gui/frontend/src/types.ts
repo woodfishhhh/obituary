@@ -155,6 +155,22 @@ export interface ProposalResult {
   errorCode?: string;
 }
 
+export interface ProposalFailure {
+  ref: string;
+  error: string;
+  errorCode?: string;
+}
+
+export interface ApproveAllProposalsReply {
+  results: ProposalResult[];
+  approvedCount: number;
+  buriedCount: number;
+  failedCount: number;
+  failures: ProposalFailure[];
+  errorCode?: string;
+  error?: string;
+}
+
 export interface RuleFile {
   path: string;
   status: "untrusted" | "trusted" | "changed" | "missing-trusted" | "env-override" | string;
@@ -627,9 +643,10 @@ export interface Api {
   Bury?(refs: string[]): Promise<BuryReply>;
   // Missing on an older backend.
   Retry?(refs: string[]): Promise<BatchReply<Result>>;
-  // handled, mode, and graveMaxBytes are missing on an older backend.
-  Proposals(): Promise<{ proposals: Proposal[]; handled?: AutoHandled[]; mode?: ProposalMode | string; graveMaxBytes?: number }>;
+  // handled, mode, graveMaxBytes, and retentionDays are missing on an older backend.
+  Proposals(): Promise<{ proposals: Proposal[]; handled?: AutoHandled[]; mode?: ProposalMode | string; graveMaxBytes?: number; retentionDays?: number }>;
   Approve(refs: string[], fingerprints: string[]): Promise<BatchReply<ProposalResult>>;
+  ApproveAllProposals?(refs: string[], fingerprints: string[]): Promise<ApproveAllProposalsReply>;
   Reject(refs: string[], fingerprints: string[]): Promise<BatchReply<ProposalResult>>;
   PurgeQuotaProposal?(ref: string, fingerprint: string): Promise<BatchReply<ProposalResult>>;
   ExtendQuotaProposal?(ref: string, fingerprint: string, lifespan: string): Promise<BatchReply<ProposalResult>>;

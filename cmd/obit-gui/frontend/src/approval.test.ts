@@ -1,14 +1,72 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvalReceipt } from "./approval.ts";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, formatFailureSummary, proposalDisplayTarget } from "./approval.ts";
+import type { Proposal } from "./types.ts";
 
 test("an approval preserves completed, failed and still pending candidate paths", () => {
-  const results = [{ref:"#1", remaining:["retry"], results:[{ref:"ok",action:"added"},{ref:"gone",error:"missing"},{ref:"retry",error:"unreadable"}]}];
+  const results = [{ ref: "#1", remaining: ["retry"], results: [{ ref: "ok", action: "added" }, { ref: "gone", error: "missing" }, { ref: "retry", error: "unreadable" }] }];
   for (const error of [undefined, "settlement warning"]) {
-    const receipt = approvalReceipt({results, error}, "no reply");
+    const receipt = approvalReceipt({ results, error }, "no reply");
     assert.equal(receipt.partial, true);
     assert.equal(receipt.error, error);
-    assert.deepEqual(receipt.rows, [{ref:"ok",error:undefined,pending:false},{ref:"gone",error:"missing",pending:false},{ref:"retry",error:"unreadable",pending:true}]);
+    assert.deepEqual(receipt.rows, [{ ref: "ok", error: undefined, pending: false }, { ref: "gone", error: "missing", pending: false }, { ref: "retry", error: "unreadable", pending: true }]);
   }
-  assert.equal(approvalReceipt({results:[]}, "no reply").error, "no reply");
+  assert.equal(approvalReceipt({ results: [] }, "no reply").error, "no reply");
+});
+
+test("batchableProposals includes watch-burial and excludes graveyard-quota or blocked proposals", () => {
+  const proposals: Proposal[] = [
+    { id: 1, kind: "watch-burial", project: "", createdAt: "", fingerprint: "fp1", candidates: [{ path: "D:\\dl\\old", lifespan: "expired", size: 10 }] },
+    { id: 2, kind: "watch-policy", project: "D:\\dl", createdAt: "", fingerprint: "fp2", candidates: [{ path: "D:\\dl", lifespan: "2w", size: 0 }] },
+    { id: 3, kind: "graveyard-quota", project: "D:\\work", createdAt: "", fingerprint: "fp3", candidates: [{ path: "D:\\work\\big.bin", lifespan: "quota", size: 999 }] },
+    { id: 4, kind: "container", project: "D:\\work", createdAt: "", fingerprint: "fp4", blocked: "docker-unavailable", candidates: [{ path: "docker:web", lifespan: "3d", size: 0 }] },
+  ];
+  const eligible = batchableProposals(proposals);
+  assert.deepEqual(eligible.map((p) => p.id), [1, 2]);
+  assert.equal(proposalDisplayTarget(proposals[0]), "D:\\dl\\old");
+  assert.equal(proposalDisplayTarget(proposals[1]), "D:\\dl");
+});
+
+test("formatFailureSummary and batchApprovalDetails keep partial failures concise and complete", () => {
+  assert.equal(
+    formatFailureSummary([
+      { ref: "#10", error: "changed" },
+      { ref: "#11", error: "protected" },
+      { ref: "#12", error: "locked" },
+    ], "; "),
+    "#10 changed; #11 protected; …",
+  );
+  const details = batchApprovalDetails(
+    {
+      approvedCount: 1,
+      buriedCount: 1,
+      failedCount: 2,
+      failures: [{ ref: "#2", error: "changed" }, { ref: "#3", error: "a: denied" }],
+      results: [
+        { ref: "#1", results: [{ ref: "D:\\dl\\ok", action: "buried" }] },
+        { ref: "#2", error: "changed", errorCode: "proposal_changed" },
+        { ref: "#3", remaining: ["a"], results: [{ ref: "ok", action: "added" }, { ref: "a", error: "denied" }] },
+      ],
+    },
+    "Applied",
+    (r) => `Pending: ${r}`,
+    (r) => `Failed: ${r}`,
+  );
+  assert.deepEqual(details, [
+    ["#2", "changed"],
+    ["#3: ok", "Applied"],
+    ["#3: a", "Pending: denied"],
+  ]);
+});
+
+test("aggregateBatchQuotaEviction sums purged/freed/failed counts and keeps final afterBytes", () => {
+  assert.equal(aggregateBatchQuotaEviction([{ ref: "#1" }, { ref: "#2", quotaEviction: { maxBytes: 500, beforeBytes: 400, afterBytes: 400, freedBytes: 0, purgedCount: 0 } }]), undefined);
+  assert.deepEqual(
+    aggregateBatchQuotaEviction([
+      { ref: "#1", quotaEviction: { maxBytes: 500, beforeBytes: 650, afterBytes: 480, freedBytes: 170, purgedCount: 2, failedCount: 0 } },
+      { ref: "#2" },
+      { ref: "#3", quotaEviction: { maxBytes: 500, beforeBytes: 590, afterBytes: 430, freedBytes: 160, purgedCount: 1, failedCount: 1 } },
+    ]),
+    { maxBytes: 500, beforeBytes: 650, afterBytes: 430, freedBytes: 330, purgedCount: 3, failedCount: 1 },
+  );
 });
