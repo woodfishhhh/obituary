@@ -187,7 +187,7 @@ func prepareDiscoveredWithdraws(svc *lifecycle.Service, p ledger.WatchPolicy, di
 			errs = append(errs, err)
 			continue
 		}
-		if ok {
+		if ok && (!discovered.hasActiveSet || discovered.activeIDs[op.Identity.Normalized()]) {
 			ops = append(ops, op)
 		}
 	}
@@ -279,10 +279,12 @@ func watchBatchWarnings(p ledger.WatchPolicy, batchErrs []lifecycle.WatchBatchEr
 }
 
 type discoveredEntries struct {
-	targets   []string
-	ancestors []string
-	warnings  []error
-	withdraws []watchWithdraw
+	targets      []string
+	ancestors    []string
+	warnings     []error
+	withdraws    []watchWithdraw
+	activeIDs    map[corefs.Identity]bool
+	hasActiveSet bool
 }
 
 type watchWithdraw struct {
@@ -304,9 +306,10 @@ func discoverPolicyEntries(ctx context.Context, svc *lifecycle.Service, p ledger
 	if err != nil {
 		return discoveredEntries{}, fmt.Errorf("watch %s: invalid ignore-dir: %w", p.Path, err)
 	}
-	hasItems := policyHasActiveItems(svc, p.ID)
+	activeIDs, hasActiveSet := policyActiveIdentities(svc, p.ID)
+	hasItems := !hasActiveSet || len(activeIDs) > 0
 	queue := []drillNode{{abs: watchRoot, rel: "", depth: 0}}
-	var out discoveredEntries
+	out := discoveredEntries{activeIDs: activeIDs, hasActiveSet: hasActiveSet}
 	for len(queue) > 0 {
 		node := queue[0]
 		queue = queue[1:]
@@ -419,17 +422,18 @@ func enqueueAncestor(childAbs, childRel string, depth int, out *discoveredEntrie
 	return &drillNode{abs: childAbs, rel: childRel, depth: depth + 1}
 }
 
-func policyHasActiveItems(svc *lifecycle.Service, watchID int64) bool {
-	st, err := svc.Store.ReadHot()
+func policyActiveIdentities(svc *lifecycle.Service, watchID int64) (map[corefs.Identity]bool, bool) {
+	st, err := svc.Store.ReadCommittedHot()
 	if err != nil {
-		return true
+		return nil, false
 	}
+	active := make(map[corefs.Identity]bool)
 	for _, it := range st.Items {
-		if it.Source == "watch" && it.WatchID == watchID {
-			return true
+		if it.Source == "watch" && it.WatchID == watchID && !it.IsExternal() && it.Identity != nil {
+			active[it.Identity.Normalized()] = true
 		}
 	}
-	return false
+	return active, true
 }
 
 func withdrawIfNeeded(hasItems bool, path, reason string, out *discoveredEntries) {

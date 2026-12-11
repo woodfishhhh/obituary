@@ -78,9 +78,6 @@ func (s *Service) PrepareWatchBatch(ctx context.Context, policy WatchPolicy, tar
 		return WatchPrepareResult{}, err
 	}
 	runSvc := s.WithContext(ctx)
-	if runSvc.OwnerBatch == nil && runSvc.PrepareOwners != nil {
-		runSvc.OwnerBatch = runSvc.PrepareOwners(ctx, targets, nil)
-	}
 	baseline, err := runSvc.Store.ReadCommittedHot()
 	if err != nil {
 		return WatchPrepareResult{}, err
@@ -292,10 +289,16 @@ func prepareWatchOwners(s *Service, ctx context.Context, p WatchPolicy, pending 
 	for i := range pending {
 		paths[i] = pending[i].c.path
 	}
-	owners := queryWatchOwners(s, ctx, paths)
+	ownerSvc := s
+	if s.OwnerBatch == nil && s.PrepareOwners != nil {
+		copied := *s
+		copied.OwnerBatch = s.PrepareOwners(ctx, paths, nil)
+		ownerSvc = &copied
+	}
+	owners := queryWatchOwners(ownerSvc, ctx, paths)
 	var errs []WatchBatchError
 	for i := range pending {
-		errs = appendWatchOwner(errs, s, p, &pending[i], owners[i])
+		errs = appendWatchOwner(errs, ownerSvc, p, &pending[i], owners[i])
 	}
 	return errs
 }
@@ -306,7 +309,11 @@ func queryWatchOwners(s *Service, ctx context.Context, paths []string) []Ownersh
 	}
 	owners := make([]Ownership, len(paths))
 	if s.OwnerBatch != nil {
-		copy(owners, s.OwnerBatch(ctx, paths))
+		got := s.OwnerBatch(ctx, paths)
+		copied := copy(owners, got)
+		for i := copied; i < len(owners); i++ {
+			owners[i].Err = fmt.Errorf("owner batch returned %d answers for %d paths", len(got), len(paths))
+		}
 		return owners
 	}
 	for i, path := range paths {
@@ -418,9 +425,12 @@ func (s *Service) RegisterWatchBatch(policy WatchPolicy, ops []WatchBatchOp, onC
 		if err := s.Store.RecordCommitted(events...); err != nil {
 			return res, err
 		}
+		if res.Stale {
+			break
+		}
 		ops = ops[n:]
 		done += n
-		if onChunk != nil {
+		if onChunk != nil && n > 0 {
 			onChunk(done)
 		}
 		if len(ops) > 0 {
@@ -448,14 +458,13 @@ func (s *Service) registerWatchChunk(policy WatchPolicy, ops []WatchBatchOp, res
 		}
 		batch := newWatchBatchState(s, st, p, watchRoot)
 		processed, events, mutated = batch.runChunk(s, ops[:n], res)
-		n = processed
 		if !mutated {
 			return errWatchUnchanged
 		}
 		batch.compact()
 		return nil
 	})
-	return n, events, err
+	return processed, events, err
 }
 
 type watchBatchState struct {
@@ -621,7 +630,7 @@ func (b *watchBatchState) checkAdd(s *Service, op WatchBatchOp, c *candidate) er
 		if err := s.checkWatchedFolders(st, op.Path, op.Identity, true); err != nil {
 			return err
 		}
-		return s.checkWatchNew(st, c, b.batchRoots())
+		return s.checkWatchNew(b.activeState(), c, b.batchRoots())
 	}
 	exempt, err := s.AutomaticExempt(st, op.Path, op.Identity)
 	if err != nil {
@@ -634,6 +643,20 @@ func (b *watchBatchState) checkAdd(s *Service, op WatchBatchOp, c *candidate) er
 		return err
 	}
 	return b.checkFileConflicts(s, c)
+}
+
+func (b *watchBatchState) activeState() *State {
+	if len(b.deleted) == 0 {
+		return b.st
+	}
+	view := *b.st
+	view.Items = make([]Item, 0, len(b.st.Items)-len(b.deleted))
+	for _, it := range b.st.Items {
+		if !b.deleted[it.ID] {
+			view.Items = append(view.Items, it)
+		}
+	}
+	return &view
 }
 
 func (b *watchBatchState) batchRoots() []resolvedGraveyardRoot {

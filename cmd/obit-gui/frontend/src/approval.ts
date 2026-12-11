@@ -27,6 +27,42 @@ export function proposalDisplayTarget(p: Proposal): string {
   return p.project || p.candidates[0]?.path || "";
 }
 
+export interface BatchApprovalSnapshotSummary {
+  burialProposalCount: number;
+  burialItemCount: number;
+  otherProposalCount: number;
+}
+
+// Count actual expired entries inside watch-burial proposals (an aggregated card
+// can hold up to 200 entries) alongside non-burial proposals.
+export function summarizeBatchApprovalSnapshot(snapshot: Proposal[]): BatchApprovalSnapshotSummary {
+  let burialProposalCount = 0;
+  let burialItemCount = 0;
+  let otherProposalCount = 0;
+  for (const p of snapshot) {
+    if (p.kind === "watch-burial") {
+      burialProposalCount++;
+      burialItemCount += Math.max(1, p.candidates.length);
+    } else {
+      otherProposalCount++;
+    }
+  }
+  return { burialProposalCount, burialItemCount, otherProposalCount };
+}
+
+// True when every aggregated watch-burial entry is a directory (or entry kinds
+// are omitted by an older backend). False when any POSIX watch file is present.
+export function watchBurialAllDirs(p: Proposal): boolean {
+  const entries = p.watchBurial?.entries;
+  return entries && entries.length > 0 ? entries.every((e) => e.isDir) : true;
+}
+
+export function countBuriedResults(res: ProposalResult | undefined, fallback: number): number {
+  const rows = res?.results;
+  if (!rows || rows.length === 0) return fallback;
+  return rows.filter((r) => r.action === "buried").length;
+}
+
 export function formatFailureSummary(failures: ProposalFailure[], sep: string, maxItems = 2): string {
   if (!failures.length) return "";
   const shown = failures.slice(0, maxItems).map((f) => `${f.ref} ${f.error}`);

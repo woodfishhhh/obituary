@@ -618,6 +618,72 @@ func TestInsideGraveyardKeepsKnownFolders(t *testing.T) {
 	}
 }
 
+func TestInsideGraveyardExtendedLengthPaths(t *testing.T) {
+	svc := syncService(t)
+	homeGraves := filepath.Join(svc.Store.Home, "graveyard")
+	volRoot := pathutil.VolumeRoot(svc.Store.Home)
+	deep := filepath.Join(homeGraves, "1-abc", strings.Repeat("a", 80), strings.Repeat("b", 80), strings.Repeat("c", 80), "target")
+	if len(deep) <= 260 {
+		t.Fatalf("expected long path > 260 chars, got %d: %s", len(deep), deep)
+	}
+
+	for _, tc := range []struct {
+		name string
+		home string
+		path string
+		want bool
+	}{
+		{"extended home graveyard itself", svc.Store.Home, `\\?\` + homeGraves, true},
+		{"extended deep long-path child", svc.Store.Home, `\\?\` + deep, true},
+		{"extended trailing dot child", svc.Store.Home, `\\?\` + filepath.Join(homeGraves, "1-abc", "trailing."), true},
+		{"extended Store.Home vs ordinary child", `\\?\` + svc.Store.Home, filepath.Join(homeGraves, "1-abc", "target"), true},
+		{"extended UNC child vs ordinary UNC home", `\\srv\share\home`, `\\?\UNC\srv\share\home\graveyard\1-abc\target`, true},
+		{"ordinary UNC child vs extended UNC home", `\\?\UNC\srv\share\home`, `\\srv\share\home\graveyard\1-abc\target`, true},
+		{"extended volume graveyard", svc.Store.Home, `\\?\` + filepath.Join(volRoot, ".obituary", "grave"), true},
+		{"extended sibling graveyard2", svc.Store.Home, `\\?\` + filepath.Join(svc.Store.Home, "graveyard2", "target"), false},
+		{"extended sibling graveyard dot", svc.Store.Home, `\\?\` + filepath.Join(svc.Store.Home, "graveyard.", "target"), false},
+		{"extended sibling volume obituary2", svc.Store.Home, `\\?\` + filepath.Join(volRoot, ".obituary2", "grave"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testSvc := *svc
+			testSvc.Store.Home = tc.home
+			if got := insideGraveyard(&testSvc, tc.path); got != tc.want {
+				t.Fatalf("insideGraveyard(%q) with Home=%q = %v, want %v", tc.path, tc.home, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSyncSkipsLongPathGraveyardDirectories(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	original := filepath.Join(root, "target")
+	storeItems(t, svc, trackedFile(t, original, "report.log"))
+	if err := Sync(svc, Options{Enabled: true, Everywhere: true}); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(
+		svc.Store.Home, "graveyard", "1-grave",
+		strings.Repeat("a", 80), strings.Repeat("b", 80), strings.Repeat("c", 80),
+		"target",
+	)
+	if len(child) <= 260 {
+		t.Fatalf("expected long path > 260 chars, got %d: %s", len(child), child)
+	}
+	if err := os.MkdirAll(filepath.Dir(child), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(original, child); err != nil {
+		t.Fatal(err)
+	}
+	before := readINI(t, child)
+	if err := Sync(svc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if after := readINI(t, child); !bytes.Equal(before, after) {
+		t.Fatal("long-path graveyard desktop.ini changed during disabled cleanup")
+	}
+}
+
 func BenchmarkSync500(b *testing.B) {
 	for _, directories := range []int{1, 10} {
 		b.Run(fmt.Sprintf("%ddirs", directories), func(b *testing.B) {

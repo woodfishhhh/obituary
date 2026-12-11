@@ -21,6 +21,10 @@ const ActionProposed = ledger.ActionProposed
 
 type WatchBurialReview = ledger.WatchBurialReview
 
+type WatchBurialEntry = ledger.WatchBurialEntry
+
+var isPOSIXWatchFile = posixWatchFile
+
 func buildWatchBurialProposal(watchID int64, project, policyPath string, entries []ledger.WatchBurialEntry, candidateSeq uint64) Proposal {
 	return buildWatchBurialProposalEntries(entries, policyPath, func() Proposal {
 		return Proposal{Kind: ProposalWatchBurial, WatchID: watchID, Project: project}
@@ -378,6 +382,7 @@ func (s *Service) commitWatchBurialBatch(st State, p Proposal, items []Item, res
 	tx := *s
 	tx.Mode, tx.approvedWatch = ModeGraveyard, &p
 	tx.approvedWatchDone = make(map[int64]bool, len(items))
+	tx.approvedWatchRefreshed = make(map[int64]WatchBurialEntry)
 	paths := make([]string, len(items))
 	for i, it := range items {
 		paths[i] = it.Path
@@ -390,7 +395,10 @@ func (s *Service) commitWatchBurialBatch(st State, p Proposal, items []Item, res
 		rows, err := tx.commitBurialBatch(pending, owners, ReasonBury)
 		outcomes = append(outcomes, rows...)
 		batchErr = errors.Join(batchErr, err)
-		if len(rows) == 0 {
+		if len(rows) == 0 || commitFailed(err) {
+			if len(rows) < len(pending) {
+				batchErr = errors.Join(batchErr, tx.discardUnmovedBatch(pending[len(rows):], nil))
+			}
 			break
 		}
 		pending = pending[len(rows):]
@@ -448,17 +456,18 @@ func recordWatchBatchOutcome(s *Service, res *ProposalResult, out Outcome) {
 	if out.Action != ActionRetry && out.Action != ActionRefused {
 		return
 	}
-	if posixWatchFile(out.Item) {
-		return
-	}
-	if err := s.commit(out); err != nil {
-		last := &res.Results[len(res.Results)-1]
-		last.Error, last.Err = errors.Join(last.Err, err).Error(), errors.Join(last.Err, err)
-		return
+	if out.Action == ActionRefused || !isPOSIXWatchFile(out.Item) {
+		if err := s.commit(out); err != nil {
+			last := &res.Results[len(res.Results)-1]
+			last.Err = errors.Join(last.Err, err)
+			last.Error = last.Err.Error()
+			return
+		}
 	}
 	if err := s.Store.RecordCommitted(Event{Time: s.now(), Action: out.Action, ID: out.Item.ID, Path: out.Path, Detail: out.Detail}); err != nil {
 		last := &res.Results[len(res.Results)-1]
-		last.Error, last.Err = err.Error(), err
+		last.Err = errors.Join(last.Err, err)
+		last.Error = last.Err.Error()
 	}
 }
 
@@ -480,12 +489,17 @@ func sameWatchBurialAfterDrops(current, projected Proposal) bool {
 }
 
 func (s *Service) pendingWatchBurialProposal(p Proposal) Proposal {
-	if len(s.approvedWatchDone) == 0 {
+	if len(s.approvedWatchDone) == 0 && len(s.approvedWatchRefreshed) == 0 {
 		return p
 	}
 	copy := p
-	entries := slices.Clone(p.WatchBurial.Entries)
+	entries := slices.Clone(p.WatchBurial.NormalizedEntries(p))
 	entries = slices.DeleteFunc(entries, func(e ledger.WatchBurialEntry) bool { return s.approvedWatchDone[e.ItemID] })
+	for i := range entries {
+		if refreshed, ok := s.approvedWatchRefreshed[entries[i].ItemID]; ok {
+			entries[i] = refreshed
+		}
+	}
 	updated := buildWatchBurialProposal(p.WatchID, p.Project, p.WatchBurial.PolicyPath, entries, p.CandidateSeq)
 	updated.ID, updated.CreatedAt, updated.Notified = p.ID, p.CreatedAt, p.Notified
 	copy.WatchBurial = updated.WatchBurial
@@ -514,9 +528,34 @@ func (s *Service) checkWatchBurialReview(st *State, p Proposal) error {
 		return err
 	}
 	if !sameWatchBurialEntry(reviewed, e) {
+		s.refreshWatchBurialEntry(st, idx, p.WatchBurial.PolicyPath, reviewed)
 		return fmt.Errorf("%w: reviewed=%+v current=%+v", ErrProposalChanged, e, reviewed)
 	}
 	return nil
+}
+
+func (s *Service) refreshWatchBurialEntry(st *State, idx int, fallbackPolicyPath string, reviewed ledger.WatchBurialEntry) {
+	cur := st.Proposals[idx]
+	entries := slices.Clone(cur.WatchBurial.NormalizedEntries(cur))
+	replaced := false
+	for i := range entries {
+		if entries[i].ItemID == reviewed.ItemID {
+			entries[i] = reviewed
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		return
+	}
+	policyPath := cur.WatchBurial.PolicyPath
+	if policyPath == "" {
+		policyPath = fallbackPolicyPath
+	}
+	st.Proposals[idx] = buildWatchBurialProposalEntries(entries, policyPath, func() Proposal { return cur }, cur.CandidateSeq+1)
+	if s.approvedWatchRefreshed != nil {
+		s.approvedWatchRefreshed[reviewed.ItemID] = reviewed
+	}
 }
 
 func (s *Service) watchBatchGuard(out Outcome) Outcome {
@@ -541,7 +580,7 @@ func (s *Service) checkSingleWatchBurialReview(st *State, p Proposal) error {
 	if err != nil {
 		return err
 	}
-	currentP := buildWatchBurialProposal(p.WatchID, p.Project, "", []ledger.WatchBurialEntry{current}, uint64(it.Rev))
+	currentP := buildWatchBurialProposal(p.WatchID, p.Project, "", []ledger.WatchBurialEntry{current}, max(p.CandidateSeq+1, uint64(it.Rev)))
 	e := p.WatchBurial.NormalizedEntries(p)[0]
 	if p.Kind == ProposalGraveyardQuota {
 		reviewed := reviewEntry(p, e)

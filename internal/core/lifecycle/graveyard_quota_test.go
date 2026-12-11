@@ -732,3 +732,30 @@ func TestGraveyardQuotaFlushesAuditPeriodically(t *testing.T) {
 		t.Fatalf("unexpected eviction count: %+v", ev)
 	}
 }
+
+func TestRecordQuotaOverflowDoesNotMarkApprovedWatchDoneOnUpdateFailure(t *testing.T) {
+	f := newFixture(t)
+	f.svc.GraveyardMaxBytes = 100
+	p := writeSizedFile(t, f, "oversized.bin", 512)
+	added, err := f.svc.Add([]string{p}, core.AddOptions{ExpiresAt: f.clock.Add(time.Hour)})
+	if err != nil || core.Failed(added) || added[0].Item == nil {
+		t.Fatalf("add: %+v %v", added, err)
+	}
+	item := *added[0].Item
+	// Fill pending audit outbox so UpdateHot fails with ErrAuditBacklog inside recordQuotaOverflow.
+	if err := f.svc.Store.UpdateHot(func(st *core.State) error {
+		for range 1000 {
+			st.PendingAudit = append(st.PendingAudit, core.Event{Time: f.clock, Action: core.ActionAdded, ID: item.ID, Path: p})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, done, err := core.RecordQuotaOverflowWithWatchDone(f.svc, item, p, 512, core.ReasonBury)
+	if err == nil {
+		t.Fatal("expected UpdateHot failure when pending audit outbox is full")
+	}
+	if done {
+		t.Fatal("approvedWatchDone was marked true despite UpdateHot failure")
+	}
+}

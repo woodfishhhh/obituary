@@ -399,20 +399,31 @@ func insideGraveyard(svc *lifecycle.Service, path string) bool {
 }
 
 func sameDir(a, b string) bool {
-	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+	return strings.EqualFold(normalizeGraveyardPath(a), normalizeGraveyardPath(b))
 }
 
 func pathInside(path, parent string) bool {
-	path = filepath.Clean(path)
-	parent = filepath.Clean(parent)
+	path = normalizeGraveyardPath(path)
+	parent = normalizeGraveyardPath(parent)
 	if len(path) <= len(parent) {
 		return false
 	}
 	prefix := strings.TrimRight(parent, `\/`)
-	if !strings.EqualFold(path[:len(prefix)], prefix) {
+	if len(path) <= len(prefix) || !strings.EqualFold(path[:len(prefix)], prefix) {
 		return false
 	}
 	return path[len(prefix)] == filepath.Separator || path[len(prefix)] == '/'
+}
+
+func normalizeGraveyardPath(p string) string {
+	p = filepath.Clean(p)
+	if len(p) >= 8 && strings.EqualFold(p[:8], `\\?\unc\`) {
+		return `\\` + p[8:]
+	}
+	if len(p) >= 7 && strings.HasPrefix(p, `\\?\`) && p[5] == ':' && (p[6] == '\\' || p[6] == '/') {
+		return p[4:]
+	}
+	return p
 }
 
 func loadDirectories(path string) (map[string]directory, error) {

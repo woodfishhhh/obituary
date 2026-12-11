@@ -167,6 +167,79 @@ func TestReconcileIgnoreDirsBatchedWithdrawalKeepsSiblings(t *testing.T) {
 	}
 }
 
+func TestReconcileIgnoreDirsSteadyStateZeroLockAndZeroWrite(t *testing.T) {
+	svc, dir := fixture(t)
+	write(t, filepath.Join(dir, "parent", "protected", "keep.txt"))
+	write(t, filepath.Join(dir, "parent", "sibling.txt"))
+	write(t, filepath.Join(dir, "parent", "sub", "child.txt"))
+	write(t, filepath.Join(dir, "ignored", "secret.txt"))
+	write(t, filepath.Join(dir, "top.txt"))
+	p, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	assertTrackedRelPaths(t, svc, dir, []string{"ignored", "parent", "top.txt"})
+	p, err = svc.UpdateWatchFilters(p.ID, ledger.WatchFilters{IgnoreDirs: []string{"parent/protected", "ignored"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 {
+		t.Fatalf("withdrawal reconcile failed: %+v", res)
+	}
+	assertTrackedRelPaths(t, svc, dir, []string{"parent/sibling.txt", "parent/sub", "top.txt"})
+
+	statePath := filepath.Join(svc.Store.Home, "store.json")
+	beforeStamp := svc.Store.StateStamp()
+	beforeInfo, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locks := 0
+	svc.Store = svc.Store.WithLockObserver(func(time.Duration) { locks++ })
+	res = watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 {
+		t.Fatalf("steady ReconcilePolicy failed: %+v", res)
+	}
+	if locks != 0 {
+		t.Fatalf("steady ReconcilePolicy with IgnoreDirs acquired store.lock %d times", locks)
+	}
+	afterInfo, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.Store.StateStamp() != beforeStamp || !afterInfo.ModTime().Equal(beforeInfo.ModTime()) {
+		t.Fatalf("steady ReconcilePolicy wrote ledger: before=%+v after=%+v", beforeStamp, svc.Store.StateStamp())
+	}
+}
+
+func assertTrackedRelPaths(t *testing.T, svc *lifecycle.Service, root string, want []string) {
+	t.Helper()
+	st, err := svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]bool, len(st.Items))
+	for _, it := range st.Items {
+		rel, err := filepath.Rel(root, it.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[filepath.ToSlash(rel)] = true
+	}
+	if len(got) != len(want) {
+		t.Fatalf("tracked items mismatch: got=%v want=%v", got, want)
+	}
+	for _, path := range want {
+		if !got[path] {
+			t.Fatalf("missing tracked item %q in %v", path, got)
+		}
+	}
+}
+
 func TestReconcileTopLevelAndOfflineArrivals(t *testing.T) {
 	svc, dir := fixture(t)
 	write(t, filepath.Join(dir, "one.txt"))

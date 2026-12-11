@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { errorText, useApi } from "../api";
 import { compareFiniteTimes, isRecentBurial, parseFiniteTime, pruneSelection, scopeTargetIds, sortGraves, type GraveSort } from "../daily_ux";
 import { bytes, extendedTo, splitPath, when } from "../format";
+import { createGravesPaginationController, INITIAL_GRAVES_STATE, type GravesPaginationController, type GravesPaginationState } from "../graves_pagination";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { Burial, BuryReply, GraveyardPage, GraveRow, Item, WatchPolicy } from "../types";
+import type { Burial, BuryReply, Item, WatchPolicy } from "../types";
 import { useBatch, useConfirm, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections, resolveEffectiveBuryMode, selectedGraveTotals, summarizeBuryReply, type EffectiveBuryMode } from "./calendar/selection";
 
@@ -86,50 +87,31 @@ export const extendGraveList = (graves: Burial[], lifespan: string) => (
 
 // ── Graves ──────────────────────────────────────────────────────────────
 
-const rowKey = (r: GraveRow) => `${r.status}:${r.id}:${r.pending?.manifest ?? ""}`;
-
 export function useGraves(filter: string, clientQuery = "", sort: GraveSort = "recent") {
   const api = useApi();
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const report = useBatch();
   const resurrected = useResurrectReport();
-  const [state, setState] = useState<{ data?: GraveyardPage; error?: string; loading: boolean; loadingMore: boolean }>({ loading: true, loadingMore: false });
-  const reqIdRef = useRef(0);
-  const loadingMoreRef = useRef(false);
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  const [state, setState] = useState<GravesPaginationState>(INITIAL_GRAVES_STATE);
+  const controllerRef = useRef<GravesPaginationController | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = createGravesPaginationController({
+      fetchPage: (req) => apiRef.current.Graveyard(req),
+      formatError: errorText,
+      onChange: setState,
+    });
+  }
 
   useEffect(() => {
-    const reqId = ++reqIdRef.current;
-    loadingMoreRef.current = false;
-    setState((s) => ({ ...s, loading: true, loadingMore: false }));
-    api.Graveyard({ filter, limit: 200, after: "", sort }).then(
-      (data) => { if (reqId === reqIdRef.current) setState({ data, loading: false, loadingMore: false }); },
-      (error) => { if (reqId === reqIdRef.current) setState({ error: errorText(error), loading: false, loadingMore: false }); },
-    );
+    const controller = controllerRef.current!;
+    void controller.reset({ filter, sort, limit: 200 });
+    return () => controller.cancel();
   }, [api, filter, sort, version]);
 
-  const loadMore = useCallback(async () => {
-    const page = state.data;
-    if (!page?.hasMore || !page.nextAfter || loadingMoreRef.current) return;
-    const reqId = ++reqIdRef.current;
-    loadingMoreRef.current = true;
-    setState((s) => ({ ...s, loadingMore: true }));
-    try {
-      const next = await api.Graveyard({ filter, limit: 200, after: page.nextAfter, sort });
-      if (reqId !== reqIdRef.current) return;
-      setState((s) => {
-        const current = s.data;
-        if (!current) return s;
-        const seen = new Set(current.rows.map(rowKey));
-        const rows = [...current.rows, ...next.rows.filter((r) => !seen.has(rowKey(r)))];
-        return { data: { ...next, rows }, error: undefined, loading: false, loadingMore: false };
-      });
-    } catch (error) {
-      if (reqId === reqIdRef.current) setState((s) => ({ ...s, error: errorText(error), loadingMore: false }));
-    } finally {
-      if (reqId === reqIdRef.current) loadingMoreRef.current = false;
-    }
-  }, [api, filter, sort, state.data]);
+  const loadMore = useCallback(() => controllerRef.current!.loadMore(), []);
 
   const { data, error, loading, loadingMore } = state;
   const rows = data?.rows ?? [];

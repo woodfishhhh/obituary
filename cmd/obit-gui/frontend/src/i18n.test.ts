@@ -33,6 +33,10 @@ test("all four message tables share the exact same key set, value kinds, and cal
   assert.equal(en["cal.buriedToast"](3), "Moved 3 items to the graveyard");
   assert.equal(zh["ask.buryNow"](12), "确定将选中的 12 项立即移入墓地吗？");
   assert.equal(en["ask.buryNow"](12), "Move these 12 items to the graveyard now?");
+  assert.equal(zh["dec.allLineBurialBatch"](9, "D:\\dl", 3), "#9  D:\\dl（3 项立即移入墓地）");
+  assert.equal(en["dec.allLineBurialBatch"](9, "D:\\dl", 3), "#9  D:\\dl (3 items move to graveyard now)");
+  assert.equal(zh["dec.aggregateSummaryItems"](3, 5, "1 KiB"), "3 项 · 5 个文件 · 1 KiB");
+  assert.equal(en["dec.aggregateSummaryItems"](3, 5, "1 KiB"), "3 items · 5 files · 1 KiB");
 });
 
 test("BCP 47 language tags normalize across zh-CN, zh-TW, ja, and en", () => {

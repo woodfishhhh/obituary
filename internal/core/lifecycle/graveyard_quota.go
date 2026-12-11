@@ -250,9 +250,6 @@ func (s *Service) recordQuotaOverflow(item Item, path string, itemBytes int64, r
 			}
 		}
 		dropWatchBurial(st, item.ID)
-		if s.approvedWatchDone != nil {
-			s.approvedWatchDone[item.ID] = true
-		}
 		proposalID = s.upsertQuotaProposal(st, item, cleanPath, itemBytes, reason)
 		auditID := item.ID
 		if st.Index(item.ID) < 0 {
@@ -263,6 +260,9 @@ func (s *Service) recordQuotaOverflow(item Item, path string, itemBytes int64, r
 		queueAudit(st, Event{Time: s.now(), Action: ActionQuotaExceeded, ID: auditID, Path: cleanPath, Detail: detail})
 		return nil
 	})
+	if err == nil && s.approvedWatchDone != nil {
+		s.approvedWatchDone[item.ID] = true
+	}
 	return proposalID, err
 }
 

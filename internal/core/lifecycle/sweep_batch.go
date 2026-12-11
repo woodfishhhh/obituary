@@ -199,13 +199,6 @@ func (s *Service) commitBurialPrefix(pending []*preparedBurial, owners *ownershi
 			auditCount = len(st.PendingAudit)
 			return moveErr
 		})
-		if !commitFailed(commitErr) {
-			for _, p := range pending[:processed] {
-				if s.approvedWatchDone != nil && (p.moved || p.out.Action == ActionRefused) {
-					s.approvedWatchDone[p.out.Item.ID] = true
-				}
-			}
-		}
 		return s.finishBurialBatch(pending[:processed], commitErr)
 	})
 	return
@@ -251,7 +244,7 @@ func (s *Service) moveBurialPrefix(st *State, pending []*preparedBurial, owners 
 			if reason == ReasonExpired {
 				s.commitOutcome(st, p.out)
 			}
-			if p.out.Action != ActionQuotaExceeded {
+			if p.out.Action != ActionQuotaExceeded && s.approvedWatch == nil {
 				queueAudit(st, Event{Time: s.now(), Action: p.out.Action, ID: p.out.Item.ID, Path: p.out.Path, Detail: p.out.Detail})
 			}
 		}

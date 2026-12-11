@@ -435,3 +435,183 @@ func TestWatchBurialProposalReportsNestedIgnoredExtFiles(t *testing.T) {
 		t.Fatalf("proposal rule missing ignored-ext warning: %q", p.Candidates[0].Rule)
 	}
 }
+
+func TestWatchAggregatedBurialMoveRefusalDoesNotBreakLaterPrefixesOrDoubleAudit(t *testing.T) {
+	testenv.WindowsOnly(t, "directory watch burial requires Windows writer exclusion")
+	f, _, _ := watchFixture(t, "a-refused/old.txt", core.WatchFirstSeen)
+	f.file("downloads/b-ok/one.txt")
+	f.file("downloads/c-ok/two.txt")
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	f.sweepAt(2 * time.Hour)
+	p := expiredWatchProposal(t, f)
+	if len(p.WatchBurial.Entries) != 3 {
+		t.Fatalf("expected 3 aggregate entries, got %+v", p.WatchBurial.Entries)
+	}
+	refusedDir := filepath.Join(f.dir, "downloads", "a-refused")
+	// Refuse a-refused inside moveBurialPrefix (after prepareWatchBatchMovements succeeds).
+	f.svc.Recheck = func(_, path string, _ bool) error {
+		if strings.EqualFold(filepath.Clean(path), filepath.Clean(refusedDir)) {
+			return core.ErrProtected
+		}
+		return nil
+	}
+	rows, err := (&auto.Engine{Svc: f.svc}).ApproveReviewed([]string{fmt.Sprint(p.ID)}, []string{core.ProposalFingerprint(p)})
+	if err != nil || len(rows) != 1 || len(rows[0].Results) != 3 {
+		t.Fatalf("aggregate approval: %+v %v", rows, err)
+	}
+	st, err := f.svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.Burials) != 2 || len(st.Items) != 0 || len(st.Proposals) != 0 {
+		t.Fatalf("refusal in prefix 1 broke later prefixes: burials=%d items=%+v proposals=%+v results=%+v", len(st.Burials), st.Items, st.Proposals, rows[0].Results)
+	}
+	if !exists(filepath.Join(refusedDir, "old.txt")) {
+		t.Fatal("refused directory was not preserved")
+	}
+	buried, refused := 0, 0
+	for _, r := range rows[0].Results {
+		switch r.Action {
+		case core.ActionBuried:
+			buried++
+		case core.ActionRefused:
+			refused++
+		}
+	}
+	if buried != 2 || refused != 1 {
+		t.Fatalf("expected 2 buried and 1 refused, got %+v", rows[0].Results)
+	}
+	events, err := f.svc.Store.History(50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusedAudits := 0
+	for _, ev := range events {
+		if ev.Action == core.ActionRefused && strings.EqualFold(filepath.Clean(ev.Path), filepath.Clean(refusedDir)) {
+			refusedAudits++
+		}
+	}
+	if refusedAudits != 1 {
+		t.Fatalf("expected exactly 1 ActionRefused audit for %s, got %d (events=%+v)", refusedDir, refusedAudits, events)
+	}
+}
+
+func TestWatchAggregatedBurialChangedEntryRefreshesWithoutDeadlock(t *testing.T) {
+	testenv.WindowsOnly(t, "directory watch burial requires Windows writer exclusion")
+	for _, mode := range []string{"new-file", "nested-keep"} {
+		t.Run(mode, func(t *testing.T) {
+			f, _, _ := watchFixture(t, "a-changed/old.txt", core.WatchFirstSeen)
+			f.file("downloads/b-steady/stay.txt")
+			if err := watch.Reconcile(f.svc); err != nil {
+				t.Fatal(err)
+			}
+			f.sweepAt(2 * time.Hour)
+			p := expiredWatchProposal(t, f)
+			if len(p.WatchBurial.Entries) != 2 {
+				t.Fatalf("expected 2 entries, got %+v", p.WatchBurial.Entries)
+			}
+			oldFP := core.ProposalFingerprint(p)
+			changedDir := filepath.Join(f.dir, "downloads", "a-changed")
+			if mode == "new-file" {
+				f.file("downloads/a-changed/extra.txt")
+			} else {
+				keptFile := filepath.Join(changedDir, "old.txt")
+				f.add(keptFile, time.Hour)
+				spareWatchFixture(t, f, keptFile, false)
+			}
+			engine := &auto.Engine{Svc: f.svc}
+			rows, err := engine.ApproveReviewed([]string{fmt.Sprint(p.ID)}, []string{oldFP})
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("first approve: %+v %v", rows, err)
+			}
+			st, err := f.svc.Store.Read()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(st.Burials) != 1 || !exists(filepath.Join(changedDir, "old.txt")) {
+				t.Fatalf("unchanged sibling should bury while changed dir stays: burials=%d", len(st.Burials))
+			}
+			if len(st.Proposals) != 1 {
+				t.Fatalf("expected refreshed proposal to remain for changed dir, got %+v", st.Proposals)
+			}
+			refreshed := st.Proposals[0]
+			if core.ProposalFingerprint(refreshed) == oldFP {
+				t.Fatal("refreshed proposal fingerprint did not advance")
+			}
+			if mode == "new-file" && refreshed.WatchBurial.Files != 2 {
+				t.Fatalf("refreshed proposal files = %d, want 2: %+v", refreshed.WatchBurial.Files, refreshed)
+			}
+			if mode == "nested-keep" && len(refreshed.WatchBurial.Kept) != 1 {
+				t.Fatalf("refreshed proposal missing nested keep: %+v", refreshed)
+			}
+			rows2, err := engine.ApproveReviewed([]string{fmt.Sprint(refreshed.ID)}, []string{core.ProposalFingerprint(refreshed)})
+			if err != nil || len(rows2) != 1 || rows2[0].Error != "" {
+				t.Fatalf("second approve after refresh deadlocked: %+v %v", rows2, err)
+			}
+			st, err = f.svc.Store.Read()
+			if err != nil || len(st.Burials) != 2 || len(st.Proposals) != 0 || len(st.Items) != 0 {
+				t.Fatalf("refreshed entry did not bury cleanly: burials=%d items=%+v proposals=%+v err=%v", len(st.Burials), st.Items, st.Proposals, err)
+			}
+		})
+	}
+}
+
+func TestRecordWatchBatchOutcomePOSIXWatchFileRefusedAndRetry(t *testing.T) {
+	f, path, _ := watchFixture(t, "file.zip", core.WatchFirstSeen)
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	core.SetPOSIXWatchFileForTesting(t, func(it core.Item) bool {
+		return it.Source == "watch" && !it.IsDir
+	})
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.Items) != 1 {
+		t.Fatalf("setup items: %+v %v", st.Items, err)
+	}
+	item := st.Items[0]
+	// ActionRetry for POSIX watch file: keeps item revision unchanged, records 1 audit event.
+	var retryRes core.ProposalResult
+	core.RecordWatchBatchOutcomeForTesting(f.svc, &retryRes, core.Outcome{
+		Item:   item,
+		Action: core.ActionRetry,
+		Path:   path,
+		Detail: "file is open",
+	})
+	st, err = f.svc.Store.Read()
+	if err != nil || len(st.Items) != 1 || st.Items[0].Rev != item.Rev || st.Items[0].Attempts != 0 {
+		t.Fatalf("POSIX watch file retry should not mutate hot item: %+v %v", st.Items, err)
+	}
+	if len(retryRes.Remaining) != 1 {
+		t.Fatalf("expected retry in Remaining: %+v", retryRes)
+	}
+	// ActionRefused for POSIX watch file: MUST commit (drop item + proposal) and record 1 audit event.
+	var refusedRes core.ProposalResult
+	core.RecordWatchBatchOutcomeForTesting(f.svc, &refusedRes, core.Outcome{
+		Item:   item,
+		Action: core.ActionRefused,
+		Path:   path,
+		Detail: "Git tracks it now",
+	})
+	st, err = f.svc.Store.Read()
+	if err != nil || len(st.Items) != 0 || len(st.Proposals) != 0 {
+		t.Fatalf("POSIX watch file ActionRefused did not commit item removal: items=%+v proposals=%+v err=%v", st.Items, st.Proposals, err)
+	}
+	events, err := f.svc.Store.History(50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retryAudits, refusedAudits := 0, 0
+	for _, ev := range events {
+		if ev.ID == item.ID && ev.Action == core.ActionRetry {
+			retryAudits++
+		}
+		if ev.ID == item.ID && ev.Action == core.ActionRefused {
+			refusedAudits++
+		}
+	}
+	if retryAudits != 1 || refusedAudits != 1 {
+		t.Fatalf("expected 1 retry audit and 1 refused audit, got retry=%d refused=%d events=%+v", retryAudits, refusedAudits, events)
+	}
+}

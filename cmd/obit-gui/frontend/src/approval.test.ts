@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, formatFailureSummary, proposalDisplayTarget } from "./approval.ts";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, watchBurialAllDirs } from "./approval.ts";
 import type { Proposal } from "./types.ts";
 
 test("an approval preserves completed, failed and still pending candidate paths", () => {
@@ -84,4 +84,44 @@ test("aggregateBatchQuotaEviction sums purged/freed/failed counts and keeps fina
     ]),
     { maxBytes: 500, beforeBytes: 650, afterBytes: 430, freedBytes: 330, purgedCount: 3, failedCount: 1 },
   );
+});
+
+test("summarizeBatchApprovalSnapshot counts aggregated watch-burial entries accurately", () => {
+  const snapshot: Proposal[] = [
+    {
+      id: 1, kind: "watch-burial", project: "", createdAt: "", fingerprint: "fp1",
+      watchBurial: { policyPath: "D:\\dl", entries: [
+        { itemId: 10, itemRev: 1, path: "D:\\dl\\a", isDir: true, files: 2, size: 100 },
+        { itemId: 11, itemRev: 1, path: "D:\\dl\\b", isDir: true, files: 3, size: 200 },
+        { itemId: 12, itemRev: 1, path: "D:\\dl\\c", isDir: true, files: 1, size: 50 },
+      ] },
+      candidates: [
+        { path: "D:\\dl\\a", lifespan: "expired", size: 100 },
+        { path: "D:\\dl\\b", lifespan: "expired", size: 200 },
+        { path: "D:\\dl\\c", lifespan: "expired", size: 50 },
+      ],
+    },
+    { id: 2, kind: "watch-burial", project: "", createdAt: "", fingerprint: "fp2", candidates: [{ path: "D:\\other\\x", lifespan: "expired", size: 10 }] },
+    { id: 3, kind: "watch-policy", project: "D:\\work", createdAt: "", fingerprint: "fp3", candidates: [{ path: "D:\\work", lifespan: "7d", size: 0 }] },
+  ];
+  assert.deepEqual(summarizeBatchApprovalSnapshot(snapshot), {
+    burialProposalCount: 2,
+    burialItemCount: 4,
+    otherProposalCount: 1,
+  });
+  assert.equal(watchBurialAllDirs(snapshot[0]), true);
+  assert.equal(watchBurialAllDirs(snapshot[1]), true);
+  const mixed: Proposal = {
+    ...snapshot[0],
+    watchBurial: {
+      policyPath: "/tmp/dl",
+      entries: [
+        { itemId: 10, itemRev: 1, path: "/tmp/dl/a", isDir: true, files: 2, size: 100 },
+        { itemId: 11, itemRev: 1, path: "/tmp/dl/b.zip", isDir: false, files: 1, size: 200 },
+      ],
+    },
+  };
+  assert.equal(watchBurialAllDirs(mixed), false);
+  assert.equal(countBuriedResults({ ref: "#1", results: [{ ref: "a", action: "buried" }, { ref: "b", action: "refused", error: "git" }, { ref: "c", action: "buried" }] }, 3), 2);
+  assert.equal(countBuriedResults({ ref: "#1" }, 3), 3);
 });

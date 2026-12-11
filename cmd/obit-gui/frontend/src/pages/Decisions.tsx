@@ -1,7 +1,7 @@
 import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox, RotateCcw, Settings as SettingsIcon, ShieldCheck, ShieldOff, TimerReset, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { errorText, useApi } from "../api";
-import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, formatFailureSummary, proposalDisplayTarget } from "../approval";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, watchBurialAllDirs } from "../approval";
 import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import { t } from "../i18n";
 import { bytes, extendedTo, lifespanText, ruleOrigin, rulePattern, underProject, when } from "../format";
@@ -113,7 +113,7 @@ export default function Decisions() {
           failures.push({ ref, error: reason, errorCode: receipt.code });
         } else {
           approvedCount++;
-          if (p.kind === "watch-burial") buriedCount++;
+          if (p.kind === "watch-burial") buriedCount += countBuriedResults(res, Math.max(1, p.candidates.length));
         }
       } catch (err) {
         const reason = errorText(err);
@@ -131,12 +131,11 @@ export default function Decisions() {
     if (approvingAllRef.current || batchable.length < 2) return;
     const snapshot = batchable;
     const quotaExcluded = quotaExcludedCount;
-    const burialCount = snapshot.filter((p) => p.kind === "watch-burial").length;
-    const otherCount = snapshot.length - burialCount;
-    const leadText = burialCount > 0
-      ? (otherCount > 0
-        ? t("dec.approveAllMixedBody", burialCount, otherCount, retentionDays)
-        : t("dec.approveAllBurialOnlyBody", burialCount, retentionDays))
+    const { burialItemCount, otherProposalCount } = summarizeBatchApprovalSnapshot(snapshot);
+    const leadText = burialItemCount > 0
+      ? (otherProposalCount > 0
+        ? t("dec.approveAllMixedBody", burialItemCount, otherProposalCount, retentionDays)
+        : t("dec.approveAllBurialOnlyBody", burialItemCount, retentionDays))
       : t("dec.approveAllBody", snapshot.length);
     const ok = await confirm({
       title: t("dec.askApproveAll", snapshot.length),
@@ -148,7 +147,9 @@ export default function Decisions() {
             {snapshot.slice(0, CONFIRM_LIST_LIMIT).map((p) => (
               <li key={p.id}>
                 {p.kind === "watch-burial"
-                  ? t("dec.allLineBurial", p.id, proposalDisplayTarget(p))
+                  ? (p.candidates.length > 1
+                    ? t("dec.allLineBurialBatch", p.id, proposalDisplayTarget(p), p.candidates.length)
+                    : t("dec.allLineBurial", p.id, proposalDisplayTarget(p)))
                   : t("dec.allLine", p.id, proposalDisplayTarget(p), p.candidates.length)}
               </li>
             ))}
@@ -157,7 +158,7 @@ export default function Decisions() {
         </>
       ),
       ok: t("dec.approveAllOk"),
-      danger: burialCount > 0,
+      danger: burialItemCount > 0,
     });
     if (!ok || approvingAllRef.current) return;
     approvingAllRef.current = true;
@@ -200,7 +201,7 @@ export default function Decisions() {
       ) : null}
       {proposals.map((p) => p.kind === "graveyard-quota"
         ? <QuotaDecisionCard key={`${p.id}-${p.fingerprint}`} p={p} graveMaxBytes={graveMaxBytes} onOutcome={setNote} />
-        : <ProposalCard key={`${p.id}-${p.fingerprint}`} p={p} onOutcome={setNote} />)}
+        : <ProposalCard key={`${p.id}-${p.fingerprint}`} p={p} disabled={approvingAll} onOutcome={setNote} />)}
       {pending.length ? <div className="section-title">{t("dec.rules")}</div> : null}
       {pending.map((r) => <RuleCard key={r.path} r={r} />)}
       {trusted.length ? <details><summary className="hint">{t("dec.trusted", trusted.length)}</summary>{trusted.map((r) => <RuleCard key={r.path} r={r} />)}</details> : null}
@@ -487,14 +488,17 @@ function QuotaDecisionCard({ p, graveMaxBytes, onOutcome }: { p: Proposal; grave
   );
 }
 
-function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: OutcomeNote | null) => void }) {
+function ProposalCard({ p, disabled = false, onOutcome }: { p: Proposal; disabled?: boolean; onOutcome: (note: OutcomeNote | null) => void }) {
   const api = useApi();
   const { bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
   const [expanded, setExpanded] = useState(false);
   const [keeping, setKeeping] = useState<number | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const actionBusyRef = useRef(false);
   const total = p.candidates.reduce((n, c) => n + c.size, 0);
+  const cardBusy = disabled || deciding || keeping !== null;
   const burial = p.kind === "watch-burial";
   const isAggregatedBurial = burial && p.candidates.length > 1;
   const review = p.watchBurial;
@@ -512,7 +516,8 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
   })}{n > CONFIRM_LIST_LIMIT ? <li>{t("dec.andMoreItems", n - CONFIRM_LIST_LIMIT)}</li> : null}</ul>;
 
   async function keep(entryId: number) {
-    if (keeping !== null) return;
+    if (disabled || actionBusyRef.current) return;
+    actionBusyRef.current = true;
     setKeeping(entryId);
     try {
       const reply = await api.Cancel([`#${entryId}`]);
@@ -525,57 +530,66 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
     } catch (error) {
       toast(errorText(error), "error");
     } finally {
+      actionBusyRef.current = false;
       setKeeping(null);
     }
   }
   async function decide(approve: boolean) {
-    // Once the owner says a decision is a decision, the buttons act at once.
-    const ok = !askDecisions() || await confirm({
-      title: policy ? (approve ? t("dec.askPolicy", p.project) : t("dec.askNoPolicy", p.project))
-        : burial ? (approve ? t("dec.askApprove", p.id) : t("dec.askReject", p.id))
-        : approve ? t("dec.askStart", n) : t("dec.askSkip", n),
-      body: <><p>{policy ? t(approve ? "dec.policyBody" : "dec.noPolicyBody") : burial ? t(approve ? "dec.buryBody" : "dec.spareBody") : p.kind === "onboard" ? t(approve ? "dec.onboardBody" : "dec.onboardRejectBody") : approve ? t("dec.approveBody", n) : t("dec.rejectBody")}</p>{policy ? null : items}</>,
-      ok: approve ? t("approve") : t("reject"),
-      danger: burial ? approve : !approve,
-      remember: { label: t("dec.noAsk"), onRemember: () => { setAskDecisions(false); toast(t("dec.noAskToast")); } },
-    });
-    if (!ok) return;
-    const ref = `#${p.id}`;
-    let receipt: ReturnType<typeof approvalReceipt> | undefined;
-    let failure: string | undefined;
-    let failureCode: string | undefined;
+    if (disabled || actionBusyRef.current) return;
+    actionBusyRef.current = true;
+    setDeciding(true);
     try {
-      const reply = await (approve ? api.Approve : api.Reject)([ref], [p.fingerprint]);
-      receipt = approvalReceipt(reply, t("dec.noReply"));
-      failure = receipt.error;
-      failureCode = receipt.code;
-    } catch (error) {
-      failure = errorText(error);
-    }
-    bump();
-    if (approve && receipt?.partial && receipt.rows.length) {
-      const title = t("dec.partial", p.id);
-      onOutcome({ title, text: failure, items: candidateDetails(receipt) });
-      toast(title, "error");
-      return;
-    }
-    if (failure) {
-      const changed = failureCode === PROPOSAL_CHANGED;
-      onOutcome(changed
-        ? { title: t("dec.changed", p.id, approve), text: t("dec.changedText") }
-        : { title: t("dec.failed", p.id, approve), text: failure });
-      toast(changed ? t("dec.changedToast", p.id) : t("dec.failedToast", approve, failure), "error");
-      return;
-    }
-    const done = receipt?.rows.length || p.candidates.length;
-    const ev = receipt?.quotaEviction;
-    onOutcome(null);
-    if (approve && ev && ev.purgedCount > 0) {
-      toast(t("quota.dec.buriedEvicted", ev.purgedCount, bytes(ev.freedBytes), bytes(ev.afterBytes)));
-    } else if (approve && ev && (ev.failedCount ?? 0) > 0) {
-      toast(t("quota.dec.buriedFailed", ev.failedCount!), "error");
-    } else {
-      toast(approve ? burial ? t("dec.buried") : t("dec.approved", done) : t("dec.rejected", p.id));
+      // Once the owner says a decision is a decision, the buttons act at once.
+      const ok = !askDecisions() || await confirm({
+        title: policy ? (approve ? t("dec.askPolicy", p.project) : t("dec.askNoPolicy", p.project))
+          : burial ? (approve ? t("dec.askApprove", p.id) : t("dec.askReject", p.id))
+          : approve ? t("dec.askStart", n) : t("dec.askSkip", n),
+        body: <><p>{policy ? t(approve ? "dec.policyBody" : "dec.noPolicyBody") : burial ? t(approve ? "dec.buryBody" : "dec.spareBody") : p.kind === "onboard" ? t(approve ? "dec.onboardBody" : "dec.onboardRejectBody") : approve ? t("dec.approveBody", n) : t("dec.rejectBody")}</p>{policy ? null : items}</>,
+        ok: approve ? t("approve") : t("reject"),
+        danger: burial ? approve : !approve,
+        remember: { label: t("dec.noAsk"), onRemember: () => { setAskDecisions(false); toast(t("dec.noAskToast")); } },
+      });
+      if (!ok) return;
+      const ref = `#${p.id}`;
+      let receipt: ReturnType<typeof approvalReceipt> | undefined;
+      let failure: string | undefined;
+      let failureCode: string | undefined;
+      try {
+        const reply = await (approve ? api.Approve : api.Reject)([ref], [p.fingerprint]);
+        receipt = approvalReceipt(reply, t("dec.noReply"));
+        failure = receipt.error;
+        failureCode = receipt.code;
+      } catch (error) {
+        failure = errorText(error);
+      }
+      bump();
+      if (approve && receipt?.partial && receipt.rows.length) {
+        const title = t("dec.partial", p.id);
+        onOutcome({ title, text: failure, items: candidateDetails(receipt) });
+        toast(title, "error");
+        return;
+      }
+      if (failure) {
+        const changed = failureCode === PROPOSAL_CHANGED;
+        onOutcome(changed
+          ? { title: t("dec.changed", p.id, approve), text: t("dec.changedText") }
+          : { title: t("dec.failed", p.id, approve), text: failure });
+        toast(changed ? t("dec.changedToast", p.id) : t("dec.failedToast", approve, failure), "error");
+        return;
+      }
+      const done = receipt?.rows.length || p.candidates.length;
+      const ev = receipt?.quotaEviction;
+      onOutcome(null);
+      if (approve && ev && ev.purgedCount > 0) {
+        toast(t("quota.dec.buriedEvicted", ev.purgedCount, bytes(ev.freedBytes), bytes(ev.afterBytes)));
+      } else if (approve && ev && (ev.failedCount ?? 0) > 0) {
+        toast(t("quota.dec.buriedFailed", ev.failedCount!), "error");
+      } else {
+        toast(approve ? burial ? t("dec.buried") : t("dec.approved", done) : t("dec.rejected", p.id));
+      }
+    } finally {
+      actionBusyRef.current = false;
+      setDeciding(false);
     }
   }
   return (
@@ -585,7 +599,7 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
         <span className="name-sub grow" title={isAggregatedBurial ? review?.policyPath || p.project || p.candidates[0]?.path : p.project}>
           {isAggregatedBurial ? review?.policyPath || p.project || folderOf(p.candidates[0]?.path ?? "") : p.project}
         </span>
-        {isAggregatedBurial ? <span className="tag">{t("dec.aggregateSummary", n, summaryFiles, bytes(total))}</span> : null}
+        {isAggregatedBurial ? <span className="tag">{t(watchBurialAllDirs(p) ? "dec.aggregateSummary" : "dec.aggregateSummaryItems", n, summaryFiles, bytes(total))}</span> : null}
         <span className="hint">#{p.id}，{when(p.createdAt)}</span>
       </div>
       <div className={`card list${expanded ? " proposal-list-scroll" : ""}`}>
@@ -598,7 +612,7 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
               <span className="hint" title={c.rule}>{c.rule ? <><code>{rulePattern(c.rule)}</code> {ruleOrigin(c.rule)}</> : null}</span>
               <span className="num">{policy || isContainer(c.kind) ? t("container.size") : bytes(c.size)}</span>
               <span className="acts">
-                {isAggregatedBurial && entry ? <Button disabled={keeping !== null} onClick={() => void keep(entry.itemId)}>{t("dec.keepEntry")}</Button> : null}
+                {isAggregatedBurial && entry ? <Button disabled={cardBusy} onClick={() => void keep(entry.itemId)}>{t("dec.keepEntry")}</Button> : null}
               </span>
             </div>
           );
@@ -611,8 +625,8 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
       ) : null}
       <div className="panel-foot">
         <span className="hint grow">{sized ? t("dec.total", n, bytes(total)) : t("dec.count", n)}</span>
-        <Button icon={X} onClick={() => decide(false)}>{t("reject")}</Button>
-        <Button kind="primary" icon={Check} disabled={p.blocked === "docker-unavailable"} onClick={() => decide(true)}>{t("approve")}</Button>
+        <Button icon={X} disabled={cardBusy} onClick={() => void decide(false)}>{t("reject")}</Button>
+        <Button kind="primary" icon={Check} disabled={cardBusy || p.blocked === "docker-unavailable"} onClick={() => void decide(true)}>{t("approve")}</Button>
       </div>
       {p.blocked === "docker-unavailable" ? <div className="notice warn">{t("dec.dockerDown")}</div> : null}
     </section>

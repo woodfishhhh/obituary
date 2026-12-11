@@ -136,3 +136,21 @@ func SetWatchIgnoreWalkLimit(t *testing.T, limit int) {
 	watchIgnoreWalkLimit = limit
 	t.Cleanup(func() { watchIgnoreWalkLimit = before })
 }
+
+func SetPOSIXWatchFileForTesting(t *testing.T, fn func(Item) bool) {
+	t.Helper()
+	prev := isPOSIXWatchFile
+	isPOSIXWatchFile = fn
+	t.Cleanup(func() { isPOSIXWatchFile = prev })
+}
+
+func RecordWatchBatchOutcomeForTesting(s *Service, res *ProposalResult, out Outcome) {
+	recordWatchBatchOutcome(s, res, out)
+}
+
+func RecordQuotaOverflowWithWatchDone(s *Service, item Item, path string, itemBytes int64, reason string) (proposalID int64, done bool, err error) {
+	tx := *s
+	tx.approvedWatchDone = make(map[int64]bool)
+	proposalID, err = tx.recordQuotaOverflow(item, path, itemBytes, reason)
+	return proposalID, tx.approvedWatchDone[item.ID], err
+}

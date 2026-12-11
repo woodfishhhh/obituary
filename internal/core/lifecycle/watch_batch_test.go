@@ -558,3 +558,168 @@ func TestWatchBatchRespectsAutoExemptionAndPersistsRefreshOnly(t *testing.T) {
 		t.Fatalf("refresh-only batch did not persist: before=%+v after=%+v", before, after)
 	}
 }
+
+func TestWatchBatchWithdrawParentDirThenAddChildDirSameChunk(t *testing.T) {
+	f := newBatchFixture(t)
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	p, err := f.svc.SetWatchApprovedWithFilters(f.dir, "1h", WatchFirstSeen, WatchFilters{IgnoreDirs: []string{"keep"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := filepath.Join(f.dir, "parent")
+	sub := filepath.Join(parent, "sub")
+	if err := os.MkdirAll(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sibling := f.file(filepath.Join("parent", "sibling.txt"))
+
+	prepParent, err := f.svc.PrepareWatchBatch(t.Context(), p, []string{parent}, nil)
+	if err != nil || len(prepParent.Ops) != 1 {
+		t.Fatalf("prepare parent: %+v %v", prepParent, err)
+	}
+	if res, err := f.svc.RegisterWatchBatch(p, prepParent.Ops, nil); err != nil || res.Added != 1 {
+		t.Fatalf("register parent: %+v %v", res, err)
+	}
+
+	// A protected subdirectory arrives later, causing the next scan to withdraw
+	// the parent directory and add its unprotected child directory in one chunk.
+	if err := os.MkdirAll(filepath.Join(parent, "keep"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	withdrawOp, ok, err := f.svc.PrepareWithdrawOp(p, parent, "contains folder matching ignore-dir \"keep\"")
+	if err != nil || !ok {
+		t.Fatalf("prepare withdraw: ok=%v err=%v", ok, err)
+	}
+	prepChildren, err := f.svc.PrepareWatchBatch(t.Context(), p, []string{sub, sibling}, nil)
+	if err != nil || len(prepChildren.Ops) != 2 {
+		t.Fatalf("prepare children: %+v %v", prepChildren, err)
+	}
+
+	ops := append([]WatchBatchOp{withdrawOp}, prepChildren.Ops...)
+	res, err := f.svc.RegisterWatchBatch(p, ops, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Errors) != 0 || res.Withdrawn != 1 || res.Added != 2 {
+		t.Fatalf("same-chunk withdraw+add: res=%+v", res)
+	}
+	items := f.items(t)
+	if len(items) != 2 {
+		t.Fatalf("expected 2 items, got %+v", items)
+	}
+	paths := []string{items[0].Path, items[1].Path}
+	if !slices.Contains(paths, sub) || !slices.Contains(paths, sibling) {
+		t.Fatalf("unexpected items after withdraw+add: %v", paths)
+	}
+}
+
+func TestWatchBatchOwnerBatchShortResultFailsClosed(t *testing.T) {
+	cases := []struct {
+		name     string
+		returned int
+		wantOps  int
+		wantErrs int
+	}{
+		{name: "partial", returned: 1, wantOps: 1, wantErrs: 2},
+		{name: "nil", returned: 0, wantOps: 0, wantErrs: 3},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newBatchFixture(t)
+			f.svc.OwnerBatch = func(_ context.Context, paths []string) []Ownership {
+				if tc.returned == 0 {
+					return nil
+				}
+				return make([]Ownership, tc.returned)
+			}
+			p, err := f.svc.SetWatchApproved(f.dir, "1h", WatchFirstSeen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			targets := []string{f.file("a.txt"), f.file("b.txt"), f.file("c.txt")}
+			prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, targets, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(prepared.Ops) != tc.wantOps || len(prepared.Errors) != tc.wantErrs {
+				t.Fatalf("short OwnerBatch (%s): ops=%d errs=%d (%+v)", tc.name, len(prepared.Ops), len(prepared.Errors), prepared.Errors)
+			}
+		})
+	}
+}
+
+func TestWatchBatchStalePolicyDoesNotInvokeOnChunk(t *testing.T) {
+	f := newBatchFixture(t)
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	p, err := f.svc.SetWatchApproved(f.dir, "1h", WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targets := []string{f.file("a.txt"), f.file("b.txt")}
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, targets, nil)
+	if err != nil || len(prepared.Ops) != 2 {
+		t.Fatalf("prepare: %+v %v", prepared, err)
+	}
+	stale := p
+	stale.Rev++
+	var calls []int
+	res, err := f.svc.RegisterWatchBatch(stale, prepared.Ops, func(done int) {
+		calls = append(calls, done)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Stale || len(calls) != 0 || res.Added != 0 || len(f.items(t)) != 0 {
+		t.Fatalf("stale policy register: res=%+v calls=%v items=%d", res, calls, len(f.items(t)))
+	}
+}
+
+func TestWatchBatchPrepareOwnersLazy(t *testing.T) {
+	f := newBatchFixture(t)
+	var calls [][]string
+	f.svc.PrepareOwners = func(_ context.Context, paths []string, _ map[string]string) OwnerBatchFunc {
+		calls = append(calls, slices.Clone(paths))
+		return func(_ context.Context, query []string) []Ownership {
+			return make([]Ownership, len(query))
+		}
+	}
+	p, err := f.svc.SetWatchApproved(f.dir, "1h", WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked := make([]string, 10)
+	for i := range tracked {
+		tracked[i] = f.file(fmt.Sprintf("tracked-%02d.txt", i))
+	}
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, tracked, nil)
+	if err != nil || len(prepared.Ops) != 10 {
+		t.Fatalf("initial prepare: %+v %v", prepared, err)
+	}
+	if res, err := f.svc.RegisterWatchBatch(p, prepared.Ops, nil); err != nil || res.Added != 10 {
+		t.Fatalf("initial register: %+v %v", res, err)
+	}
+
+	calls = nil
+	steady, err := f.svc.PrepareWatchBatch(t.Context(), p, tracked, nil)
+	if err != nil || len(steady.Ops) != 0 || len(calls) != 0 {
+		t.Fatalf("steady-state called PrepareOwners: ops=%d calls=%d err=%v", len(steady.Ops), len(calls), err)
+	}
+
+	stale := p
+	stale.Rev++
+	newA, newB := f.file("new-a.txt"), f.file("new-b.txt")
+	staleRes, err := f.svc.PrepareWatchBatch(t.Context(), stale, []string{newA, newB}, nil)
+	if err != nil || !staleRes.Stale || len(calls) != 0 {
+		t.Fatalf("stale policy called PrepareOwners: stale=%v calls=%d err=%v", staleRes.Stale, len(calls), err)
+	}
+
+	mixed := append(slices.Clone(tracked), newA, newB)
+	mixedRes, err := f.svc.PrepareWatchBatch(t.Context(), p, mixed, nil)
+	if err != nil || len(mixedRes.Ops) != 2 {
+		t.Fatalf("mixed prepare: %+v %v", mixedRes, err)
+	}
+	if len(calls) != 1 || len(calls[0]) != 2 || !slices.Contains(calls[0], newA) || !slices.Contains(calls[0], newB) {
+		t.Fatalf("expected PrepareOwners called once with only 2 new paths, got %v", calls)
+	}
+}
