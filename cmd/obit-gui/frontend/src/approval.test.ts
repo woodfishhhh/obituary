@@ -27,6 +27,21 @@ test("batchableProposals includes watch-burial and excludes graveyard-quota or b
   assert.equal(proposalDisplayTarget(proposals[1]), "D:\\dl");
 });
 
+test("aggregate watch-burial targets use the policy root and partial receipts keep every result", () => {
+  const aggregate: Proposal = {
+    id: 9, kind: "watch-burial", project: "D:\\fallback", createdAt: "", fingerprint: "aggregate",
+    watchId: 3, watchBurial: { policyPath: "D:\\Downloads" },
+    candidates: [{ path: "D:\\Downloads\\a", lifespan: "expired", size: 10 }, { path: "D:\\Downloads\\b", lifespan: "expired", size: 20 }],
+  };
+  assert.equal(proposalDisplayTarget(aggregate), "D:\\Downloads");
+  assert.equal(proposalDisplayTarget({ ...aggregate, watchBurial: undefined }), "D:\\fallback");
+  assert.equal(proposalDisplayTarget({ ...aggregate, watchBurial: undefined, project: "" }), "D:\\Downloads\\a");
+  assert.equal(proposalDisplayTarget({ ...aggregate, candidates: aggregate.candidates.slice(0, 1) }), "D:\\Downloads\\a");
+  const receipt = approvalReceipt({ results: [{ ref: "#9", remaining: ["D:\\Downloads\\b"], results: [{ ref: "D:\\Downloads\\a", action: "buried" }, { ref: "D:\\Downloads\\b", error: "locked" }] }] }, "no reply");
+  assert.equal(receipt.partial, true);
+  assert.deepEqual(receipt.rows, [{ ref: "D:\\Downloads\\a", error: undefined, pending: false }, { ref: "D:\\Downloads\\b", error: "locked", pending: true }]);
+});
+
 test("formatFailureSummary and batchApprovalDetails keep partial failures concise and complete", () => {
   assert.equal(
     formatFailureSummary([

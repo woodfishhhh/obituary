@@ -1,11 +1,14 @@
 package explorer
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/config"
@@ -46,8 +49,9 @@ type projection struct {
 }
 
 var (
-	findProject = project.FindContext
-	nowFunc     = time.Now
+	findProject        = project.FindContext
+	nowFunc            = time.Now
+	persistDirectories = saveDirectories
 )
 
 // Sync reconciles the current ledger with directories previously labelled by
@@ -88,47 +92,162 @@ func projectDirectories(svc *lifecycle.Service, index string, state ledger.State
 	for _, old := range previous {
 		wanted.dirs[directoryKey(old.Identity)] = old
 	}
-	return syncDirectories(svc, index, wanted, options.Language)
+	return syncDirectories(svc, index, wanted, options.Language, previous)
 }
 
-func syncDirectories(svc *lifecycle.Service, index string, wanted projection, lang i18n.Language) error {
-	var failures []error
-	now := nowFunc()
-	for id, dir := range wanted.dirs {
-		path, err := svc.FS.Locate(dir.Identity)
-		if errors.Is(err, corefs.ErrNotFound) {
-			delete(wanted.dirs, id)
-			continue
-		}
-		if err == nil && dir.inPermissionBackoff(now) {
-			continue
-		}
-		if err == nil {
-			auth := wanted.auth[path]
-			auth.Identity = dir.Identity
-			err = reconcile(path, auth, wanted.dates[path], lang, func() error {
-				// Prepare has succeeded. Persist the cleanup target before Apply,
-				// whose failure may still mean publication needs confirmation.
-				dir.Candidate = false
-				wanted.dirs[id] = dir
-				return saveDirectories(index, wanted.dirs)
-			})
-		}
-		if err != nil {
-			if isPermissionError(err) {
-				dir.recordPermissionFailure(path, err, now)
-				wanted.dirs[id] = dir
-			}
-			failures = append(failures, fmt.Errorf("%s: %w", dir.Path, err))
-			continue
-		}
-		dir.clearPermissionFailure()
-		wanted.dirs[id] = dir
-		if len(wanted.dates[path]) == 0 {
-			delete(wanted.dirs, id)
+type preparedDirectory struct {
+	id, path string
+	dir      directory
+	plan     *Plan
+}
+
+// persistedBytes is the deterministic baseline for avoiding redundant writes.
+// Candidate entries have never been written and must not reach disk.
+func persistedBytes(dirs map[string]directory) ([]byte, bool) {
+	if dirs == nil {
+		return nil, false
+	}
+	return persistedDirectories(dirs, nil), true
+}
+
+func persistedDirectories(dirs map[string]directory, unchanged []byte) []byte {
+	data, err := marshalPersistedDirectories(dirs)
+	if err != nil {
+		return unchanged
+	}
+	return data
+}
+
+func marshalPersistedDirectories(dirs map[string]directory) ([]byte, error) {
+	targets := make(map[string]directory, len(dirs))
+	for id, dir := range dirs {
+		if !dir.Candidate {
+			targets[id] = dir
 		}
 	}
-	return errors.Join(append(failures, saveDirectories(index, wanted.dirs))...)
+	return json.Marshal(targets)
+}
+
+func syncDirectories(svc *lifecycle.Service, index string, wanted projection, lang i18n.Language, previous map[string]directory) error {
+	lastPersisted, hasBaseline := persistedBytes(previous)
+	prepared, failures := prepareDirectories(svc, wanted, lang, nowFunc())
+	nextPersisted, nextHasBaseline, err := persistPrepared(index, wanted, prepared, lastPersisted, hasBaseline)
+	if err != nil {
+		return err
+	}
+	lastPersisted, hasBaseline = nextPersisted, nextHasBaseline
+	applyPrepared(wanted, prepared, nowFunc(), &failures)
+	if final := persistedDirectories(wanted.dirs, lastPersisted); shouldPersist(final, lastPersisted, hasBaseline) {
+		if err := persistDirectories(index, wanted.dirs); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func shouldPersist(current, lastPersisted []byte, hasBaseline bool) bool {
+	if hasBaseline {
+		return !bytes.Equal(current, lastPersisted)
+	}
+	return !bytes.Equal(current, []byte("{}"))
+}
+
+func prepareDirectories(svc *lifecycle.Service, wanted projection, lang i18n.Language, now time.Time) ([]preparedDirectory, []error) {
+	ids := make([]string, 0, len(wanted.dirs))
+	for id := range wanted.dirs {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	var prepared []preparedDirectory
+	var failures []error
+	for _, id := range ids {
+		item, err := prepareDirectory(svc, wanted, id, lang, now)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if item != nil {
+			prepared = append(prepared, *item)
+		}
+	}
+	return prepared, failures
+}
+
+func prepareDirectory(svc *lifecycle.Service, wanted projection, id string, lang i18n.Language, now time.Time) (*preparedDirectory, error) {
+	dir := wanted.dirs[id]
+	path, err := svc.FS.Locate(dir.Identity)
+	if errors.Is(err, corefs.ErrNotFound) {
+		delete(wanted.dirs, id)
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir.Path, err)
+	}
+	if insideGraveyard(svc, path) || dir.inPermissionBackoff(now) {
+		return nil, nil
+	}
+	auth := wanted.auth[path]
+	auth.Identity = dir.Identity
+	plan, err := Prepare(path, auth, wanted.dates[path], lang)
+	if err != nil {
+		if isPermissionError(err) {
+			dir.recordPermissionFailure(path, err, now)
+			wanted.dirs[id] = dir
+		}
+		return nil, fmt.Errorf("%s: %w", dir.Path, err)
+	}
+	if plan.NoOp() {
+		dir.clearPermissionFailure()
+		if len(wanted.dates[path]) == 0 {
+			delete(wanted.dirs, id)
+		} else {
+			wanted.dirs[id] = dir
+		}
+		return nil, nil
+	}
+	if len(wanted.dates[path]) > 0 && auth.Project.Root != "" {
+		if err := auth.Project.ExcludeExplorerLabels(); err != nil {
+			return nil, fmt.Errorf("%s: %w", dir.Path, err)
+		}
+	}
+	return &preparedDirectory{id: id, path: path, dir: dir, plan: plan}, nil
+}
+
+func persistPrepared(index string, wanted projection, prepared []preparedDirectory, lastPersisted []byte, hasBaseline bool) ([]byte, bool, error) {
+	if len(prepared) == 0 {
+		return lastPersisted, hasBaseline, nil
+	}
+	for i := range prepared {
+		prepared[i].dir.Candidate = false
+		wanted.dirs[prepared[i].id] = prepared[i].dir
+	}
+	current := persistedDirectories(wanted.dirs, lastPersisted)
+	if !shouldPersist(current, lastPersisted, hasBaseline) {
+		return lastPersisted, hasBaseline, nil
+	}
+	if err := persistDirectories(index, wanted.dirs); err != nil {
+		return lastPersisted, hasBaseline, err
+	}
+	return current, true, nil
+}
+
+func applyPrepared(wanted projection, prepared []preparedDirectory, now time.Time, failures *[]error) {
+	for _, d := range prepared {
+		if err := d.plan.Apply(); err != nil {
+			if isPermissionError(err) {
+				d.dir.recordPermissionFailure(d.path, err, now)
+				wanted.dirs[d.id] = d.dir
+			}
+			*failures = append(*failures, fmt.Errorf("%s: %w", d.path, err))
+			continue
+		}
+		d.dir.clearPermissionFailure()
+		if len(wanted.dates[d.path]) == 0 {
+			delete(wanted.dirs, d.id)
+		} else {
+			wanted.dirs[d.id] = d.dir
+		}
+	}
 }
 
 func (d directory) inPermissionBackoff(now time.Time) bool {
@@ -260,20 +379,40 @@ func livePath(svc *lifecycle.Service, id corefs.Identity) (string, error) {
 	return path, err
 }
 
-func reconcile(path string, auth authorization, dates map[string]time.Time, lang i18n.Language, beforeApply func() error) error {
-	p, err := Prepare(path, auth, dates, lang)
-	if err != nil {
-		return err
+// insideGraveyard protects both the per-volume and home graveyards without
+// applying Guard's protected-parent rules to Downloads or Desktop themselves.
+func insideGraveyard(svc *lifecycle.Service, path string) bool {
+	volumeGraves := filepath.Join(pathutil.VolumeRoot(path), ".obituary")
+	if sameDir(path, volumeGraves) || pathInside(path, volumeGraves) {
+		return true
 	}
-	if len(dates) > 0 && auth.Project.Root != "" {
-		if err := auth.Project.ExcludeExplorerLabels(); err != nil {
-			return err
-		}
+	if svc.Store.Home == "" {
+		return false
 	}
-	if err := beforeApply(); err != nil {
-		return err
+	homeGraves := filepath.Join(svc.Store.Home, "graveyard")
+	resolved := homeGraves
+	if real, err := svc.FS.Resolve(homeGraves); err == nil {
+		resolved = real
 	}
-	return p.Apply()
+	return sameDir(path, homeGraves) || pathInside(path, homeGraves) ||
+		sameDir(path, resolved) || pathInside(path, resolved)
+}
+
+func sameDir(a, b string) bool {
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+func pathInside(path, parent string) bool {
+	path = filepath.Clean(path)
+	parent = filepath.Clean(parent)
+	if len(path) <= len(parent) {
+		return false
+	}
+	prefix := strings.TrimRight(parent, `\/`)
+	if !strings.EqualFold(path[:len(prefix)], prefix) {
+		return false
+	}
+	return path[len(prefix)] == filepath.Separator || path[len(prefix)] == '/'
 }
 
 func loadDirectories(path string) (map[string]directory, error) {
@@ -290,13 +429,7 @@ func loadDirectories(path string) (map[string]directory, error) {
 }
 
 func saveDirectories(path string, dirs map[string]directory) error {
-	targets := make(map[string]directory)
-	for id, dir := range dirs {
-		if !dir.Candidate {
-			targets[id] = dir
-		}
-	}
-	data, err := json.Marshal(targets)
+	data, err := marshalPersistedDirectories(dirs)
 	if err != nil {
 		return err
 	}

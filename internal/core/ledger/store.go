@@ -76,9 +76,10 @@ func (s Store) WithDeadline(deadline time.Time) Store {
 // stores IgnoreDirs, persistence upgrades to v19 so older binaries refuse to
 // silently drop folder protections on write.
 const (
-	stateVersion           = 18
-	ignoreDirsStateVersion = 19
-	maxStateVersion        = ignoreDirsStateVersion
+	stateVersion                      = 18
+	ignoreDirsStateVersion            = 19
+	aggregatedWatchBurialStateVersion = 20
+	maxStateVersion                   = aggregatedWatchBurialStateVersion
 )
 
 func hasWatchIgnoreDirs(st State) bool {
@@ -95,7 +96,19 @@ func hasWatchIgnoreDirs(st State) bool {
 	return false
 }
 
+func hasAggregatedWatchBurial(st State) bool {
+	for i := range st.Proposals {
+		if p := st.Proposals[i].WatchBurial; p != nil && len(p.Entries) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func targetStateVersion(st State) int {
+	if hasAggregatedWatchBurial(st) || st.Version >= aggregatedWatchBurialStateVersion {
+		return aggregatedWatchBurialStateVersion
+	}
 	if hasWatchIgnoreDirs(st) || st.Version >= ignoreDirsStateVersion {
 		return ignoreDirsStateVersion
 	}

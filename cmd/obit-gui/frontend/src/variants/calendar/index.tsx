@@ -19,8 +19,9 @@ import { t, useTrackingHint } from "../../i18n";
 import Notices from "../../notices";
 import { pageTitle, type ShellProps } from "../../shell";
 import { GraveQuotaBar } from "../../ui";
-import { countRecentGraves, DAY, extendSpans, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, weekday, type Burial, type GraveSort } from "../shared";
+import { countRecentGraves, DAY, extendSpans, folderOf, hm, isRecentBurial, md, nameOf, remaining, sortGraves, sourceLabel, span, Star, useGraves, useItems, weekday, type Burial, type GraveSort } from "../shared";
 import { buildGridTemplate, clampColumnWidth, columnSlotKey, columnTemplate, loadColumnWidths, MAX_COLUMN, MIN_COLUMN, saveColumnWidths, splitDisplayName, type BoardView, type ColumnWidths } from "./columns";
+import { bucketEntriesByDay, buildColumnLayout, COLUMN_INITIAL_VISIBLE, COLUMN_VISIBLE_STEP, POLICY_GROUP_INITIAL_VISIBLE, POLICY_GROUP_STEP, sliceVisible } from "./buckets";
 import { columnSelectionState, evaluateBuryPolicy, resolveEffectiveBuryMode, toggleColumnSelection, UNDO_TOAST_MS } from "./selection";
 import "./calendar.css";
 
@@ -60,7 +61,7 @@ export default function CalendarShell({ page, nav, setPage, summary: s, refresh 
 
 // ── The board ──────────────────────────────────────────────────────────
 
-interface Entry { id: number; at: string; path: string; name: string; meta: string; soon: boolean; note?: string }
+interface Entry { id: number; at: string; path: string; name: string; meta: string; soon: boolean; note?: string; watchId?: number; groupLabel?: string }
 
 interface ResizeSession {
   colIndex: number;
@@ -88,6 +89,8 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
 }) {
   const [over, setOver] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ id: number; from: number } | null>(null);
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, number>>({});
+  const [colVisibleLimit, setColVisibleLimit] = useState<Record<number, number>>({});
   const [widths, setWidths] = useState<ColumnWidths>(() => loadColumnWidths(boardKey));
   const [boardWidth, setBoardWidth] = useState(0);
   const [resizingCol, setResizingCol] = useState<number | null>(null);
@@ -96,10 +99,31 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
   const sessionRef = useRef<ResizeSession | null>(null);
   const rafRef = useRef(0);
   const cleanupRef = useRef<(() => void) | null>(null);
-
-  const later = entries.filter((e) => dayIndex(e.at) >= DAYS);
+  const { dayBuckets, layouts } = useMemo(() => {
+    const dayBuckets = bucketEntriesByDay(entries, DAYS, dayIndex);
+    return { dayBuckets, layouts: dayBuckets.map((bucket) => buildColumnLayout(bucket)) };
+  }, [entries]);
+  const later = dayBuckets[DAYS];
   const cols = DAYS + (later.length ? 1 : 0);
   const now = Date.now();
+
+  const renderChip = (e: Entry, colIndex: number) => (
+    <button key={e.id} type="button" className="cal-chip" data-on={has(e.id)} data-soon={e.soon} aria-pressed={has(e.id)}
+      title={e.path}
+      draggable={!!onMove} onClick={() => toggle(e.id)}
+      onDragStart={(ev) => {
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", String(e.id));
+        ev.dataTransfer.setData(INTERNAL_CARD_DRAG_MIME, String(e.id));
+        setDrag({ id: e.id, from: Math.min(DAYS - 1, dayIndex(e.at)) });
+      }}
+      onDragEnd={() => { setDrag(null); setOver(null); }}>
+      <span className="cal-time">{colIndex === DAYS ? md(e.at) : e.soon ? t("cal.in", span(+new Date(e.at) - now)) : hm(e.at)}</span>
+      <Name name={e.name} />
+      <span className="cal-meta">{e.meta.split(/(?<=[，,] ?)/).map((part, n) => <span key={n}>{part}</span>)}</span>
+      {e.note ? <span className="cal-note">{e.note}</span> : null}
+    </button>
+  );
 
   useEffect(() => {
     setWidths(loadColumnWidths(boardKey));
@@ -318,8 +342,9 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
         {Array.from({ length: cols }, (_, i) => {
           const date = new Date(startOfDay(now) + i * DAY);
           const isLater = i === DAYS;
-          const list = isLater ? later : entries.filter((e) => dayIndex(e.at) === i).sort((a, b) => +new Date(a.at) - +new Date(b.at));
-          const colIds = list.map((e) => e.id);
+          const layout = layouts[i];
+          const colIds = layout.allIds;
+          const { visible, hiddenCount } = sliceVisible(layout.ungrouped, colVisibleLimit[i] ?? COLUMN_INITIAL_VISIBLE);
           const colInfo = columnSelectionState(colIds, chosenSet);
           const isEmpty = colInfo.state === "empty";
           const weekend = !isLater && (date.getDay() === 0 || date.getDay() === 6);
@@ -367,23 +392,45 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
                 </button>
               </header>
               <div className="cal-day-body">
-                {list.map((e) => (
-                  <button key={e.id} type="button" className="cal-chip" data-on={has(e.id)} data-soon={e.soon} aria-pressed={has(e.id)}
-                    title={e.path}
-                    draggable={!!onMove} onClick={() => toggle(e.id)}
-                    onDragStart={(ev) => {
-                      ev.dataTransfer.effectAllowed = "move";
-                      ev.dataTransfer.setData("text/plain", String(e.id));
-                      ev.dataTransfer.setData(INTERNAL_CARD_DRAG_MIME, String(e.id));
-                      setDrag({ id: e.id, from: Math.min(DAYS - 1, dayIndex(e.at)) });
-                    }}
-                    onDragEnd={() => { setDrag(null); setOver(null); }}>
-                    <span className="cal-time">{isLater ? md(e.at) : e.soon ? t("cal.in", span(+new Date(e.at) - now)) : hm(e.at)}</span>
-                    <Name name={e.name} />
-                    <span className="cal-meta">{e.meta.split(/(?<=[，,] ?)/).map((part, n) => <span key={n}>{part}</span>)}</span>
-                    {e.note ? <span className="cal-note">{e.note}</span> : null}
+                {layout.groups.map((group) => {
+                  const key = `${i}:${group.watchId}`;
+                  const count = expandedGroups[key] ?? 0;
+                  const groupVisible = sliceVisible(group.items, count || POLICY_GROUP_INITIAL_VISIBLE);
+                  const info = columnSelectionState(group.ids, chosenSet);
+                  return (
+                    <div key={key} className="cal-group-card" data-on={info.state === "all" ? true : info.state === "partial" ? "mixed" : false}>
+                      <div className="cal-group-head">
+                        <button type="button" className="cal-group-check" aria-pressed={info.state === "all" ? true : info.state === "partial" ? "mixed" : false}
+                          aria-label={t("cal.groupSelect", group.label, group.items.length)} title={group.label}
+                          onClick={() => toggleColumn(group.ids)}>
+                          {info.state === "all" ? <Check size={11} strokeWidth={3} /> : info.state === "partial" ? <Minus size={11} strokeWidth={3} /> : null}
+                        </button>
+                        <span className="cal-group-title" title={group.label}>{group.label} · {t("cal.count", group.items.length)}</span>
+                        <button type="button" className="cal-group-toggle" aria-expanded={count > 0}
+                          onClick={() => setExpandedGroups((cur) => ({ ...cur, [key]: count > 0 ? 0 : POLICY_GROUP_INITIAL_VISIBLE }))}>
+                          {count > 0 ? t("cal.collapse") : t("cal.expand")}
+                        </button>
+                      </div>
+                      <span className="cal-group-due">{t("cal.groupEarliest", md(group.earliestAt), hm(group.earliestAt))}</span>
+                      {count > 0 ? (
+                        <>
+                          <div className="cal-group-items">{groupVisible.visible.map((e) => renderChip(e, i))}</div>
+                          {groupVisible.hiddenCount > 0 ? (
+                            <button type="button" className="cal-show-more" onClick={() => setExpandedGroups((cur) => ({ ...cur, [key]: count + POLICY_GROUP_STEP }))}>
+                              {t("cal.groupMore", groupVisible.hiddenCount)}
+                            </button>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {visible.map((e) => renderChip(e, i))}
+                {hiddenCount > 0 ? (
+                  <button type="button" className="cal-show-more" onClick={() => setColVisibleLimit((cur) => ({ ...cur, [i]: (cur[i] ?? COLUMN_INITIAL_VISIBLE) + COLUMN_VISIBLE_STEP }))}>
+                    {t("cal.columnMore", hiddenCount, COLUMN_VISIBLE_STEP)}
                   </button>
-                ))}
+                ) : null}
                 {over === i && drag ? <div className="cal-drop">{t("cal.dropTo", t("date.md", date.getMonth() + 1, date.getDate()))}</div> : null}
               </div>
               <div
@@ -461,13 +508,18 @@ function buriedDay(iso: string) {
   return t("cal.day", d.getMonth() + 1, d.getDate());
 }
 
-function RecentGraveBoard({ graves, chosenSet, has, toggle, empty, capsule }: {
+function RecentGraveBoard({ graves, chosenSet, has, toggle, empty, capsule, loadMore, hasMore, loadingMore, loaded, total }: {
   graves: Burial[];
   chosenSet: ReadonlySet<number>;
   has: (id: number) => boolean;
   toggle: (id: number) => void;
   empty: ReactNode;
   capsule?: ReactNode;
+  loadMore: () => Promise<void>;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loaded: number;
+  total: number;
 }) {
   const ordered = useMemo(() => sortGraves(graves, "recent"), [graves]);
   const recent = ordered.filter((b) => isRecentBurial(b.buriedAt));
@@ -520,6 +572,12 @@ function RecentGraveBoard({ graves, chosenSet, has, toggle, empty, capsule }: {
           ) : null}
         </div>
       )}
+      {hasMore ? (
+        <div className="cal-load-more">
+          <span>{t("grave.loadedCount", loaded, total)}</span>
+          <button type="button" className="cal-show-more" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? t("grave.loadingMore") : t("grave.loadMore")}</button>
+        </div>
+      ) : null}
       {capsule}
     </div>
   );
@@ -531,8 +589,7 @@ function Graves() {
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<GraveSort>("purge");
   const [lifespan, setLifespan] = useState("1d");
-  const g = useGraves(filter);
-  const n = g.graves.length;
+  const g = useGraves(filter, "", sort);
   const recentCount = useMemo(() => countRecentGraves(g.graves), [g.graves]);
   const entries: Entry[] = g.graves.map((b) => {
     const { ms } = remaining(b.buriedAt, b.purgeAt);
@@ -564,8 +621,8 @@ function Graves() {
     <div className="cal-page">
       <Head
         title={t("head.graveyard")}
-        deck={n
-          ? (sort === "recent" ? t("grave.recentDeck", n, recentCount, bytes(g.bytes)) : t("cal.graveDeck", n, bytes(g.bytes)))
+        deck={g.total
+          ? (sort === "recent" ? t("grave.recentDeck", g.total, recentCount, bytes(g.graveBytes)) : t("cal.graveDeck", g.total, bytes(g.graveBytes)))
           : t("cal.graveDeckEmpty")}
         extra={
           <div className="cal-head-bars">
@@ -583,9 +640,15 @@ function Graves() {
       {g.error ? <p className="cal-alert">{t("grave.readError", g.error)}</p> : null}
       {g.pending.length ? <p className="cal-alert">{t("grave.pending", g.pending.length)}</p> : null}
       {g.loading && !g.data ? <Loading /> : sort === "recent" ? (
-        <RecentGraveBoard graves={g.graves} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} capsule={capsule} empty={emptyNode} />
+        <RecentGraveBoard graves={g.graves} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} capsule={capsule} empty={emptyNode}
+          loadMore={g.loadMore} hasMore={g.hasMore} loadingMore={g.loadingMore} loaded={g.rows.length} total={g.total} />
       ) : (
-        <Board boardKey="graveyard" entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={capsule} empty={emptyNode} />
+        <Board boardKey="graveyard" entries={entries} chosenSet={g.sel.chosenSet} has={g.sel.has} toggle={g.sel.toggle} toggleColumn={toggleCol} capsule={<>{g.hasMore ? (
+          <div className="cal-load-more">
+            <span>{t("grave.loadedCount", g.rows.length, g.total)}</span>
+            <button type="button" className="cal-show-more" disabled={g.loadingMore} onClick={() => void g.loadMore()}>{g.loadingMore ? t("grave.loadingMore") : t("grave.loadMore")}</button>
+          </div>
+        ) : null}{capsule}</>} empty={emptyNode} />
       )}
     </div>
   );
@@ -601,9 +664,10 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
   const [lifespan, setLifespan] = useState("1d");
   const now = Date.now();
   const shown = it.visibleItems;
+  const watchNameById = useMemo(() => new Map(uf.policies.map((policy) => [policy.id, nameOf(policy.path)])), [uf.policies]);
   const entries: Entry[] = shown.map((x) => {
     const ms = +new Date(x.expiresAt) - now;
-    return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note) };
+    return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note), watchId: x.watchId, groupLabel: x.watchId != null ? watchNameById.get(x.watchId) ?? nameOf(folderOf(x.path)) : undefined };
   });
   const k = it.sel.chosen.length;
   const n = it.items.length;

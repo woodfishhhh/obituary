@@ -186,7 +186,7 @@ func (s *Service) holdWatchForMove(st *State, it Item, path, reason string) (fun
 		if s.approvedWatch == nil {
 			return noop, fmt.Errorf("directory requires burial approval")
 		}
-		_, err := watchBurialItem(st, *s.approvedWatch)
+		_, err := s.approvedWatchBurialItem(st, *s.approvedWatch, it.ID)
 		return noop, err
 	}
 	if err := s.checkWatchScope(st, it, path, reason); err != nil {

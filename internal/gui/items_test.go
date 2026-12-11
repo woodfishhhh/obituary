@@ -69,6 +69,29 @@ func TestUpcomingWindowsAndFailures(t *testing.T) {
 	}
 }
 
+func TestUpcomingZeroColdRead(t *testing.T) {
+	a, root := fixture(t)
+	bury(t, a, filepath.Join(root, "buried.log"))
+	active := add(t, a, filepath.Join(root, "active.log"), time.Now().Add(time.Hour))
+	home := a.deps.Service.Store.Home
+	matches, err := filepath.Glob(filepath.Join(home, "graveyard.*.json"))
+	if err != nil || len(matches) == 0 {
+		t.Fatalf("locate cold snapshot: %v %v", matches, err)
+	}
+	for _, match := range matches {
+		if err := os.WriteFile(match, []byte("broken cold snapshot"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "store.json")); err != nil {
+		t.Fatalf("hot ledger unavailable: %v", err)
+	}
+	out, err := a.Upcoming("")
+	if err != nil || len(out.Items) != 1 || out.Items[0].ID != active.ID {
+		t.Fatalf("Upcoming read cold snapshot: %+v %v", out, err)
+	}
+}
+
 func TestExtendAndCancelKeepReceipts(t *testing.T) {
 	a, root := fixture(t)
 	it := add(t, a, filepath.Join(root, "file"), time.Now().Add(time.Hour))

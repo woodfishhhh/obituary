@@ -18,6 +18,7 @@ type GraveyardQuery struct {
 	Filter string `json:"filter"`
 	Limit  int    `json:"limit"`
 	After  string `json:"after"`
+	Sort   string `json:"sort,omitempty"` // "" | "recent" | "purge"
 }
 
 type GraveRow struct {
@@ -43,16 +44,33 @@ type GraveyardPage struct {
 // the cursor. GUI sorts by time, so its opaque cursor includes time, ID and
 // manifest (even for unnumbered errors).
 type graveCursor struct {
-	Time     time.Time `json:"time"`
-	ID       int64     `json:"id"`
-	Manifest string    `json:"manifest"`
-	Filter   string    `json:"filter"`
+	Time      time.Time `json:"time"`
+	ID        int64     `json:"id"`
+	Manifest  string    `json:"manifest"`
+	Filter    string    `json:"filter"`
+	Sort      string    `json:"sort,omitempty"`
+	HasBurial bool      `json:"hasBurial,omitempty"`
 }
 
-func rowCursor(row GraveRow, filter string) graveCursor {
-	c := graveCursor{ID: row.ID, Filter: filter}
+func normalizeGraveSort(raw string) (string, error) {
+	switch raw {
+	case "", "recent":
+		return "recent", nil
+	case "purge":
+		return "purge", nil
+	default:
+		return "", fmt.Errorf("sort must be empty, recent or purge")
+	}
+}
+
+func rowCursor(row GraveRow, filter, sort string) graveCursor {
+	c := graveCursor{ID: row.ID, Filter: filter, Sort: sort, HasBurial: row.Burial != nil}
 	if row.Burial != nil {
-		c.Time = row.Burial.BuriedAt
+		if sort == "purge" {
+			c.Time = row.Burial.PurgeAt
+		} else {
+			c.Time = row.Burial.BuriedAt
+		}
 	}
 	if row.Pending != nil {
 		c.Manifest = row.Pending.Manifest
@@ -61,38 +79,56 @@ func rowCursor(row GraveRow, filter string) graveCursor {
 }
 
 func compareGraves(a, b graveCursor) int {
-	if n := b.Time.Compare(a.Time); n != 0 {
-		return n
+	if a.HasBurial != b.HasBurial {
+		if a.HasBurial {
+			return -1
+		}
+		return 1
 	}
-	if n := cmp.Compare(b.ID, a.ID); n != 0 {
+	if n := compareGraveOrder(a, b); n != 0 {
 		return n
 	}
 	return cmp.Compare(a.Manifest, b.Manifest)
 }
 
-func graveBounds(query GraveyardQuery) (int, *graveCursor, error) {
+func compareGraveOrder(a, b graveCursor) int {
+	if a.Sort == "purge" {
+		return cmp.Or(a.Time.Compare(b.Time), cmp.Compare(a.ID, b.ID))
+	}
+	return cmp.Or(b.Time.Compare(a.Time), cmp.Compare(b.ID, a.ID))
+}
+
+func graveBounds(query GraveyardQuery) (int, string, *graveCursor, error) {
 	if query.Limit < 0 || query.Limit > 200 {
-		return 0, nil, fmt.Errorf("limit must be between 0 and 200")
+		return 0, "", nil, fmt.Errorf("limit must be between 0 and 200")
+	}
+	sort, err := normalizeGraveSort(query.Sort)
+	if err != nil {
+		return 0, "", nil, err
 	}
 	limit := query.Limit
 	if limit == 0 {
 		limit = 200
 	}
 	if query.After == "" {
-		return limit, nil, nil
+		return limit, sort, nil, nil
 	}
 	data, err := base64.RawURLEncoding.DecodeString(query.After)
 	var cursor graveCursor
 	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.Filter != query.Filter {
-		return 0, nil, fmt.Errorf("invalid cursor; restart the graveyard query")
+		return 0, "", nil, fmt.Errorf("invalid cursor; restart the graveyard query")
 	}
-	return limit, &cursor, nil
+	cursorSort, err := normalizeGraveSort(cursor.Sort)
+	if err != nil || cursorSort != sort {
+		return 0, "", nil, fmt.Errorf("invalid cursor; restart the graveyard query")
+	}
+	return limit, sort, &cursor, nil
 }
 
 func (a *API) Graveyard(query GraveyardQuery) (GraveyardPage, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	limit, cursor, err := graveBounds(query)
+	limit, sort, cursor, err := graveBounds(query)
 	if err != nil {
 		return GraveyardPage{}, err
 	}
@@ -100,7 +136,7 @@ func (a *API) Graveyard(query GraveyardQuery) (GraveyardPage, error) {
 	if view == nil {
 		return GraveyardPage{}, readErr
 	}
-	rows := graveRows(view, query.Filter)
+	rows := graveRows(view, query.Filter, sort)
 	maxBytes := a.deps.Service.GraveyardMaxBytes
 	if cfg, cfgErr := a.readConfig(); cfgErr == nil {
 		maxBytes = cfg.Graveyard.MaxBytes()
@@ -113,7 +149,7 @@ func (a *API) Graveyard(query GraveyardQuery) (GraveyardPage, error) {
 	}
 	page := GraveyardPage{Rows: []GraveRow{}, Total: len(rows), PendingCount: len(view.Pending), GraveBytes: diskBytes, GraveMaxBytes: maxBytes, Restored: list(view.Restored), Error: errorText(readErr)}
 	for _, row := range rows {
-		if cursor != nil && compareGraves(rowCursor(row, query.Filter), *cursor) <= 0 {
+		if cursor != nil && compareGraves(rowCursor(row, query.Filter, sort), *cursor) <= 0 {
 			continue
 		}
 		if len(page.Rows) == limit {
@@ -123,7 +159,7 @@ func (a *API) Graveyard(query GraveyardQuery) (GraveyardPage, error) {
 		page.Rows = append(page.Rows, row)
 	}
 	if page.HasMore {
-		data, err := json.Marshal(rowCursor(page.Rows[len(page.Rows)-1], query.Filter))
+		data, err := json.Marshal(rowCursor(page.Rows[len(page.Rows)-1], query.Filter, sort))
 		if err != nil {
 			return page, err
 		}
@@ -132,7 +168,7 @@ func (a *API) Graveyard(query GraveyardQuery) (GraveyardPage, error) {
 	return page, nil
 }
 
-func graveRows(view *lifecycle.GraveyardView, filter string) []GraveRow {
+func graveRows(view *lifecycle.GraveyardView, filter, sort string) []GraveRow {
 	rows := make([]GraveRow, 0, len(view.Burials)+len(view.Pending))
 	for i := range view.Burials {
 		b := &view.Burials[i]
@@ -152,7 +188,7 @@ func graveRows(view *lifecycle.GraveyardView, filter string) []GraveRow {
 		}
 		return !strings.Contains(strings.ToLower(path), strings.ToLower(filter))
 	})
-	slices.SortStableFunc(rows, func(a, b GraveRow) int { return compareGraves(rowCursor(a, filter), rowCursor(b, filter)) })
+	slices.SortStableFunc(rows, func(a, b GraveRow) int { return compareGraves(rowCursor(a, filter, sort), rowCursor(b, filter, sort)) })
 	return rows
 }
 

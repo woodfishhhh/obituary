@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
@@ -107,26 +108,90 @@ func scanPolicyTargets(ctx context.Context, svc *lifecycle.Service, p ledger.Wat
 	}
 	emit := makeProgressEmitter(onProgress)
 	emit(res, true)
-	for i, target := range discovered.targets {
-		if ctx.Err() != nil {
+	prepared, err := svc.PrepareWatchBatch(ctx, p, discovered.targets, func(done int) {
+		res.Scanned = done
+		emit(res, done == len(discovered.targets))
+	})
+	if prepared.Stale || isScanAborted(ctx, err) {
+		res.Canceled = true
+		return res
+	}
+	if err != nil {
+		res.WarningCount++
+		res.SampleError = firstScanSampleError(res.SampleError, []lifecycle.WatchBatchError{{Path: p.Path, Err: err}})
+		return res
+	}
+	return commitScannedPolicy(ctx, svc, p, discovered, prepared, res)
+}
+
+func commitScannedPolicy(
+	ctx context.Context,
+	svc *lifecycle.Service,
+	p ledger.WatchPolicy,
+	discovered discoveredEntries,
+	prepared lifecycle.WatchPrepareResult,
+	res ReconcilePolicyResult,
+) ReconcilePolicyResult {
+	res.WarningCount += countBatchWarnings(prepared.Errors)
+	res.SampleError = firstScanSampleError(res.SampleError, prepared.Errors)
+	ops, withdrawErr := prepareDiscoveredWithdraws(svc, p, discovered)
+	if withdrawErr != nil {
+		if isScanAborted(ctx, withdrawErr) {
 			res.Canceled = true
 			return res
 		}
-		err := svc.RegisterWatchChild(p, target)
-		if isScanAborted(ctx, err) {
-			res.Canceled = true
-			return res
-		}
-		if err != nil && !isDefiniteSkip(err) {
-			res.WarningCount++
-			if res.SampleError == "" {
-				res.SampleError = fmt.Sprintf("%s: %v", filepath.Base(target), err)
-			}
-		}
-		res.Scanned = i + 1
-		emit(res, i+1 == len(discovered.targets))
+		res.WarningCount++
+		res.SampleError = firstScanSampleError(res.SampleError, []lifecycle.WatchBatchError{{Path: p.Path, Err: withdrawErr}})
+	}
+	ops = append(ops, prepared.Ops...)
+	committed, err := svc.RegisterWatchBatch(p, ops, nil)
+	res.WarningCount += countBatchWarnings(committed.Errors)
+	res.SampleError = firstScanSampleError(res.SampleError, committed.Errors)
+	if committed.Stale || isScanAborted(ctx, err) {
+		res.Canceled = true
+	} else if err != nil {
+		res.WarningCount++
+		res.SampleError = firstScanSampleError(res.SampleError, []lifecycle.WatchBatchError{{Path: p.Path, Err: err}})
 	}
 	return res
+}
+
+func countBatchWarnings(errs []lifecycle.WatchBatchError) int {
+	n := 0
+	for _, batchErr := range errs {
+		if !isDefiniteSkip(batchErr.Err) {
+			n++
+		}
+	}
+	return n
+}
+
+func firstScanSampleError(sample string, errs []lifecycle.WatchBatchError) string {
+	if sample != "" {
+		return sample
+	}
+	for _, batchErr := range errs {
+		if !isDefiniteSkip(batchErr.Err) {
+			return fmt.Sprintf("%s: %v", filepath.Base(batchErr.Path), batchErr.Err)
+		}
+	}
+	return ""
+}
+
+func prepareDiscoveredWithdraws(svc *lifecycle.Service, p ledger.WatchPolicy, discovered discoveredEntries) ([]lifecycle.WatchBatchOp, error) {
+	var ops []lifecycle.WatchBatchOp
+	var errs []error
+	for _, withdraw := range discovered.withdraws {
+		op, ok, err := svc.PrepareWithdrawOp(p, withdraw.path, withdraw.reason)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if ok {
+			ops = append(ops, op)
+		}
+	}
+	return ops, errors.Join(errs...)
 }
 
 func makeProgressEmitter(onProgress func(ReconcileProgress)) func(ReconcilePolicyResult, bool) {
@@ -181,28 +246,48 @@ func reconcileFolderWithAncestors(svc *lifecycle.Service, p ledger.WatchPolicy) 
 		return nil, err
 	}
 	errs := append([]error(nil), discovered.warnings...)
-	for _, target := range discovered.targets {
-		if err := ctx.Err(); err != nil {
-			return discovered.ancestors, errors.Join(append(errs, err)...)
+	prepared, err := svc.PrepareWatchBatch(ctx, p, discovered.targets, nil)
+	if prepared.Stale || isScanAborted(ctx, err) {
+		if ctx.Err() != nil {
+			return discovered.ancestors, errors.Join(append(errs, ctx.Err())...)
 		}
-		err := svc.RegisterWatchChild(p, target)
-		if isScanAborted(ctx, err) {
-			if ctx.Err() != nil {
-				return discovered.ancestors, errors.Join(append(errs, ctx.Err())...)
-			}
-			return discovered.ancestors, errors.Join(errs...)
-		}
-		if err != nil && !isDefiniteSkip(err) {
-			errs = append(errs, fmt.Errorf("watch %s: %w", filepath.Base(target), err))
-		}
+		return discovered.ancestors, errors.Join(errs...)
+	}
+	if err != nil {
+		return discovered.ancestors, errors.Join(append(errs, err)...)
+	}
+	errs = append(errs, watchBatchWarnings(p, prepared.Errors)...)
+	ops, err := prepareDiscoveredWithdraws(svc, p, discovered)
+	errs = append(errs, err)
+	ops = append(ops, prepared.Ops...)
+	committed, err := svc.RegisterWatchBatch(p, ops, nil)
+	errs = append(errs, watchBatchWarnings(p, committed.Errors)...)
+	if err != nil && !isScanAborted(ctx, err) {
+		errs = append(errs, err)
 	}
 	return discovered.ancestors, errors.Join(errs...)
+}
+
+func watchBatchWarnings(p ledger.WatchPolicy, batchErrs []lifecycle.WatchBatchError) []error {
+	var errs []error
+	for _, batchErr := range batchErrs {
+		if !isDefiniteSkip(batchErr.Err) {
+			errs = append(errs, fmt.Errorf("watch %s: %w", filepath.Base(batchErr.Path), batchErr.Err))
+		}
+	}
+	return errs
 }
 
 type discoveredEntries struct {
 	targets   []string
 	ancestors []string
 	warnings  []error
+	withdraws []watchWithdraw
+}
+
+type watchWithdraw struct {
+	path   string
+	reason string
 }
 
 type drillNode struct {
@@ -249,7 +334,9 @@ func discoverTopLevel(watchRoot string) (discoveredEntries, error) {
 	}
 	targets := make([]string, 0, len(children))
 	for _, child := range children {
-		targets = append(targets, filepath.Join(watchRoot, child.Name()))
+		if !strings.EqualFold(child.Name(), ".git") {
+			targets = append(targets, filepath.Join(watchRoot, child.Name()))
+		}
 	}
 	return discoveredEntries{targets: targets}, nil
 }
@@ -266,6 +353,9 @@ func classifyDrillEntries(
 ) []drillNode {
 	var next []drillNode
 	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), ".git") {
+			continue
+		}
 		childAbs := filepath.Join(node.abs, entry.Name())
 		childRel := entry.Name()
 		if node.rel != "" {
@@ -297,11 +387,11 @@ func classifyDirChild(
 	out *discoveredEntries,
 ) (*drillNode, bool) {
 	if rule, ok := matcher.MatchesDir(childRel); ok {
-		withdrawIfNeeded(svc, p, hasItems, childAbs, fmt.Sprintf("folder %q is protected by folder policy ignore-dir", rule))
+		withdrawIfNeeded(hasItems, childAbs, fmt.Sprintf("folder %q is protected by folder policy ignore-dir", rule), out)
 		return nil, true
 	}
 	if matcher.IsStaticAncestor(childRel) {
-		withdrawIfNeeded(svc, p, hasItems, childAbs, "contains a folder protected by folder policy ignore-dir; managed by child entries instead")
+		withdrawIfNeeded(hasItems, childAbs, "contains a folder protected by folder policy ignore-dir; managed by child entries instead", out)
 		return enqueueAncestor(childAbs, childRel, depth, out), true
 	}
 	if !matcher.CanMatchUnder(childRel) {
@@ -309,12 +399,12 @@ func classifyDirChild(
 	}
 	probe, err := matcher.HasProtectedDescendant(ctx, childAbs, childRel, lifecycle.WatchIgnoreWalkLimit())
 	if err != nil {
-		withdrawIfNeeded(svc, p, hasItems, childAbs, "cannot verify protected folders: "+err.Error())
+		withdrawIfNeeded(hasItems, childAbs, "cannot verify protected folders: "+err.Error(), out)
 		out.warnings = append(out.warnings, fmt.Errorf("watch %s: %w", childRel, err))
 		return nil, true
 	}
 	if probe.Found {
-		withdrawIfNeeded(svc, p, hasItems, childAbs, fmt.Sprintf("contains folder matching ignore-dir %q; managed by child entries instead", probe.Rule))
+		withdrawIfNeeded(hasItems, childAbs, fmt.Sprintf("contains folder matching ignore-dir %q; managed by child entries instead", probe.Rule), out)
 		return enqueueAncestor(childAbs, childRel, depth, out), true
 	}
 	return nil, false
@@ -342,9 +432,9 @@ func policyHasActiveItems(svc *lifecycle.Service, watchID int64) bool {
 	return false
 }
 
-func withdrawIfNeeded(svc *lifecycle.Service, p ledger.WatchPolicy, hasItems bool, path, reason string) {
+func withdrawIfNeeded(hasItems bool, path, reason string, out *discoveredEntries) {
 	if !hasItems {
 		return
 	}
-	_ = svc.WithdrawFilteredWatchItem(p, path, reason)
+	out.withdraws = append(out.withdraws, watchWithdraw{path: path, reason: reason})
 }

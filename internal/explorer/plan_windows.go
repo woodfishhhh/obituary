@@ -48,6 +48,14 @@ type Plan struct {
 	beforeLabelsDelete  func() error
 }
 
+// NoOp reports whether Apply would make no desktop.ini or attribute changes.
+func (p *Plan) NoOp() bool {
+	if p.remove && p.before.info == nil {
+		return true
+	}
+	return bytes.Equal(p.before.data, p.after) && !p.remove && p.before.attrs == p.fileAttrs && p.dirAttrs == p.folderAttrs
+}
+
 // Prepare plans a complete set of dates for this directory. Existing user keys
 // win; reserved infrastructure names are skipped, other unrepresentable names
 // are refused. Authorization binds scope/Git discovery and ledger children to

@@ -1,13 +1,14 @@
 package gui
 
 import (
-	"path/filepath"
-	"testing"
-	"time"
-
+	"encoding/json"
 	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
 )
 
 func TestSummaryOmitsAbsentProposalCandidates(t *testing.T) {
@@ -42,6 +43,54 @@ func TestSummaryCountsAndErrors(t *testing.T) {
 	breakStore(t, a)
 	if _, err := a.Summary(); err == nil {
 		t.Fatal("summary hid corrupt ledger")
+	}
+}
+
+func TestSummaryStableSnapshotCounts(t *testing.T) {
+	a, root := fixture(t)
+	active := add(t, a, filepath.Join(root, "tracked"), time.Now().Add(time.Hour))
+	grave := bury(t, a, filepath.Join(root, "buried"))
+	summary, err := a.Summary()
+	if err != nil || summary.Error != "" || summary.TrackedCount != 1 || summary.GraveCount != 1 || summary.GraveBytes != grave.Size || summary.GraveQuotaBytes != grave.Size || summary.DecisionCount != 0 || summary.PendingGraveCount != 0 || summary.RecoveryCount != 0 {
+		t.Fatalf("stable summary: %+v %v", summary, err)
+	}
+	if summary.Mode != lifecycle.ModeGraveyard {
+		t.Fatalf("stable summary mode: %+v", summary)
+	}
+	if _, err := os.Stat(filepath.Join(a.deps.Service.Store.Home, "store.json")); err != nil {
+		t.Fatal(err)
+	}
+	if active.ID == grave.ID {
+		t.Fatal("fixture reused an ID")
+	}
+}
+
+func TestSummaryPendingManifestCounts(t *testing.T) {
+	a, root := fixture(t)
+	grave := bury(t, a, filepath.Join(root, "buried"))
+	write(t, filepath.Join(filepath.Dir(filepath.Dir(grave.Grave)), "999.json"), "broken manifest")
+	summary, err := a.Summary()
+	if err != nil || summary.Error != "" || summary.PendingGraveCount != 1 || summary.RecoveryCount != 1 || summary.DecisionCount != 1 || summary.GraveCount != 1 {
+		t.Fatalf("pending summary: %+v %v", summary, err)
+	}
+}
+
+func TestSummaryPendingPurgeIntentCounts(t *testing.T) {
+	a, root := fixture(t)
+	b := bury(t, a, filepath.Join(root, "buried"))
+	if err := a.deps.Service.Store.Update(func(st *ledger.State) error {
+		st.Burials[0].PurgeIntent = &ledger.PurgeIntent{Basis: "test"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, graveSum, err := a.deps.Service.Store.ReadSummary()
+	if err != nil || graveSum.PendingCount != 1 || graveSum.Count != 1 {
+		t.Fatalf("ReadSummary pending intent: %+v %v", graveSum, err)
+	}
+	summary, err := a.Summary()
+	if err != nil || summary.Error != "" || summary.PendingGraveCount != 1 || summary.RecoveryCount != 1 || summary.DecisionCount != 1 || summary.GraveCount != 1 || summary.GraveBytes != b.Size {
+		t.Fatalf("purge intent summary: %+v %v", summary, err)
 	}
 }
 
@@ -96,5 +145,32 @@ func TestSummaryAndUpcomingTrackEffectiveServiceMode(t *testing.T) {
 	up, err = a.Upcoming("")
 	if err != nil || up.Mode != lifecycle.ModeRecycle {
 		t.Fatalf("Upcoming must still report live recycle mode when Summary fails: %+v %v", up, err)
+	}
+}
+
+func TestSummaryCountsExplorerConflictWithoutPendingGraves(t *testing.T) {
+	a, root := fixture(t)
+	dir := filepath.Join(root, "locked-music")
+	add(t, a, filepath.Join(dir, "song.mp3"), time.Now().Add(time.Hour))
+	dirID, err := a.deps.Service.FS.Identify(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"conflict": map[string]any{
+			"path":            dir,
+			"identity":        dirID,
+			"permissionError": "Access is denied.",
+			"failureCount":    2,
+			"noOwnedLabels":   true,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(a.deps.Service.Store.Home, "explorer.json"), string(raw))
+	sum, err := a.Summary()
+	if err != nil || sum.PendingGraveCount != 0 || sum.RecoveryCount != 1 || sum.DecisionCount != 1 {
+		t.Fatalf("explorer conflict missed in steady-state Summary: %+v %v", sum, err)
 	}
 }

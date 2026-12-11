@@ -210,19 +210,28 @@ func (e *Engine) approveWatchProposal(p ledger.Proposal, r *lifecycle.ProposalRe
 }
 
 func (e *Engine) approveWatchBurialProposal(p ledger.Proposal, r *lifecycle.ProposalResult) {
-	outcome, err := e.Svc.ApproveWatchBurial(p)
-	if err == nil && outcome.Action != ledger.ActionBuried {
-		err = errors.New(outcome.Detail)
+	res, err := e.Svc.ApproveWatchBurialBatch(p)
+	r.Results, r.Remaining, r.QuotaEviction = res.Results, res.Remaining, res.QuotaEviction
+	r.Error, r.ErrorCode = res.Error, res.ErrorCode
+	if r.Error == "" && lifecycle.Failed(res.Results) {
+		r.Error = summarizeProposalResultFailures(res.Results)
 	}
 	if err != nil {
 		r.Error = err.Error()
 		if errors.Is(err, lifecycle.ErrProposalChanged) {
 			r.ErrorCode = lifecycle.ErrorCodeProposalChanged
 		}
-		return
 	}
-	r.Results = []lifecycle.Result{{Ref: outcome.Path, Item: &outcome.Item}}
-	r.QuotaEviction = outcome.QuotaEviction
+}
+
+func summarizeProposalResultFailures(results []lifecycle.Result) string {
+	var parts []string
+	for _, row := range results {
+		if row.Error != "" {
+			parts = append(parts, row.Ref+": "+row.Error)
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 func (e *Engine) approveWatchPolicyProposal(p ledger.Proposal, r *lifecycle.ProposalResult) {

@@ -83,6 +83,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   const quotaDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("quotaDemo") === "1";
   const rulesDemo = typeof location !== "undefined" ? new URLSearchParams(location.search).get("rulesDemo") ?? "" : "";
   const burialDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("burialDemo") === "1";
+  const largeDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("largeDemo") === "1";
   const MiB = 1024 ** 2;
   const GiB = 1024 ** 3;
   const parseQuota = (raw: string): { norm: string; bytes: number } => {
@@ -135,6 +136,22 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         candidates: [{ path: `${DL}\\archive-bundle`, lifespan: "expired", rule: "已到期，批准后下葬；18 个文件；饶过或复活过的对象：无", size: 67_108_864 }],
       },
     );
+  }
+  if (largeDemo) {
+    for (let i = 0; i < 260; i++) {
+      s.burials.push({ id: 2000 + i, path: `${DL}\\archive\\batch-${String(i).padStart(3, "0")}.zip`, isDir: false, size: 1024 ** 2 * (i + 1), buriedAt: at(-500 + i), purgeAt: at(100 + i) });
+    }
+    for (let i = 0; i < 60; i++) {
+      s.items.push({ id: 3000 + i, path: `${DL}\\expired-${String(i).padStart(3, "0")}`, isDir: true, createdAt: at(-1000), expiresAt: at(i % 12), source: "watch", watchId: 3, project: DL });
+    }
+    s.proposals.unshift({
+      id: 12445, kind: "watch-burial", watchId: 3, project: "", createdAt: at(-1),
+      watchBurial: {
+        policyPath: DL, files: 1500, ignoredExtFiles: 12,
+        entries: Array.from({ length: 15 }, (_, i) => ({ itemId: 4000 + i, itemRev: 1, path: `${DL}\\expired-group\\folder-${i}`, isDir: true, files: 100, size: 4 * MiB, kept: i === 0 ? ["notes.md"] : [] })),
+      },
+      candidates: Array.from({ length: 15 }, (_, i) => ({ path: `${DL}\\expired-group\\folder-${i}`, lifespan: "expired", size: 4 * MiB })),
+    });
   }
   const diskBurials = () => s.burials.filter((b) => !b.kind);
   const diskBytes = () => diskBurials().reduce((n, b) => n + b.size, 0);
@@ -206,9 +223,8 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     s.proposals.splice(i, 1);
     if (!approve) return { ref, proposal: view(p) };
     if (p.kind === "watch-burial") {
-      const c = p.candidates[0];
       const nowIso = new Date().toISOString();
-      if (c) {
+      const results = p.candidates.map((c) => {
         s.burials.unshift({
           id: ++nextItem,
           path: c.path,
@@ -217,8 +233,9 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
           buriedAt: nowIso,
           purgeAt: new Date(Date.now() + settings.retentionDays * 24 * hour).toISOString(),
         });
-      }
-      return { ref, proposal: view(p), results: c ? [{ ref: c.path, action: "buried" }] : [] };
+        return { ref: c.path, action: "buried" };
+      });
+      return { ref, proposal: view(p), results };
     }
     const results = p.candidates.map((c) => {
       const error = p.fail?.[c.path];
@@ -294,10 +311,17 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       pendingGraveCount: 0, decisionCount: s.proposals.length + s.rules.filter((r) => r.status !== "trusted" && r.status !== "env-override").length + s.items.filter((x) => x.nextAttempt?.startsWith("9999")).length, paused: settings.paused,
       autoMode: proposalMode, mode: settings.mode,
     }),
-    Graveyard: ({ filter }) => {
+    Graveyard: ({ filter, limit = 200, after, sort = "recent" }) => {
       const rows = s.burials.filter((b) => !filter || b.path.toLowerCase().includes(filter.toLowerCase()))
-        .sort((a, b) => +new Date(b.buriedAt) - +new Date(a.buriedAt)).map((b) => ({ id: b.id, status: "buried", burial: b }));
-      return wait({ rows, total: rows.length, pendingCount: 0, graveBytes: diskBytes(), graveMaxBytes: settings.graveyardMaxBytes ?? 0, hasMore: false, nextAfter: "", restored: [] });
+        .sort((a, b) => sort === "purge"
+          ? +new Date(a.purgeAt) - +new Date(b.purgeAt) || a.id - b.id
+          : +new Date(b.buriedAt) - +new Date(a.buriedAt) || b.id - a.id)
+        .map((b) => ({ id: b.id, status: "buried", burial: b }));
+      const start = after ? rows.findIndex((r) => `${r.burial?.buriedAt}|${r.id}` === after) : -1;
+      const from = after ? (start < 0 ? rows.length : start + 1) : 0;
+      const page = rows.slice(from, from + limit);
+      const last = page.at(-1)?.burial;
+      return wait({ rows: page, total: rows.length, pendingCount: 0, graveBytes: diskBytes(), graveMaxBytes: settings.graveyardMaxBytes ?? 0, hasMore: from + page.length < rows.length, nextAfter: from + page.length < rows.length && last ? `${last.buriedAt}|${last.id}` : "", restored: [] });
     },
     Resurrect: (refs) => {
       const results = refs.map((ref) => {
@@ -429,7 +453,21 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       return wait({ results: refs.map((ref) => ({ ref, action: "retry-requested" })) });
     },
     Cancel: (refs) => {
-      refs.forEach((ref) => { const i = s.items.findIndex((x) => x.id === idOf(ref)); if (i >= 0) s.items.splice(i, 1); });
+      refs.forEach((ref) => {
+        const id = idOf(ref);
+        const i = s.items.findIndex((x) => x.id === id);
+        if (i >= 0) s.items.splice(i, 1);
+        for (let j = s.proposals.length - 1; j >= 0; j--) {
+          const p = s.proposals[j];
+          if (p.kind !== "watch-burial" || !p.watchBurial?.entries?.length) continue;
+          const entry = p.watchBurial.entries.find((e) => e.itemId === id);
+          if (!entry) continue;
+          p.watchBurial.entries = p.watchBurial.entries.filter((e) => e.itemId !== id);
+          p.candidates = p.candidates.filter((c) => c.path !== entry.path);
+          p.watchBurial.files = p.watchBurial.entries.reduce((sum, e) => sum + e.files, 0);
+          if (p.candidates.length === 0) s.proposals.splice(j, 1);
+        }
+      });
       return wait({ results: refs.map((ref) => ({ ref, action: "canceled" })) });
     },
     Proposals: () => wait({ proposals: s.proposals.map(view), handled: handled(), mode: proposalMode, graveMaxBytes: settings.graveyardMaxBytes ?? 0, retentionDays: settings.retentionDays }),

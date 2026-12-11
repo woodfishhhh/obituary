@@ -2,11 +2,15 @@ package explorer
 
 import (
 	"errors"
-	"github.com/woodfishhhh/obituary/internal/i18n"
-	"golang.org/x/sys/unix"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/i18n"
+	"golang.org/x/sys/unix"
 )
 
 func TestDolphinLabelLifecycle(t *testing.T) {
@@ -36,6 +40,73 @@ func TestDolphinLabelLifecycle(t *testing.T) {
 	check(i18n.Chinese, "work,旅行,11-14 下葬")
 	storeItems(t, svc)
 	check(i18n.Chinese, "work,旅行")
+}
+
+func TestTagBatchWritesAndReceiptFailure(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	var paths []string
+	items := make([]ledger.Item, 0, 25)
+	for i := range 25 {
+		path := filepath.Join(root, fmt.Sprint(i))
+		paths = append(paths, path)
+		items = append(items, trackedFile(t, filepath.Dir(path), filepath.Base(path)))
+	}
+	storeItems(t, svc, items...)
+	writes := countTagWrites(t)
+	options := Options{Enabled: true, Everywhere: true}
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	if *writes > 2 || *writes == 0 {
+		t.Fatalf("initial tag writes=%d, want 1..2", *writes)
+	}
+	*writes = 0
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	if *writes != 0 {
+		t.Fatalf("steady-state writes=%d, want 0", *writes)
+	}
+	assertTagReceiptFailureKeepsTags(t, svc, paths)
+	if err := Sync(svc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range paths {
+		if _, err := unix.Getxattr(path, tagAttr, make([]byte, 128)); !errors.Is(err, noTagAttr) {
+			t.Fatalf("tag remains after cleanup: %v", err)
+		}
+	}
+}
+
+func countTagWrites(t *testing.T) *int {
+	t.Helper()
+	writes := 0
+	original := persistDirectories
+	persistDirectories = func(path string, dirs map[string]directory) error {
+		writes++
+		return original(path, dirs)
+	}
+	t.Cleanup(func() { persistDirectories = original })
+	return &writes
+}
+
+func assertTagReceiptFailureKeepsTags(t *testing.T, svc *lifecycle.Service, paths []string) {
+	t.Helper()
+	prev := persistDirectories
+	persistDirectories = func(string, map[string]directory) error {
+		return errors.New("injected receipt failure")
+	}
+	defer func() { persistDirectories = prev }()
+	if err := Sync(svc, Options{}); err == nil {
+		t.Fatal("receipt failure ignored")
+	}
+	buf := make([]byte, 128)
+	for _, path := range paths {
+		n, err := unix.Getxattr(path, tagAttr, buf)
+		if err != nil || string(buf[:n]) != "11-13 burial" {
+			t.Fatalf("tag changed before receipt: %q %v", buf[:n], err)
+		}
+	}
 }
 
 func TestScopeAndUserOwnedTags(t *testing.T) {

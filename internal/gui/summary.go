@@ -27,7 +27,7 @@ type Summary struct {
 func (a *API) Summary() (Summary, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	state, err := a.deps.Service.Store.Inspect()
+	state, graveSum, err := a.deps.Service.Store.ReadSummary()
 	if err != nil {
 		return Summary{}, err
 	}
@@ -35,10 +35,27 @@ func (a *API) Summary() (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	files, err := a.ruleFiles()
+	files, err := a.ruleFilesFromState(state)
 	if err != nil {
 		return Summary{}, err
 	}
+	out := a.buildHotSummary(state, files, paused)
+	out.GraveCount = graveSum.Count
+	out.GraveBytes = graveSum.Bytes
+	out.GraveQuotaBytes = graveSum.LocalBytes
+	if graveSum.PendingCount > 0 || a.deps.Service.HasPendingManifests(state) {
+		if err := a.applyPendingGraveyard(&out); err != nil {
+			return out, err
+		}
+	}
+	if conflicts, expErr := explorer.DiagnosePermissions(a.deps.Service); expErr == nil && len(conflicts) > 0 {
+		out.RecoveryCount += len(conflicts)
+		out.DecisionCount += len(conflicts)
+	}
+	return out, nil
+}
+
+func (a *API) buildHotSummary(state ledger.State, files RuleList, paused bool) Summary {
 	existing := lifecycle.ExistingProposals(state.Proposals)
 	quotaPending := 0
 	for _, p := range existing {
@@ -67,29 +84,36 @@ func (a *API) Summary() (Summary, error) {
 			out.DecisionCount++
 		}
 	}
+	return out
+}
+
+func (a *API) applyPendingGraveyard(out *Summary) error {
 	view, err := a.deps.Service.ReadGraveyard()
 	if view == nil {
-		return out, err
+		return err
 	}
 	out.Error = errorText(err)
 	out.PendingGraveCount = len(view.Pending)
-	recovery := len(view.Pending)
-	if conflicts, expErr := explorer.DiagnosePermissions(a.deps.Service); expErr == nil {
-		recovery += len(conflicts)
-	}
-	out.RecoveryCount = recovery
-	out.DecisionCount += recovery
+	out.RecoveryCount += len(view.Pending)
+	out.DecisionCount += len(view.Pending)
+	out.GraveCount, out.GraveBytes, out.GraveQuotaBytes = graveTotals(view)
+	return nil
+}
+
+func graveTotals(view *lifecycle.GraveyardView) (int, int64, int64) {
+	var count int
+	var bytes, quotaBytes int64
 	seen := map[int64]bool{}
-	for _, row := range graveRows(view, "") {
+	for _, row := range graveRows(view, "", "recent") {
 		if row.Burial == nil || seen[row.ID] {
 			continue
 		}
 		seen[row.ID] = true
-		out.GraveCount++
-		out.GraveBytes += row.Burial.Size
+		count++
+		bytes += row.Burial.Size
 		if row.Burial.IsFile() && row.Burial.Source != "quota-decision" {
-			out.GraveQuotaBytes += row.Burial.Size
+			quotaBytes += row.Burial.Size
 		}
 	}
-	return out, nil
+	return count, bytes, quotaBytes
 }

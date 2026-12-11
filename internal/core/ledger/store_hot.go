@@ -77,10 +77,11 @@ func (s Store) ReadActive() (State, error) {
 
 // GraveyardSummary contains only the fields needed by stats and summary UI.
 type GraveyardSummary struct {
-	Count      int
-	Bytes      int64
-	LocalBytes int64
-	NextPurge  time.Time
+	Count        int
+	Bytes        int64
+	LocalBytes   int64
+	NextPurge    time.Time
+	PendingCount int
 }
 
 // ReadSummary avoids unpacking cold burial evidence and, like ReadCommittedHot,
@@ -182,6 +183,9 @@ func summaryFromState(st State) GraveyardSummary {
 		if summary.Count == 1 || b.PurgeAt.Before(summary.NextPurge) {
 			summary.NextPurge = b.PurgeAt
 		}
+		if b.PurgeIntent != nil || b.IdentityMismatch != "" {
+			summary.PendingCount++
+		}
 	}
 	return summary
 }
@@ -272,6 +276,9 @@ func (s Store) summarize(st State, snap graveyardSummarySnapshot) (GraveyardSumm
 		}
 		if summary.Count == 1 || b.PurgeAt.Before(summary.NextPurge) {
 			summary.NextPurge = b.PurgeAt
+		}
+		if b.PurgeIntent != nil {
+			summary.PendingCount++
 		}
 	}
 	return summary, nil

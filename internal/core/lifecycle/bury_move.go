@@ -92,6 +92,7 @@ func (s *Service) validatePrepared(st *State, p *preparedBurial, reason string) 
 		return "", out.err
 	}
 	if s.approvedWatch != nil {
+		s.approvedWatchItem = out.Item.ID
 		if err := s.checkWatchBurialReview(st, *s.approvedWatch); err != nil {
 			*out = failedMove(*out, err)
 			if errors.Is(err, ErrProposalChanged) {

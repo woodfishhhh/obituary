@@ -5,6 +5,7 @@ package explorer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/pathutil"
 	"github.com/woodfishhhh/obituary/internal/project"
 	"github.com/woodfishhhh/obituary/internal/testenv"
 	"github.com/woodfishhhh/obituary/internal/winfs"
@@ -471,6 +473,148 @@ func assertDirectoryDiscovery(t *testing.T, withGit bool) {
 			t.Fatalf("%s: directory discoveries=%d identifications=%d", step, finds, fs.identifications)
 		}
 		assertLabel(t, dir, "report-0.log", wantIDs == 1)
+	}
+}
+
+func TestSyncBatchesDirectoryWrites(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	var dirs []string
+	items := make([]ledger.Item, 0, 25)
+	for i := range 25 {
+		dir := filepath.Join(root, fmt.Sprint(i))
+		dirs = append(dirs, dir)
+		items = append(items, trackedFile(t, dir, "report.log"))
+	}
+	storeItems(t, svc, items...)
+	writes := countDirectoryWrites(t)
+	options := Options{Enabled: true, Everywhere: true}
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	if *writes != 1 {
+		t.Fatalf("initial writes=%d, want 1", *writes)
+	}
+	for _, dir := range dirs {
+		assertLabel(t, dir, "report.log", true)
+	}
+	*writes = 0
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	if *writes != 0 {
+		t.Fatalf("steady-state writes=%d, want 0", *writes)
+	}
+	if err := Sync(svc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if *writes > 2 {
+		t.Fatalf("cleanup writes=%d, want at most 2", *writes)
+	}
+	for _, dir := range dirs {
+		assertLabel(t, dir, "report.log", false)
+		if _, err := os.Stat(filepath.Join(dir, iniName)); !os.IsNotExist(err) {
+			t.Fatalf("owned INI remains in %s: %v", dir, err)
+		}
+	}
+	index, err := loadDirectories(filepath.Join(svc.Store.Home, "explorer.json"))
+	if err != nil || len(index) != 0 {
+		t.Fatalf("cleanup index=%v, err=%v", index, err)
+	}
+}
+
+func countDirectoryWrites(t *testing.T) *int {
+	t.Helper()
+	writes := 0
+	original := persistDirectories
+	persistDirectories = func(path string, dirs map[string]directory) error {
+		writes++
+		return original(path, dirs)
+	}
+	t.Cleanup(func() { persistDirectories = original })
+	return &writes
+}
+
+func TestSyncReceiptFailurePreventsDirectoryChanges(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	items := make([]ledger.Item, 0, 25)
+	for i := range 25 {
+		items = append(items, trackedFile(t, filepath.Join(root, fmt.Sprint(i)), "report.log"))
+	}
+	storeItems(t, svc, items...)
+	original := persistDirectories
+	calls := 0
+	persistDirectories = func(path string, dirs map[string]directory) error {
+		calls++
+		return errors.New("injected receipt failure")
+	}
+	t.Cleanup(func() { persistDirectories = original })
+	if err := Sync(svc, Options{Enabled: true, Everywhere: true}); err == nil {
+		t.Fatal("receipt failure ignored")
+	}
+	if calls != 1 {
+		t.Fatalf("receipt writes=%d, want 1", calls)
+	}
+	for i := range 25 {
+		if _, err := os.Stat(filepath.Join(root, fmt.Sprint(i), iniName)); !os.IsNotExist(err) {
+			t.Fatalf("directory %d changed before receipt: %v", i, err)
+		}
+	}
+	index, err := loadDirectories(filepath.Join(svc.Store.Home, "explorer.json"))
+	if err != nil || len(index) != 0 {
+		t.Fatalf("failed intent reached disk: %v %v", index, err)
+	}
+}
+
+func TestSyncSkipsGraveyardDirectories(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	original := filepath.Join(root, "target")
+	storeItems(t, svc, trackedFile(t, original, "report.log"))
+	if err := Sync(svc, Options{Enabled: true, Everywhere: true}); err != nil {
+		t.Fatal(err)
+	}
+	child := filepath.Join(svc.Store.Home, "graveyard", "grave", "target")
+	if err := os.MkdirAll(filepath.Dir(child), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(original, child); err != nil {
+		t.Fatal(err)
+	}
+	before := readINI(t, child)
+	if err := Sync(svc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if after := readINI(t, child); !bytes.Equal(before, after) {
+		t.Fatal("graveyard desktop.ini changed during disabled cleanup")
+	}
+	// Ordinary user folder named "graveyard" outside Store.Home is still cleaned.
+	normalDir := filepath.Join(root, "graveyard", "user-folder")
+	storeItems(t, svc, trackedFile(t, normalDir, "report.log"))
+	if err := Sync(svc, Options{Enabled: true, Everywhere: true}); err != nil {
+		t.Fatal(err)
+	}
+	assertLabel(t, normalDir, "report.log", true)
+	if err := Sync(svc, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	assertLabel(t, normalDir, "report.log", false)
+}
+
+func TestInsideGraveyardKeepsKnownFolders(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	for _, name := range []string{"Downloads", "Desktop"} {
+		path := filepath.Join(root, name)
+		if insideGraveyard(svc, path) {
+			t.Fatalf("known folder rejected: %s", path)
+		}
+	}
+	if !insideGraveyard(svc, filepath.Join(svc.Store.Home, "graveyard")) {
+		t.Fatal("home graveyard allowed")
+	}
+	if !insideGraveyard(svc, filepath.Join(pathutil.VolumeRoot(root), ".OBITUARY")) {
+		t.Fatal("volume graveyard allowed")
+	}
+	if insideGraveyard(svc, filepath.Join(pathutil.VolumeRoot(root), ".obituary2")) {
+		t.Fatal(".obituary2 mistaken for volume graveyard")
 	}
 }
 

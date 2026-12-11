@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +18,154 @@ import (
 	"github.com/woodfishhhh/obituary/internal/testenv"
 	"github.com/woodfishhhh/obituary/internal/watch"
 )
+
+func TestReconcileSteadyStateZeroWrite(t *testing.T) {
+	svc, dir := fixture(t)
+	var targets []string
+	for i := range 128 {
+		path := filepath.Join(dir, fmt.Sprintf("steady-%03d.txt", i))
+		write(t, path)
+		targets = append(targets, path)
+	}
+	if _, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	statePath := filepath.Join(svc.Store.Home, "store.json")
+	beforeStamp := svc.Store.StateStamp()
+	beforeInfo, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	afterInfo, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if svc.Store.StateStamp() != beforeStamp || !afterInfo.ModTime().Equal(beforeInfo.ModTime()) {
+		t.Fatalf("steady reconcile wrote: before=%+v after=%+v", beforeStamp, svc.Store.StateStamp())
+	}
+	p := svcMustPolicy(t, svc)
+	locks := 0
+	svc.Store = svc.Store.WithLockObserver(func(time.Duration) { locks++ })
+	prepared, err := svc.PrepareWatchBatch(t.Context(), p, targets, nil)
+	if err != nil || len(prepared.Ops) != 0 || prepared.Skipped != len(targets) {
+		t.Fatalf("steady prepare: %+v %v", prepared, err)
+	}
+	if _, err := svc.RegisterWatchBatch(p, prepared.Ops, nil); err != nil {
+		t.Fatal(err)
+	}
+	if locks != 0 {
+		t.Fatalf("steady prepare/commit locked %d times", locks)
+	}
+}
+
+func svcMustPolicy(t *testing.T, svc *lifecycle.Service) ledger.WatchPolicy {
+	t.Helper()
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Watches) != 1 {
+		t.Fatalf("policy: %+v %v", st.Watches, err)
+	}
+	return st.Watches[0]
+}
+
+func TestReconcileGitMetadataPruned(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires a real Git repository")
+	}
+	for _, gitDir := range []bool{true, false} {
+		t.Run(fmt.Sprint(gitDir), func(t *testing.T) {
+			svc, dir := fixture(t)
+			svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+			write(t, filepath.Join(dir, "keep.txt"))
+			gitPath := filepath.Join(dir, ".git")
+			if gitDir {
+				write(t, filepath.Join(gitPath, "nested", "hidden.txt"))
+			} else {
+				write(t, gitPath)
+			}
+			if _, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen); err != nil {
+				t.Fatal(err)
+			}
+			if err := watch.Reconcile(svc); err != nil {
+				t.Fatal(err)
+			}
+			st, err := svc.Store.Read()
+			if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "keep.txt" {
+				t.Fatalf("Git metadata entered targets: %+v %v", st.Items, err)
+			}
+		})
+	}
+}
+
+func TestReconcileGitMetadataPrunedDuringDrill(t *testing.T) {
+	svc, dir := fixture(t)
+	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	write(t, filepath.Join(dir, "parent", "keep.txt"))
+	write(t, filepath.Join(dir, "parent", ".git", "objects", "hidden.txt"))
+	write(t, filepath.Join(dir, "parent", "protected", "secret.txt"))
+	write(t, filepath.Join(dir, "sibling", ".git"))
+	p, err := svc.SetWatchApprovedWithFilters(dir, "7d", ledger.WatchFirstSeen, ledger.WatchFilters{IgnoreDirs: []string{"parent/protected"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.Total != 2 {
+		t.Fatalf("drill included Git metadata: %+v", res)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "keep.txt" {
+		t.Fatalf("drill policy=%+v result=%+v items=%+v err=%v", p, res, st.Items, err)
+	}
+}
+
+func TestReconcileIgnoreDirsBatchedWithdrawalKeepsSiblings(t *testing.T) {
+	if testing.Short() {
+		t.Skip("requires a real Git repository")
+	}
+	svc, dir := fixture(t)
+	write(t, filepath.Join(dir, "parent", "protected", "keep.txt"))
+	write(t, filepath.Join(dir, "parent", "sibling.txt"))
+	if _, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "parent" {
+		t.Fatalf("initial parent registration: %+v %v", st.Items, err)
+	}
+	p, err := svc.UpdateWatchFilters(st.Watches[0].ID, ledger.WatchFilters{IgnoreDirs: []string{"parent/protected"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled {
+		t.Fatalf("batched withdrawal canceled: %+v", res)
+	}
+	st, err = svc.Store.Read()
+	if err != nil || len(st.Items) != 1 || filepath.Base(st.Items[0].Path) != "sibling.txt" {
+		t.Fatalf("batched withdrawal lost sibling: %+v %v", st.Items, err)
+	}
+	events, err := svc.Store.History(20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, event := range events {
+		if event.Action == lifecycle.ActionCanceled && filepath.Base(event.Path) == "parent" && strings.Contains(event.Detail, "ignore-dir") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("batched withdrawal omitted its cancellation audit")
+	}
+}
 
 func TestReconcileTopLevelAndOfflineArrivals(t *testing.T) {
 	svc, dir := fixture(t)

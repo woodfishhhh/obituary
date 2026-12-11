@@ -208,6 +208,10 @@ func (a *API) ruleFiles() (RuleList, error) {
 	if err != nil {
 		return RuleList{}, err
 	}
+	return a.ruleFilesFromState(state)
+}
+
+func (a *API) ruleFilesFromState(state ledger.State) (RuleList, error) {
 	rows := RuleList{Rules: []RuleFile{}}
 	seen := map[string]bool{}
 	var projects []os.FileInfo

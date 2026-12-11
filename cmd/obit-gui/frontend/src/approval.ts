@@ -17,10 +17,13 @@ export function batchableProposals(proposals: Proposal[]): Proposal[] {
 }
 
 // Display target for a proposal line in confirmation dialogs: watch-burial
-// proposals may omit project when their watch root is outside Git, so prefer
-// the expired folder path itself.
+// proposals may omit project when their watch root is outside Git. Aggregates
+// identify the policy root; single expired folders identify the folder itself.
 export function proposalDisplayTarget(p: Proposal): string {
-  if (p.kind === "watch-burial") return p.candidates[0]?.path || p.project || "";
+  if (p.kind === "watch-burial") {
+    if (p.candidates.length > 1) return p.watchBurial?.policyPath || p.project || p.candidates[0]?.path || "";
+    return p.candidates[0]?.path || p.project || "";
+  }
   return p.project || p.candidates[0]?.path || "";
 }
 

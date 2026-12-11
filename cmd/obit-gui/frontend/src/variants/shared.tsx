@@ -1,13 +1,13 @@
 // Shared by the variants that bring their own pages: the data hooks with the
 // confirmed actions, selection, time wording and the logo's four-point star.
 // Each variant draws these however it likes; the behaviour stays identical.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { errorText, useApi } from "../api";
 import { compareFiniteTimes, isRecentBurial, parseFiniteTime, pruneSelection, scopeTargetIds, sortGraves, type GraveSort } from "../daily_ux";
 import { bytes, extendedTo, splitPath, when } from "../format";
 import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
-import type { Burial, BuryReply, Item, WatchPolicy } from "../types";
+import type { Burial, BuryReply, GraveyardPage, GraveRow, Item, WatchPolicy } from "../types";
 import { useBatch, useConfirm, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections, resolveEffectiveBuryMode, selectedGraveTotals, summarizeBuryReply, type EffectiveBuryMode } from "./calendar/selection";
 
@@ -86,14 +86,53 @@ export const extendGraveList = (graves: Burial[], lifespan: string) => (
 
 // ── Graves ──────────────────────────────────────────────────────────────
 
-export function useGraves(filter: string, clientQuery = "") {
+const rowKey = (r: GraveRow) => `${r.status}:${r.id}:${r.pending?.manifest ?? ""}`;
+
+export function useGraves(filter: string, clientQuery = "", sort: GraveSort = "recent") {
   const api = useApi();
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const report = useBatch();
   const resurrected = useResurrectReport();
-  const q = useLoad(() => api.Graveyard({ filter, limit: 200, after: "" }), [api, filter, version]);
-  const rows = q.data?.rows ?? [];
+  const [state, setState] = useState<{ data?: GraveyardPage; error?: string; loading: boolean; loadingMore: boolean }>({ loading: true, loadingMore: false });
+  const reqIdRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+
+  useEffect(() => {
+    const reqId = ++reqIdRef.current;
+    loadingMoreRef.current = false;
+    setState((s) => ({ ...s, loading: true, loadingMore: false }));
+    api.Graveyard({ filter, limit: 200, after: "", sort }).then(
+      (data) => { if (reqId === reqIdRef.current) setState({ data, loading: false, loadingMore: false }); },
+      (error) => { if (reqId === reqIdRef.current) setState({ error: errorText(error), loading: false, loadingMore: false }); },
+    );
+  }, [api, filter, sort, version]);
+
+  const loadMore = useCallback(async () => {
+    const page = state.data;
+    if (!page?.hasMore || !page.nextAfter || loadingMoreRef.current) return;
+    const reqId = ++reqIdRef.current;
+    loadingMoreRef.current = true;
+    setState((s) => ({ ...s, loadingMore: true }));
+    try {
+      const next = await api.Graveyard({ filter, limit: 200, after: page.nextAfter, sort });
+      if (reqId !== reqIdRef.current) return;
+      setState((s) => {
+        const current = s.data;
+        if (!current) return s;
+        const seen = new Set(current.rows.map(rowKey));
+        const rows = [...current.rows, ...next.rows.filter((r) => !seen.has(rowKey(r)))];
+        return { data: { ...next, rows }, error: undefined, loading: false, loadingMore: false };
+      });
+    } catch (error) {
+      if (reqId === reqIdRef.current) setState((s) => ({ ...s, error: errorText(error), loadingMore: false }));
+    } finally {
+      if (reqId === reqIdRef.current) loadingMoreRef.current = false;
+    }
+  }, [api, filter, sort, state.data]);
+
+  const { data, error, loading, loadingMore } = state;
+  const rows = data?.rows ?? [];
   const graves = useMemo(() => rows.filter((r) => r.status === "buried" && r.burial).map((r) => r.burial!), [rows]);
   const visibleGraves = useMemo(() => {
     const cq = clientQuery.trim().toLowerCase();
@@ -103,8 +142,8 @@ export function useGraves(filter: string, clientQuery = "") {
   const pending = rows.filter((r) => r.status !== "buried");
   const sel = useSelection(visibleIds);
   const totalBytes = graves.reduce((n, g) => n + g.size, 0);
-  const graveBytes = q.data?.graveBytes ?? totalBytes;
-  const graveMaxBytes = q.data?.graveMaxBytes ?? 0;
+  const graveBytes = data?.graveBytes ?? totalBytes;
+  const graveMaxBytes = data?.graveMaxBytes ?? 0;
 
   async function run(method: "Resurrect" | "Purge", ids: number[], before?: () => Promise<void>, opts?: { showTotalSize?: boolean }) {
     const targetIds = scopeTargetIds(ids, visibleIds);
@@ -153,7 +192,9 @@ export function useGraves(filter: string, clientQuery = "") {
   }
 
   return {
-    ...q, rows, graves, visibleGraves, pending, sel, bytes: totalBytes, graveBytes, graveMaxBytes,
+    data, error, loading, rows, graves, visibleGraves, pending, sel, bytes: totalBytes,
+    graveBytes, graveMaxBytes, total: data?.total ?? rows.length, hasMore: data?.hasMore ?? false,
+    loadingMore, loadMore,
     canExtend: !!api.ExtendGraves,
     resurrect: (ids: number[] = sel.chosen, before?: () => Promise<void>) => run("Resurrect", ids, before),
     purge: (ids: number[] = sel.chosen, before?: () => Promise<void>, opts?: { showTotalSize?: boolean }) => run("Purge", ids, before, opts),
@@ -394,7 +435,7 @@ export function useUpcomingFilters(items: Item[], externalQuery = "") {
   const filtered = useMemo(() => filterUpcomingItems(items, effectiveQuery, effectiveSource, policies), [items, effectiveQuery, effectiveSource, policies]);
   const hasActiveFilters = effectiveQuery.trim().length > 0 || effectiveSource !== "all";
   const clearFilters = useCallback(() => { setQuery(""); setSource("all"); }, []);
-  return { query, setQuery, source: effectiveSource, setSource, options, filtered, hasActiveFilters, clearFilters };
+  return { policies, query, setQuery, source: effectiveSource, setSource, options, filtered, hasActiveFilters, clearFilters };
 }
 
 // ── Graveyard sort & recent 24h view ───────────────────────────────────

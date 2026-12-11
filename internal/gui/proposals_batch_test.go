@@ -210,8 +210,8 @@ func TestApproveAllProposalsWatchBurialRespectsIgnoreDirs(t *testing.T) {
 	}
 
 	snap, err := a.Proposals()
-	if err != nil || len(snap.Proposals) != 2 {
-		t.Fatalf("expected 2 watch-burial proposals, got %+v %v", snap, err)
+	if err != nil || len(snap.Proposals) != 1 || len(snap.Proposals[0].WatchBurial.Entries) != 2 {
+		t.Fatalf("expected one 2-entry watch-burial proposal, got %+v %v", snap, err)
 	}
 
 	// TOCTOU: protected IgnoreDirs folder appears inside sdk-dir after snapshot!
@@ -223,8 +223,11 @@ func TestApproveAllProposalsWatchBurialRespectsIgnoreDirs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ApproveAllProposals err: %v", err)
 	}
-	if reply.ApprovedCount != 1 || reply.BuriedCount != 1 || reply.FailedCount != 1 || len(reply.Failures) != 1 {
+	if reply.ApprovedCount != 0 || reply.BuriedCount != 1 || reply.FailedCount != 1 || len(reply.Failures) != 1 {
 		t.Fatalf("expected 1 buried and 1 blocked by IgnoreDirs, got %+v", reply)
+	}
+	if len(reply.Results) != 1 || len(reply.Results[0].Results) != 2 || reply.Results[0].Error == "" {
+		t.Fatalf("partial outcomes must preserve the blocked entry: %+v", reply.Results)
 	}
 	if _, err := os.Stat(protectedFile); err != nil {
 		t.Fatalf("IgnoreDirs protected file must stay untouched: %v", err)
@@ -235,6 +238,49 @@ func TestApproveAllProposalsWatchBurialRespectsIgnoreDirs(t *testing.T) {
 	st, err := a.deps.Service.Store.Read()
 	if err != nil || len(st.Burials) != 1 {
 		t.Fatalf("expected 1 burial in graveyard, got %+v %v", st.Burials, err)
+	}
+}
+
+func TestApproveAllProposalsWatchBurialSeparatePolicies(t *testing.T) {
+	testenv.WindowsOnly(t, "directory watch burial requires Windows writer exclusion")
+	if testing.Short() {
+		t.Skip("folder approval uses a real Git repository")
+	}
+	a, root := fixture(t)
+	a.deps.Service.OwnerBatch, a.deps.Service.PrepareOwners = auto.OwnerBatch, auto.PrepareOwners
+	repo := filepath.Join(root, "repo")
+	testenv.InitRepo(t, repo)
+	now := time.Now()
+	a.deps.Service.Now = func() time.Time { return now }
+	for _, name := range []string{"one", "two"} {
+		dl := filepath.Join(repo, name)
+		write(t, filepath.Join(dl, "a", "old.txt"), "old")
+		write(t, filepath.Join(dl, "b", "new.txt"), "new")
+		policy, err := a.deps.Service.SetWatchApprovedWithFilters(dl, "1h", ledger.WatchFirstSeen, lifecycle.WatchFilters{})
+		if err != nil || !ledger.ExplicitlyApproved(policy) {
+			t.Fatalf("watch %s: %+v %v", name, policy, err)
+		}
+	}
+	if err := watch.Reconcile(a.deps.Service); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(2 * time.Hour)
+	if _, err := a.deps.Service.Sweep(false); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := a.Proposals()
+	if err != nil || len(snap.Proposals) != 2 {
+		t.Fatalf("expected two independent cards: %+v %v", snap, err)
+	}
+	for _, p := range snap.Proposals {
+		if len(p.WatchBurial.Entries) != 2 {
+			t.Fatalf("policy card must aggregate its two entries: %+v", p)
+		}
+	}
+	refs, fps := proposalSnapshotArgs(snap.Proposals)
+	reply, err := a.ApproveAllProposals(refs, fps)
+	if err != nil || reply.ApprovedCount != 2 || reply.BuriedCount != 4 || reply.FailedCount != 0 {
+		t.Fatalf("two-policy batch approval: results=%+v err=%v", reply.Results, err)
 	}
 }
 

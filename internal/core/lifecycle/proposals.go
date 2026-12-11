@@ -434,7 +434,7 @@ func (s *Service) rejectOne(i int, ref string, review func(int, Proposal) error)
 		}
 		r.Proposal = st.Proposals[idx]
 		if r.Proposal.Kind == ProposalWatchBurial {
-			if _, err := watchBurialItem(st, r.Proposal); err != nil {
+			if _, err := watchBurialItems(st, r.Proposal); err != nil {
 				r.Error = err.Error()
 				return nil
 			}

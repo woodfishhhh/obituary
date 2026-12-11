@@ -386,6 +386,26 @@ func (s *Service) insideGraveyard(roots []resolvedGraveyardRoot, path string) bo
 	return false
 }
 
+// HasPendingManifests reports whether any graveyard root currently holds an
+// unretired manifest JSON file, without reading the ledger or acquiring locks.
+func (s *Service) HasPendingManifests(st State) bool {
+	for _, root := range s.graveyardRoots(st) {
+		entries, err := os.ReadDir(root)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				return true
+			}
+			continue
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && strings.HasSuffix(strings.ToLower(entry.Name()), ".json") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (s *Service) graveyardRoots(st State, paths ...string) []string {
 	roots := []string{filepath.Join(s.Store.Home, "graveyard")}
 	seenVols := make(map[string]struct{}, 8)

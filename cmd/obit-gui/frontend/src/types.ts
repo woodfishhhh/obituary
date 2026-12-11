@@ -117,6 +117,27 @@ export interface QuotaEviction {
   items?: QuotaEvictionItem[];
 }
 
+export interface WatchBurialEntry {
+  itemId: number;
+  itemRev: number;
+  path: string;
+  isDir: boolean;
+  files: number;
+  size: number;
+  kept?: string[];
+  ignoredExtFiles?: number;
+}
+
+export interface WatchBurialReview {
+  itemId?: number;
+  itemRev?: number;
+  files?: number;
+  kept?: string[];
+  ignoredExtFiles?: number;
+  policyPath?: string;
+  entries?: WatchBurialEntry[];
+}
+
 export interface Proposal {
   id: number;
   kind: string;
@@ -124,6 +145,8 @@ export interface Proposal {
   createdAt: string;
   candidates: Candidate[];
   quotaReview?: QuotaBurialReview;
+  watchId?: number;
+  watchBurial?: WatchBurialReview;
   // The version the user is looking at (internal/gui ReviewedProposal).
   // Approve and Reject send it back; a proposal that changed since is refused.
   fingerprint: string;
@@ -627,7 +650,7 @@ export interface MonthlyReviewState {
 
 export interface Api {
   Summary(): Promise<Summary>;
-  Graveyard(q: { filter: string; limit: number; after: string }): Promise<GraveyardPage>;
+  Graveyard(q: { filter: string; limit: number; after: string; sort?: "recent" | "purge" | "" }): Promise<GraveyardPage>;
   Resurrect(refs: string[]): Promise<BatchReply<GraveResult>>;
   Purge(refs: string[]): Promise<BatchReply<GraveResult>>;
   // Missing on an older backend.

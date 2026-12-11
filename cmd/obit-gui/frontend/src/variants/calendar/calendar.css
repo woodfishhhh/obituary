@@ -222,6 +222,23 @@ body.cal-col-resizing * {
 .cal-meta > span { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .cal-note { color: var(--text-2); font-size: 11px; line-height: 1.35; }
 .cal-chip[data-on="true"] .cal-time, .cal-chip[data-on="true"] .cal-meta, .cal-chip[data-on="true"] .cal-note { color: var(--on-accent-2); }
+.cal-show-more:disabled { opacity: 0.48; cursor: not-allowed; }
+.cal-group-card { display: grid; gap: 4px; padding: 7px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--panel); box-shadow: 0 2px 8px var(--chip-shadow); }
+.cal-group-card[data-on="true"] { border-color: var(--cobalt); background: var(--cobalt); color: var(--on-accent); }
+.cal-group-head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.cal-group-check { display: grid; place-items: center; flex: none; width: 16px; height: 16px; padding: 0; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; opacity: 0.7; }
+.cal-group-check[aria-pressed="true"], .cal-group-check[aria-pressed="mixed"] { background: currentColor; opacity: 1; }
+.cal-group-check[aria-pressed="true"] svg, .cal-group-check[aria-pressed="mixed"] svg { color: var(--panel); }
+.cal-group-card[data-on="true"] .cal-group-check[aria-pressed="true"] svg, .cal-group-card[data-on="true"] .cal-group-check[aria-pressed="mixed"] svg { color: var(--cobalt); }
+.cal-group-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; }
+.cal-group-toggle, .cal-show-more { padding: 2px 4px; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; opacity: 0.8; }
+.cal-group-toggle:hover, .cal-show-more:hover:not(:disabled) { background: var(--hover); opacity: 1; }
+.cal-group-due { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.cal-group-card[data-on="true"] .cal-group-due { color: var(--on-accent-2); }
+.cal-group-items { display: grid; gap: 6px; }
+.cal-load-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 10px 16px 18px; color: var(--text-2); font-size: 12px; }
+.cal-recent-board .cal-load-more { padding: 8px 16px 18px; }
+.cal-load-more .cal-show-more { padding: 5px 10px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel); color: var(--text); }
 .cal-drop { grid-column: 1 / -1; padding: 8px; border: 1.5px dashed var(--accent); border-radius: 8px; color: var(--cobalt); font-size: 12px; font-weight: 600; text-align: center; }
 
 .cal-empty { position: absolute; left: 50%; top: 54%; display: grid; justify-items: center; gap: 4px; padding: 18px 26px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow-pop); text-align: center; transform: translate(-50%, -50%); }

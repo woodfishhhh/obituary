@@ -32,9 +32,15 @@ func (s *Service) entomb(st *State, b *Burial, inside map[string]bool) error {
 	st.Stats.BuriedBytes += b.Size
 	queueAudit(st, Event{Time: s.now(), Action: ActionBuried, ID: b.ID, Path: b.Path, Detail: b.Grave})
 	dropWatchBurial(st, b.ID)
+	if s.approvedWatchDone != nil {
+		s.approvedWatchDone[b.ID] = true
+	}
 	dropQuotaProposal(st, b.ID, b.Identity)
 	for _, child := range b.Children {
 		dropWatchBurial(st, child.ID)
+		if s.approvedWatchDone != nil {
+			s.approvedWatchDone[child.ID] = true
+		}
 		dropQuotaProposal(st, child.ID, child.Identity)
 	}
 	st.Items = slices.DeleteFunc(st.Items, func(it Item) bool {

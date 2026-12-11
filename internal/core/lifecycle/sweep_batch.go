@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 )
 
 // Publish per-object recovery manifests before retiring the old ledger entries
@@ -30,7 +32,7 @@ func (s *Service) sweepBurials(state State, roots []resolvedGraveyardRoot, block
 		return err
 	}
 	for _, snapshot := range state.Items {
-		if !snapshot.IsFile() || blocked[snapshot.ID] || !snapshot.Due(s.now()) || awaitingWatchBurial(&state, snapshot) || awaitingQuotaDecision(&state, snapshot, s.GraveyardMaxBytes) {
+		if !snapshot.IsFile() || blocked[snapshot.ID] || !snapshot.Due(s.now()) || awaitingWatchBurial(&state, snapshot) || awaitingQuotaDecision(&state, snapshot, s.GraveyardMaxBytes) || needsWatchBurialProposal(snapshot, s.WatchFileProposals) {
 			continue
 		}
 		if refresh {
@@ -64,7 +66,48 @@ func (s *Service) sweepBurials(state State, roots []resolvedGraveyardRoot, block
 	if len(pending) > 0 {
 		finalErr = flush()
 	}
-	return outcomes, finalErr
+	watchOutcomes, watchErr := s.collectWatchBurialProposals(state, roots, blocked)
+	outcomes = append(outcomes, watchOutcomes...)
+	return outcomes, errors.Join(finalErr, watchErr)
+}
+
+func (s *Service) collectWatchBurialProposals(state State, roots []resolvedGraveyardRoot, blocked map[int64]bool) ([]Outcome, error) {
+	groups := make(map[int64][]ledger.WatchBurialEntry)
+	var watchIDs []int64
+	var outcomes []Outcome
+	var auditErr error
+	for _, it := range state.Items {
+		if !needsWatchBurialProposal(it, s.WatchFileProposals) || blocked[it.ID] || !it.Due(s.now()) || awaitingWatchBurial(&state, it) || awaitingQuotaDecision(&state, it, s.GraveyardMaxBytes) {
+			continue
+		}
+		entry, out, ok := s.prepareWatchBurialProposal(it, roots, &state)
+		if out.err != nil {
+			return outcomes, out.err
+		}
+		if ok {
+			if _, exists := groups[it.WatchID]; !exists {
+				watchIDs = append(watchIDs, it.WatchID)
+			}
+			groups[it.WatchID] = append(groups[it.WatchID], entry)
+			outcomes = append(outcomes, out)
+			continue
+		}
+		outcomes = append(outcomes, out)
+		if err := s.commit(out); commitFailed(err) {
+			return outcomes, err
+		} else {
+			auditErr = errors.Join(auditErr, err)
+		}
+		if out.Action != ActionBuried && out.Action != ActionQuotaExceeded && out.Action != ActionProposed && out.Action != ActionSkipped {
+			auditErr = errors.Join(auditErr, s.Store.RecordCommitted(Event{Time: s.now(), Action: out.Action, ID: it.ID, Path: out.Path, Detail: out.Detail}))
+		}
+	}
+	for _, watchID := range watchIDs {
+		if err := s.proposeWatchBurialBatch(watchID, groups[watchID]); err != nil {
+			return outcomes, errors.Join(auditErr, err)
+		}
+	}
+	return outcomes, auditErr
 }
 
 func (s *Service) prepareExpiredBurial(item Item, roots []resolvedGraveyardRoot, current *State) *preparedBurial {
@@ -156,6 +199,13 @@ func (s *Service) commitBurialPrefix(pending []*preparedBurial, owners *ownershi
 			auditCount = len(st.PendingAudit)
 			return moveErr
 		})
+		if !commitFailed(commitErr) {
+			for _, p := range pending[:processed] {
+				if s.approvedWatchDone != nil && (p.moved || p.out.Action == ActionRefused) {
+					s.approvedWatchDone[p.out.Item.ID] = true
+				}
+			}
+		}
 		return s.finishBurialBatch(pending[:processed], commitErr)
 	})
 	return
@@ -176,6 +226,11 @@ func (s *Service) moveBurialPrefix(st *State, pending []*preparedBurial, owners 
 		}
 		if p.out.Action == "" {
 			err := s.movePrepared(st, p, reason)
+			if p.out.Action == ActionRetry && errors.Is(p.out.err, ErrProposalChanged) && reason == ReasonBury {
+				processed++
+				p.out.Action = ActionSkipped
+				continue
+			}
 			if errors.Is(err, errOwnerSnapshotRefresh) || errors.Is(err, errLifespanBudget) {
 				break
 			}

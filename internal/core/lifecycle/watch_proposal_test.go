@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/auto"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	core "github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/testenv"
 	"github.com/woodfishhhh/obituary/internal/watch"
 )
 
@@ -40,6 +42,107 @@ func approveWatchDirectoryAt(t *testing.T, f *fixture, after time.Duration) []co
 	return []core.Outcome{out}
 }
 
+func TestWatchAggregatedBurialProposalAndPartialApproval(t *testing.T) {
+	testenv.WindowsOnly(t, "directory watch burial requires Windows writer exclusion")
+	f, _, policy := watchFixture(t, "safe/old.txt", core.WatchFirstSeen)
+	f.file("downloads/blocked/new.txt")
+	if _, err := f.svc.UpdateWatchFilters(policy.ID, core.WatchFilters{IgnoreDirs: []string{"deps"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	f.sweepAt(2 * time.Hour)
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || len(st.Proposals[0].WatchBurial.Entries) != 2 || st.Version != 20 {
+		t.Fatalf("expected one v20 two-entry proposal: %+v %v", st.Proposals, err)
+	}
+	p := st.Proposals[0]
+	before := f.svc.Store.ModTime()
+	f.sweepAt(0)
+	if !f.svc.Store.ModTime().Equal(before) {
+		t.Fatal("pending aggregate proposal must stay idle")
+	}
+	blocked := filepath.Join(f.dir, "downloads", "blocked", "deps")
+	if err := os.MkdirAll(blocked, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	protected := filepath.Join(blocked, "keep.txt")
+	if err := os.WriteFile(protected, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := (&auto.Engine{Svc: f.svc}).ApproveReviewed([]string{fmt.Sprint(p.ID)}, []string{core.ProposalFingerprint(p)})
+	if err != nil || len(rows) != 1 || len(rows[0].Results) != 2 {
+		st, _ := f.svc.Store.Read()
+		t.Fatalf("aggregate approval: %+v %v state=%+v", rows, err, st)
+	}
+	st, err = f.svc.Store.Read()
+	if err != nil || len(st.Burials) != 1 || !exists(protected) {
+		t.Fatalf("partial approval must preserve blocked object: %+v %v", st, err)
+	}
+	if len(st.Proposals) != 0 || len(st.Items) != 0 || !exists(blocked) || !exists(filepath.Join(f.dir, "downloads", "blocked", "new.txt")) {
+		t.Fatalf("partial approval must preserve the refused item: rows=%+v items=%+v proposals=%+v", rows[0].Results, st.Items, st.Proposals)
+	}
+	buried, failed := 0, 0
+	for _, row := range rows[0].Results {
+		if row.Action == core.ActionBuried {
+			buried++
+		}
+		if row.Error != "" {
+			failed++
+		}
+	}
+	if buried != 1 || failed != 1 {
+		t.Fatalf("missing precise partial result: %+v", rows[0].Results)
+	}
+}
+
+func TestWatchAggregatedBurialDropAndReject(t *testing.T) {
+	f, _, _ := watchFixture(t, "a/old.txt", core.WatchFirstSeen)
+	f.file("downloads/b/new.txt")
+	f.file("downloads/c/new.txt")
+	f.svc.WatchFileProposals = true
+	f.svc.Mode = core.ModeGraveyard
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	f.sweepAt(2 * time.Hour)
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || len(st.Proposals[0].WatchBurial.Entries) != 3 {
+		t.Fatalf("aggregate setup: %+v %v", st.Proposals, err)
+	}
+	old := st.Proposals[0]
+	oldEntries := append([]ledger.WatchBurialEntry(nil), old.WatchBurial.Entries...)
+	first := oldEntries[0].Path
+	if !exists(first) || len(f.items()) != 3 {
+		t.Fatalf("setup entries missing: first=%s items=%+v", first, f.items())
+	}
+	rowsExtend, err := f.svc.Extend([]string{fmt.Sprint(oldEntries[0].ItemID)}, time.Hour)
+	if err != nil || core.Failed(rowsExtend) {
+		t.Fatalf("extend: %+v %v", rowsExtend, err)
+	}
+	st, err = f.svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rowsExtend[0].Item == nil || rowsExtend[0].Item.ID != oldEntries[0].ItemID {
+		t.Fatalf("extended wrong item: entry=%+v result=%+v", old.WatchBurial.Entries[0], rowsExtend[0])
+	}
+	p := st.Proposals[0]
+	entries := p.WatchBurial.NormalizedEntries(p)
+	if len(entries) != 2 || p.CandidateSeq < old.CandidateSeq || core.ProposalFingerprint(p) == core.ProposalFingerprint(old) {
+		t.Fatalf("drop must remove one entry and invalidate fingerprint: before=%s after=%s extended=%+v oldEntries=%+v newEntries=%+v", core.ProposalFingerprint(old), core.ProposalFingerprint(p), rowsExtend, oldEntries, entries)
+	}
+	rows, err := f.svc.Reject([]string{fmt.Sprint(p.ID)})
+	if err != nil || len(rows) != 1 || rows[0].Error != "" {
+		t.Fatalf("reject: %+v %v", rows, err)
+	}
+	st, err = f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 0 || len(st.Items) != 1 || len(st.WatchExemptions) != 2 || st.Version != 20 {
+		t.Fatalf("reject must atomically exempt every aggregate entry: %+v %v", st, err)
+	}
+}
+
 func TestWatchPendingBurialIsIdle(t *testing.T) {
 	f, path, _ := watchFixture(t, "tree/file.zip", core.WatchFirstSeen)
 	if err := watch.Reconcile(f.svc); err != nil {
@@ -64,14 +167,68 @@ func TestWatchPendingBurialIsIdle(t *testing.T) {
 	}
 }
 
+func TestWatchAggregateConvergesAndCapWaitsForNextRound(t *testing.T) {
+	f, _, _ := watchFixture(t, "a/old.txt", core.WatchFirstSeen)
+	for i := range 202 {
+		name := fmt.Sprintf("d%03d/new.txt", i)
+		if i == 0 {
+			name = "a/old.txt"
+		}
+		f.file("downloads/" + name)
+	}
+	if err := watch.Reconcile(f.svc); err != nil {
+		t.Fatal(err)
+	}
+	f.sweepAt(2 * time.Hour)
+	st, err := f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 1 || len(st.Proposals[0].WatchBurial.Entries) != ledger.MaxWatchBurialProposalEntries {
+		t.Fatalf("aggregate cap: proposals=%+v err=%v", st.Proposals, err)
+	}
+	p := st.Proposals[0]
+	var paths []string
+	for _, it := range st.Items {
+		if !p.WatchBurial.MatchesItem(it) {
+			paths = append(paths, filepath.Join(it.Path, "new.txt"))
+		}
+	}
+	if len(paths) == 0 {
+		t.Fatal("overflow entries must remain active")
+	}
+	remaining := p.WatchBurial.NormalizedEntries(p)
+	for len(remaining) > 1 {
+		rows, err := f.svc.Extend([]string{fmt.Sprint(remaining[0].ItemID)}, time.Hour)
+		if err != nil || core.Failed(rows) {
+			t.Fatalf("drop: %+v %v", rows, err)
+		}
+		st, err = f.svc.Store.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := st.Proposals[0]
+		remaining = next.WatchBurial.NormalizedEntries(next)
+	}
+	next := st.Proposals[0]
+	if len(next.WatchBurial.Entries) != 0 || next.WatchBurial.ItemID == 0 {
+		t.Fatalf("last retained entry must converge to legacy form: %+v", next)
+	}
+	if _, err := f.svc.Extend([]string{fmt.Sprint(remaining[0].ItemID)}, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	st, err = f.svc.Store.Read()
+	if err != nil || len(st.Proposals) != 0 {
+		t.Fatalf("last drop must remove the card: %+v %v", st.Proposals, err)
+	}
+}
+
 func TestWatchDirectoryRequiresBurialApproval(t *testing.T) {
 	f, path, _ := watchFixture(t, "tree/file.zip", core.WatchFirstSeen)
 	if err := watch.Reconcile(f.svc); err != nil {
 		t.Fatal(err)
 	}
 	out := f.sweepAt(2 * time.Hour)
-	if !exists(path) || len(f.burials()) != 0 || len(out) != 1 || out[0].Action != "proposed" {
-		t.Fatalf("unapproved directory moved: %+v", out)
+	if !exists(path) || len(f.burials()) != 0 || len(out) > 1 || len(out) == 1 && out[0].Action != "proposed" {
+		st, readErr := f.svc.Store.Read()
+		t.Fatalf("unapproved directory moved: outcomes=%+v items=%+v proposals=%+v readErr=%v", out, st.Items, st.Proposals, readErr)
 	}
 	p := expiredWatchProposal(t, f)
 	f.sweepAt(time.Hour)
@@ -183,7 +340,8 @@ func TestWatchBurialApprovalRechecksChanges(t *testing.T) {
 				spareWatchFixture(t, f, path, false)
 			}
 			rows, err := (&auto.Engine{Svc: f.svc}).ApproveReviewed([]string{fmt.Sprint(p.ID)}, []string{core.ProposalFingerprint(p)})
-			if err == nil && len(rows) == 1 && rows[0].Error == "" || !exists(path) || len(f.burials()) != 0 {
+			failedResult := len(rows) == 1 && (rows[0].Error != "" || len(rows[0].Results) == 1 && rows[0].Results[0].Error != "")
+			if err == nil && !failedResult || !exists(path) || len(f.burials()) != 0 {
 				t.Fatalf("changed burial approval moved content: %+v %v", rows, err)
 			}
 		})
@@ -266,7 +424,7 @@ func TestWatchBurialProposalReportsNestedIgnoredExtFiles(t *testing.T) {
 		t.Fatalf("Reconcile: %v", err)
 	}
 	out := f.sweepAt(2 * time.Hour)
-	if len(out) != 1 || out[0].Action != core.ActionProposed {
+	if len(out) > 1 || len(out) == 1 && out[0].Action != core.ActionProposed {
 		t.Fatalf("expected directory burial proposal, got %+v", out)
 	}
 	p := expiredWatchProposal(t, f)

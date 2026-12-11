@@ -250,6 +250,9 @@ func (s *Service) recordQuotaOverflow(item Item, path string, itemBytes int64, r
 			}
 		}
 		dropWatchBurial(st, item.ID)
+		if s.approvedWatchDone != nil {
+			s.approvedWatchDone[item.ID] = true
+		}
 		proposalID = s.upsertQuotaProposal(st, item, cleanPath, itemBytes, reason)
 		auditID := item.ID
 		if st.Index(item.ID) < 0 {
@@ -302,10 +305,18 @@ func (s *Service) upsertQuotaProposal(st *State, item Item, cleanPath string, it
 }
 
 func (s *Service) quotaWatchReview() (int64, *WatchBurialReview) {
-	if s.approvedWatch == nil {
+	if s.approvedWatch == nil || s.approvedWatch.WatchBurial == nil {
 		return 0, nil
 	}
-	return s.approvedWatch.WatchID, s.approvedWatch.WatchBurial
+	if len(s.approvedWatch.WatchBurial.Entries) == 0 {
+		return s.approvedWatch.WatchID, s.approvedWatch.WatchBurial
+	}
+	e, ok := findWatchBurialEntry(*s.approvedWatch, s.approvedWatchItem)
+	if !ok {
+		return s.approvedWatch.WatchID, nil
+	}
+	return s.approvedWatch.WatchID, &WatchBurialReview{ItemID: e.ItemID, ItemRev: e.ItemRev, Identity: e.Identity,
+		Files: e.Files, Kept: e.Kept, IgnoredExtFiles: e.IgnoredExtFiles}
 }
 
 func matchesQuotaProposal(p Proposal, trackedID int64, id *Identity) bool {

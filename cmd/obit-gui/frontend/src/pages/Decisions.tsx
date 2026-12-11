@@ -9,13 +9,16 @@ import { useLoad, useRefresh } from "../hooks";
 import { askDecisions, setAskDecisions } from "../prefs";
 import type { ApproveAllProposalsReply, AutoHandled, Item, Proposal, ProposalFailure, ProposalMode, RuleFile } from "../types";
 import { Button, Empty, Head, LifeLine, NameCell, Outcome, Seg, Skeleton, isContainer, useConfirm, useNavigate, useToast, type OutcomeNote } from "../ui";
-import { extendSpans, spanLabel } from "../variants/shared";
+import { folderOf, extendSpans, spanLabel } from "../variants/shared";
 
 const kinds = ["onboard", "large", "leftovers", "watch-policy", "watch-burial", "graveyard-quota", "container"] as const;
 const kindText = (kind: string) => ((kinds as readonly string[]).includes(kind) ? t(`kind.${kind as (typeof kinds)[number]}`) : kind);
 const ruleTone = { untrusted: "warn", changed: "danger", trusted: "ok", "missing-trusted": "warn", "env-override": "ok" } as const;
 type KnownRuleStatus = keyof typeof ruleTone;
 export const modes: ProposalMode[] = ["off", "tiered", "auto", "ask"];
+const PROPOSAL_PREVIEW_LIMIT = 5;
+const CONFIRM_LIST_LIMIT = 10;
+
 const classes = ["created", "regenerable", "container", "auto"] as const;
 const classText = (c: string) => ((classes as readonly string[]).includes(c) ? t(`dec.class.${c as (typeof classes)[number]}`) : c);
 const ruleText = (r: RuleFile): [string, string] => {
@@ -142,13 +145,14 @@ export default function Decisions() {
           <p>{leadText}</p>
           {quotaExcluded > 0 ? <p className="hint">{t("dec.approveAllQuotaExcluded", quotaExcluded)}</p> : null}
           <ul>
-            {snapshot.map((p) => (
+            {snapshot.slice(0, CONFIRM_LIST_LIMIT).map((p) => (
               <li key={p.id}>
                 {p.kind === "watch-burial"
                   ? t("dec.allLineBurial", p.id, proposalDisplayTarget(p))
                   : t("dec.allLine", p.id, proposalDisplayTarget(p), p.candidates.length)}
               </li>
             ))}
+            {snapshot.length > CONFIRM_LIST_LIMIT ? <li>{t("dec.andMoreItems", snapshot.length - CONFIRM_LIST_LIMIT)}</li> : null}
           </ul>
         </>
       ),
@@ -488,17 +492,42 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
   const { bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
+  const [expanded, setExpanded] = useState(false);
+  const [keeping, setKeeping] = useState<number | null>(null);
   const total = p.candidates.reduce((n, c) => n + c.size, 0);
   const burial = p.kind === "watch-burial";
+  const isAggregatedBurial = burial && p.candidates.length > 1;
+  const review = p.watchBurial;
+  const entryByPath = new Map(review?.entries?.map((item) => [item.path, item]));
+  const summaryFiles = review?.files ?? p.candidates.length;
   const policy = p.kind === "watch-policy";
   // A policy is about the folder, a container has no file size: neither shows bytes.
   const sized = !policy && p.candidates.some((c) => !isContainer(c.kind));
   const n = p.candidates.length;
+  const shown = expanded || n <= PROPOSAL_PREVIEW_LIMIT ? p.candidates : p.candidates.slice(0, PROPOSAL_PREVIEW_LIMIT);
   // The confirmation names what changes and when, not the proposal number.
-  const items = <ul>{p.candidates.map((c) => {
+  const items = <ul>{p.candidates.slice(0, CONFIRM_LIST_LIMIT).map((c) => {
     const due = !burial && !policy ? extendedTo(new Date().toISOString(), c.lifespan) : null;
     return <li key={c.path}>{underProject(c.path, p.project)}{due ? <b className="moves">{t("dec.dueAt", lifespanText(c.lifespan), when(due))}</b> : null}</li>;
-  })}</ul>;
+  })}{n > CONFIRM_LIST_LIMIT ? <li>{t("dec.andMoreItems", n - CONFIRM_LIST_LIMIT)}</li> : null}</ul>;
+
+  async function keep(entryId: number) {
+    if (keeping !== null) return;
+    setKeeping(entryId);
+    try {
+      const reply = await api.Cancel([`#${entryId}`]);
+      const failure = reply.error || reply.results.find((r) => r.error)?.error;
+      if (failure) toast(failure, "error");
+      else {
+        toast(t("dec.entryKept"));
+        bump();
+      }
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      setKeeping(null);
+    }
+  }
   async function decide(approve: boolean) {
     // Once the owner says a decision is a decision, the buttons act at once.
     const ok = !askDecisions() || await confirm({
@@ -553,20 +582,33 @@ function ProposalCard({ p, onOutcome }: { p: Proposal; onOutcome: (note: Outcome
     <section className="card panel">
       <div className="panel-head">
         <span className="panel-title">{kindText(p.kind)}</span>
-        <span className="name-sub grow">{p.project}</span>
+        <span className="name-sub grow" title={isAggregatedBurial ? review?.policyPath || p.project || p.candidates[0]?.path : p.project}>
+          {isAggregatedBurial ? review?.policyPath || p.project || folderOf(p.candidates[0]?.path ?? "") : p.project}
+        </span>
+        {isAggregatedBurial ? <span className="tag">{t("dec.aggregateSummary", n, summaryFiles, bytes(total))}</span> : null}
         <span className="hint">#{p.id}，{when(p.createdAt)}</span>
       </div>
-      <div className="card list">
-        {p.candidates.map((c) => (
-          <div key={c.path} className="row cols-watch">
-            <span className="name-sub" title={c.path}>{underProject(c.path, p.project)}</span>
-            <span className="tag">{burial ? t("dec.expired") : lifespanText(c.lifespan)}</span>
-            <span className="hint" title={c.rule}>{c.rule ? <><code>{rulePattern(c.rule)}</code> {ruleOrigin(c.rule)}</> : null}</span>
-            <span className="num">{policy || isContainer(c.kind) ? t("container.size") : bytes(c.size)}</span>
-            <span />
-          </div>
-        ))}
+      <div className={`card list${expanded ? " proposal-list-scroll" : ""}`}>
+        {shown.map((c) => {
+          const entry = entryByPath.get(c.path);
+          return (
+            <div key={c.path} className="row cols-watch">
+              <span className="name-sub" title={c.path}>{underProject(c.path, p.project)}</span>
+              <span className="tag">{burial ? t("dec.expired") : lifespanText(c.lifespan)}</span>
+              <span className="hint" title={c.rule}>{c.rule ? <><code>{rulePattern(c.rule)}</code> {ruleOrigin(c.rule)}</> : null}</span>
+              <span className="num">{policy || isContainer(c.kind) ? t("container.size") : bytes(c.size)}</span>
+              <span className="acts">
+                {isAggregatedBurial && entry ? <Button disabled={keeping !== null} onClick={() => void keep(entry.itemId)}>{t("dec.keepEntry")}</Button> : null}
+              </span>
+            </div>
+          );
+        })}
       </div>
+      {n > PROPOSAL_PREVIEW_LIMIT ? (
+        <div className="proposal-expand">
+          <Button aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>{expanded ? t("dec.collapseItems") : t("dec.expandItems", n)}</Button>
+        </div>
+      ) : null}
       <div className="panel-foot">
         <span className="hint grow">{sized ? t("dec.total", n, bytes(total)) : t("dec.count", n)}</span>
         <Button icon={X} onClick={() => decide(false)}>{t("reject")}</Button>

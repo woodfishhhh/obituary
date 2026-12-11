@@ -162,6 +162,9 @@ func quotaBatchRefusal(svc *lifecycle.Service, ref string) (lifecycle.ProposalRe
 }
 
 func recordProposalBatchOutcome(reply *ApproveAllProposalsReply, res lifecycle.ProposalResult) {
+	if res.Proposal.Kind == ledger.ProposalWatchBurial {
+		reply.BuriedCount += buriedProposalResultCount(res)
+	}
 	if res.Error != "" {
 		reply.FailedCount++
 		reply.Failures = append(reply.Failures, ProposalFailure{
@@ -180,9 +183,16 @@ func recordProposalBatchOutcome(reply *ApproveAllProposalsReply, res lifecycle.P
 		return
 	}
 	reply.ApprovedCount++
-	if res.Proposal.Kind == ledger.ProposalWatchBurial {
-		reply.BuriedCount++
+}
+
+func buriedProposalResultCount(res lifecycle.ProposalResult) int {
+	count := 0
+	for _, row := range res.Results {
+		if row.Action == ledger.ActionBuried {
+			count++
+		}
 	}
+	return count
 }
 
 func hasCandidateFailure(res lifecycle.ProposalResult) bool {

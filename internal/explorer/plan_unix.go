@@ -24,3 +24,5 @@ func (projection) add(*lifecycle.Service, string, ledger.Item, Options, []string
 	return fmt.Errorf("the Explorer label feature is Windows-only: %w", corefs.ErrUnsupported)
 }
 func (*Plan) Apply() error { return corefs.ErrUnsupported }
+
+func (*Plan) NoOp() bool { return true }

@@ -19,7 +19,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type tagWrite struct {
+	key, path, owned, want string
+	before, encoded        []byte
+	mutateXattr            bool
+	removeAttr             bool
+	r                      directory
+}
+
 func projectLabels(svc *lifecycle.Service, index string, state ledger.State, receipts map[string]directory, options Options) error {
+	lastPersisted, hasBaseline := persistedBytes(receipts)
 	if receipts == nil {
 		receipts = map[string]directory{}
 	}
@@ -29,29 +38,185 @@ func projectLabels(svc *lifecycle.Service, index string, state ledger.State, rec
 			return err
 		}
 	}
-	var failures []error
-	for key, r := range receipts {
-		path := r.Path
-		if wanted[key] == "" {
-			path = relocated(state, r)
-		}
-		err := updateTags(path, r, wanted[key], func(old, next string) error {
-			if next == "" && old == "" {
-				delete(receipts, key)
-			} else {
-				r.Candidate = false
-				r.Tag = next
-				r.PreviousTag = old
-				r.Path = path
-				receipts[key] = r
-			}
-			return saveDirectories(index, receipts)
-		})
-		if err != nil {
-			failures = append(failures, fmt.Errorf("%s: %w", path, err))
+	writes, updates, failures := collectTagPlans(state, receipts, wanted)
+	nextPersisted, nextHasBaseline, err := persistTagWrites(index, receipts, writes, lastPersisted, hasBaseline)
+	if err != nil {
+		return err
+	}
+	lastPersisted, hasBaseline = nextPersisted, nextHasBaseline
+	failures = applyTagWrites(writes, receipts, failures)
+	applyTagUpdates(updates, receipts)
+	if final := persistedDirectories(receipts, lastPersisted); shouldPersist(final, lastPersisted, hasBaseline) {
+		if err := persistDirectories(index, receipts); err != nil {
+			failures = append(failures, err)
 		}
 	}
 	return errors.Join(failures...)
+}
+
+func applyTagUpdates(updates []tagUpdate, receipts map[string]directory) {
+	for _, u := range updates {
+		if u.want == "" {
+			delete(receipts, u.key)
+		} else {
+			receipts[u.key] = u.r
+		}
+	}
+}
+
+func collectTagPlans(state ledger.State, receipts map[string]directory, wanted map[string]string) ([]tagWrite, []tagUpdate, []error) {
+	keys := make([]string, 0, len(receipts))
+	for key := range receipts {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	var writes []tagWrite
+	var updates []tagUpdate
+	var failures []error
+	for _, key := range keys {
+		write, update, changed, err := planTagWrite(state, key, receipts[key], wanted[key])
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if changed {
+			writes = append(writes, write)
+		} else if update != nil {
+			updates = append(updates, *update)
+		}
+	}
+	return writes, updates, failures
+}
+
+type tagUpdate struct {
+	key, want string
+	r         directory
+}
+
+func planTagWrite(state ledger.State, key string, r directory, want string) (tagWrite, *tagUpdate, bool, error) {
+	path := r.Path
+	if want == "" {
+		path = relocated(state, r)
+	}
+	write, err := readTagWrite(key, path, r, want)
+	if err != nil {
+		return tagWrite{}, nil, false, fmt.Errorf("%s: %w", path, err)
+	}
+	if write == nil {
+		return tagWrite{}, nil, false, nil
+	}
+	if write.mutateXattr {
+		return *write, nil, true, nil
+	}
+	if r.Tag == write.want && r.PreviousTag == "" && !r.Candidate && r.Path == path {
+		return tagWrite{}, nil, false, nil
+	}
+	r.Candidate = false
+	r.Tag = write.want
+	r.PreviousTag = ""
+	r.Path = path
+	update := tagUpdate{key: key, want: write.want, r: r}
+	return tagWrite{}, &update, false, nil
+}
+
+func readTagWrite(key, path string, r directory, want string) (*tagWrite, error) {
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(fd)
+	id, err := winfs.IdentifyHandle(fd, path)
+	if err != nil {
+		return nil, err
+	}
+	if id != r.Identity {
+		return nil, errors.New("file identity changed; tags left untouched")
+	}
+	before, err := readTagAttr(fd)
+	if err != nil {
+		return nil, err
+	}
+	tags, err := decodeTags(before)
+	if err != nil {
+		return nil, err
+	}
+	raw := slices.Clone(tags)
+	tags, owned, want, done := planTags(tags, r, want)
+	if done {
+		return nil, nil
+	}
+	write := &tagWrite{key: key, path: path, owned: owned, want: want, r: r}
+	if slices.Equal(raw, tags) {
+		return write, nil
+	}
+	encoded, err := encodeTags(tags)
+	if err != nil {
+		return nil, err
+	}
+	write.before, write.encoded, write.mutateXattr, write.removeAttr = before, encoded, true, len(tags) == 0
+	return write, nil
+}
+
+func persistTagWrites(index string, receipts map[string]directory, writes []tagWrite, lastPersisted []byte, hasBaseline bool) ([]byte, bool, error) {
+	if len(writes) == 0 {
+		return lastPersisted, hasBaseline, nil
+	}
+	for _, w := range writes {
+		r := w.r
+		r.Candidate, r.Tag, r.PreviousTag, r.Path = false, w.want, w.owned, w.path
+		receipts[w.key] = r
+	}
+	current := persistedDirectories(receipts, lastPersisted)
+	if !shouldPersist(current, lastPersisted, hasBaseline) {
+		return lastPersisted, hasBaseline, nil
+	}
+	if err := persistDirectories(index, receipts); err != nil {
+		return lastPersisted, hasBaseline, err
+	}
+	return current, true, nil
+}
+
+func applyTagWrites(writes []tagWrite, receipts map[string]directory, failures []error) []error {
+	for _, w := range writes {
+		if err := applyTagWrite(w); err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", w.path, err))
+			continue
+		}
+		if w.want == "" {
+			delete(receipts, w.key)
+		} else {
+			r := receipts[w.key]
+			r.PreviousTag = ""
+			receipts[w.key] = r
+		}
+	}
+	return failures
+}
+
+func applyTagWrite(w tagWrite) error {
+	fd, err := unix.Open(w.path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	id, err := winfs.IdentifyHandle(fd, w.path)
+	if err != nil {
+		return err
+	}
+	if id != w.r.Identity {
+		return errors.New("file identity changed; tags left untouched")
+	}
+	current, err := readTagAttr(fd)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(w.before, current) {
+		return errors.New("user tags changed; retry")
+	}
+	if w.removeAttr {
+		return unix.Fremovexattr(fd, tagAttr)
+	}
+	return unix.Fsetxattr(fd, tagAttr, w.encoded, 0)
 }
 
 // collectWanted records, for every tracked item that should carry a date tag, the tag it wants.
@@ -126,43 +291,6 @@ func relocated(state ledger.State, r directory) string {
 	return r.Path
 }
 
-func updateTags(path string, r directory, want string, record func(string, string) error) error {
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
-	if err != nil {
-		return err
-	}
-	defer unix.Close(fd)
-	id, err := winfs.IdentifyHandle(fd, path)
-	if err != nil {
-		return err
-	}
-	if id != r.Identity {
-		return errors.New("file identity changed; tags left untouched")
-	}
-	before, err := readTagAttr(fd)
-	if err != nil {
-		return err
-	}
-	tags, err := decodeTags(before)
-	if err != nil {
-		return err
-	}
-	raw := slices.Clone(tags)
-	tags, owned, want, done := planTags(tags, r, want)
-	if done {
-		return nil
-	}
-	if !slices.Equal(raw, tags) {
-		if err := writeTags(fd, before, tags, func() error { return record(owned, want) }); err != nil {
-			return err
-		}
-	}
-	if r.Tag == want && r.PreviousTag == "" && slices.Equal(raw, tags) {
-		return nil
-	}
-	return record("", want)
-}
-
 // planTags drops the tag Obituary owns when it changes and adds the wanted one; done means nothing is left to do.
 func planTags(tags []string, r directory, want string) (next []string, owned, wanted string, done bool) {
 	for _, tag := range []string{r.Tag, r.PreviousTag} {
@@ -189,27 +317,6 @@ func planTags(tags []string, r directory, want string) (next []string, owned, wa
 	return tags, owned, want, false
 }
 
-// writeTags records the intent, then replaces the attribute only if nobody else changed it meanwhile.
-func writeTags(fd int, before []byte, tags []string, record func() error) error {
-	data, err := encodeTags(tags)
-	if err != nil {
-		return err
-	}
-	if err := record(); err != nil {
-		return err
-	}
-	current, err := readTagAttr(fd)
-	if err != nil {
-		return err
-	}
-	if !bytes.Equal(before, current) {
-		return errors.New("user tags changed; retry")
-	}
-	if len(tags) == 0 {
-		return unix.Fremovexattr(fd, tagAttr)
-	}
-	return unix.Fsetxattr(fd, tagAttr, data, 0)
-}
 func readTagAttr(fd int) ([]byte, error) {
 	n, err := unix.Fgetxattr(fd, tagAttr, nil)
 	if errors.Is(err, noTagAttr) {

@@ -36,7 +36,7 @@ func (a *API) Upcoming(within string) (ItemList, error) {
 	if !ok {
 		return ItemList{}, fmt.Errorf("within must be empty, 24h or 7d")
 	}
-	state, err := a.deps.Service.Store.Inspect()
+	state, err := a.deps.Service.Store.ReadCommittedHot()
 	if err != nil {
 		return ItemList{}, err
 	}

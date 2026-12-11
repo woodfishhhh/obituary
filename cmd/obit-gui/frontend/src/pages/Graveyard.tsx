@@ -5,10 +5,10 @@ import { EmptyIngestActions } from "../components/DropIngestModal";
 import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import SpaceAchievementBar from "../components/SpaceAchievementBar";
 import { bytes, when } from "../format";
-import { useLoad, useRefresh } from "../hooks";
 import { t } from "../i18n";
+import { useRefresh } from "../hooks";
 import { Button, Empty, GraveQuotaBar, Head, LifeLine, NameCell, Seg, SelectionBar, Skeleton, isContainer, useBatch, useConfirm, useResurrectReport } from "../ui";
-import { compareFiniteTimes, isRecentBurial, useSelection, type GraveSort } from "../variants/shared";
+import { isRecentBurial, useGraves, type GraveSort } from "../variants/shared";
 
 const pendingTone: Record<string, string> = { pending: "warn", interrupted: "warn", purging: "warn", empty: "warn", unverifiable: "danger" };
 const pendingText = (status: string): [string, string] | undefined =>
@@ -16,36 +16,16 @@ const pendingText = (status: string): [string, string] | undefined =>
 
 export default function Graveyard({ embedded = false }: { embedded?: boolean }) {
   const api = useApi();
-  const { version, bump } = useRefresh();
+  const { bump } = useRefresh();
   const confirm = useConfirm();
   const report = useBatch();
   const resurrected = useResurrectReport();
   const [filter, setFilter] = useState("");
   const [sort, setSort] = useState<GraveSort>("recent");
-  const { data, error, loading } = useLoad(() => api.Graveyard({ filter, limit: 200, after: "" }), [api, filter, version]);
-
-  const rawRows = data?.rows ?? [];
-  const rows = useMemo(() => {
-    const copy = [...rawRows];
-    copy.sort((a, b) => {
-      const ba = a.burial;
-      const bb = b.burial;
-      if (!ba && !bb) return b.id - a.id;
-      if (!ba) return 1;
-      if (!bb) return -1;
-      const cmp = sort === "recent"
-        ? compareFiniteTimes(ba.buriedAt, bb.buriedAt, true)
-        : compareFiniteTimes(ba.purgeAt, bb.purgeAt, false);
-      if (cmp !== 0) return cmp;
-      return sort === "recent" ? b.id - a.id : a.id - b.id;
-    });
-    return copy;
-  }, [rawRows, sort]);
+  const { data, error, loading, loadingMore, hasMore, loadMore, total, graveBytes, graveMaxBytes, rows, sel } = useGraves(filter, "", sort);
 
   const buried = useMemo(() => rows.filter((r) => r.status === "buried"), [rows]);
-  const sel = useSelection(useMemo(() => buried.map((r) => r.id), [buried]));
   const recentCount = useMemo(() => buried.filter((r) => r.burial && isRecentBurial(r.burial.buriedAt)).length, [buried]);
-  const size = rows.reduce((n, r) => n + (r.burial?.size ?? 0), 0);
 
   async function act(method: "Resurrect" | "Purge") {
     const ids = sel.chosen;
@@ -82,13 +62,13 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
           </div>
         }
       >
-        {data?.total
-          ? (sort === "recent" ? t("grave.recentDeck", data.total, recentCount, bytes(size)) : t("grave.deck", data.total, bytes(size)))
+        {total
+          ? (sort === "recent" ? t("grave.recentDeck", total, recentCount, bytes(graveBytes)) : t("grave.deck", total, bytes(graveBytes)))
           : t("grave.deckEmpty")}
       </Head>
       <div className="grave-head-bars">
-        <SpaceAchievementBar graveBytes={data?.graveBytes ?? size} />
-        <GraveQuotaBar used={data?.graveBytes ?? size} max={data?.graveMaxBytes} />
+        <SpaceAchievementBar graveBytes={graveBytes} />
+        <GraveQuotaBar used={graveBytes} max={graveMaxBytes} />
       </div>
       {error ? <div className="notice error">{t("grave.readError", error)}</div> : null}
       {data?.pendingCount ? <RecoveryDiagnosticsCard scope="graves" /> : null}
@@ -142,6 +122,12 @@ export default function Graveyard({ embedded = false }: { embedded?: boolean }) 
           </>
         )}
       </div>
+      {hasMore ? (
+        <div className="grave-load-more" role="status">
+          <span>{t("grave.loadedCount", rows.length, total)}</span>
+          <Button onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? t("grave.loadingMore") : t("grave.loadMore")}</Button>
+        </div>
+      ) : null}
       <SelectionBar count={sel.chosen.length} onClear={sel.clear}>
         <Button kind="gold" icon={Sparkles} onClick={() => act("Resurrect")}>{t("resurrect")}</Button>
         <Button kind="danger" icon={Flame} onClick={() => act("Purge")}>{t("purge")}</Button>
