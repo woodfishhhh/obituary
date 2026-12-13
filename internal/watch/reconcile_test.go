@@ -516,3 +516,41 @@ func TestReconcileAndReconcilePolicyBatchAfterChange(t *testing.T) {
 		}
 	})
 }
+
+func TestReconcilePolicyPartialBatchFailureKeepsTrackedCount(t *testing.T) {
+	svc, dir := fixture(t)
+	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	svc.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
+		return make([]lifecycle.Ownership, len(paths))
+	}
+	p, err := svc.SetWatchApprovedWithConfig(dir, "7d", ledger.WatchFirstSeen, nil, &ledger.WatchScopeConfig{
+		Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 70 {
+		write(t, filepath.Join(dir, "sub", fmt.Sprintf("f-%03d.txt", i)))
+	}
+	// Replace audit.jsonl with a directory so chunk 1 commits store.json (64 items)
+	// and then RecordCommitted fails, returning a partial commit + non-cancel error.
+	auditPath := filepath.Join(svc.Store.Home, "audit.jsonl")
+	_ = os.Remove(auditPath)
+	if err := os.MkdirAll(auditPath, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	st, err := svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Canceled || res.WarningCount == 0 {
+		t.Fatalf("expected non-canceled warning on partial commit error: %+v", res)
+	}
+	if len(st.Items) == 0 || len(st.Items) > lifecycle.WatchBatchCommitSize {
+		t.Fatalf("expected partial first chunk (1..%d items) committed, got %d", lifecycle.WatchBatchCommitSize, len(st.Items))
+	}
+	if res.TrackedCount != len(st.Items) {
+		t.Fatalf("partial batch failure overwrote TrackedCount=%d, want %d: %+v", res.TrackedCount, len(st.Items), res)
+	}
+}

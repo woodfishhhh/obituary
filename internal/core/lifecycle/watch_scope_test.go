@@ -277,9 +277,17 @@ func TestRecursiveScopeCapPrepareRegisterAndRefresh(t *testing.T) {
 	if err != nil || committed.Withdrawn != 1 || committed.Added != 1 {
 		t.Fatalf("withdraw then add = %+v, %v", committed, err)
 	}
+	f.svc.FS = closedWatchFS{FS: f.svc.FS}
 	f.clock = f.clock.Add(2 * time.Hour)
 	if _, err := f.svc.Sweep(false); err != nil {
 		t.Fatal(err)
+	}
+	if len(f.items()) > 0 {
+		// POSIX watch files require a post-expiry quiet window before burial.
+		f.clock = f.clock.Add(15 * time.Minute)
+		if _, err := f.svc.Sweep(false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := f.svc.RegisterWatchChild(p, third); err != nil {
 		t.Fatalf("new item after expiry: %v", err)
@@ -538,4 +546,216 @@ func recursiveAddOp(t *testing.T, f *fixture, path string) core.WatchBatchOp {
 		t.Fatal(err)
 	}
 	return core.WatchBatchOp{Kind: core.WatchOpAdd, Path: path, RealPath: path, RelPath: filepath.ToSlash(rel), Identity: id, Snapshot: snap}
+}
+
+type closedWatchFS struct {
+	core.FS
+}
+
+func (closedWatchFS) CheckWatchClosed(string, core.Identity, bool) error { return nil }
+
+type locateFaultFS struct {
+	core.FS
+	locateErr error
+	calls     int
+}
+
+func (l *locateFaultFS) Locate(id core.Identity) (string, error) {
+	l.calls++
+	if l.locateErr != nil {
+		return "", l.locateErr
+	}
+	return l.FS.Locate(id)
+}
+
+func (*locateFaultFS) CheckWatchClosed(string, core.Identity, bool) error { return nil }
+
+func TestRecursiveScopeLocateUnsupportedAndOfflineVolumeFallback(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{name: "posix-unsupported", err: fmt.Errorf("locating a moved inode is unavailable: %w", core.ErrUnsupported)},
+		{name: "windows-offline-volume", err: fmt.Errorf("volume Z:\\ is not available: %w", os.ErrNotExist)},
+		{name: "windows-volume-mismatch", err: fmt.Errorf("volume Z:\\ is not the one the item was on")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+			root := filepath.Join(f.dir, "downloads")
+			other := filepath.Join(f.dir, "archive")
+			nested := filepath.Join(root, "nested")
+			excluded := filepath.Join(root, "excluded")
+			for _, d := range []string{root, other, nested, excluded} {
+				if err := os.MkdirAll(d, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			p := approvedRecursivePolicy(t, f, root, 4, 20)
+			if _, err := f.svc.SetWatchApproved(other, "7d", core.WatchFirstSeen); err != nil {
+				t.Fatal(err)
+			}
+			nestedPolicy, err := f.svc.SetWatchApproved(nested, "7d", core.WatchFirstSeen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			excludedPolicy, err := f.svc.SetWatchApproved(excluded, "7d", core.WatchFirstSeen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.svc.RemoveWatchID(excludedPolicy.ID); err != nil {
+				t.Fatal(err)
+			}
+			// Add a synthetic policy on an offline drive with a different volume serial.
+			if err := f.svc.Store.Update(func(st *core.State) error {
+				st.Watches = append(st.Watches, core.WatchPolicy{
+					ID:       999,
+					Path:     filepath.Join(f.dir, "offline-drive"),
+					Lifespan: "7d",
+					Age:      core.WatchFirstSeen,
+					Consent:  core.ConsentApproved,
+					Identity: core.Identity{Volume: `Z:\`, Serial: p.Identity.Serial + 777, FileID: "00000000000000000000000000000099"},
+				})
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// Remove sibling and excluded directories so Identify misses and Locate is invoked.
+			if err := os.Remove(other); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(excluded); err != nil {
+				t.Fatal(err)
+			}
+			p = mustWatchPolicy(t, f, root)
+
+			faultFS := &locateFaultFS{FS: f.svc.FS, locateErr: tc.err}
+			f.svc.FS = faultFS
+
+			legal := f.file("downloads/sub/legal.txt")
+			batchFile := f.file("downloads/sub/batch.txt")
+			nestedFile := f.file("downloads/nested/keep.txt")
+
+			if err := f.svc.RegisterWatchChild(p, legal); err != nil {
+				t.Fatalf("RegisterWatchChild failed under %s: %v", tc.name, err)
+			}
+			requireRecursiveRefusal(t, f.svc.RegisterWatchChild(p, nestedFile), fmt.Sprintf("managed by nested folder policy #%d", nestedPolicy.ID))
+
+			prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, []string{batchFile, nestedFile}, nil)
+			if err != nil || len(prepared.Ops) != 1 || prepared.Ops[0].Path != batchFile {
+				t.Fatalf("PrepareWatchBatch under %s: prepared=%+v err=%v", tc.name, prepared, err)
+			}
+			committed, err := f.svc.RegisterWatchBatch(p, prepared.Ops, nil)
+			if err != nil || committed.Added != 1 {
+				t.Fatalf("RegisterWatchBatch under %s: committed=%+v err=%v", tc.name, committed, err)
+			}
+
+			// Reapply must also succeed without aborting on Locate fallback.
+			if _, _, err := f.svc.UpdateWatchWithOptions(p.ID, core.WatchUpdateOptions{
+				Lifespan: "2h", Age: core.WatchFirstSeen, ApplyToExisting: true,
+			}); err != nil {
+				t.Fatalf("UpdateWatchWithOptions reapply under %s: %v", tc.name, err)
+			}
+			if faultFS.calls == 0 {
+				t.Fatalf("expected Locate to be exercised in %s", tc.name)
+			}
+
+			// Sweep must verify watch scope and bury expired items cleanly even when Locate returns fallback errors.
+			// Restore Locate only for the items themselves (LocateKnown handles ErrUnsupported, while Windows offline-volume
+			// errors are only for other volumes).
+			if errors.Is(tc.err, core.ErrUnsupported) {
+				f.clock = f.clock.Add(3 * time.Hour)
+				outcomes, err := f.svc.Sweep(false)
+				if err != nil {
+					t.Fatalf("Sweep under %s: %v", tc.name, err)
+				}
+				if len(f.items()) > 0 {
+					// POSIX watch files start their quiet window on the first expired sweep.
+					f.clock = f.clock.Add(15 * time.Minute)
+					outcomes, err = f.svc.Sweep(false)
+					if err != nil {
+						t.Fatalf("second Sweep under %s: %v", tc.name, err)
+					}
+				}
+				buried := 0
+				for _, o := range outcomes {
+					if o.Action == core.ActionBuried {
+						buried++
+					}
+				}
+				if buried != 2 {
+					t.Fatalf("expected 2 buried items under %s, got outcomes=%+v", tc.name, outcomes)
+				}
+			}
+		})
+	}
+}
+
+func TestRecursiveScopeUpdateOptionsNormalizesMixedCaseScope(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	root := filepath.Join(f.dir, "downloads")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	top, err := f.svc.SetWatchApproved(root, "1h", core.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mixed := core.WatchScopeConfig{Scope: " Recursive ", MaxDepth: 4, MaxItems: 50}
+	out, _, err := f.svc.UpdateWatchWithOptions(top.ID, core.WatchUpdateOptions{
+		Lifespan: "1h", Age: core.WatchFirstSeen, Scope: &mixed, ExplicitConfirm: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.IsRecursive() || out.Scope != core.WatchScopeRecursive || out.MaxDepth != 4 || out.MaxItems != 50 {
+		t.Fatalf("mixed-case scope silently degraded: %+v", out)
+	}
+	persisted := mustWatchPolicy(t, f, root)
+	if !persisted.IsRecursive() || persisted.MaxDepth != 4 || persisted.MaxItems != 50 {
+		t.Fatalf("persisted scope degraded: %+v", persisted)
+	}
+	revBefore := persisted.Rev
+	sameMixed := core.WatchScopeConfig{Scope: "RECURSIVE", MaxDepth: 4, MaxItems: 50}
+	again, _, err := f.svc.UpdateWatchWithOptions(top.ID, core.WatchUpdateOptions{
+		Lifespan: "1h", Age: core.WatchFirstSeen, Scope: &sameMixed, ExplicitConfirm: true,
+	})
+	if err != nil || again.Rev != revBefore || !again.IsRecursive() {
+		t.Fatalf("normalized equivalent scope caused unexpected change/degradation: beforeRev=%d after=%+v err=%v", revBefore, again, err)
+	}
+}
+
+func TestRecursiveScopePolicyChangePrunesNestedPolicyItems(t *testing.T) {
+	f := newFixture(t)
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	root := filepath.Join(f.dir, "downloads")
+	nestedDir := filepath.Join(root, "nested")
+	if err := os.MkdirAll(nestedDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outer := approvedRecursivePolicy(t, f, root, 4, 20)
+	keepFile := f.file("downloads/keep.txt")
+	nestedFile := f.file("downloads/nested/child.txt")
+	if err := f.svc.RegisterWatchChild(outer, keepFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.RegisterWatchChild(outer, nestedFile); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.SetWatchApproved(nestedDir, "7d", core.WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	// Trigger outer policy change pruning (tighten IgnoreDirs on an unrelated folder).
+	filters := core.WatchFilters{IgnoreDirs: []string{"other"}}
+	if _, _, err := f.svc.UpdateWatchWithOptions(outer.ID, core.WatchUpdateOptions{
+		Lifespan: "1h", Age: core.WatchFirstSeen, Filters: &filters, ExplicitConfirm: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	items := f.items()
+	if len(items) != 1 || items[0].Path != keepFile {
+		t.Fatalf("policy change did not prune item owned by nested policy: %+v", items)
+	}
 }

@@ -4,11 +4,18 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 
 	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
+
+// IsDesktopWatch reports whether policy targets a Desktop folder or its alias.
+func (s *Service) IsDesktopWatch(p WatchPolicy) bool {
+	return s.isDesktopWatch(p)
+}
 
 func (s *Service) isDesktopWatch(p WatchPolicy) bool {
 	if s.Guard.IsDesktopDir(p.Path) {
@@ -86,6 +93,53 @@ type resolvedNestedPolicy struct {
 	current string
 }
 
+func (s *Service) resolveWatchPathFallback(storedPath string, targetID, scopeID Identity) (string, error) {
+	if targetID == (Identity{}) {
+		return storedPath, nil
+	}
+	if scopeID != (Identity{}) && targetID.Serial != scopeID.Serial {
+		return storedPath, nil
+	}
+	if got, err := s.FS.Identify(storedPath); err == nil && sameWatchIdentity(got, targetID) {
+		return storedPath, nil
+	}
+	located, err := s.FS.Locate(targetID)
+	if err == nil {
+		return located, nil
+	}
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnsupported) || isVolumeUnavailableError(err) {
+		return storedPath, nil
+	}
+	return "", err
+}
+
+func isVolumeUnavailableError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, " is not available") || strings.Contains(msg, " is not the one ")
+}
+
+func sameNestedWatchPath(a, b string) bool {
+	if runtime.GOOS == "linux" {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return samePath(a, b)
+}
+
+func isInsideNestedWatch(child, parent string) bool {
+	if runtime.GOOS != "linux" {
+		return isInside(child, parent)
+	}
+	p := strings.TrimRight(filepath.Clean(parent), "/")
+	c := filepath.Clean(child)
+	if p == "/" {
+		return len(c) > 1 && c[0] == '/'
+	}
+	return len(c) > len(p)+1 && strings.HasPrefix(c, p) && c[len(p)] == '/'
+}
+
 func (s *Service) resolveNestedWatchPolicies(watches []WatchPolicy, p WatchPolicy, watchRoot string) ([]resolvedNestedPolicy, error) {
 	if !p.IsRecursive() {
 		return nil, nil
@@ -95,17 +149,12 @@ func (s *Service) resolveNestedWatchPolicies(watches []WatchPolicy, p WatchPolic
 		if other.ID == p.ID {
 			continue
 		}
-		current := other.Path
-		if other.Identity != (Identity{}) {
-			located, err := s.FS.Locate(other.Identity)
-			if err == nil {
-				current = located
-			} else if !errors.Is(err, ErrNotFound) {
-				return nil, err
-			}
+		current, err := s.resolveWatchPathFallback(other.Path, other.Identity, p.Identity)
+		if err != nil {
+			return nil, err
 		}
-		nested := isInside(other.Path, p.Path) || isInside(current, p.Path) ||
-			(watchRoot != "" && (isInside(other.Path, watchRoot) || isInside(current, watchRoot)))
+		nested := isInsideNestedWatch(other.Path, p.Path) || isInsideNestedWatch(current, p.Path) ||
+			(watchRoot != "" && (isInsideNestedWatch(other.Path, watchRoot) || isInsideNestedWatch(current, watchRoot)))
 		if nested {
 			out = append(out, resolvedNestedPolicy{id: other.ID, stored: other.Path, current: current})
 		}
@@ -115,7 +164,8 @@ func (s *Service) resolveNestedWatchPolicies(watches []WatchPolicy, p WatchPolic
 
 func matchNestedWatchPolicy(nested []resolvedNestedPolicy, real string) error {
 	for _, other := range nested {
-		if samePath(real, other.stored) || isInside(real, other.stored) || samePath(real, other.current) || isInside(real, other.current) {
+		if sameNestedWatchPath(real, other.stored) || isInsideNestedWatch(real, other.stored) ||
+			sameNestedWatchPath(real, other.current) || isInsideNestedWatch(real, other.current) {
 			return &RefusedError{Path: real, Reason: fmt.Sprintf("managed by nested folder policy #%d", other.id)}
 		}
 	}

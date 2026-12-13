@@ -21,23 +21,29 @@ const maxRecursiveWalkEntries = ledger.WatchIgnoreWalkLimit
 var recursiveWalkLimit = maxRecursiveWalkEntries
 
 type recursiveScan struct {
-	ctx        context.Context
-	svc        *lifecycle.Service
-	policy     ledger.WatchPolicy
-	root       string
-	out        discoveredEntries
-	matcher    *ledger.WatchIgnoreMatcher
-	watches    []ledger.WatchPolicy
-	maxDepth   int
-	capLimit   int
-	active     map[string]bool
-	exemptIDs  map[corefs.Identity]bool
-	graveDirs  []string
-	graveIDs   map[corefs.Identity]bool
-	tracked    []string
-	candidates []recursiveCandidate
-	walked     int
-	stopped    bool
+	ctx              context.Context
+	svc              *lifecycle.Service
+	policy           ledger.WatchPolicy
+	root             string
+	out              discoveredEntries
+	matcher          *ledger.WatchIgnoreMatcher
+	watches          []ledger.WatchPolicy
+	baselineState    ledger.State
+	isDesktop        bool
+	maxDepth         int
+	capLimit         int
+	active           map[string]bool
+	otherActiveIDs   map[corefs.Identity]bool
+	otherActiveDirs  []string
+	exemptIDs        map[corefs.Identity]bool
+	autoExemptIDs    map[corefs.Identity]bool
+	hasDirAutoExempt bool
+	graveDirs        []string
+	graveIDs         map[corefs.Identity]bool
+	tracked          []string
+	candidates       []recursiveCandidate
+	walked           int
+	stopped          bool
 }
 
 type recursiveCandidate struct {
@@ -72,9 +78,11 @@ func newRecursiveScan(ctx context.Context, svc *lifecycle.Service, p ledger.Watc
 		return nil, err
 	}
 	scan := &recursiveScan{
-		ctx: ctx, svc: svc, policy: p, root: root, maxDepth: p.EffectiveMaxDepth(), capLimit: p.EffectiveMaxItems(),
-		active: make(map[string]bool), exemptIDs: make(map[corefs.Identity]bool), graveIDs: make(map[corefs.Identity]bool),
-		watches: baseline.Watches,
+		ctx: ctx, svc: svc, policy: p, root: root, isDesktop: svc.IsDesktopWatch(p),
+		maxDepth: p.EffectiveMaxDepth(), capLimit: p.EffectiveMaxItems(),
+		active: make(map[string]bool), otherActiveIDs: make(map[corefs.Identity]bool),
+		exemptIDs: make(map[corefs.Identity]bool), autoExemptIDs: make(map[corefs.Identity]bool),
+		graveIDs: make(map[corefs.Identity]bool), watches: baseline.Watches, baselineState: baseline,
 	}
 	scan.baseline(baseline)
 	scan.initGraveyardIsolation()
@@ -90,7 +98,11 @@ func newRecursiveScan(ctx context.Context, svc *lifecycle.Service, p ledger.Watc
 func (s *recursiveScan) initGraveyardIsolation() {
 	candidates := []string{filepath.Join(pathutil.VolumeRoot(s.root), ".obituary")}
 	if s.svc.Store.Home != "" {
-		candidates = append(candidates, s.svc.Store.Home, filepath.Join(s.svc.Store.Home, "graveyard"))
+		home := s.svc.Store.Home
+		if absHome, err := filepath.Abs(home); err == nil {
+			home = absHome
+		}
+		candidates = append(candidates, home, filepath.Join(home, "graveyard"))
 	}
 	for _, dir := range candidates {
 		s.addGraveyardDir(dir)
@@ -104,7 +116,7 @@ func (s *recursiveScan) addGraveyardDir(dir string) {
 	if dir == "" {
 		return
 	}
-	key := graveyardPathKey(dir)
+	key := recursivePathKey(dir)
 	if !slices.Contains(s.graveDirs, key) {
 		s.graveDirs = append(s.graveDirs, key)
 	}
@@ -116,18 +128,39 @@ func (s *recursiveScan) addGraveyardDir(dir string) {
 func (s *recursiveScan) baseline(st ledger.State) {
 	s.out.activeIDs = make(map[corefs.Identity]bool)
 	for _, it := range st.Items {
-		if it.Source != "watch" || it.WatchID != s.policy.ID || it.IsExternal() {
+		if it.IsExternal() {
 			continue
 		}
-		s.out.trackedCount++
-		s.active[recursivePathKey(it.Path)] = true
+		if it.Source == "watch" && it.WatchID == s.policy.ID {
+			s.out.trackedCount++
+			s.active[recursivePathKey(it.Path)] = true
+			if it.Identity != nil {
+				s.out.activeIDs[it.Identity.Normalized()] = true
+			}
+			continue
+		}
 		if it.Identity != nil {
-			s.out.activeIDs[it.Identity.Normalized()] = true
+			s.otherActiveIDs[it.Identity.Normalized()] = true
+		}
+		if it.IsDir && it.Path != "" {
+			key := recursivePathKey(it.Path)
+			if !slices.Contains(s.otherActiveDirs, key) {
+				s.otherActiveDirs = append(s.otherActiveDirs, key)
+			}
 		}
 	}
 	for _, e := range st.WatchExemptions {
 		if e.WatchID == s.policy.ID {
 			s.exemptIDs[e.Identity.Normalized()] = true
+		}
+	}
+	for _, e := range st.AutoExemptions {
+		if s.policy.Identity != (corefs.Identity{}) && e.Identity.Serial != s.policy.Identity.Serial {
+			continue
+		}
+		s.autoExemptIDs[e.Identity.Normalized()] = true
+		if e.Snapshot == nil || e.Snapshot.Directory {
+			s.hasDirAutoExempt = true
 		}
 	}
 	s.out.hasActiveSet = true
@@ -245,7 +278,7 @@ func (s *recursiveScan) isGraveyardOrProtectedDir(abs string, id corefs.Identity
 }
 
 func (s *recursiveScan) insideGraveyardPath(abs string) bool {
-	key := graveyardPathKey(abs)
+	key := recursivePathKey(abs)
 	for _, grave := range s.graveDirs {
 		if key == grave || pathHasDirPrefix(key, grave) {
 			return true
@@ -258,14 +291,27 @@ func (s *recursiveScan) isGuardProtected(abs string) bool {
 	if s.svc.Guard.ProtectedReason(abs) == "" {
 		return false
 	}
-	key := graveyardPathKey(abs)
+	key := recursivePathKey(abs)
 	for _, ex := range s.svc.Guard.Exempt {
-		exKey := graveyardPathKey(ex)
+		exKey := recursivePathKey(ex)
 		if exKey == key || pathHasDirPrefix(exKey, key) {
 			return false
 		}
 	}
 	return true
+}
+
+func (s *recursiveScan) insideOtherActiveDir(abs string) bool {
+	if len(s.otherActiveDirs) == 0 {
+		return false
+	}
+	key := recursivePathKey(abs)
+	for _, dir := range s.otherActiveDirs {
+		if key == dir || pathHasDirPrefix(key, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *recursiveScan) coveredByOtherWatch(abs string, id corefs.Identity) bool {
@@ -293,6 +339,9 @@ func (s *recursiveScan) classifyFile(entry os.DirEntry, abs, rel string) {
 	if pathutil.IsExplorerMetadata(base) || guard.IsSystemMetadata(base) || lifecycle.IsWatchDownloadTemp(abs) {
 		return
 	}
+	if s.isDesktop && guard.IsDesktopShortcut(base) {
+		return
+	}
 	info, err := entry.Info()
 	if err != nil {
 		s.warn(rel, err)
@@ -301,42 +350,83 @@ func (s *recursiveScan) classifyFile(entry os.DirEntry, abs, rel string) {
 	if !info.Mode().IsRegular() || isLinkOrReparse(info) || s.insideGraveyardPath(abs) || s.svc.Guard.ProtectedReason(abs) != "" {
 		return
 	}
-	key := recursivePathKey(abs)
-	if s.active[key] {
+	if s.active[recursivePathKey(abs)] {
 		s.tracked = append(s.tracked, abs)
 		return
 	}
-	if ledger.WatchFilterSkipReason(s.policy, rel, info.Size(), false) != "" {
-		return
+	var rawID corefs.Identity
+	var normID corefs.Identity
+	var identified, hasID bool
+	identify := func() (corefs.Identity, corefs.Identity, bool) {
+		if !identified {
+			identified = true
+			if id, err := s.svc.FS.Identify(abs); err == nil {
+				rawID, normID, hasID = id, id.Normalized(), true
+			}
+		}
+		return rawID, normID, hasID
 	}
-	if len(s.exemptIDs) > 0 {
-		if id, err := s.svc.FS.Identify(abs); err == nil && s.exemptIDs[id.Normalized()] {
+	if len(s.out.activeIDs) > 0 {
+		if _, nid, ok := identify(); ok && s.out.activeIDs[nid] {
+			s.tracked = append(s.tracked, abs)
 			return
 		}
+	}
+	if ledger.WatchFilterSkipReason(s.policy, rel, info.Size(), false) != "" || s.insideOtherActiveDir(abs) {
+		return
+	}
+	if s.skipCandidateByIdentity(abs, identify) {
+		return
 	}
 	s.candidates = append(s.candidates, recursiveCandidate{abs: abs, rel: rel, modTime: info.ModTime().UnixNano()})
 }
 
+func (s *recursiveScan) skipCandidateByIdentity(abs string, identify func() (corefs.Identity, corefs.Identity, bool)) bool {
+	if len(s.exemptIDs) == 0 && len(s.otherActiveIDs) == 0 && len(s.autoExemptIDs) == 0 {
+		return false
+	}
+	rawID, nid, ok := identify()
+	if !ok {
+		return false
+	}
+	if s.exemptIDs[nid] || s.otherActiveIDs[nid] {
+		return true
+	}
+	if s.autoExemptIDs[nid] || s.hasDirAutoExempt {
+		if exempt, err := s.svc.AutomaticExempt(&s.baselineState, abs, rawID); err == nil && exempt {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *recursiveScan) selectCandidates() []string {
 	remaining := max(0, s.capLimit-s.out.trackedCount)
-	if len(s.candidates) > remaining {
-		s.out.truncated = true
-		slices.SortStableFunc(s.candidates, func(a, b recursiveCandidate) int {
-			if a.modTime != b.modTime {
-				if a.modTime < b.modTime {
-					return -1
-				}
-				return 1
+	if len(s.candidates) <= remaining {
+		paths := make([]string, len(s.candidates))
+		for i, c := range s.candidates {
+			paths[i] = c.abs
+		}
+		return paths
+	}
+	slices.SortStableFunc(s.candidates, func(a, b recursiveCandidate) int {
+		if a.modTime != b.modTime {
+			if a.modTime < b.modTime {
+				return -1
 			}
-			return strings.Compare(a.rel, b.rel)
-		})
-		s.candidates = s.candidates[:remaining]
-	}
-	paths := make([]string, len(s.candidates))
+			return 1
+		}
+		return strings.Compare(a.rel, b.rel)
+	})
+	ordered := make([]string, len(s.candidates))
 	for i, c := range s.candidates {
-		paths[i] = c.abs
+		ordered[i] = c.abs
 	}
-	return paths
+	selected, truncated := s.svc.SelectWatchOwnerEligible(s.ctx, s.policy, ordered, remaining)
+	if truncated {
+		s.out.truncated = true
+	}
+	return selected
 }
 
 func (s *recursiveScan) warn(rel string, err error) {
@@ -352,43 +442,29 @@ func hasNestedGitEntry(entries []os.DirEntry) bool {
 func recursivePathKey(path string) string {
 	norm := normalizeExtendedPath(filepath.Clean(path))
 	if runtime.GOOS == "windows" {
-		return asciiLower(norm)
+		return strings.ToLower(norm)
 	}
 	return norm
 }
 
-func graveyardPathKey(path string) string {
-	return strings.ToLower(normalizeExtendedPath(filepath.Clean(path)))
-}
-
 func normalizeExtendedPath(p string) string {
 	if len(p) >= 8 && strings.EqualFold(p[:8], `\\?\unc\`) {
-		return `\\` + p[8:]
-	}
-	if len(p) >= 7 && strings.HasPrefix(p, `\\?\`) && p[5] == ':' && (p[6] == '\\' || p[6] == '/') {
-		return p[4:]
+		rest := p[8:]
+		if !hasTrailingDotOrSpaceComponent(rest) {
+			return `\\` + rest
+		}
+		return p
 	}
 	return pathutil.ComparisonPath(p)
 }
 
-func asciiLower(s string) string {
-	var b strings.Builder
-	for i := range len(s) {
-		c := s[i]
-		if c >= 'A' && c <= 'Z' {
-			if b.Len() == 0 {
-				b.Grow(len(s))
-				b.WriteString(s[:i])
-			}
-			b.WriteByte(c + ('a' - 'A'))
-		} else if b.Len() > 0 {
-			b.WriteByte(c)
+func hasTrailingDotOrSpaceComponent(rest string) bool {
+	for part := range strings.SplitSeq(strings.ReplaceAll(rest, "/", `\`), `\`) {
+		if strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") {
+			return true
 		}
 	}
-	if b.Len() == 0 {
-		return s
-	}
-	return b.String()
+	return false
 }
 
 func pathHasDirPrefix(path, dir string) bool {

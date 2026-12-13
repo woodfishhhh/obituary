@@ -1,7 +1,6 @@
 package lifecycle
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 
@@ -12,18 +11,14 @@ type WatchExclusion = ledger.WatchExclusion
 
 func (s *Service) checkWatchExclusions(p WatchPolicy, path string, id Identity) error {
 	for _, e := range p.Exclusions {
-		if blocked := watchExclusionPath(e.Path, path); blocked {
+		if watchExclusionPath(e.Path, path) || sameWatchIdentity(e.Identity, id) {
 			return &RefusedError{Path: path, Reason: fmt.Sprintf("excluded folder #%d; explicitly clear its watch exclusion to resume", e.ID)}
 		}
-		blocked := sameWatchIdentity(e.Identity, id)
-		if !blocked {
-			current, err := s.FS.Locate(e.Identity)
-			if err != nil && !errors.Is(err, ErrNotFound) {
-				return err
-			}
-			blocked = err == nil && watchExclusionPath(current, path)
+		current, err := s.resolveWatchPathFallback(e.Path, e.Identity, p.Identity)
+		if err != nil {
+			return err
 		}
-		if blocked {
+		if current != e.Path && watchExclusionPath(current, path) {
 			return &RefusedError{Path: path, Reason: fmt.Sprintf("excluded folder #%d; explicitly clear its watch exclusion to resume", e.ID)}
 		}
 	}

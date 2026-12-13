@@ -723,3 +723,129 @@ func TestWatchBatchPrepareOwnersLazy(t *testing.T) {
 		t.Fatalf("expected PrepareOwners called once with only 2 new paths, got %v", calls)
 	}
 }
+
+func TestWatchBatchRecursiveCapAppliesAfterOwnerAndAutoExemptFilter(t *testing.T) {
+	f := newBatchFixture(t)
+	trackedSet := make(map[string]bool)
+	f.svc.Owner = func(path string) (string, bool, error) { return "", trackedSet[filepath.Clean(path)], nil }
+	f.svc.OwnerBatch = func(_ context.Context, paths []string) []Ownership {
+		out := make([]Ownership, len(paths))
+		for i, path := range paths {
+			out[i] = Ownership{Tracked: trackedSet[filepath.Clean(path)]}
+		}
+		return out
+	}
+	p, err := f.svc.SetWatchApprovedWithConfig(f.dir, "1h", WatchFirstSeen, nil, &WatchScopeConfig{
+		Scope: WatchScopeRecursive, MaxDepth: 4, MaxItems: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracked1 := f.file("sub/tracked-1.txt")
+	tracked2 := f.file("sub/tracked-2.txt")
+	trackedSet[filepath.Clean(tracked1)] = true
+	trackedSet[filepath.Clean(tracked2)] = true
+
+	exempt := f.file("sub/exempt.txt")
+	if _, err := f.svc.Add([]string{exempt}, AddOptions{ExpiresAt: f.clock.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Cancel([]string{exempt}); err != nil {
+		t.Fatal(err)
+	}
+	legal1 := f.file("sub/legal-1.txt")
+	legal2 := f.file("sub/legal-2.txt")
+	legal3 := f.file("sub/legal-3.txt")
+
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, []string{tracked1, tracked2, exempt, legal1, legal2, legal3}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(prepared.Ops) != 2 || prepared.CapTruncated != 1 {
+		t.Fatalf("ineligible files consumed cap slots: ops=%+v capTruncated=%d errors=%+v", prepared.Ops, prepared.CapTruncated, prepared.Errors)
+	}
+	got := []string{prepared.Ops[0].Path, prepared.Ops[1].Path}
+	if !slices.Equal(got, []string{legal1, legal2}) {
+		t.Fatalf("prepared ops = %v; want [%s %s]", got, legal1, legal2)
+	}
+}
+
+func TestWatchBatchPartialCommitErrorPreservesActiveCount(t *testing.T) {
+	f := newBatchFixture(t)
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	p, err := f.svc.SetWatchApprovedWithConfig(f.dir, "1h", WatchFirstSeen, nil, &WatchScopeConfig{
+		Scope: WatchScopeRecursive, MaxDepth: 4, MaxItems: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var targets []string
+	for i := range WatchBatchCommitSize + 6 {
+		targets = append(targets, f.file(fmt.Sprintf("sub/item-%03d.txt", i)))
+	}
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, targets, nil)
+	if err != nil || len(prepared.Ops) != len(targets) {
+		t.Fatalf("prepare: %+v %v", prepared, err)
+	}
+	setWatchBatchLockBudget(t, time.Hour)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	bound := f.svc.WithContext(ctx)
+	res, err := bound.RegisterWatchBatch(p, prepared.Ops, func(done int) {
+		if done >= WatchBatchCommitSize {
+			cancel()
+		}
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled after chunk 1, got %v", err)
+	}
+	if res.Added != WatchBatchCommitSize || !res.HasActiveCount || res.ActiveCount != WatchBatchCommitSize {
+		t.Fatalf("partial batch lost ActiveCount: %+v", res)
+	}
+}
+
+type locateCountingFS struct {
+	winfs.FS
+	locateCalls int
+}
+
+func (c *locateCountingFS) Locate(id Identity) (string, error) {
+	c.locateCalls++
+	return c.FS.Locate(id)
+}
+
+func TestPrepareWatchBatchCachesNestedPoliciesPerBatch(t *testing.T) {
+	f := newBatchFixture(t)
+	countingFS := &locateCountingFS{}
+	f.svc.FS = countingFS
+	f.svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	p, err := f.svc.SetWatchApprovedWithConfig(f.dir, "1h", WatchFirstSeen, nil, &WatchScopeConfig{
+		Scope: WatchScopeRecursive, MaxDepth: 4, MaxItems: 50,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherDir := filepath.Join(filepath.Dir(f.dir), "sibling-watch")
+	if err := os.MkdirAll(otherDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.SetWatchApproved(otherDir, "7d", WatchFirstSeen); err != nil {
+		t.Fatal(err)
+	}
+	// Remove otherDir so Identify misses and resolveNestedWatchPolicies falls back to Locate.
+	if err := os.Remove(otherDir); err != nil {
+		t.Fatal(err)
+	}
+	var targets []string
+	for i := range 20 {
+		targets = append(targets, f.file(fmt.Sprintf("sub/f-%02d.txt", i)))
+	}
+	countingFS.locateCalls = 0
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, targets, nil)
+	if err != nil || len(prepared.Ops) != 20 {
+		t.Fatalf("prepare with cached nested policy: %+v %v", prepared, err)
+	}
+	if countingFS.locateCalls != 1 {
+		t.Fatalf("expected Locate called once per batch for nested policies, got %d", countingFS.locateCalls)
+	}
+}

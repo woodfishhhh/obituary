@@ -171,13 +171,8 @@ func TestRecursiveDiscoverySlidingWindowAdmitsNextOldest(t *testing.T) {
 			t.Fatalf("invalid registered item: %+v", it)
 		}
 	}
-	for _, path := range paths[:2] {
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := svc.SettleVanished(); err != nil {
-		t.Fatal(err)
+	if results, err := svc.Bury(paths[:2], false, "test"); err != nil || len(results) != 2 || results[0].Error != "" || results[1].Error != "" {
+		t.Fatalf("bury oldest batch: %+v %v", results, err)
 	}
 	res = watch.ReconcilePolicy(t.Context(), svc, p, nil)
 	if res.Canceled || !res.Truncated || res.TrackedCount != 5 || res.Cap != 5 {
@@ -634,5 +629,296 @@ func TestRecursiveReconcileConcurrentMutations(t *testing.T) {
 	}
 	if final.Canceled || len(st.Items) > 8 || final.TrackedCount != len(st.Items) {
 		t.Fatalf("post-concurrency convergence broken: res=%+v items=%d", final, len(st.Items))
+	}
+}
+
+func TestRecursiveDiscoveryIneligibleCandidatesDoNotStarveCap(t *testing.T) {
+	svc, dir := fixture(t)
+	desktop := filepath.Join(dir, "Desktop")
+	if err := os.MkdirAll(desktop, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	svc.Guard.DesktopDirs = append(svc.Guard.DesktopDirs, desktop)
+	trackedSet := make(map[string]bool)
+	svc.Owner = func(path string) (string, bool, error) {
+		return "", trackedSet[filepath.Clean(path)], nil
+	}
+	svc.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
+		out := make([]lifecycle.Ownership, len(paths))
+		for i, p := range paths {
+			out[i] = lifecycle.Ownership{Tracked: trackedSet[filepath.Clean(p)]}
+		}
+		return out
+	}
+	svc.PrepareOwners = nil
+	p, err := svc.SetWatchApprovedWithConfig(desktop, "7d", ledger.WatchFirstSeen, nil, &ledger.WatchScopeConfig{
+		Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 3,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldBase := time.Now().Add(-72 * time.Hour).Truncate(time.Second)
+	setTime := func(path string, offset time.Duration) {
+		t.Helper()
+		ts := oldBase.Add(offset)
+		if err := os.Chtimes(path, ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Plant older ineligible candidates of every class: shortcuts, CLI items, AutoExemptions, Git-tracked files.
+	for i, name := range []string{"a.lnk", "b.url", "c.desktop", "d.appref-ms"} {
+		path := filepath.Join(desktop, "sub", name)
+		write(t, path)
+		setTime(path, time.Duration(i)*time.Minute)
+	}
+	for i := range 4 {
+		cliPath := filepath.Join(desktop, "sub", fmt.Sprintf("cli-%d.txt", i))
+		write(t, cliPath)
+		setTime(cliPath, time.Duration(10+i)*time.Minute)
+		if _, err := svc.Add([]string{cliPath}, lifecycle.AddOptions{ExpiresAt: time.Now().Add(24 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 4 {
+		exemptPath := filepath.Join(desktop, "sub", fmt.Sprintf("exempt-%d.txt", i))
+		write(t, exemptPath)
+		setTime(exemptPath, time.Duration(20+i)*time.Minute)
+		if _, err := svc.Add([]string{exemptPath}, lifecycle.AddOptions{ExpiresAt: time.Now().Add(24 * time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Cancel([]string{exemptPath}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 4 {
+		gitPath := filepath.Join(desktop, "sub", fmt.Sprintf("git-%d.txt", i))
+		write(t, gitPath)
+		setTime(gitPath, time.Duration(30+i)*time.Minute)
+		trackedSet[filepath.Clean(gitPath)] = true
+	}
+	for i := range 4 {
+		legalPath := filepath.Join(desktop, "sub", fmt.Sprintf("legal-%d.txt", i))
+		write(t, legalPath)
+		setTime(legalPath, time.Duration(40+i)*time.Minute)
+	}
+
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 || !res.Truncated || res.TrackedCount != 3 || res.Cap != 3 {
+		t.Fatalf("ineligible files starved cap: %+v", res)
+	}
+	st, err := svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var watchRels []string
+	for _, it := range st.Items {
+		if it.Source == "watch" && it.WatchID == p.ID {
+			rel, err := filepath.Rel(desktop, it.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			watchRels = append(watchRels, filepath.ToSlash(rel))
+		}
+	}
+	want := []string{"sub/legal-0.txt", "sub/legal-1.txt", "sub/legal-2.txt"}
+	if fmt.Sprint(watchRels) != fmt.Sprint(want) {
+		t.Fatalf("tracked watch items = %v; want %v", watchRels, want)
+	}
+
+	// Fewer eligible files than cap must not report false truncation even when many older Git-tracked files exist.
+	svc2, dir2, p2 := recursiveFixture(t, ledger.WatchFilters{}, 4, 3)
+	git2 := make(map[string]bool)
+	svc2.Owner = func(path string) (string, bool, error) { return "", git2[filepath.Clean(path)], nil }
+	svc2.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
+		out := make([]lifecycle.Ownership, len(paths))
+		for i, p := range paths {
+			out[i] = lifecycle.Ownership{Tracked: git2[filepath.Clean(p)]}
+		}
+		return out
+	}
+	for i := range 5 {
+		gp := filepath.Join(dir2, fmt.Sprintf("tracked-%d.txt", i))
+		write(t, gp)
+		setTime(gp, time.Duration(i)*time.Minute)
+		git2[filepath.Clean(gp)] = true
+	}
+	for i := range 2 {
+		lp := filepath.Join(dir2, fmt.Sprintf("ok-%d.txt", i))
+		write(t, lp)
+		setTime(lp, time.Duration(20+i)*time.Minute)
+	}
+	res2 := watch.ReconcilePolicy(t.Context(), svc2, p2, nil)
+	if res2.Canceled || res2.WarningCount != 0 || res2.Truncated || res2.TrackedCount != 2 {
+		t.Fatalf("git-tracked files caused false truncation: %+v", res2)
+	}
+}
+
+func TestRecursiveDiscoveryRenamedTrackedFileAtCapRefreshesAndWithdraws(t *testing.T) {
+	svc, dir := fixture(t)
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	svc.Now = func() time.Time { return now }
+	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	svc.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
+		return make([]lifecycle.Ownership, len(paths))
+	}
+	svc.PrepareOwners = nil
+	p, err := svc.SetWatchApprovedWithConfig(dir, "1h", ledger.WatchModified, &ledger.WatchFilters{OnlyExts: []string{".txt"}}, &ledger.WatchScopeConfig{
+		Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fileA := filepath.Join(dir, "sub", "a.txt")
+	fileB := filepath.Join(dir, "sub", "b.txt")
+	write(t, fileA)
+	write(t, fileB)
+	if err := os.Chtimes(fileA, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(fileB, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if res := watch.ReconcilePolicy(t.Context(), svc, p, nil); res.Canceled || res.TrackedCount != 2 || res.Truncated {
+		t.Fatalf("initial at-cap scan: %+v", res)
+	}
+	before, err := svc.Store.Read()
+	if err != nil || len(before.Items) != 2 {
+		t.Fatalf("before items: %+v %v", before.Items, err)
+	}
+	var itemA ledger.Item
+	for _, it := range before.Items {
+		if filepath.Base(it.Path) == "a.txt" {
+			itemA = it
+		}
+	}
+
+	// Rename a.txt in place while policy is at cap and modify its content/mtime.
+	now = now.Add(2 * time.Hour)
+	renamedA := filepath.Join(dir, "sub", "a-renamed.txt")
+	if err := os.Rename(fileA, renamedA); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(renamedA, []byte("updated-after-rename"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(renamedA, now, now); err != nil {
+		t.Fatal(err)
+	}
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 || res.Truncated || res.TrackedCount != 2 {
+		t.Fatalf("renamed tracked file at cap triggered truncation or error: %+v", res)
+	}
+	after, err := svc.Store.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	refreshed := false
+	for _, it := range after.Items {
+		if it.ID == itemA.ID {
+			if it.Rev <= itemA.Rev || !it.ExpiresAt.After(itemA.ExpiresAt) {
+				t.Fatalf("renamed tracked file was not refreshed: before=%+v after=%+v", itemA, it)
+			}
+			refreshed = true
+		}
+	}
+	if !refreshed {
+		t.Fatalf("renamed tracked item #%d disappeared: %+v", itemA.ID, after.Items)
+	}
+
+	// Rename b.txt to a disallowed extension (.pdf): must be matched by activeIDs and withdrawn.
+	renamedB := filepath.Join(dir, "sub", "b.pdf")
+	if err := os.Rename(fileB, renamedB); err != nil {
+		t.Fatal(err)
+	}
+	res = watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 || res.Truncated || res.TrackedCount != 1 {
+		t.Fatalf("renamed disallowed extension was not withdrawn: %+v", res)
+	}
+	afterWithdraw, err := svc.Store.Read()
+	if err != nil || len(afterWithdraw.Items) != 1 || afterWithdraw.Items[0].ID != itemA.ID {
+		t.Fatalf("expected only item #%d remaining, got %+v %v", itemA.ID, afterWithdraw.Items, err)
+	}
+}
+
+func TestRecursivePathNormalizationUnicodeVerbatimAndRelativeHome(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		upper := watch.RecursivePathKeyForTest(`C:\Users\Übung\File.TXT`)
+		lower := watch.RecursivePathKeyForTest(`c:\users\übung\file.txt`)
+		if upper != lower {
+			t.Fatalf("Windows recursivePathKey failed Unicode case fold: %q != %q", upper, lower)
+		}
+		verbatimDot := watch.NormalizeExtendedPathForTest(`\\?\C:\dir\trailing.`)
+		if verbatimDot != `\\?\C:\dir\trailing.` {
+			t.Fatalf("verbatim trailing-dot path stripped prefix: %q", verbatimDot)
+		}
+		verbatimUNC := watch.NormalizeExtendedPathForTest(`\\?\UNC\srv\share\trailing `)
+		if verbatimUNC != `\\?\UNC\srv\share\trailing ` {
+			t.Fatalf("verbatim UNC trailing-space path stripped prefix: %q", verbatimUNC)
+		}
+		ordinary := watch.NormalizeExtendedPathForTest(`\\?\C:\dir\normal.txt`)
+		if ordinary != `C:\dir\normal.txt` {
+			t.Fatalf("ordinary extended path not normalized: %q", ordinary)
+		}
+		ordinaryUNC := watch.NormalizeExtendedPathForTest(`\\?\UNC\srv\share\normal.txt`)
+		if ordinaryUNC != `\\srv\share\normal.txt` {
+			t.Fatalf("ordinary UNC extended path not normalized: %q", ordinaryUNC)
+		}
+	} else {
+		// Linux/Unix path keys remain case-sensitive.
+		if watch.RecursivePathKeyForTest("/watch/Sub/a.txt") == watch.RecursivePathKeyForTest("/watch/sub/a.txt") {
+			t.Fatal("non-Windows recursivePathKey collapsed distinct case paths")
+		}
+	}
+
+	// Relative Store.Home inside watch dir must still be isolated via filepath.Abs.
+	svc, dir, p := recursiveFixture(t, ledger.WatchFilters{}, 4, 10)
+	relHomeDir := filepath.Join(dir, "rel-home")
+	if err := os.MkdirAll(filepath.Join(relHomeDir, "graveyard", "1-g"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(relHomeDir, "graveyard", "1-g", "buried.txt"))
+	oldHome := svc.Store.Home
+	entries, err := os.ReadDir(oldHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(oldHome, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(relHomeDir, e.Name()), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(dir)
+	svc.Store.Home = "rel-home"
+	write(t, filepath.Join(dir, "real.txt"))
+	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+	if res.Canceled || res.WarningCount != 0 || res.TrackedCount != 1 {
+		t.Fatalf("relative Store.Home isolation failed: %+v", res)
+	}
+	assertTrackedRelPaths(t, svc, dir, []string{"real.txt"})
+
+	if runtime.GOOS == "linux" {
+		svcLinux, dirLinux, pLinux := recursiveFixture(t, ledger.WatchFilters{}, 4, 10)
+		nestedUpper := filepath.Join(dirLinux, "Sub")
+		siblingLower := filepath.Join(dirLinux, "sub")
+		if err := os.MkdirAll(nestedUpper, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svcLinux.SetWatchApproved(nestedUpper, "7d", ledger.WatchFirstSeen); err != nil {
+			t.Fatal(err)
+		}
+		write(t, filepath.Join(nestedUpper, "nested.txt"))
+		write(t, filepath.Join(siblingLower, "sibling.txt"))
+		resLinux := watch.ReconcilePolicy(t.Context(), svcLinux, pLinux, nil)
+		if resLinux.Canceled || resLinux.WarningCount != 0 || resLinux.TrackedCount != 1 {
+			t.Fatalf("Linux case-sensitive sibling of nested policy failed: %+v", resLinux)
+		}
+		assertTrackedRelPaths(t, svcLinux, dirLinux, []string{"sub/sibling.txt"})
 	}
 }

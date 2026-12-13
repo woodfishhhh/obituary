@@ -163,7 +163,7 @@ func commitScannedPolicy(
 	res.WarningCount += countBatchWarnings(committed.Errors)
 	res.SampleError = firstScanSampleError(res.SampleError, committed.Errors)
 	res.Truncated = res.Truncated || committed.CapTruncated > 0
-	if committed.Added+committed.Refreshed+committed.Withdrawn > 0 {
+	if committed.HasActiveCount {
 		res.TrackedCount = committed.ActiveCount
 	} else {
 		res.TrackedCount = discovered.trackedCount

@@ -40,7 +40,8 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 	svc = svc.WithContext(ctx)
 	r := &resident{
 		svc: svc, watcher: w, policies: make(map[int64]coreledger.WatchPolicy),
-		lastRecursiveScan: make(map[int64]time.Time), now: time.Now, report: report,
+		lastRecursiveScan: make(map[int64]time.Time), pendingRecursive: make(map[int64]bool),
+		now: time.Now, report: report,
 	}
 	ledger, folders, failures, drained := r.drain()
 	defer func() { _ = w.Close(); <-drained }()
@@ -50,7 +51,9 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 	if err := w.Add(svc.Store.Home); err != nil {
 		return err
 	}
-	r.refresh(true, true)
+	var trailing trailingTimer
+	defer trailing.stop()
+	trailing.schedule(r.refresh(true, true))
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	// Bursts settle into one refresh. A ledger commit only re-checks the
@@ -69,7 +72,7 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			r.refresh(true, true)
+			trailing.schedule(r.refresh(true, true))
 		case <-drained:
 			return nil
 		case err := <-failures:
@@ -80,12 +83,39 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 		case <-ledger:
 			settle(false)
 		case <-quiet:
-			r.refresh(all, false)
+			trailing.schedule(r.refresh(all, false))
 			quiet, latest, all = nil, nil, false
 		case <-latest:
-			r.refresh(all, false)
+			trailing.schedule(r.refresh(all, false))
 			quiet, latest, all = nil, nil, false
+		case <-trailing.ch:
+			trailing.fired()
+			trailing.schedule(r.refresh(false, false))
 		}
+	}
+}
+
+type trailingTimer struct {
+	timer *time.Timer
+	ch    <-chan time.Time
+}
+
+func (t *trailingTimer) stop() {
+	if t.timer != nil {
+		t.timer.Stop()
+		t.timer, t.ch = nil, nil
+	}
+}
+
+func (t *trailingTimer) fired() {
+	t.timer, t.ch = nil, nil
+}
+
+func (t *trailingTimer) schedule(wait time.Duration) {
+	t.stop()
+	if wait > 0 {
+		t.timer = time.NewTimer(wait)
+		t.ch = t.timer.C
 	}
 }
 
@@ -103,6 +133,7 @@ type resident struct {
 	policyDirs        map[int64][]string
 	dirRefs           map[string]int
 	lastRecursiveScan map[int64]time.Time
+	pendingRecursive  map[int64]bool
 	now               func() time.Time
 	report            func(error)
 }
@@ -113,53 +144,66 @@ func (r *resident) record(err error) {
 	}
 }
 
-func (r *resident) refresh(all, forced bool) {
+func (r *resident) refresh(all, forced bool) time.Duration {
 	r.initRefreshState()
 	policies, err := r.svc.Watches()
 	if err != nil {
 		r.record(err)
-		return
+		return r.nextPendingCooldown()
 	}
 	changed := false
 	batchSvc := *r.svc
 	batchSvc.Store = batchSvc.Store.WithChangeFlag(&changed)
 	next := make(map[int64]coreledger.WatchPolicy)
+	var nextWait time.Duration
 	for _, p := range policies {
 		if p.Consent != coreledger.ConsentApproved {
 			continue
 		}
-		path, err := r.svc.WatchPath(p)
-		if err != nil {
-			r.record(err)
-			continue
+		if wait := r.refreshPolicy(&batchSvc, next, p, all, forced); wait > 0 && (nextWait == 0 || wait < nextWait) {
+			nextWait = wait
 		}
-		key := p.ID
-		old, exists := r.policies[key]
-		if !exists || old.Path != path {
-			if err := r.watchRootDir(key, path); err != nil {
-				r.record(err)
-				continue
-			}
-		}
-		next[key] = p
-		wantDirs := r.policyDirs[key]
-		if p.IsRecursive() {
-			wantDirs = []string{path}
-		}
-		if r.shouldReconcile(p, old, exists, all, forced) {
-			ancestors, recErr := reconcileFolderWithAncestors(&batchSvc, p)
-			r.record(recErr)
-			wantDirs = buildPolicyWatchDirs(path, ancestors)
-			if p.IsRecursive() {
-				r.lastRecursiveScan[key] = r.now()
-				wantDirs = []string{path}
-			}
-		}
-		r.syncPolicyDirs(key, wantDirs)
 	}
 	r.removeDeletedPolicyScans(next)
 	r.policies = next
 	notifyWatchChange(r.svc, changed)
+	return nextWait
+}
+
+func (r *resident) refreshPolicy(batchSvc *lifecycle.Service, next map[int64]coreledger.WatchPolicy, p coreledger.WatchPolicy, all, forced bool) time.Duration {
+	path, err := r.svc.WatchPath(p)
+	if err != nil {
+		r.record(err)
+		return 0
+	}
+	key := p.ID
+	old, exists := r.policies[key]
+	if !exists || old.Path != path {
+		if err := r.watchRootDir(key, path); err != nil {
+			r.record(err)
+			return 0
+		}
+	}
+	next[key] = p
+	wantDirs := r.policyDirs[key]
+	if p.IsRecursive() {
+		wantDirs = []string{path}
+	}
+	var wait time.Duration
+	if ok, rem := r.reconcileDecision(p, old, exists, all, forced); ok {
+		ancestors, recErr := reconcileFolderWithAncestors(batchSvc, p)
+		r.record(recErr)
+		wantDirs = buildPolicyWatchDirs(path, ancestors)
+		if p.IsRecursive() {
+			r.lastRecursiveScan[key] = r.now()
+			delete(r.pendingRecursive, key)
+			wantDirs = []string{path}
+		}
+	} else {
+		wait = rem
+	}
+	r.syncPolicyDirs(key, wantDirs)
+	return wait
 }
 
 func (r *resident) initRefreshState() {
@@ -170,22 +214,45 @@ func (r *resident) initRefreshState() {
 	if r.lastRecursiveScan == nil {
 		r.lastRecursiveScan = make(map[int64]time.Time)
 	}
+	if r.pendingRecursive == nil {
+		r.pendingRecursive = make(map[int64]bool)
+	}
 	if r.now == nil {
 		r.now = time.Now
 	}
 }
 
-func (r *resident) shouldReconcile(p coreledger.WatchPolicy, old coreledger.WatchPolicy, exists, all, forced bool) bool {
+func (r *resident) reconcileDecision(p coreledger.WatchPolicy, old coreledger.WatchPolicy, exists, all, forced bool) (bool, time.Duration) {
 	if !p.IsRecursive() {
-		return all || !exists || old.ID != p.ID || old.Rev != p.Rev
+		return all || !exists || old.ID != p.ID || old.Rev != p.Rev, 0
 	}
 	if forced || !exists || old.ID != p.ID || old.Rev != p.Rev {
-		return true
+		return true, 0
 	}
-	if !all {
-		return false
+	if !all && !r.pendingRecursive[p.ID] {
+		return false, 0
 	}
-	return r.now().Sub(r.lastRecursiveScan[p.ID]) >= recursiveRescanCooldown
+	elapsed := r.now().Sub(r.lastRecursiveScan[p.ID])
+	if elapsed >= recursiveRescanCooldown {
+		return true, 0
+	}
+	r.pendingRecursive[p.ID] = true
+	return false, recursiveRescanCooldown - elapsed
+}
+
+func (r *resident) nextPendingCooldown() time.Duration {
+	var nextWait time.Duration
+	now := r.now()
+	for id := range r.pendingRecursive {
+		wait := recursiveRescanCooldown - now.Sub(r.lastRecursiveScan[id])
+		if wait <= 0 {
+			wait = time.Millisecond
+		}
+		if nextWait == 0 || wait < nextWait {
+			nextWait = wait
+		}
+	}
+	return nextWait
 }
 
 func (r *resident) removeDeletedPolicyScans(next map[int64]coreledger.WatchPolicy) {
@@ -193,6 +260,7 @@ func (r *resident) removeDeletedPolicyScans(next map[int64]coreledger.WatchPolic
 		if _, keep := next[key]; !keep {
 			r.syncPolicyDirs(key, nil)
 			delete(r.lastRecursiveScan, key)
+			delete(r.pendingRecursive, key)
 		}
 	}
 }

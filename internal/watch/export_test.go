@@ -30,3 +30,7 @@ func SetRecursiveRescanCooldown(t *testing.T, d time.Duration) {
 	recursiveRescanCooldown = d
 	t.Cleanup(func() { recursiveRescanCooldown = previous })
 }
+
+func RecursivePathKeyForTest(path string) string { return recursivePathKey(path) }
+
+func NormalizeExtendedPathForTest(path string) string { return normalizeExtendedPath(path) }

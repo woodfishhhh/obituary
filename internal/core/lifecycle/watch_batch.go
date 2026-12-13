@@ -50,14 +50,15 @@ type WatchBatchError struct {
 }
 
 type WatchBatchResult struct {
-	Added        int
-	Refreshed    int
-	Withdrawn    int
-	Skipped      int
-	ActiveCount  int
-	CapTruncated int
-	Stale        bool
-	Errors       []WatchBatchError
+	Added          int
+	Refreshed      int
+	Withdrawn      int
+	Skipped        int
+	ActiveCount    int
+	HasActiveCount bool
+	CapTruncated   int
+	Stale          bool
+	Errors         []WatchBatchError
 }
 
 type WatchPrepareResult struct {
@@ -69,9 +70,10 @@ type WatchPrepareResult struct {
 
 	existing          map[Identity]Item
 	exempts           map[watchBatchExemptKey]bool
+	autoExempts       []AutoExemption
 	root              string
 	activePolicyCount int
-	nestedPolicies    []WatchPolicy
+	nestedPolicies    []resolvedNestedPolicy
 }
 
 // PrepareWatchBatch observes children outside store.lock. Unchanged existing
@@ -103,13 +105,18 @@ func prepareWatchBaseline(s *Service, policy WatchPolicy, baseline State) (Watch
 	if err != nil {
 		return WatchPrepareResult{}, err
 	}
+	nested, err := s.resolveNestedWatchPolicies(baseline.Watches, policy, watchRoot)
+	if err != nil {
+		return WatchPrepareResult{}, err
+	}
 	res := WatchPrepareResult{
 		Ops:               make([]WatchBatchOp, 0, len(baseline.Items)),
 		existing:          watchBatchItems(baseline.Items),
 		exempts:           watchBatchExempts(baseline, policy.ID),
+		autoExempts:       baseline.AutoExemptions,
 		root:              watchRoot,
 		activePolicyCount: countActivePolicyItems(baseline.Items, policy.ID),
-		nestedPolicies:    otherWatchPolicies(baseline.Watches, policy.ID),
+		nestedPolicies:    nested,
 	}
 	return res, nil
 }
@@ -120,7 +127,7 @@ func prepareWatchTargets(s *Service, policy WatchPolicy, targets []string, res W
 		if err := s.Store.Context().Err(); err != nil {
 			return res, err
 		}
-		if add, ok, err := prepareWatchTarget(s, policy, target, len(pending), &res); err != nil {
+		if add, ok, err := prepareWatchTarget(s, policy, target, &res); err != nil {
 			return res, err
 		} else if add != nil {
 			pending = append(pending, *add)
@@ -132,7 +139,7 @@ func prepareWatchTargets(s *Service, policy WatchPolicy, targets []string, res W
 		}
 	}
 	res.Errors = append(res.Errors, prepareWatchOwners(s, s.Store.Context(), policy, pending)...)
-	res.Ops = append(res.Ops, watchBatchOwnerOps(pending)...)
+	appendWatchOwnerOps(policy, pending, &res)
 	return res, nil
 }
 
@@ -152,7 +159,7 @@ func countBatchWithdraws(ops []WatchBatchOp) int {
 	return count
 }
 
-func prepareWatchTarget(s *Service, p WatchPolicy, target string, pendingAdds int, res *WatchPrepareResult) (*watchBatchAdd, bool, error) {
+func prepareWatchTarget(s *Service, p WatchPolicy, target string, res *WatchPrepareResult) (*watchBatchAdd, bool, error) {
 	if skip, err := prepareWatchName(s, p, target, res); skip || err != nil {
 		return nil, skip, err
 	}
@@ -193,9 +200,6 @@ func prepareWatchTarget(s *Service, p WatchPolicy, target string, pendingAdds in
 	if err != nil || add == nil {
 		return add, false, err
 	}
-	if prepareWatchRecursiveCap(p, res, pendingAdds) {
-		return nil, false, nil
-	}
 	return add, false, nil
 }
 
@@ -224,7 +228,7 @@ func prepareWatchName(s *Service, p WatchPolicy, target string, res *WatchPrepar
 	return false, nil
 }
 
-func prepareWatchPath(s *Service, p WatchPolicy, root string, c *candidate, nested []WatchPolicy) (string, string, error) {
+func prepareWatchPath(s *Service, p WatchPolicy, root string, c *candidate, nested []resolvedNestedPolicy) (string, string, error) {
 	real, err := s.FS.RealPath(c.path)
 	if err != nil {
 		return "", "", err
@@ -240,7 +244,7 @@ func prepareWatchPath(s *Service, p WatchPolicy, root string, c *candidate, nest
 	if err := s.checkWatchExclusions(p, c.path, c.identity); err != nil {
 		return "", "", err
 	}
-	if err := s.checkNestedWatchPolicy(&State{Watches: nested}, p, root, real); err != nil {
+	if err := matchNestedWatchPolicy(nested, real); err != nil {
 		return "", "", err
 	}
 	return real, rel, nil
@@ -263,6 +267,17 @@ func (s *Service) prepareWatchFilter(p WatchPolicy, op WatchBatchOp, res *WatchP
 }
 
 func prepareWatchNew(s *Service, p WatchPolicy, c *candidate, op WatchBatchOp, res *WatchPrepareResult) (*watchBatchAdd, error) {
+	if !c.isDir && len(res.autoExempts) > 0 {
+		exempt, err := s.AutomaticExempt(&State{AutoExemptions: res.autoExempts}, op.Path, op.Identity)
+		if err != nil {
+			res.addError(op.Path, WatchOpAdd, err)
+			return nil, nil
+		}
+		if exempt {
+			res.addError(op.Path, WatchOpAdd, &RefusedError{Path: op.Path, Reason: "kept by resurrect or spare until its next write"})
+			return nil, nil
+		}
+	}
 	snap, err := observeWatchChild(s, c, p.Age)
 	if err != nil {
 		res.addError(op.Path, WatchOpAdd, err)
@@ -274,6 +289,20 @@ func prepareWatchNew(s *Service, p WatchPolicy, c *candidate, op WatchBatchOp, r
 	}
 	op.Snapshot = snap
 	return &watchBatchAdd{op: op, c: *c, valid: true}, nil
+}
+
+func appendWatchOwnerOps(p WatchPolicy, pending []watchBatchAdd, res *WatchPrepareResult) {
+	added := 0
+	for i := range pending {
+		if !pending[i].valid {
+			continue
+		}
+		if prepareWatchRecursiveCap(p, res, added) {
+			continue
+		}
+		res.Ops = append(res.Ops, pending[i].op)
+		added++
+	}
 }
 
 func prepareWatchRecursiveCap(p WatchPolicy, res *WatchPrepareResult, pendingAdds int) bool {
@@ -390,14 +419,77 @@ func checkWatchOwner(s *Service, p WatchPolicy, add *watchBatchAdd, owner Owners
 	}
 }
 
-func watchBatchOwnerOps(pending []watchBatchAdd) []WatchBatchOp {
-	ops := make([]WatchBatchOp, 0, len(pending))
-	for i := range pending {
-		if pending[i].valid {
-			ops = append(ops, pending[i].op)
+// SelectWatchOwnerEligible returns up to limit candidate paths in input order
+// that are not deterministically rejected by Git ownership checks, and reports
+// whether at least one additional eligible candidate was truncated.
+func (s *Service) SelectWatchOwnerEligible(ctx context.Context, p WatchPolicy, paths []string, limit int) ([]string, bool) {
+	if len(paths) <= limit {
+		return paths, false
+	}
+	if s.OwnerBatch == nil && s.PrepareOwners == nil && s.Owner == nil {
+		return paths[:limit], true
+	}
+	if s.OwnerBatch != nil || s.PrepareOwners != nil {
+		return selectWatchOwnerEligibleBatch(s, ctx, p, paths, limit)
+	}
+	return selectWatchOwnerEligibleSingle(s, ctx, p, paths, limit)
+}
+
+func selectWatchOwnerEligibleBatch(s *Service, ctx context.Context, p WatchPolicy, paths []string, limit int) ([]string, bool) {
+	ownerSvc := s
+	if s.OwnerBatch == nil && s.PrepareOwners != nil {
+		copied := *s
+		copied.OwnerBatch = s.PrepareOwners(ctx, paths, nil)
+		ownerSvc = &copied
+	}
+	owners := queryWatchOwners(ownerSvc, ctx, paths)
+	selected := make([]string, 0, min(limit, len(paths)))
+	for i, path := range paths {
+		if watchOwnerRejected(ownerSvc, p, path, owners[i]) {
+			continue
+		}
+		if len(selected) < limit {
+			selected = append(selected, path)
+			continue
+		}
+		return selected, true
+	}
+	return selected, false
+}
+
+func selectWatchOwnerEligibleSingle(s *Service, ctx context.Context, p WatchPolicy, paths []string, limit int) ([]string, bool) {
+	selected := make([]string, 0, min(limit, len(paths)))
+	for _, path := range paths {
+		if ctx != nil && ctx.Err() != nil {
+			return selected, false
+		}
+		root, tracked, err := s.Owner(path)
+		if watchOwnerRejected(s, p, path, Ownership{Root: root, Tracked: tracked, Err: err}) {
+			continue
+		}
+		if len(selected) < limit {
+			selected = append(selected, path)
+			continue
+		}
+		return selected, true
+	}
+	return selected, false
+}
+
+func watchOwnerRejected(s *Service, p WatchPolicy, path string, owner Ownership) bool {
+	if owner.Err != nil {
+		return false
+	}
+	if owner.Tracked || !samePath(owner.Root, p.Project) {
+		return true
+	}
+	if owner.Root != "" && s.Recheck != nil {
+		var refused *RefusedError
+		if errors.As(s.Recheck(owner.Root, path, false), &refused) {
+			return true
 		}
 	}
-	return ops
+	return false
 }
 
 func countActivePolicyItems(items []Item, policyID int64) int {
@@ -408,16 +500,6 @@ func countActivePolicyItems(items []Item, policyID int64) int {
 		}
 	}
 	return count
-}
-
-func otherWatchPolicies(policies []WatchPolicy, policyID int64) []WatchPolicy {
-	out := make([]WatchPolicy, 0, len(policies))
-	for _, p := range policies {
-		if p.ID != policyID {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 func (r *WatchPrepareResult) addError(path string, kind WatchBatchOpKind, err error) {
@@ -504,6 +586,7 @@ func (s *Service) RegisterWatchBatch(policy WatchPolicy, ops []WatchBatchOp, onC
 			return res, err
 		}
 		res.ActiveCount = countActivePolicyItems(st.Items, policy.ID)
+		res.HasActiveCount = true
 	}
 	return res, nil
 }
@@ -513,10 +596,13 @@ func (s *Service) registerWatchChunk(policy WatchPolicy, ops []WatchBatchOp, res
 	var processed int
 	var events []Event
 	var mutated bool
+	var chunkActive int
+	var chunk WatchBatchResult
 	err := s.Store.UpdateHot(func(st *State) error {
+		chunk = WatchBatchResult{}
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == policy.ID && p.Rev == policy.Rev })
 		if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
-			res.Stale = true
+			chunk.Stale = true
 			return errWatchUnchanged
 		}
 		p := st.Watches[idx]
@@ -525,14 +611,32 @@ func (s *Service) registerWatchChunk(policy WatchPolicy, ops []WatchBatchOp, res
 			return err
 		}
 		batch := newWatchBatchState(s, st, p, watchRoot)
-		processed, events, mutated = batch.runChunk(s, ops[:n], res)
+		processed, events, mutated = batch.runChunk(s, ops[:n], &chunk)
 		if !mutated {
 			return errWatchUnchanged
 		}
 		batch.compact()
+		chunkActive = batch.activePolicyCount
 		return nil
 	})
+	if err == nil {
+		mergeWatchBatchChunk(res, chunk)
+		res.ActiveCount = chunkActive
+		res.HasActiveCount = true
+	} else if errors.Is(err, errWatchUnchanged) {
+		mergeWatchBatchChunk(res, chunk)
+	}
 	return processed, events, err
+}
+
+func mergeWatchBatchChunk(dst *WatchBatchResult, chunk WatchBatchResult) {
+	dst.Added += chunk.Added
+	dst.Refreshed += chunk.Refreshed
+	dst.Withdrawn += chunk.Withdrawn
+	dst.Skipped += chunk.Skipped
+	dst.CapTruncated += chunk.CapTruncated
+	dst.Stale = dst.Stale || chunk.Stale
+	dst.Errors = append(dst.Errors, chunk.Errors...)
 }
 
 type watchBatchState struct {

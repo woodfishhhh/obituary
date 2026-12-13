@@ -412,16 +412,21 @@ func (s *Service) pruneWatchItemsForPolicyChangeCount(policy WatchPolicy) (int, 
 	if err != nil {
 		return 0, nil
 	}
-	dropIDs, reasons := s.findIgnoreDirItemsToDrop(policy, watchRoot, owned)
+	dropIDs, reasons := s.findIgnoreDirItemsToDrop(&st, policy, watchRoot, owned)
 	if len(dropIDs) == 0 {
 		return 0, nil
 	}
 	return s.commitDroppedWatchItems(policy.ID, dropIDs, reasons)
 }
 
-func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string, owned []Item) (map[int64]string, map[int64]string) {
+func (s *Service) findIgnoreDirItemsToDrop(st *State, policy WatchPolicy, watchRoot string, owned []Item) (map[int64]string, map[int64]string) {
 	paths := make(map[int64]string)
 	reasons := make(map[int64]string)
+	var nested []resolvedNestedPolicy
+	var nestedErr error
+	if policy.IsRecursive() {
+		nested, nestedErr = s.resolveNestedWatchPolicies(st.Watches, policy, watchRoot)
+	}
 	for _, it := range owned {
 		if policy.IsRecursive() && it.IsDir {
 			paths[it.ID] = it.Path
@@ -429,33 +434,42 @@ func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string,
 			continue
 		}
 		real, ok := s.resolveWatchItemRealPath(it)
-		if !ok {
+		if !ok || !isInside(real, watchRoot) {
 			continue
 		}
-		if !isInside(real, watchRoot) {
-			continue
-		}
-		rel, ancestors, err := s.walkWatchAncestors(policy, watchRoot, "", real, "not a child of the watched folder")
-		if err == nil {
-			err = s.checkWatchAncestors(policy, real, ancestors, "not a child of the watched folder")
-		}
-		if err == nil {
-			err = s.checkWatchIgnoreDirTarget(policy, real, rel, it.IsDir)
-		}
-		if err == nil {
-			continue
-		}
-		paths[it.ID] = real
-		var refused *RefusedError
-		if errors.As(err, &refused) {
-			reasons[it.ID] = refused.Reason
-		} else {
-			// Fail closed when descendant probes cannot verify IgnoreDirs (e.g.
-			// permission error or exceeding WatchIgnoreWalkLimit), matching reconcile.
-			reasons[it.ID] = err.Error()
+		if reason, drop := s.ignoreDirDropReason(policy, watchRoot, nested, nestedErr, it, real); drop {
+			paths[it.ID] = real
+			reasons[it.ID] = reason
 		}
 	}
 	return paths, reasons
+}
+
+func (s *Service) ignoreDirDropReason(policy WatchPolicy, watchRoot string, nested []resolvedNestedPolicy, nestedErr error, it Item, real string) (string, bool) {
+	rel, ancestors, err := s.walkWatchAncestors(policy, watchRoot, "", real, "not a child of the watched folder")
+	if err == nil {
+		err = s.checkWatchAncestors(policy, real, ancestors, "not a child of the watched folder")
+	}
+	if err == nil {
+		err = s.checkWatchIgnoreDirTarget(policy, real, rel, it.IsDir)
+	}
+	if err == nil && policy.IsRecursive() {
+		if nestedErr != nil {
+			err = nestedErr
+		} else {
+			err = matchNestedWatchPolicy(nested, real)
+		}
+	}
+	if err == nil {
+		return "", false
+	}
+	var refused *RefusedError
+	if errors.As(err, &refused) {
+		return refused.Reason, true
+	}
+	// Fail closed when descendant probes cannot verify IgnoreDirs (e.g.
+	// permission error or exceeding WatchIgnoreWalkLimit), matching reconcile.
+	return err.Error(), true
 }
 
 func (s *Service) resolveWatchItemRealPath(it Item) (string, bool) {

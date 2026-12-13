@@ -75,21 +75,29 @@ func (s *Service) PreviewWatchReapply(id int64, lifespan, age string) (WatchReap
 	return computeWatchReapplyPreview(&st, id, age, newDur, prepared, s.now()), nil
 }
 
+type validatedWatchUpdate struct {
+	dur        time.Duration
+	filters    WatchFilters
+	hasFilters bool
+	scope      WatchScopeConfig
+	hasScope   bool
+}
+
 // UpdateWatchWithOptions atomically updates a folder policy's lifespan, age
 // basis, and optional filters, and when ApplyToExisting is set on an approved
 // policy recalculates eligible existing watch items in the same transaction.
 func (s *Service) UpdateWatchWithOptions(id int64, opts WatchUpdateOptions) (WatchPolicy, WatchReapplyResult, error) {
-	newDur, norm, hasFilters, err := validateWatchUpdateOptions(opts)
+	validated, err := validateWatchUpdateOptions(opts)
 	if err != nil {
 		return WatchPolicy{}, WatchReapplyResult{}, err
 	}
-	prepared := s.prepareWatchReapplyInputs(id, opts, norm, hasFilters)
+	prepared := s.prepareWatchReapplyInputs(id, opts, validated)
 	var out WatchPolicy
 	var reapplyRes WatchReapplyResult
 	var action, detail string
 	err = s.Store.UpdateHot(func(st *State) error {
 		var txErr error
-		out, reapplyRes, action, detail, txErr = s.applyWatchUpdateTx(st, id, opts, newDur, norm, hasFilters, prepared)
+		out, reapplyRes, action, detail, txErr = s.applyWatchUpdateTx(st, id, opts, validated, prepared)
 		return txErr
 	})
 	if err != nil {
@@ -153,13 +161,22 @@ func validateWatchTiming(lifespan, age string) (time.Duration, error) {
 	return dur, nil
 }
 
-func validateWatchUpdateOptions(opts WatchUpdateOptions) (time.Duration, WatchFilters, bool, error) {
+func validateWatchUpdateOptions(opts WatchUpdateOptions) (validatedWatchUpdate, error) {
+	var out validatedWatchUpdate
 	if opts.Scope != nil {
-		if _, err := ledger.NormalizeWatchScope(*opts.Scope); err != nil {
-			return 0, WatchFilters{}, false, err
+		normScope, err := ledger.NormalizeWatchScope(*opts.Scope)
+		if err != nil {
+			return validatedWatchUpdate{}, err
 		}
+		out.scope = normScope
+		out.hasScope = true
 	}
-	return validateWatchFilterTimingOptions(opts)
+	dur, normFilters, hasFilters, err := validateWatchFilterTimingOptions(opts)
+	if err != nil {
+		return validatedWatchUpdate{}, err
+	}
+	out.dur, out.filters, out.hasFilters = dur, normFilters, hasFilters
+	return out, nil
 }
 
 func validateWatchFilterTimingOptions(opts WatchUpdateOptions) (time.Duration, WatchFilters, bool, error) {
@@ -177,7 +194,7 @@ func validateWatchFilterTimingOptions(opts WatchUpdateOptions) (time.Duration, W
 	return dur, norm, true, nil
 }
 
-func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, norm WatchFilters, hasFilters bool) watchReapplyPrepared {
+func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, validated validatedWatchUpdate) watchReapplyPrepared {
 	if !opts.ApplyToExisting {
 		return watchReapplyPrepared{}
 	}
@@ -190,11 +207,11 @@ func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, n
 		return watchReapplyPrepared{}
 	}
 	probePolicy := st.Watches[idx]
-	if opts.Scope != nil {
-		probePolicy.ApplyScope(*opts.Scope)
+	if validated.hasScope {
+		probePolicy.ApplyScope(validated.scope)
 	}
-	if hasFilters {
-		probePolicy.ApplyFilters(norm)
+	if validated.hasFilters {
+		probePolicy.ApplyFilters(validated.filters)
 	}
 	return s.prepareWatchReapplyForPolicy(&st, probePolicy, opts.Age)
 }
@@ -227,12 +244,17 @@ func (s *Service) watchReapplyPolicyExclusions(st *State, policy WatchPolicy) (m
 	skipIDs := make(map[int64]bool)
 	errSkipIDs := make(map[int64]bool)
 	watchRoot, rootErr := s.WatchPath(policy)
+	var nested []resolvedNestedPolicy
+	var nestedErr error
+	if rootErr == nil && policy.IsRecursive() {
+		nested, nestedErr = s.resolveNestedWatchPolicies(st.Watches, policy, watchRoot)
+	}
 	for _, it := range st.Items {
 		eligible, _ := isEligibleWatchReapplyItem(st, policy.ID, it)
 		if !eligible {
 			continue
 		}
-		skip, err := s.watchReapplyPolicyExcluded(st, policy, watchRoot, rootErr, it)
+		skip, err := s.watchReapplyPolicyExcluded(policy, watchRoot, rootErr, nested, nestedErr, it)
 		if err != nil {
 			errSkipIDs[it.ID] = true
 		} else if skip {
@@ -242,7 +264,7 @@ func (s *Service) watchReapplyPolicyExclusions(st *State, policy WatchPolicy) (m
 	return skipIDs, errSkipIDs
 }
 
-func (s *Service) watchReapplyPolicyExcluded(st *State, policy WatchPolicy, watchRoot string, rootErr error, it Item) (bool, error) {
+func (s *Service) watchReapplyPolicyExcluded(policy WatchPolicy, watchRoot string, rootErr error, nested []resolvedNestedPolicy, nestedErr error, it Item) (bool, error) {
 	if policy.IsRecursive() && it.IsDir {
 		return true, nil
 	}
@@ -261,7 +283,11 @@ func (s *Service) watchReapplyPolicyExcluded(st *State, policy WatchPolicy, watc
 		err = s.checkWatchIgnoreDirTarget(policy, real, rel, it.IsDir)
 	}
 	if err == nil && policy.IsRecursive() {
-		err = s.checkNestedWatchPolicy(st, policy, watchRoot, real)
+		if nestedErr != nil {
+			err = nestedErr
+		} else {
+			err = matchNestedWatchPolicy(nested, real)
+		}
 	}
 	if err == nil {
 		return false, nil
@@ -273,7 +299,7 @@ func (s *Service) watchReapplyPolicyExcluded(st *State, policy WatchPolicy, watc
 	return false, err
 }
 
-func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOptions, newDur time.Duration, norm WatchFilters, hasFilters bool, prepared watchReapplyPrepared) (WatchPolicy, WatchReapplyResult, string, string, error) {
+func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOptions, validated validatedWatchUpdate, prepared watchReapplyPrepared) (WatchPolicy, WatchReapplyResult, string, string, error) {
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == id })
 	if idx < 0 {
 		return WatchPolicy{}, WatchReapplyResult{}, "", "", fmt.Errorf("no folder policy #%d", id)
@@ -283,19 +309,19 @@ func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOption
 		return WatchPolicy{}, WatchReapplyResult{}, "", "", err
 	}
 	timingChanged := old.Lifespan != opts.Lifespan || old.Age != opts.Age
-	filtersChanged := hasFilters && !old.Filters().Equal(norm)
-	scopeChanged := opts.Scope != nil && !old.ScopeConfig().Equal(*opts.Scope)
+	filtersChanged := validated.hasFilters && !old.Filters().Equal(validated.filters)
+	scopeChanged := validated.hasScope && !old.ScopeConfig().Equal(validated.scope)
 	p := old
 	var action, detail string
 	if timingChanged || filtersChanged || scopeChanged {
 		p.Lifespan, p.Age = opts.Lifespan, opts.Age
-		if hasFilters {
-			p.ApplyFilters(norm)
+		if validated.hasFilters {
+			p.ApplyFilters(validated.filters)
 		}
-		if opts.Scope != nil {
-			p.ApplyScope(*opts.Scope)
+		if validated.hasScope {
+			p.ApplyScope(validated.scope)
 		}
-		tightened := (!filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)) &&
+		tightened := (!filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), validated.filters)) &&
 			(!scopeChanged || ledger.WatchScopeTighterOrEqual(old.ScopeConfig(), p.ScopeConfig()))
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
 		action, detail = applyWatchCombinedConsent(st, &p, old, timingChanged, filtersChanged, tightened, opts.ExplicitConfirm, opts.ApplyToExisting, s.now())
@@ -306,7 +332,7 @@ func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOption
 	var reapplyRes WatchReapplyResult
 	if opts.ApplyToExisting && explicitlyApproved(p) {
 		var err error
-		reapplyRes, err = s.applyWatchReapplyInState(st, p, newDur, prepared, s.now(), opts.RequireShortenConfirm)
+		reapplyRes, err = s.applyWatchReapplyInState(st, p, validated.dur, prepared, s.now(), opts.RequireShortenConfirm)
 		if err != nil {
 			return WatchPolicy{}, WatchReapplyResult{}, "", "", err
 		}

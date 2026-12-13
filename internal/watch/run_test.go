@@ -2,7 +2,6 @@ package watch_test
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -175,13 +174,14 @@ func TestLedgerCommitsDoNotRescanFolders(t *testing.T) {
 }
 
 func TestRunRecursiveRootOnlyWatchAndCooldown(t *testing.T) {
-	watch.SetRecursiveRescanCooldown(t, time.Hour)
+	watch.SetRecursiveRescanCooldown(t, 1200*time.Millisecond)
 	svc, dir := fixture(t)
 	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
 	svc.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
 		return make([]lifecycle.Ownership, len(paths))
 	}
-	write(t, filepath.Join(dir, "nested", "initial.txt"))
+	initialPath := filepath.Join(dir, "nested", "initial.txt")
+	write(t, initialPath)
 	write(t, filepath.Join(dir, "ignored", "hidden.txt"))
 	p, err := svc.SetWatchApprovedWithConfig(dir, "7d", ledger.WatchFirstSeen, &ledger.WatchFilters{IgnoreDirs: []string{"ignored"}}, &ledger.WatchScopeConfig{
 		Scope: ledger.WatchScopeRecursive, MaxDepth: 5, MaxItems: 20,
@@ -198,7 +198,7 @@ func TestRunRecursiveRootOnlyWatchAndCooldown(t *testing.T) {
 	closeWatcher := func() error { close(events); close(errs); return nil }
 	done := make(chan error, 1)
 	go func() {
-		done <- watch.RunWithSourceAndInterval(ctx, svc, 1200*time.Millisecond, addFn, removeFn, closeWatcher, events, errs)
+		done <- watch.RunWithSourceAndInterval(ctx, svc, time.Hour, addFn, removeFn, closeWatcher, events, errs)
 	}()
 	defer func() {
 		cancel()
@@ -207,54 +207,47 @@ func TestRunRecursiveRootOnlyWatchAndCooldown(t *testing.T) {
 		}
 	}()
 	waitItems(t, ctx, svc, 1)
+	assertTrackedRelPaths(t, svc, dir, []string{"nested/initial.txt"})
+
 	wantWatched := map[string]bool{filepath.Clean(svc.Store.Home): false, filepath.Clean(dir): false}
 	deadline := time.After(3 * time.Second)
-	for {
-		allFound := true
-		for _, ok := range wantWatched {
-			allFound = allFound && ok
-		}
-		if allFound {
-			break
-		}
+	for !wantWatched[filepath.Clean(svc.Store.Home)] || !wantWatched[filepath.Clean(dir)] {
 		select {
 		case path := <-added:
 			clean := filepath.Clean(path)
-			if _, ok := wantWatched[clean]; ok {
-				wantWatched[clean] = true
+			if _, ok := wantWatched[clean]; !ok {
+				t.Fatalf("recursive policy watched unexpected descendant %q", clean)
 			}
+			wantWatched[clean] = true
 		case <-deadline:
 			t.Fatalf("recursive policy did not watch root only: %+v", wantWatched)
 		}
 	}
-	for path := range wantWatched {
-		if path != filepath.Clean(dir) && path != filepath.Clean(svc.Store.Home) {
-			t.Fatalf("recursive policy watched descendant %q", path)
-		}
-	}
 
-	write(t, filepath.Join(dir, "nested", "rapid.txt"))
-	events <- fsnotify.Event{Name: filepath.Join(dir, "nested", "rapid.txt"), Op: fsnotify.Create}
-	time.Sleep(time.Second)
+	// Event arriving inside cooldown is suppressed immediately, then picked up
+	// by the trailing rescan timer once cooldown expires (even with a 1h ticker).
+	rapidPath := filepath.Join(dir, "nested", "rapid.txt")
+	write(t, rapidPath)
+	events <- fsnotify.Event{Name: rapidPath, Op: fsnotify.Create}
+	time.Sleep(550 * time.Millisecond)
 	if st, err := svc.Store.Read(); err != nil || len(st.Items) != 1 {
 		t.Fatalf("rapid folder event bypassed cooldown: %+v %v", st.Items, err)
 	}
+	// An unrelated ledger commit during cooldown must not drop the pending trailing timer.
+	events <- fsnotify.Event{Name: filepath.Join(svc.Store.Home, "store.json"), Op: fsnotify.Write}
+	waitItems(t, ctx, svc, 2)
+	assertTrackedRelPaths(t, svc, dir, []string{"nested/initial.txt", "nested/rapid.txt"})
 
+	// Policy revision update immediately bypasses cooldown.
+	afterUpdatePath := filepath.Join(dir, "nested", "after-update.txt")
+	write(t, afterUpdatePath)
 	if _, err := svc.UpdateWatch(p.ID, "8d", ledger.WatchFirstSeen); err != nil {
 		t.Fatal(err)
 	}
 	events <- fsnotify.Event{Name: filepath.Join(svc.Store.Home, "store.json"), Op: fsnotify.Write}
-	waitItems(t, ctx, svc, 2)
+	waitItems(t, ctx, svc, 3)
+	assertTrackedRelPaths(t, svc, dir, []string{"nested/after-update.txt", "nested/initial.txt", "nested/rapid.txt"})
 
-	if err := os.Remove(filepath.Join(dir, "nested", "initial.txt")); err != nil {
-		t.Fatal(err)
-	}
-	write(t, filepath.Join(dir, "nested", "later.txt"))
-	events <- fsnotify.Event{Name: filepath.Join(dir, "nested", "later.txt"), Op: fsnotify.Create}
-	time.Sleep(time.Second)
-	if st, err := svc.Store.Read(); err != nil || len(st.Items) != 2 {
-		t.Fatalf("periodic-style forced refresh did not bypass cooldown: %+v %v", st.Items, err)
-	}
 	if err := svc.RemoveWatch(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -270,6 +263,43 @@ func TestRunRecursiveRootOnlyWatchAndCooldown(t *testing.T) {
 			t.Fatal("removed recursive policy kept root watch")
 		}
 	}
+}
+
+func TestRunRecursivePeriodicRefreshBypassesLongCooldown(t *testing.T) {
+	watch.SetRecursiveRescanCooldown(t, time.Hour)
+	svc, dir := fixture(t)
+	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	svc.OwnerBatch = func(_ context.Context, paths []string) []lifecycle.Ownership {
+		return make([]lifecycle.Ownership, len(paths))
+	}
+	write(t, filepath.Join(dir, "nested", "initial.txt"))
+	if _, err := svc.SetWatchApprovedWithConfig(dir, "7d", ledger.WatchFirstSeen, nil, &ledger.WatchScopeConfig{
+		Scope: ledger.WatchScopeRecursive, MaxDepth: 5, MaxItems: 20,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	events, errs := make(chan fsnotify.Event), make(chan error)
+	addFn := func(string) error { return nil }
+	removeFn := func(string) error { return nil }
+	closeWatcher := func() error { close(events); close(errs); return nil }
+	done := make(chan error, 1)
+	go func() {
+		done <- watch.RunWithSourceAndInterval(ctx, svc, 600*time.Millisecond, addFn, removeFn, closeWatcher, events, errs)
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	waitItems(t, ctx, svc, 1)
+
+	periodicPath := filepath.Join(dir, "nested", "periodic.txt")
+	write(t, periodicPath)
+	events <- fsnotify.Event{Name: periodicPath, Op: fsnotify.Create}
+	waitItems(t, ctx, svc, 2)
+	assertTrackedRelPaths(t, svc, dir, []string{"nested/initial.txt", "nested/periodic.txt"})
 }
 
 func TestRunWatchesAndUnwatchesIgnoreDirAncestors(t *testing.T) {
