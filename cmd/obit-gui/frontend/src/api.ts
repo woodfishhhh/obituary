@@ -32,7 +32,7 @@ declare global {
 // Inside obit-gui the Wails binding exists; in `pnpm dev` and the playground
 // the in-memory mock stands in for it.
 export function defaultApi(): Api {
-  return window.go?.gui?.API ?? createMockApi("normal");
+  return window.go?.gui?.API ?? createMockApi();
 }
 
 // First-run onboarding only connects to the desktop Wails binding, so website

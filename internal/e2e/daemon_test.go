@@ -71,7 +71,7 @@ func TestFolderResidentStopsNormallyWithPendingDirectories(t *testing.T) {
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		st, err := (ledger.Store{Home: home}).Read()
-		if err == nil && len(st.Proposals) == 2 && len(st.Burials) == 1 {
+		if err == nil && len(st.Proposals) == 1 && len(st.Proposals[0].Candidates) == 2 && len(st.Burials) == 1 {
 			break
 		}
 		if !time.Now().Before(deadline) {

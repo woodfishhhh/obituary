@@ -14,7 +14,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func (p projection) add(svc *lifecycle.Service, path string, item ledger.Item, options Options, folders []string) error {
+func (p projection) add(svc *lifecycle.Service, path string, item ledger.Item, options Options, folders []string, recursiveWatches map[int64]bool) error {
+	if item.WatchID != 0 && recursiveWatches[item.WatchID] {
+		return nil
+	}
 	dir := filepath.Dir(path)
 	h, err := pinDirectory(dir)
 	if err != nil {

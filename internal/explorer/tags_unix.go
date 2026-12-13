@@ -221,8 +221,12 @@ func applyTagWrite(w tagWrite) error {
 
 // collectWanted records, for every tracked item that should carry a date tag, the tag it wants.
 func collectWanted(svc *lifecycle.Service, state ledger.State, receipts map[string]directory, options Options, wanted map[string]string) error {
+	recursiveWatches := recursiveWatchIDSet(state.Watches)
 	for _, it := range state.Items {
 		if it.Identity == nil {
+			continue
+		}
+		if it.WatchID != 0 && recursiveWatches[it.WatchID] {
 			continue
 		}
 		ok, err := taggable(svc, it, options)
@@ -252,6 +256,7 @@ func collectWanted(svc *lifecycle.Service, state ledger.State, receipts map[stri
 }
 
 // taggable reports whether the scope, Git and Guard rules allow a tag on the item.
+// Recursive watch policies do not receive xattr labels.
 func taggable(svc *lifecycle.Service, it ledger.Item, options Options) (bool, error) {
 	inScope, err := inFolders(svc.FS, filepath.Dir(it.Path), options.Folders)
 	if err != nil {

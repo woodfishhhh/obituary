@@ -8,6 +8,13 @@ export const DOC_PRESET_EXTS = [".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt"
 export const INSTALLER_PRESET_EXTS = [".exe", ".msi", ".dmg", ".pkg", ".deb", ".zip", ".rar", ".7z", ".tar", ".gz"] as const;
 export const LARGE_FILE_PRESET_BYTES = 500 * MIB;
 
+export const WATCH_SCOPE_TOP_LEVEL = "top-level";
+export const WATCH_SCOPE_RECURSIVE = "recursive";
+export const DEFAULT_RECURSIVE_MAX_DEPTH = 8;
+export const HARD_RECURSIVE_MAX_DEPTH = 8;
+export const DEFAULT_RECURSIVE_MAX_ITEMS = 500;
+export const HARD_RECURSIVE_MAX_ITEMS = 1000;
+
 const MAX_IGNORE_DIR_LEN = 512;
 
 export interface WatchFilterDraft {
@@ -95,6 +102,55 @@ export function policyToFilters(p: WatchPolicy): WatchFilters {
     minSizeBytes: p.minSizeBytes ?? 0,
     maxSizeBytes: p.maxSizeBytes ?? 0,
   };
+}
+
+export function effectiveWatchScope(p: Pick<WatchPolicy, "scope">): "top-level" | "recursive" {
+  return p.scope === WATCH_SCOPE_RECURSIVE ? WATCH_SCOPE_RECURSIVE : WATCH_SCOPE_TOP_LEVEL;
+}
+
+export function effectiveMaxDepth(p: Pick<WatchPolicy, "scope" | "maxDepth">): number {
+  if (effectiveWatchScope(p) !== WATCH_SCOPE_RECURSIVE) return 0;
+  if (!Number.isFinite(p.maxDepth) || (p.maxDepth ?? 0) <= 0) return DEFAULT_RECURSIVE_MAX_DEPTH;
+  return Math.min(Math.trunc(p.maxDepth!), HARD_RECURSIVE_MAX_DEPTH);
+}
+
+export function effectiveMaxItems(p: Pick<WatchPolicy, "scope" | "maxItems">): number {
+  if (effectiveWatchScope(p) !== WATCH_SCOPE_RECURSIVE) return 0;
+  if (!Number.isFinite(p.maxItems) || (p.maxItems ?? 0) <= 0) return DEFAULT_RECURSIVE_MAX_ITEMS;
+  return Math.min(Math.trunc(p.maxItems!), HARD_RECURSIVE_MAX_ITEMS);
+}
+
+export function watchScopeEqual(a: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">, b: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">): boolean {
+  return effectiveWatchScope(a) === effectiveWatchScope(b)
+    && effectiveMaxDepth(a) === effectiveMaxDepth(b)
+    && effectiveMaxItems(a) === effectiveMaxItems(b);
+}
+
+// Any scope transition, and any larger recursive bound, needs confirmation.
+export function isWatchScopeWidening(oldScope: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">, nextScope: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">): boolean {
+  const oldKind = effectiveWatchScope(oldScope);
+  const nextKind = effectiveWatchScope(nextScope);
+  if (oldKind !== nextKind) return true;
+  return nextKind === WATCH_SCOPE_RECURSIVE
+    && (effectiveMaxDepth(nextScope) > effectiveMaxDepth(oldScope) || effectiveMaxItems(nextScope) > effectiveMaxItems(oldScope));
+}
+
+function parseWatchScopeLimit(raw: string, hardMax: number): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  if (!/^\d+$/.test(trimmed)) return NaN;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) && value >= 1 && value <= hardMax ? value : NaN;
+}
+
+export function parseWatchScopeInputs(scope: string, maxDepthRaw: string, maxItemsRaw: string): { scope?: "top-level" | "recursive"; maxDepth?: number; maxItems?: number; errorKey?: "invalidMaxDepth" | "invalidMaxItems" } {
+  if (scope !== WATCH_SCOPE_RECURSIVE) return { scope: WATCH_SCOPE_TOP_LEVEL, maxDepth: 0, maxItems: 0 };
+  const depth = parseWatchScopeLimit(maxDepthRaw, HARD_RECURSIVE_MAX_DEPTH) ?? DEFAULT_RECURSIVE_MAX_DEPTH;
+  if (Number.isNaN(depth)) return { errorKey: "invalidMaxDepth" };
+  const items = parseWatchScopeLimit(maxItemsRaw, HARD_RECURSIVE_MAX_ITEMS);
+  if (items === undefined) return { scope: WATCH_SCOPE_RECURSIVE, maxDepth: depth, maxItems: DEFAULT_RECURSIVE_MAX_ITEMS };
+  if (Number.isNaN(items)) return { errorKey: "invalidMaxItems" };
+  return { scope: WATCH_SCOPE_RECURSIVE, maxDepth: depth, maxItems: items };
 }
 
 export function hasAnyWatchFilter(p: WatchPolicy): boolean {

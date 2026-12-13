@@ -15,6 +15,7 @@ import (
 
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 	"github.com/woodfishhhh/obituary/internal/project"
 	"github.com/woodfishhhh/obituary/internal/testenv"
@@ -80,6 +81,77 @@ func TestSyncScope(t *testing.T) {
 				t.Fatalf("out-of-scope attributes: %x -> %x: %v", before, after, err)
 			}
 		})
+	}
+}
+
+func storeWatchPolicies(t *testing.T, svc *lifecycle.Service, watches ...ledger.WatchPolicy) {
+	t.Helper()
+	if err := svc.Store.Update(func(state *ledger.State) error {
+		state.Watches = watches
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncRecursiveWatchSkipsLabelsAndCleansPrevious(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	recursiveRoot := trackedFile(t, filepath.Join(root, "recursive"), "root.log")
+	recursiveNested := trackedFile(t, filepath.Join(root, "recursive", "nested"), "child.log")
+	topLevel := trackedFile(t, filepath.Join(root, "top-level"), "report.log")
+	for _, item := range []*ledger.Item{&recursiveRoot, &recursiveNested, &topLevel} {
+		item.Source = ledger.SourceWatch
+	}
+	recursiveRoot.WatchID, recursiveNested.WatchID = 101, 101
+	topLevel.WatchID = 102
+	watches := []ledger.WatchPolicy{
+		{ID: 101, Scope: ledger.WatchScopeRecursive},
+		{ID: 102, Scope: ledger.WatchScopeTopLevel},
+	}
+	options := Options{Enabled: true, Everywhere: true}
+	storeItems(t, svc, recursiveRoot, recursiveNested)
+	storeWatchPolicies(t, svc, watches[0])
+	writes := countDirectoryWrites(t)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertNoLabelMetadata(t, recursiveRoot.Path, recursiveNested.Path)
+	if *writes != 0 {
+		t.Fatalf("recursive-only sync wrote explorer.json %d times, want 0", *writes)
+	}
+	if _, err := os.Stat(filepath.Join(svc.Store.Home, "explorer.json")); !os.IsNotExist(err) {
+		t.Fatalf("recursive-only sync wrote receipt: %v", err)
+	}
+
+	storeItems(t, svc, recursiveRoot, recursiveNested, topLevel)
+	storeWatchPolicies(t, svc, watches...)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertLabel(t, filepath.Dir(topLevel.Path), filepath.Base(topLevel.Path), true)
+	assertNoLabelMetadata(t, recursiveRoot.Path, recursiveNested.Path)
+	if *writes == 0 {
+		t.Fatal("top-level watch policy did not write its receipt")
+	}
+
+	watches[1].Scope = ledger.WatchScopeRecursive
+	storeWatchPolicies(t, svc, watches...)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertNoLabelMetadata(t, recursiveRoot.Path, recursiveNested.Path, topLevel.Path)
+	index, err := loadDirectories(filepath.Join(svc.Store.Home, "explorer.json"))
+	if err != nil || len(index) != 0 {
+		t.Fatalf("former top-level receipt remains: %v %v", index, err)
+	}
+}
+
+func assertNoLabelMetadata(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if _, err := os.Stat(filepath.Join(filepath.Dir(path), iniName)); !os.IsNotExist(err) {
+			t.Fatalf("desktop.ini written for %s: %v", path, err)
+		}
 	}
 }
 

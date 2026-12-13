@@ -232,6 +232,21 @@
   }
 }
 
+.fp-scope-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.86em;
+  color: var(--ink-muted);
+}
+
+.fp-scope-hint {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 0.84em;
+  line-height: 1.45;
+}
+
 .fp-age-hint {
   flex: 1 0 100%;
   margin: 0;

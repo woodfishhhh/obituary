@@ -232,6 +232,9 @@ export interface WatchPolicy {
   onlyExts?: string[];
   minSizeBytes?: number;
   maxSizeBytes?: number;
+  scope?: "top-level" | "recursive" | string;
+  maxDepth?: number;
+  maxItems?: number;
 }
 
 export interface WatchScanStatus {
@@ -242,6 +245,10 @@ export interface WatchScanStatus {
   scanned?: number;
   warningCount?: number;
   sampleError?: string;
+  trackedCount?: number;
+  cap?: number;
+  truncated?: boolean;
+  depthTruncatedCount?: number;
 }
 
 export interface WatchReply {
@@ -265,9 +272,23 @@ export interface WatchReapplyPreviewReply {
   error?: string;
 }
 
+export interface WatchCreateRequest {
+  path: string;
+  lifespan: string;
+  age: string;
+  scope?: string;
+  maxDepth?: number;
+  maxItems?: number;
+  filters?: WatchFilters;
+  approved?: boolean;
+}
+
 export interface WatchUpdateRequest {
   lifespan: string;
   age: string;
+  scope?: string;
+  maxDepth?: number;
+  maxItems?: number;
   filters?: WatchFilters;
   confirmed?: boolean;
   applyToExisting?: boolean;
@@ -680,6 +701,7 @@ export interface Api {
   SuggestedFolders?(): Promise<{ folders: SuggestedFolder[]; error?: string }>;
   SetWatch(path: string, lifespan: string, age: string): Promise<WatchReply>;
   SetWatchApproved?(path: string, lifespan: string, age: string): Promise<WatchReply>;
+  SetWatchWithOptions?(req: WatchCreateRequest): Promise<WatchReply>;
   UpdateWatch?(id: number, lifespan: string, age: string): Promise<WatchReply>;
   UpdateWatchFilters?(id: number, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;
   UpdateWatchWithFilters?(id: number, lifespan: string, age: string, filters: WatchFilters, confirmed: boolean): Promise<WatchReply>;

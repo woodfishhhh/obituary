@@ -231,6 +231,32 @@ func TestWatchScanDegradedSummaryOnOversizedSubtree(t *testing.T) {
 	}
 }
 
+func TestWatchScanTruncationIsDegradedWithoutWarnings(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "truncated")
+	write(t, filepath.Join(folder, "item.txt"), "payload")
+	a.watchScans.reconcile = func(context.Context, *lifecycle.Service, ledger.WatchPolicy, func(watch.ReconcileProgress)) watch.ReconcilePolicyResult {
+		return watch.ReconcilePolicyResult{TrackedCount: 500, Cap: 500, Truncated: true, DepthTruncatedCount: 2}
+	}
+
+	reply, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || reply.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", reply, err)
+	}
+	waitWatchScans(t, a)
+	watches, err := a.Watches()
+	if err != nil || len(watches.Scans) != 1 {
+		t.Fatalf("Watches: %+v %v", watches, err)
+	}
+	sc := watches.Scans[0]
+	if sc.State != WatchScanDegraded || sc.WarningCount != 0 {
+		t.Fatalf("truncated scan without warnings must be degraded: %+v", sc)
+	}
+	if sc.TrackedCount != 500 || sc.Cap != 500 || !sc.Truncated || sc.DepthTruncatedCount != 2 {
+		t.Fatalf("scan omitted recursive guardrail metadata: %+v", sc)
+	}
+}
+
 // TestWatchScannerPropertyConcurrentOperations exercises randomized concurrent
 // add, duplicate add, update, filter update, remove, and read sequences across
 // multiple seeds under -race, verifying non-duplication, no-resurrection, and

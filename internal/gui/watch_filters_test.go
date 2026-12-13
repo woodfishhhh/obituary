@@ -260,6 +260,133 @@ func TestPreviewWatchReapplyAndUpdateWatchWithOptions(t *testing.T) {
 	}
 }
 
+func TestSetWatchWithOptionsScopeAndValidation(t *testing.T) {
+	a, root := fixture(t)
+	approvedFolder := filepath.Join(root, "approved-recursive")
+	pendingFolder := filepath.Join(root, "pending-recursive")
+	filteredFolder := filepath.Join(root, "filtered-pending")
+	write(t, filepath.Join(approvedFolder, "nested", "item.txt"), "payload")
+	write(t, filepath.Join(pendingFolder, "nested", "item.txt"), "payload")
+	write(t, filepath.Join(filteredFolder, "keep.pdf"), "payload")
+
+	approved, err := a.SetWatchWithOptions(WatchCreateRequest{
+		Path: approvedFolder, Lifespan: "14d", Scope: ledger.WatchScopeRecursive,
+		MaxDepth: 4, MaxItems: 200, Approved: true,
+	})
+	if err != nil || approved.Error != "" || !ledger.ExplicitlyApproved(approved.Policy) {
+		t.Fatalf("approved recursive policy: %+v %v", approved, err)
+	}
+	if !approved.Policy.IsRecursive() || approved.Policy.EffectiveMaxDepth() != 4 || approved.Policy.EffectiveMaxItems() != 200 {
+		t.Fatalf("approved recursive scope/limits: %+v", approved.Policy)
+	}
+	if approved.Unchanged {
+		t.Fatal("new approved policy reported unchanged")
+	}
+	pending, err := a.SetWatchWithOptions(WatchCreateRequest{
+		Path: pendingFolder, Lifespan: "14d", Scope: ledger.WatchScopeRecursive,
+		MaxDepth: 4, MaxItems: 200,
+	})
+	if err != nil || pending.Error != "" || ledger.ExplicitlyApproved(pending.Policy) || pending.Scan != nil {
+		t.Fatalf("pending recursive policy: %+v %v", pending, err)
+	}
+	if !pending.Policy.IsRecursive() || pending.Policy.EffectiveMaxDepth() != 4 || pending.Policy.EffectiveMaxItems() != 200 {
+		t.Fatalf("pending recursive scope/limits: %+v", pending.Policy)
+	}
+	filtered, err := a.SetWatchWithOptions(WatchCreateRequest{
+		Path: filteredFolder, Lifespan: "14d", Filters: &WatchFilters{IgnoreExts: []string{"PDF"}},
+	})
+	if err != nil || filtered.Error != "" || len(filtered.Policy.IgnoreExts) != 1 || filtered.Policy.IgnoreExts[0] != ".pdf" {
+		t.Fatalf("pending filter patch was not normalized: %+v %v", filtered, err)
+	}
+
+	invalid := []WatchCreateRequest{
+		{Path: filepath.Join(root, "bad-scope"), Lifespan: "14d", Scope: "sideways", Approved: true},
+		{Path: filepath.Join(root, "bad-depth"), Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: ledger.HardRecursiveMaxDepth + 1, Approved: true},
+		{Path: filepath.Join(root, "bad-items"), Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxItems: ledger.HardRecursiveMaxItems + 1, Approved: true},
+	}
+	for _, req := range invalid {
+		reply, callErr := a.SetWatchWithOptions(req)
+		if callErr != nil || reply.Error == "" {
+			t.Fatalf("invalid scope request should return WatchReply.Error: request=%+v reply=%+v err=%v", req, reply, callErr)
+		}
+	}
+	waitWatchScans(t, a)
+}
+
+func TestUpdateWatchWithOptionsRecursiveScopeTransitions(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "recursive")
+	write(t, filepath.Join(folder, "nested", "item.txt"), "payload")
+	created, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+	waitWatchScans(t, a)
+
+	pending, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 200,
+	})
+	if err != nil || pending.Error != "" || ledger.ExplicitlyApproved(pending.Policy) || pending.Unchanged {
+		t.Fatalf("unconfirmed scope widening must be pending: %+v %v", pending, err)
+	}
+	assertRecursiveWatchPolicy(t, pending.Policy, 4, 200)
+	waitWatchScans(t, a)
+	guiApproveOnlyProposal(t, a)
+	waitWatchScans(t, a)
+
+	wide, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 500, Confirmed: true,
+	})
+	if err != nil || wide.Error != "" || !ledger.ExplicitlyApproved(wide.Policy) {
+		t.Fatalf("confirmed wider item limit: %+v %v", wide, err)
+	}
+	assertRecursiveWatchPolicy(t, wide.Policy, 4, 500)
+	tight, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 200,
+	})
+	if err != nil || tight.Error != "" || !ledger.ExplicitlyApproved(tight.Policy) {
+		t.Fatalf("unconfirmed tightening must stay approved: %+v %v", tight, err)
+	}
+	assertRecursiveWatchPolicy(t, tight.Policy, 4, 200)
+
+	topLevel, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "14d", Scope: ledger.WatchScopeTopLevel, Confirmed: true,
+	})
+	if err != nil || topLevel.Error != "" || !ledger.ExplicitlyApproved(topLevel.Policy) {
+		t.Fatalf("confirmed top-level switch: %+v %v", topLevel, err)
+	}
+	if topLevel.Policy.IsRecursive() || topLevel.Policy.EffectiveMaxDepth() != 0 || topLevel.Policy.EffectiveMaxItems() != 0 {
+		t.Fatalf("top-level scope/limits were not reset: %+v", topLevel.Policy)
+	}
+	waitWatchScans(t, a)
+}
+
+func TestUpdateWatchWithOptionsConfirmedRecursiveScope(t *testing.T) {
+	a, root := fixture(t)
+	folder := filepath.Join(root, "confirmed-recursive")
+	write(t, filepath.Join(folder, "nested", "item.txt"), "payload")
+	created, err := a.SetWatchApproved(folder, "14d", ledger.WatchFirstSeen)
+	if err != nil || created.Error != "" {
+		t.Fatalf("SetWatchApproved: %+v %v", created, err)
+	}
+	waitWatchScans(t, a)
+	confirmed, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
+		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 200, Confirmed: true,
+	})
+	if err != nil || confirmed.Error != "" || !ledger.ExplicitlyApproved(confirmed.Policy) {
+		t.Fatalf("confirmed recursive scope: %+v %v", confirmed, err)
+	}
+	assertRecursiveWatchPolicy(t, confirmed.Policy, 4, 200)
+	waitWatchScans(t, a)
+}
+
+func assertRecursiveWatchPolicy(t *testing.T, p ledger.WatchPolicy, maxDepth, maxItems int) {
+	t.Helper()
+	if !p.IsRecursive() || p.EffectiveMaxDepth() != maxDepth || p.EffectiveMaxItems() != maxItems {
+		t.Fatalf("unexpected recursive scope/limits: %+v", p)
+	}
+}
+
 func TestUpdateWatchWithOptionsIsolatesFilterConfirmFromReapplyConfirm(t *testing.T) {
 	a, root := fixture(t)
 	folder := filepath.Join(root, "downloads")

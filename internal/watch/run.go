@@ -38,7 +38,10 @@ type watchSource struct {
 
 func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, report func(error), w watchSource) error {
 	svc = svc.WithContext(ctx)
-	r := &resident{svc: svc, watcher: w, policies: make(map[int64]coreledger.WatchPolicy), report: report}
+	r := &resident{
+		svc: svc, watcher: w, policies: make(map[int64]coreledger.WatchPolicy),
+		lastRecursiveScan: make(map[int64]time.Time), now: time.Now, report: report,
+	}
 	ledger, folders, failures, drained := r.drain()
 	defer func() { _ = w.Close(); <-drained }()
 	if _, err := svc.Watches(); err != nil {
@@ -47,7 +50,7 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 	if err := w.Add(svc.Store.Home); err != nil {
 		return err
 	}
-	r.refresh(true)
+	r.refresh(true, true)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	// Bursts settle into one refresh. A ledger commit only re-checks the
@@ -66,7 +69,7 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			r.refresh(true)
+			r.refresh(true, true)
 		case <-drained:
 			return nil
 		case err := <-failures:
@@ -77,10 +80,10 @@ func run(ctx context.Context, svc *lifecycle.Service, interval time.Duration, re
 		case <-ledger:
 			settle(false)
 		case <-quiet:
-			r.refresh(all)
+			r.refresh(all, false)
 			quiet, latest, all = nil, nil, false
 		case <-latest:
-			r.refresh(all)
+			r.refresh(all, false)
 			quiet, latest, all = nil, nil, false
 		}
 	}
@@ -91,13 +94,17 @@ const settleQuiet, settleMax = 300 * time.Millisecond, 2 * time.Second
 
 const maxExtraWatchedDirs = 256
 
+var recursiveRescanCooldown = 30 * time.Second
+
 type resident struct {
-	svc        *lifecycle.Service
-	watcher    watchSource
-	policies   map[int64]coreledger.WatchPolicy
-	policyDirs map[int64][]string
-	dirRefs    map[string]int
-	report     func(error)
+	svc               *lifecycle.Service
+	watcher           watchSource
+	policies          map[int64]coreledger.WatchPolicy
+	policyDirs        map[int64][]string
+	dirRefs           map[string]int
+	lastRecursiveScan map[int64]time.Time
+	now               func() time.Time
+	report            func(error)
 }
 
 func (r *resident) record(err error) {
@@ -106,11 +113,8 @@ func (r *resident) record(err error) {
 	}
 }
 
-func (r *resident) refresh(all bool) {
-	if r.policyDirs == nil {
-		r.policyDirs = make(map[int64][]string)
-		r.dirRefs = make(map[string]int)
-	}
+func (r *resident) refresh(all, forced bool) {
+	r.initRefreshState()
 	policies, err := r.svc.Watches()
 	if err != nil {
 		r.record(err)
@@ -139,20 +143,58 @@ func (r *resident) refresh(all bool) {
 		}
 		next[key] = p
 		wantDirs := r.policyDirs[key]
-		if all || !exists || old.ID != p.ID || old.Rev != p.Rev {
+		if p.IsRecursive() {
+			wantDirs = []string{path}
+		}
+		if r.shouldReconcile(p, old, exists, all, forced) {
 			ancestors, recErr := reconcileFolderWithAncestors(&batchSvc, p)
 			r.record(recErr)
 			wantDirs = buildPolicyWatchDirs(path, ancestors)
+			if p.IsRecursive() {
+				r.lastRecursiveScan[key] = r.now()
+				wantDirs = []string{path}
+			}
 		}
 		r.syncPolicyDirs(key, wantDirs)
 	}
+	r.removeDeletedPolicyScans(next)
+	r.policies = next
+	notifyWatchChange(r.svc, changed)
+}
+
+func (r *resident) initRefreshState() {
+	if r.policyDirs == nil {
+		r.policyDirs = make(map[int64][]string)
+		r.dirRefs = make(map[string]int)
+	}
+	if r.lastRecursiveScan == nil {
+		r.lastRecursiveScan = make(map[int64]time.Time)
+	}
+	if r.now == nil {
+		r.now = time.Now
+	}
+}
+
+func (r *resident) shouldReconcile(p coreledger.WatchPolicy, old coreledger.WatchPolicy, exists, all, forced bool) bool {
+	if !p.IsRecursive() {
+		return all || !exists || old.ID != p.ID || old.Rev != p.Rev
+	}
+	if forced || !exists || old.ID != p.ID || old.Rev != p.Rev {
+		return true
+	}
+	if !all {
+		return false
+	}
+	return r.now().Sub(r.lastRecursiveScan[p.ID]) >= recursiveRescanCooldown
+}
+
+func (r *resident) removeDeletedPolicyScans(next map[int64]coreledger.WatchPolicy) {
 	for key := range r.policies {
 		if _, keep := next[key]; !keep {
 			r.syncPolicyDirs(key, nil)
+			delete(r.lastRecursiveScan, key)
 		}
 	}
-	r.policies = next
-	notifyWatchChange(r.svc, changed)
 }
 
 func buildPolicyWatchDirs(root string, ancestors []string) []string {

@@ -6,8 +6,16 @@ import {
   classifyWatchSaveToast,
   commitPendingExts,
   commitPendingIgnoreDirs,
+  DEFAULT_RECURSIVE_MAX_DEPTH,
+  DEFAULT_RECURSIVE_MAX_ITEMS,
   draftToWatchFilters,
+  effectiveMaxDepth,
+  effectiveMaxItems,
+  effectiveWatchScope,
   formatBytesAsMbInput,
+  HARD_RECURSIVE_MAX_DEPTH,
+  HARD_RECURSIVE_MAX_ITEMS,
+  isWatchScopeWidening,
   hasAnyWatchFilter,
   isWatchFilterWidening,
   isWeChatMonthlyPath,
@@ -17,7 +25,11 @@ import {
   normalizeIgnoreDirInput,
   policyToFilterDraft,
   policyToFilters,
+  parseWatchScopeInputs,
+  WATCH_SCOPE_RECURSIVE,
+  WATCH_SCOPE_TOP_LEVEL,
   watchFiltersEqual,
+  watchScopeEqual,
 } from "./watch_filter.ts";
 
 const basePolicy = (extra: Partial<WatchPolicy> = {}): WatchPolicy => ({
@@ -30,6 +42,63 @@ const basePolicy = (extra: Partial<WatchPolicy> = {}): WatchPolicy => ({
   rev: 1,
   approvedRev: 1,
   ...extra,
+});
+
+test("watch scope defaults, equality, and effective bounds match ledger rules", () => {
+  assert.equal(WATCH_SCOPE_TOP_LEVEL, "top-level");
+  assert.equal(WATCH_SCOPE_RECURSIVE, "recursive");
+  assert.equal(DEFAULT_RECURSIVE_MAX_DEPTH, 8);
+  assert.equal(HARD_RECURSIVE_MAX_DEPTH, 8);
+  assert.equal(DEFAULT_RECURSIVE_MAX_ITEMS, 500);
+  assert.equal(HARD_RECURSIVE_MAX_ITEMS, 1000);
+  assert.equal(effectiveWatchScope({}), WATCH_SCOPE_TOP_LEVEL);
+  assert.equal(effectiveWatchScope({ scope: "unknown" }), WATCH_SCOPE_TOP_LEVEL);
+  assert.equal(effectiveWatchScope({ scope: "recursive" }), WATCH_SCOPE_RECURSIVE);
+  assert.equal(effectiveMaxDepth({}), 0);
+  assert.equal(effectiveMaxDepth({ scope: "recursive" }), 8);
+  assert.equal(effectiveMaxDepth({ scope: "recursive", maxDepth: 0 }), 8);
+  assert.equal(effectiveMaxDepth({ scope: "recursive", maxDepth: 4 }), 4);
+  assert.equal(effectiveMaxDepth({ scope: "recursive", maxDepth: 100 }), 8);
+  assert.equal(effectiveMaxDepth({ scope: "top-level", maxDepth: 4 }), 0);
+  assert.equal(effectiveMaxItems({ scope: "recursive" }), 500);
+  assert.equal(effectiveMaxItems({ scope: "recursive", maxItems: 1000 }), 1000);
+  assert.equal(effectiveMaxItems({ scope: "recursive", maxItems: 2000 }), 1000);
+  assert.equal(effectiveMaxItems({ scope: "top-level", maxItems: 100 }), 0);
+  assert.equal(watchScopeEqual({ scope: "recursive" }, { scope: "recursive", maxDepth: 8, maxItems: 500 }), true);
+  assert.equal(watchScopeEqual({ scope: "top-level" }, { maxDepth: 0, maxItems: 0 }), true);
+  assert.equal(watchScopeEqual({ scope: "recursive", maxDepth: 4 }, { scope: "recursive", maxDepth: 5 }), false);
+  assert.equal(watchScopeEqual({ scope: "recursive", maxItems: 100 }, { scope: "recursive", maxItems: 101 }), false);
+});
+
+test("parseWatchScopeInputs validates bounds, defaults blanks, and clears limits for top-level", () => {
+  assert.deepEqual(parseWatchScopeInputs("top-level", "invalid", "invalid"), { scope: "top-level", maxDepth: 0, maxItems: 0 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "", ""), { scope: "recursive", maxDepth: 8, maxItems: 500 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "1", "1"), { scope: "recursive", maxDepth: 1, maxItems: 1 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", " 8 ", " 1000 "), { scope: "recursive", maxDepth: 8, maxItems: 1000 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "4", ""), { scope: "recursive", maxDepth: 4, maxItems: 500 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "", "250"), { scope: "recursive", maxDepth: 8, maxItems: 250 });
+  for (const raw of ["0", "9", "-1", "1.5", "1e2", "abc", "Infinity"]) {
+    assert.deepEqual(parseWatchScopeInputs("recursive", raw, "500"), { errorKey: "invalidMaxDepth" }, raw);
+  }
+  for (const raw of ["0", "1001", "-1", "1.5", "1e2", "abc", "Infinity"]) {
+    assert.deepEqual(parseWatchScopeInputs("recursive", "8", raw), { errorKey: "invalidMaxItems" }, raw);
+  }
+});
+
+test("isWatchScopeWidening covers both scope transitions and only larger recursive bounds", () => {
+  const top = { scope: "top-level", maxDepth: 0, maxItems: 0 };
+  const recursive = { scope: "recursive", maxDepth: 8, maxItems: 500 };
+  assert.equal(isWatchScopeWidening(top, recursive), true);
+  assert.equal(isWatchScopeWidening(recursive, top), true);
+  assert.equal(isWatchScopeWidening({}, recursive), true);
+  assert.equal(isWatchScopeWidening(recursive, {}), true);
+  assert.equal(isWatchScopeWidening(recursive, { scope: "recursive", maxDepth: 9, maxItems: 400 }), false);
+  assert.equal(isWatchScopeWidening(recursive, { scope: "recursive", maxDepth: 4, maxItems: 400 }), false);
+  assert.equal(isWatchScopeWidening(recursive, { scope: "recursive", maxDepth: 8, maxItems: 501 }), true);
+  assert.equal(isWatchScopeWidening({ scope: "recursive", maxDepth: 4, maxItems: 400 }, { scope: "recursive", maxDepth: 5, maxItems: 400 }), true);
+  assert.equal(isWatchScopeWidening({ scope: "recursive", maxDepth: 4, maxItems: 400 }, { scope: "recursive", maxDepth: 4, maxItems: 401 }), true);
+  assert.equal(isWatchScopeWidening(recursive, recursive), false);
+  assert.equal(isWatchScopeWidening(top, top), false);
 });
 
 test("policyToFilterDraft preserves small byte thresholds (e.g. 1024 B) verbatim on round-trip", () => {

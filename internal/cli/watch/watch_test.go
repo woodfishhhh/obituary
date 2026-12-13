@@ -186,6 +186,116 @@ func TestWatchFilterFlagsListAndHelp(t *testing.T) {
 	}
 }
 
+func TestWatchRecursiveScopeFlagsProposalApprovalAndOutput(t *testing.T) {
+	if testing.Short() {
+		t.Skip("recursive scope evidence uses real filesystem reconciliation")
+	}
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	t.Setenv("OBIT_LANG", "en")
+	dir := filepath.Join(root, "downloads")
+	nested := filepath.Join(dir, "nested", "file.txt")
+	clitest.WriteFixture(t, nested, "fixture")
+
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "7d", "--scope", "recursive", "--max-depth", "4", "--max-items", "200", "--json", "--no-daemon")
+	var p ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil {
+		t.Fatalf("recursive watch JSON: %s %v", out, err)
+	}
+	if !p.IsRecursive() || p.MaxDepth != 4 || p.MaxItems != 200 || p.Consent != "pending" {
+		t.Fatalf("recursive policy: %+v", p)
+	}
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := svc.Store.Read()
+	if err != nil || st.Version != 20 || len(st.Proposals) != 1 || st.Proposals[0].WatchID != p.ID {
+		t.Fatalf("recursive proposal/store: version=%d proposals=%+v err=%v", st.Version, st.Proposals, err)
+	}
+	if _, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(st.Proposals[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+	if err := folderwatch.Reconcile(svc); err != nil {
+		t.Fatal(err)
+	}
+	st, err = svc.Store.Read()
+	if err != nil || len(st.Watches) != 1 || st.Watches[0].Consent != ledger.ConsentApproved {
+		t.Fatalf("approved recursive policy: %+v %v", st.Watches, err)
+	}
+	tracked := 0
+	for _, it := range st.Items {
+		if it.Source == ledger.SourceWatch && it.WatchID == p.ID {
+			tracked++
+		}
+	}
+	if tracked != 1 {
+		t.Fatalf("nested file registrations = %d, want 1", tracked)
+	}
+
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "7d", "--scope", "recursive", "--max-depth", "4", "--max-items", "200", "--no-daemon")
+	if err != nil || !strings.Contains(out, "scope: recursive (max-depth=4, max-items=200; file-manager labels off)") {
+		t.Fatalf("recursive scope summary: %s %v", out, err)
+	}
+}
+
+func TestWatchRejectsInvalidScopeFlags(t *testing.T) {
+	clitest.IsolateRunner(t)
+	root := t.TempDir()
+	t.Setenv("OBIT_HOME", filepath.Join(root, "data"))
+	t.Setenv("OBIT_CONFIG_DIR", filepath.Join(root, "config"))
+	t.Setenv("OBIT_LANG", "en")
+	dir := filepath.Join(root, "downloads")
+	clitest.WriteFixture(t, filepath.Join(dir, "file.txt"), "fixture")
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{dir, "7d", "--scope", "bogus", "--no-daemon"}, "invalid --scope:"},
+		{[]string{dir, "7d", "--max-depth", "9", "--no-daemon"}, "max-depth must be between 1 and 8"},
+		{[]string{dir, "7d", "--max-items", "1001", "--no-daemon"}, "max-items must be between 1 and 1000"},
+		{[]string{dir, "7d", "--scope", "top-level", "--max-depth", "4", "--no-daemon"}, "only apply to recursive"},
+		{[]string{"--list", "--scope", "recursive"}, "none of the others can be"},
+	} {
+		out, stderr, err := clitest.Execute(t, NewCmd(), tc.args...)
+		if err == nil || !strings.Contains(out+stderr+err.Error(), tc.want) {
+			t.Errorf("invalid flags %v: out=%q stderr=%q err=%v, want %q", tc.args, out, stderr, err, tc.want)
+		}
+	}
+
+	// Individual recursive guardrail flags patch only the supplied field.
+	out, _, err := clitest.Execute(t, NewCmd(), dir, "7d", "--scope", "recursive", "--max-depth", "4", "--json", "--no-daemon")
+	var p ledger.WatchPolicy
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || p.MaxDepth != 4 || p.EffectiveMaxItems() != ledger.DefaultRecursiveMaxItems {
+		t.Fatalf("default max-items: %s %v", out, err)
+	}
+	svc, err := cmdutil.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := svc.Store.Read()
+	if _, _, err := clitest.Execute(t, proposals.NewDecideCmd("approve", "approve", true), fmt.Sprint(st.Proposals[0].ID)); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "7d", "--max-items", "200", "--json", "--no-daemon")
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || p.MaxDepth != 4 || p.MaxItems != 200 {
+		t.Fatalf("partial max-items update: %s %v", out, err)
+	}
+}
+
+func TestWatchRecursiveScopeLocalizedHelp(t *testing.T) {
+	t.Setenv("OBIT_LANG", "zh-CN")
+	out, _, err := clitest.Execute(t, NewCmd(), "--help")
+	for _, want := range []string{"--scope", "--max-depth", "--max-items", "扫描范围", "最大文件夹深度", "最大活跃跟踪条目数"} {
+		if err != nil || !strings.Contains(out, want) {
+			t.Fatalf("recursive help missing %q: %s %v", want, out, err)
+		}
+	}
+}
+
 func TestWatchFilterFlagsPartialUpdatePreservesUnpassedRules(t *testing.T) {
 	clitest.IsolateRunner(t)
 	root := t.TempDir()

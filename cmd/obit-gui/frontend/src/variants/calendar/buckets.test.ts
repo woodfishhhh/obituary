@@ -44,6 +44,37 @@ test("watch groups form at four entries; smaller and invalid policies stay ungro
   assert.deepEqual(layout.allIds, [1, 2, 3, 4, 5, 6, 7]);
 });
 
+test("recursive policies group with one to three entries and keep non-recursive threshold unchanged", () => {
+  for (let size = 1; size <= 3; size++) {
+    const bucket: BucketEntry[] = Array.from({ length: size }, (_, i) => ({ id: i + 1, at: at(i), watchId: 7, recursive: true }));
+    bucket.push({ id: 10, at: at(0.5), watchId: 8 });
+    const layout = buildColumnLayout(bucket);
+    assert.deepEqual(layout.ungrouped.map((e) => e.id), [10]);
+    assert.deepEqual(layout.groups.map((g) => [g.watchId, g.recursive, g.ids]), [[7, true, bucket.slice(0, size).map((e) => e.id)]]);
+  }
+  assert.deepEqual(buildColumnLayout([{ id: 1, at: at(1), watchId: 7, recursive: false }]).groups, []);
+  assert.deepEqual(buildColumnLayout([{ id: 1, at: at(1), watchId: 0, recursive: true }]).groups, []);
+});
+
+test("1000 recursive entries across nine days collapse to nine policy capsules with bounded initial DOM", () => {
+  const entries: BucketEntry[] = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, at: new Date(Date.UTC(2026, 11, 11 + (i % 9), 0)).toISOString(), watchId: 7, recursive: true }));
+  const buckets = bucketEntriesByDay(entries, 8, dayIndex);
+  assert.equal(buckets.length, 9);
+  let groupCards = 0;
+  let itemIds = 0;
+  for (const bucket of buckets) {
+    const layout = buildColumnLayout(bucket);
+    assert.equal(layout.groups.length, 1);
+    assert.equal(layout.groups[0].recursive, true);
+    assert.deepEqual(layout.ungrouped, []);
+    assert.equal(sliceVisible(layout.groups[0].items, POLICY_GROUP_INITIAL_VISIBLE).visible.length, 20);
+    groupCards++;
+    itemIds += layout.groups[0].items.length;
+  }
+  assert.equal(groupCards, 9);
+  assert.equal(itemIds, 1000);
+});
+
 test("multiple policies sort by earliest time and share no ids with ungrouped entries", () => {
   const bucket: BucketEntry[] = Array.from({ length: 12 }, (_, i) => ({
     id: i + 1,

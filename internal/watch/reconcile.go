@@ -22,19 +22,27 @@ const maxDrillDepth = 64
 
 // ReconcileProgress reports incremental progress while scanning a folder policy.
 type ReconcileProgress struct {
-	Total        int
-	Scanned      int
-	WarningCount int
-	SampleError  string
+	Total               int
+	Scanned             int
+	WarningCount        int
+	SampleError         string
+	TrackedCount        int
+	Cap                 int
+	Truncated           bool
+	DepthTruncatedCount int
 }
 
 // ReconcilePolicyResult summarizes a completed or cancelled single-policy scan.
 type ReconcilePolicyResult struct {
-	Total        int
-	Scanned      int
-	WarningCount int
-	SampleError  string
-	Canceled     bool
+	Total               int
+	Scanned             int
+	WarningCount        int
+	SampleError         string
+	Canceled            bool
+	TrackedCount        int
+	Cap                 int
+	Truncated           bool
+	DepthTruncatedCount int
 }
 
 // Reconcile is the full scan used on every application tick, including --once.
@@ -100,8 +108,12 @@ func notifyWatchChange(svc *lifecycle.Service, changed bool) {
 
 func scanPolicyTargets(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, discovered discoveredEntries, onProgress func(ReconcileProgress)) ReconcilePolicyResult {
 	res := ReconcilePolicyResult{
-		Total:        len(discovered.targets),
-		WarningCount: len(discovered.warnings),
+		Total:               len(discovered.targets),
+		WarningCount:        len(discovered.warnings),
+		TrackedCount:        discovered.trackedCount,
+		Cap:                 discovered.cap,
+		Truncated:           discovered.truncated,
+		DepthTruncatedCount: discovered.depthTruncatedCount,
 	}
 	if len(discovered.warnings) > 0 {
 		res.SampleError = discovered.warnings[0].Error()
@@ -121,7 +133,9 @@ func scanPolicyTargets(ctx context.Context, svc *lifecycle.Service, p ledger.Wat
 		res.SampleError = firstScanSampleError(res.SampleError, []lifecycle.WatchBatchError{{Path: p.Path, Err: err}})
 		return res
 	}
-	return commitScannedPolicy(ctx, svc, p, discovered, prepared, res)
+	res = commitScannedPolicy(ctx, svc, p, discovered, prepared, res)
+	emit(res, true)
+	return res
 }
 
 func commitScannedPolicy(
@@ -143,10 +157,17 @@ func commitScannedPolicy(
 		res.WarningCount++
 		res.SampleError = firstScanSampleError(res.SampleError, []lifecycle.WatchBatchError{{Path: p.Path, Err: withdrawErr}})
 	}
+	res.Truncated = res.Truncated || prepared.CapTruncated > 0
 	ops = append(ops, prepared.Ops...)
 	committed, err := svc.RegisterWatchBatch(p, ops, nil)
 	res.WarningCount += countBatchWarnings(committed.Errors)
 	res.SampleError = firstScanSampleError(res.SampleError, committed.Errors)
+	res.Truncated = res.Truncated || committed.CapTruncated > 0
+	if committed.Added+committed.Refreshed+committed.Withdrawn > 0 {
+		res.TrackedCount = committed.ActiveCount
+	} else {
+		res.TrackedCount = discovered.trackedCount
+	}
 	if committed.Stale || isScanAborted(ctx, err) {
 		res.Canceled = true
 	} else if err != nil {
@@ -206,10 +227,14 @@ func makeProgressEmitter(onProgress func(ReconcileProgress)) func(ReconcilePolic
 		}
 		lastEmit = now
 		onProgress(ReconcileProgress{
-			Total:        res.Total,
-			Scanned:      res.Scanned,
-			WarningCount: res.WarningCount,
-			SampleError:  res.SampleError,
+			Total:               res.Total,
+			Scanned:             res.Scanned,
+			WarningCount:        res.WarningCount,
+			SampleError:         res.SampleError,
+			TrackedCount:        res.TrackedCount,
+			Cap:                 res.Cap,
+			Truncated:           res.Truncated,
+			DepthTruncatedCount: res.DepthTruncatedCount,
 		})
 	}
 }
@@ -279,12 +304,16 @@ func watchBatchWarnings(p ledger.WatchPolicy, batchErrs []lifecycle.WatchBatchEr
 }
 
 type discoveredEntries struct {
-	targets      []string
-	ancestors    []string
-	warnings     []error
-	withdraws    []watchWithdraw
-	activeIDs    map[corefs.Identity]bool
-	hasActiveSet bool
+	targets             []string
+	ancestors           []string
+	warnings            []error
+	withdraws           []watchWithdraw
+	activeIDs           map[corefs.Identity]bool
+	hasActiveSet        bool
+	trackedCount        int
+	cap                 int
+	truncated           bool
+	depthTruncatedCount int
 }
 
 type watchWithdraw struct {
@@ -299,6 +328,9 @@ type drillNode struct {
 }
 
 func discoverPolicyEntries(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, watchRoot string) (discoveredEntries, error) {
+	if p.IsRecursive() {
+		return discoverRecursive(ctx, svc, p, watchRoot)
+	}
 	if len(p.IgnoreDirs) == 0 {
 		return discoverTopLevel(watchRoot)
 	}

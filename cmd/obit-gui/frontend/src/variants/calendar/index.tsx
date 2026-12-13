@@ -61,7 +61,7 @@ export default function CalendarShell({ page, nav, setPage, summary: s, refresh 
 
 // ── The board ──────────────────────────────────────────────────────────
 
-interface Entry { id: number; at: string; path: string; name: string; meta: string; soon: boolean; note?: string; watchId?: number; groupLabel?: string }
+interface Entry { id: number; at: string; path: string; name: string; meta: string; soon: boolean; note?: string; watchId?: number; groupLabel?: string; recursive?: boolean }
 
 interface ResizeSession {
   colIndex: number;
@@ -398,7 +398,7 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
                   const groupVisible = sliceVisible(group.items, count || POLICY_GROUP_INITIAL_VISIBLE);
                   const info = columnSelectionState(group.ids, chosenSet);
                   return (
-                    <div key={key} className="cal-group-card" data-on={info.state === "all" ? true : info.state === "partial" ? "mixed" : false}>
+                    <div key={key} className="cal-group-card" data-recursive={group.recursive ? true : undefined} data-on={info.state === "all" ? true : info.state === "partial" ? "mixed" : false}>
                       <div className="cal-group-head">
                         <button type="button" className="cal-group-check" aria-pressed={info.state === "all" ? true : info.state === "partial" ? "mixed" : false}
                           aria-label={t("cal.groupSelect", group.label, group.items.length)} title={group.label}
@@ -406,6 +406,7 @@ function Board({ boardKey, entries, chosenSet, has, toggle, toggleColumn, onMove
                           {info.state === "all" ? <Check size={11} strokeWidth={3} /> : info.state === "partial" ? <Minus size={11} strokeWidth={3} /> : null}
                         </button>
                         <span className="cal-group-title" title={group.label}>{group.label} · {t("cal.count", group.items.length)}</span>
+                        {group.recursive ? <span className="cal-group-recursive" title={t("set.watchRecursiveBadgeHint")}>{t("set.watchRecursiveShort")}</span> : null}
                         <button type="button" className="cal-group-toggle" aria-expanded={count > 0}
                           onClick={() => setExpandedGroups((cur) => ({ ...cur, [key]: count > 0 ? 0 : POLICY_GROUP_INITIAL_VISIBLE }))}>
                           {count > 0 ? t("cal.collapse") : t("cal.expand")}
@@ -665,9 +666,10 @@ function Upcoming({ summaryMode }: { summaryMode?: string }) {
   const now = Date.now();
   const shown = it.visibleItems;
   const watchNameById = useMemo(() => new Map(uf.policies.map((policy) => [policy.id, nameOf(policy.path)])), [uf.policies]);
+  const recursiveWatchIds = useMemo(() => new Set(uf.policies.filter((p) => p.scope === "recursive").map((p) => p.id)), [uf.policies]);
   const entries: Entry[] = shown.map((x) => {
     const ms = +new Date(x.expiresAt) - now;
-    return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note), watchId: x.watchId, groupLabel: x.watchId != null ? watchNameById.get(x.watchId) ?? nameOf(folderOf(x.path)) : undefined };
+    return { id: x.id, at: x.expiresAt, path: x.path, name: nameOf(x.path), meta: ms <= 0 ? t("cal.expired") : t("cal.meta", sourceLabel(x.source), span(+new Date(x.expiresAt) - +new Date(x.createdAt))), soon: ms > 0 && ms < 3600e3, note: noteText(x.note), watchId: x.watchId, groupLabel: x.watchId != null ? watchNameById.get(x.watchId) ?? nameOf(folderOf(x.path)) : undefined, recursive: x.watchId != null && recursiveWatchIds.has(x.watchId) };
   });
   const k = it.sel.chosen.length;
   const n = it.items.length;

@@ -78,6 +78,82 @@ func TestTagBatchWritesAndReceiptFailure(t *testing.T) {
 	}
 }
 
+func storeWatchPolicies(t *testing.T, svc *lifecycle.Service, watches ...ledger.WatchPolicy) {
+	t.Helper()
+	if err := svc.Store.Update(func(state *ledger.State) error {
+		state.Watches = watches
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRecursiveWatchSkipsTagsAndCleansPrevious(t *testing.T) {
+	svc, root := syncService(t), t.TempDir()
+	recursiveRoot := trackedFile(t, filepath.Join(root, "recursive"), "root.log")
+	recursiveNested := trackedFile(t, filepath.Join(root, "recursive", "nested"), "child.log")
+	topLevel := trackedFile(t, filepath.Join(root, "top-level"), "report.log")
+	for _, item := range []*ledger.Item{&recursiveRoot, &recursiveNested, &topLevel} {
+		item.Source = ledger.SourceWatch
+	}
+	recursiveRoot.WatchID, recursiveNested.WatchID = 101, 101
+	topLevel.WatchID = 102
+	watches := []ledger.WatchPolicy{
+		{ID: 101, Scope: ledger.WatchScopeRecursive},
+		{ID: 102, Scope: ledger.WatchScopeTopLevel},
+	}
+	options := Options{Enabled: true, Everywhere: true, Language: i18n.English}
+	storeItems(t, svc, recursiveRoot, recursiveNested)
+	storeWatchPolicies(t, svc, watches...)
+	writes := countTagWrites(t)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertNoTag(t, recursiveRoot.Path, recursiveNested.Path)
+	if *writes != 0 {
+		t.Fatalf("recursive-only receipt writes=%d, want 0", *writes)
+	}
+	if _, err := os.Stat(filepath.Join(svc.Store.Home, "explorer.json")); !os.IsNotExist(err) {
+		t.Fatalf("recursive-only sync wrote receipt: %v", err)
+	}
+
+	storeItems(t, svc, recursiveRoot, recursiveNested, topLevel)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertBurialTag(t, topLevel.Path)
+	assertNoTag(t, recursiveRoot.Path, recursiveNested.Path)
+
+	watches[1].Scope = ledger.WatchScopeRecursive
+	storeWatchPolicies(t, svc, watches...)
+	if err := Sync(svc, options); err != nil {
+		t.Fatal(err)
+	}
+	assertNoTag(t, recursiveRoot.Path, recursiveNested.Path, topLevel.Path)
+	index, err := loadDirectories(filepath.Join(svc.Store.Home, "explorer.json"))
+	if err != nil || len(index) != 0 {
+		t.Fatalf("former top-level receipt remains: %v %v", index, err)
+	}
+}
+
+func assertBurialTag(t *testing.T, path string) {
+	t.Helper()
+	buf := make([]byte, 128)
+	n, err := unix.Getxattr(path, tagAttr, buf)
+	if err != nil || string(buf[:n]) != "11-13 burial" {
+		t.Fatalf("top-level tag on %s: %q %v", path, buf[:n], err)
+	}
+}
+
+func assertNoTag(t *testing.T, paths ...string) {
+	t.Helper()
+	for _, path := range paths {
+		if _, err := unix.Getxattr(path, tagAttr, nil); !errors.Is(err, noTagAttr) {
+			t.Fatalf("unexpected tag on %s: %v", path, err)
+		}
+	}
+}
+
 func countTagWrites(t *testing.T) *int {
 	t.Helper()
 	writes := 0

@@ -95,6 +95,9 @@ func (s *Service) walkWatchAncestors(p WatchPolicy, watchRoot, rawPath, realPath
 		return "", nil, err
 	}
 	if sameWatchIdentity(parentID, p.Identity) {
+		if p.IsRecursive() && strings.EqualFold(filepath.Base(realPath), ".git") {
+			return "", nil, &RefusedError{Path: realPath, Reason: "inside nested Git repository"}
+		}
 		if rawPath != "" {
 			if err := s.verifyRawDirectChild(p, rawPath); err != nil {
 				return "", nil, err
@@ -110,7 +113,7 @@ func (s *Service) walkWatchAncestors(p WatchPolicy, watchRoot, rawPath, realPath
 			return "", nil, err
 		}
 	}
-	return buildWatchAncestors(watchRoot, realPath, outsideReason)
+	return buildWatchAncestors(s, p, watchRoot, realPath, outsideReason)
 }
 
 func (s *Service) verifyRawDirectChild(p WatchPolicy, rawPath string) error {
@@ -122,7 +125,7 @@ func (s *Service) verifyRawDirectChild(p WatchPolicy, rawPath string) error {
 	if err != nil {
 		return err
 	}
-	if isLink(info) {
+	if isLink(info) || isReparse(info) {
 		return fmt.Errorf("symbolic link or junction is not allowed: %w", ErrUnsafe)
 	}
 	parentID, err := s.FS.IdentifyFollowing(filepath.Dir(longRaw))
@@ -142,8 +145,11 @@ func (s *Service) verifyRawAncestorChain(p WatchPolicy, rawPath, outsideReason s
 	}
 	if info, err := os.Lstat(longRaw); err != nil {
 		return err
-	} else if isLink(info) {
+	} else if isLink(info) || isReparse(info) {
 		return fmt.Errorf("symbolic link or junction is not allowed: %w", ErrUnsafe)
+	}
+	if p.IsRecursive() && strings.EqualFold(filepath.Base(longRaw), ".git") {
+		return &RefusedError{Path: rawPath, Reason: "inside nested Git repository"}
 	}
 	cur := filepath.Dir(longRaw)
 	for range maxWatchAncestorDepth {
@@ -158,8 +164,14 @@ func (s *Service) verifyRawAncestorChain(p WatchPolicy, rawPath, outsideReason s
 		if err != nil {
 			return err
 		}
-		if !info.IsDir() || isLink(info) {
+		if !info.IsDir() || isLink(info) || isReparse(info) {
 			return fmt.Errorf("ancestor directory is a symbolic link or junction: %w", ErrUnsafe)
+		}
+		if id.Serial != p.Identity.Serial {
+			return &RefusedError{Path: cur, Reason: "ancestor directory is on a different volume"}
+		}
+		if err := verifyNestedGitAncestor(p, rawPath, cur); err != nil {
+			return err
 		}
 		next := filepath.Dir(cur)
 		if next == cur {
@@ -170,7 +182,7 @@ func (s *Service) verifyRawAncestorChain(p WatchPolicy, rawPath, outsideReason s
 	return &RefusedError{Path: rawPath, Reason: outsideReason}
 }
 
-func buildWatchAncestors(watchRoot, realPath, outsideReason string) (string, []watchAncestor, error) {
+func buildWatchAncestors(s *Service, p WatchPolicy, watchRoot, realPath, outsideReason string) (string, []watchAncestor, error) {
 	rel, err := filepath.Rel(watchRoot, realPath)
 	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
 		return "", nil, &RefusedError{Path: realPath, Reason: outsideReason}
@@ -184,12 +196,11 @@ func buildWatchAncestors(watchRoot, realPath, outsideReason string) (string, []w
 	curAbs := watchRoot
 	for i := 0; i < len(parts)-1; i++ {
 		curAbs = filepath.Join(curAbs, parts[i])
-		info, err := os.Lstat(curAbs)
-		if err != nil {
+		if err := s.verifyRealAncestor(p, curAbs); err != nil {
 			return "", nil, err
 		}
-		if !info.IsDir() || isLink(info) {
-			return "", nil, fmt.Errorf("ancestor directory is a symbolic link or junction: %w", ErrUnsafe)
+		if err := verifyNestedGitAncestor(p, realPath, curAbs); err != nil {
+			return "", nil, err
 		}
 		ancestors = append(ancestors, watchAncestor{
 			abs: curAbs,
@@ -199,10 +210,75 @@ func buildWatchAncestors(watchRoot, realPath, outsideReason string) (string, []w
 	return slash, ancestors, nil
 }
 
-// checkWatchAncestors verifies that every intermediate ancestor between
-// watchRoot and a drilled-down watch child is an active IgnoreDirs drill-down
-// ancestor (and not itself protected).
+func verifyWatchAncestorDirectory(p WatchPolicy, abs string, info os.FileInfo, identify func(string) (Identity, error)) error {
+	if !info.IsDir() || isLink(info) || isReparse(info) {
+		return fmt.Errorf("ancestor directory is a symbolic link or junction: %w", ErrUnsafe)
+	}
+	id, err := identify(abs)
+	if err != nil {
+		return err
+	}
+	if id.Serial != p.Identity.Serial {
+		return &RefusedError{Path: abs, Reason: "ancestor directory is on a different volume"}
+	}
+	return nil
+}
+
+func verifyNestedGitAncestor(p WatchPolicy, realPath, abs string) error {
+	if !p.IsRecursive() {
+		return nil
+	}
+	if strings.EqualFold(filepath.Base(realPath), ".git") || strings.EqualFold(filepath.Base(abs), ".git") {
+		return &RefusedError{Path: realPath, Reason: "inside nested Git repository"}
+	}
+	if _, err := os.Lstat(filepath.Join(abs, ".git")); err == nil {
+		return &RefusedError{Path: realPath, Reason: "inside nested Git repository"}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) verifyRealAncestor(p WatchPolicy, abs string) error {
+	info, err := os.Lstat(abs)
+	if err != nil {
+		return err
+	}
+	return verifyWatchAncestorDirectory(p, abs, info, s.FS.IdentifyFollowing)
+}
+
+// checkWatchAncestors verifies recursive depth and protected ancestors, or the
+// existing IgnoreDirs drill-down chain for top-level policies.
 func (s *Service) checkWatchAncestors(p WatchPolicy, realPath string, ancestors []watchAncestor, outsideReason string) error {
+	if p.IsRecursive() {
+		return s.checkRecursiveWatchAncestors(p, realPath, ancestors)
+	}
+	return s.checkTopLevelWatchAncestors(p, realPath, ancestors, outsideReason)
+}
+
+func (s *Service) checkRecursiveWatchAncestors(p WatchPolicy, realPath string, ancestors []watchAncestor) error {
+	if len(ancestors) == 0 {
+		return nil
+	}
+	if len(ancestors)+1 > p.EffectiveMaxDepth() {
+		return &RefusedError{Path: realPath, Reason: fmt.Sprintf("exceeds recursive folder policy max depth (%d)", p.EffectiveMaxDepth())}
+	}
+	if len(p.IgnoreDirs) == 0 {
+		return nil
+	}
+	matcher, err := ledger.CompileWatchIgnoreDirs(p.IgnoreDirs)
+	if err != nil {
+		return &RefusedError{Path: realPath, Reason: fmt.Sprintf("folder policy ignore-dir rule is invalid: %v", err)}
+	}
+	for _, anc := range ancestors {
+		if rule, ok := matcher.MatchesDir(anc.rel); ok {
+			return &RefusedError{Path: realPath, Reason: fmt.Sprintf("inside folder %q protected by folder policy ignore-dir", rule)}
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkTopLevelWatchAncestors(p WatchPolicy, realPath string, ancestors []watchAncestor, outsideReason string) error {
 	if len(ancestors) == 0 {
 		return nil
 	}
@@ -315,9 +391,10 @@ func (s *Service) pruneWatchItemsForIgnoreDirs(policy WatchPolicy) error {
 }
 
 func (s *Service) pruneWatchItemsForIgnoreDirsCount(policy WatchPolicy) (int, error) {
-	if len(policy.IgnoreDirs) == 0 {
-		return 0, nil
-	}
+	return s.pruneWatchItemsForPolicyChangeCount(policy)
+}
+
+func (s *Service) pruneWatchItemsForPolicyChangeCount(policy WatchPolicy) (int, error) {
 	st, err := s.Store.ReadHot()
 	if err != nil {
 		return 0, err
@@ -346,15 +423,25 @@ func (s *Service) findIgnoreDirItemsToDrop(policy WatchPolicy, watchRoot string,
 	paths := make(map[int64]string)
 	reasons := make(map[int64]string)
 	for _, it := range owned {
+		if policy.IsRecursive() && it.IsDir {
+			paths[it.ID] = it.Path
+			reasons[it.ID] = WatchRecursiveFilesOnlyReason
+			continue
+		}
 		real, ok := s.resolveWatchItemRealPath(it)
-		if !ok || !isInside(real, watchRoot) {
+		if !ok {
 			continue
 		}
-		rel, err := filepath.Rel(watchRoot, real)
-		if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
+		if !isInside(real, watchRoot) {
 			continue
 		}
-		err = s.checkWatchIgnoreDirTarget(policy, real, filepath.ToSlash(rel), it.IsDir)
+		rel, ancestors, err := s.walkWatchAncestors(policy, watchRoot, "", real, "not a child of the watched folder")
+		if err == nil {
+			err = s.checkWatchAncestors(policy, real, ancestors, "not a child of the watched folder")
+		}
+		if err == nil {
+			err = s.checkWatchIgnoreDirTarget(policy, real, rel, it.IsDir)
+		}
 		if err == nil {
 			continue
 		}

@@ -21,6 +21,9 @@ type WatchReview struct {
 	OnlyExts        []string `json:"onlyExts,omitempty"`
 	MinSizeBytes    int64    `json:"minSizeBytes,omitempty"`
 	MaxSizeBytes    int64    `json:"maxSizeBytes,omitempty"`
+	Scope           string   `json:"scope,omitempty"`
+	MaxDepth        int      `json:"maxDepth,omitempty"`
+	MaxItems        int      `json:"maxItems,omitempty"`
 	ApplyToExisting bool     `json:"applyToExisting,omitempty"`
 }
 
@@ -37,6 +40,9 @@ func (r WatchReview) Equal(other WatchReview) bool {
 		slices.Equal(r.OnlyExts, other.OnlyExts) &&
 		r.MinSizeBytes == other.MinSizeBytes &&
 		r.MaxSizeBytes == other.MaxSizeBytes &&
+		r.Scope == other.Scope &&
+		r.MaxDepth == other.MaxDepth &&
+		r.MaxItems == other.MaxItems &&
 		r.ApplyToExisting == other.ApplyToExisting
 }
 
@@ -54,6 +60,9 @@ func WatchReviewOf(p WatchPolicy) WatchReview {
 		OnlyExts:     slices.Clone(p.OnlyExts),
 		MinSizeBytes: p.MinSizeBytes,
 		MaxSizeBytes: p.MaxSizeBytes,
+		Scope:        p.Scope,
+		MaxDepth:     p.MaxDepth,
+		MaxItems:     p.MaxItems,
 	}
 }
 
@@ -81,6 +90,9 @@ func WatchProposalWithOptions(p WatchPolicy, id int64, applyToExisting bool) Pro
 
 func watchFilterRuleSummary(p WatchPolicy) string {
 	var parts []string
+	if p.IsRecursive() {
+		parts = append(parts, fmt.Sprintf("scope=%s; max-depth=%d; max-items=%d", WatchScopeRecursive, p.EffectiveMaxDepth(), p.EffectiveMaxItems()))
+	}
 	if len(p.IgnoreDirs) > 0 {
 		parts = append(parts, "ignore-dir="+strings.Join(p.IgnoreDirs, ","))
 	}

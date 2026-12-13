@@ -1,8 +1,9 @@
 // An in-memory stand-in for the Go backend, used by `pnpm dev` and the
 // playground. Actions change its state, so a preview behaves like the app.
-import type { Api, AutoHandled, Burial, Candidate, Item, MonthlyReview, MonthlyReviewState, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SpaceRadarCategory, SpaceRadarCategorySummary, SpaceRadarItem, SuggestedFolder, UpdateInfo, WatchPolicy } from "./types";
+import type { Api, AutoHandled, Burial, Candidate, Item, MonthlyReview, MonthlyReviewState, Plan, PlanReceipt, Proposal, ProposalMode, ProposalResult, QuotaEviction, RuleFile, Settings, SpaceRadarCategory, SpaceRadarCategorySummary, SpaceRadarItem, SuggestedFolder, UpdateInfo, WatchCreateRequest, WatchPolicy } from "./types";
+import { DEFAULT_RECURSIVE_MAX_ITEMS, effectiveWatchScope, HARD_RECURSIVE_MAX_DEPTH, HARD_RECURSIVE_MAX_ITEMS, isWatchScopeWidening } from "./watch_filter.ts";
 
-export type Scenario = "normal" | "busy" | "empty";
+export type Scenario = "normal" | "busy" | "empty" | "recursive";
 
 const hour = 3600e3;
 const at = (hours: number) => new Date(Date.now() + hours * hour).toISOString();
@@ -27,6 +28,19 @@ const view = ({ fail: _fail, drift: _drift, ...p }: MockProposal): Proposal => (
 
 function seed(scenario: Scenario) {
   if (scenario === "empty") return { burials: [] as Burial[], items: [] as Item[], proposals: [] as MockProposal[], rules: [] as RuleFile[], receipts: [] as Receipt[] };
+  if (scenario === "recursive") {
+    const items: Item[] = Array.from({ length: 1000 }, (_, i) => ({
+      id: 5000 + i,
+      path: `${DL}\\archive\\${String(1 + (i % 8)).padStart(2, "0")}\\project-${String(i % 8).padStart(2, "0")}\\file-${String(i).padStart(4, "0")}.bin`,
+      isDir: false,
+      createdAt: at(-200 - i % 100),
+      expiresAt: at(24 + (i % 9) * 24 + i * 0.01),
+      source: "watch",
+      watchId: 4,
+      project: DL,
+    }));
+    return { burials: [] as Burial[], items, proposals: [] as MockProposal[], rules: [] as RuleFile[], receipts: [] as Receipt[] };
+  }
   const burials: Burial[] = [
     { id: 12, path: `${DL}\\setup-node-22.11.0-x64.msi`, isDir: false, size: 31457280, buriedAt: at(-30), purgeAt: at(138) },
     { id: 11, path: `${SHOP}\\.venv`, isDir: true, size: 412090368, buriedAt: at(-96), purgeAt: at(72), note: "agent 会话留下的虚拟环境" },
@@ -78,8 +92,10 @@ function seed(scenario: Scenario) {
 
 type Receipt = { id: number; class: AutoHandled["class"]; at: string };
 
-export function createMockApi(scenario: Scenario = "normal"): Api {
-  const s = seed(scenario);
+export function createMockApi(scenario?: Scenario): Api {
+  const queryScenario = typeof location === "undefined" ? undefined : new URLSearchParams(location.search).get("scenario") ?? undefined;
+  const selected = scenario ?? (queryScenario === "recursive" || queryScenario === "busy" || queryScenario === "empty" ? queryScenario : "normal");
+  const s = seed(selected);
   const quotaDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("quotaDemo") === "1";
   const rulesDemo = typeof location !== "undefined" ? new URLSearchParams(location.search).get("rulesDemo") ?? "" : "";
   const burialDemo = typeof location !== "undefined" && new URLSearchParams(location.search).get("burialDemo") === "1";
@@ -179,14 +195,15 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
   };
   const menuVariant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("menu") ?? "";
   const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, desktop: DL.replace("Downloads", "Desktop"), screenshots: DL.replace("Downloads", "Pictures\\Screenshots"), trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
-    lifetime: scenario === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
+    lifetime: selected === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
     notifications: { enabled: true, upcomingDigest: true, attentionAlerts: true, spaceMilestones: true, spaceMilestoneMb: 500 } };
-  const watches: WatchPolicy[] = scenario === "empty" ? [] : [{ id: 3, path: DL, lifespan: "2w", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1 }];
+  const watches: WatchPolicy[] = selected === "empty" ? [] : [{ id: 3, path: DL, lifespan: "2w", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1 }];
+  if (selected === "recursive") watches.splice(0, watches.length, { id: 4, path: `${DL}\\archive`, lifespan: "30d", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1, scope: "recursive", maxDepth: 8, maxItems: 500 });
   const plans = new Map<string, () => PlanReceipt>();
   // The playground can show each kind of update card: ?update=manual (a hand-unpacked
   // copy that can update itself), ?update=blocked (one that cannot) or the Scoop default.
   const variant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("update") ?? "";
-  const update: UpdateInfo = scenario === "empty"
+  const update: UpdateInfo = selected === "empty"
     ? { current: "1.0.0", newer: false, enabled: true, channel: "scoop", checkedAt: at(-3), latest: "1.0.0", url: "https://github.com/woodfishhhh/obituary/releases/tag/v1.0.0" }
     : { current: "1.0.0", latest: "1.0.1", newer: true, name: "1.0.1", published: at(-20), checkedAt: at(-2), enabled: true, channel: "scoop", command: "scoop update obituary", canApply: true,
         url: "https://github.com/woodfishhhh/obituary/releases/tag/v1.0.1",
@@ -201,11 +218,22 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     return item ? [{ item, class: r.class, at: r.at }] : [];
   });
   // The first context-menu change stops part way, as a locked key would.
-  let menuStalls = scenario !== "empty";
+  let menuStalls = selected !== "empty";
   let nextItem = 900;
   let planSeq = 0;
   const idOf = (ref: string) => Number(ref.replace("#", ""));
   const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 120));
+  const createScopeValidation = (scope: unknown, maxDepth: unknown, maxItems: unknown): string | null => {
+    const kind = effectiveWatchScope({ scope: typeof scope === "string" ? scope : undefined });
+    if (kind !== "recursive") {
+      if ((typeof maxDepth === "number" && maxDepth !== 0) || (typeof maxItems === "number" && maxItems !== 0)) return "top-level scope requires maxDepth and maxItems to be zero";
+      return null;
+    }
+    for (const [name, value, hardMax] of [["maxDepth", maxDepth, HARD_RECURSIVE_MAX_DEPTH], ["maxItems", maxItems, HARD_RECURSIVE_MAX_ITEMS]] as const) {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > hardMax) return `${name} must be an integer between 1 and ${hardMax}`;
+    }
+    return null;
+  };
   const plan = (action: string, changes: Plan["changes"], apply: () => void | PlanReceipt): Promise<Plan> => {
     const id = `p${++planSeq}`;
     plans.set(id, () => apply() ?? { action, changed: true, applied: null, remaining: null });
@@ -261,7 +289,7 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     const curKey = fmtMonth(curMonthDate);
     const lastKey = fmtMonth(prevMonthDate);
     const availableMonths = [curKey, lastKey];
-    if (scenario === "empty" || (key !== lastKey && key !== curKey)) {
+    if (selected === "empty" || (key !== lastKey && key !== curKey)) {
       return {
         year, month, monthKey: key, isEmpty: true,
         trackedCount: 0, buriedCount: 0, purgedCount: 0, sparedCount: 0, resurrectedCount: 0, extendedCount: 0,
@@ -535,9 +563,20 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       }
       return wait({ action: "untrust", path, changed: true });
     },
-    Watches: () => wait({ policies: [...watches] }),
+    Watches: () => wait({
+      policies: watches.map((p) => ({ ...p })),
+      scans: selected === "recursive" ? [{
+        policyId: 4,
+        rev: 1,
+        state: "degraded",
+        trackedCount: 500,
+        cap: 500,
+        truncated: true,
+        depthTruncatedCount: 3,
+      }] : undefined,
+    }),
     SuggestedFolders: () => {
-      if (scenario === "empty") return wait({ folders: [] });
+      if (selected === "empty") return wait({ folders: [] });
       const docs = DL.replace("Downloads", "Documents");
       const videos = DL.replace("Downloads", "Videos");
       const sample: Omit<SuggestedFolder, "alreadyWatched">[] = [
@@ -573,6 +612,18 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
       const old = watches.find((w) => w.path.toLowerCase() === path.toLowerCase());
       const rev = (old?.rev ?? 0) + 1;
       const policy = { id: old?.id ?? watches.length + 10, path, lifespan, age: age || "first-seen", createdAt: old?.createdAt ?? new Date().toISOString(), consent: "approved", rev, approvedRev: rev };
+      if (old) Object.assign(old, policy); else watches.push(policy);
+      return wait({ policy });
+    },
+    SetWatchWithOptions: (req: WatchCreateRequest) => {
+      const scopeError = createScopeValidation(req.scope, req.maxDepth, req.maxItems);
+      if (scopeError) return wait({ policy: { id: 0, path: req.path, lifespan: req.lifespan, age: req.age, createdAt: new Date().toISOString() }, error: scopeError });
+      const path = req.path.trim();
+      if (!path) return wait({ policy: { id: 0, path, lifespan: req.lifespan, age: req.age, createdAt: new Date().toISOString() }, error: "folder path is required" });
+      const old = watches.find((w) => w.path.toLowerCase() === path.toLowerCase());
+      const rev = (old?.rev ?? 0) + 1;
+      const approved = Boolean(req.approved);
+      const policy: WatchPolicy = { id: old?.id ?? watches.length + 10, path, lifespan: req.lifespan, age: req.age || "first-seen", createdAt: old?.createdAt ?? new Date().toISOString(), consent: approved ? "approved" : "pending", rev, approvedRev: approved ? rev : 0, scope: req.scope, maxDepth: req.maxDepth, maxItems: req.maxItems, ignoreDirs: req.filters?.ignoreDirs, ignoreExts: req.filters?.ignoreExts, onlyExts: req.filters?.onlyExts, minSizeBytes: req.filters?.minSizeBytes, maxSizeBytes: req.filters?.maxSizeBytes };
       if (old) Object.assign(old, policy); else watches.push(policy);
       return wait({ policy });
     },
@@ -646,6 +697,13 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     UpdateWatchWithOptions: (id, req) => {
       const old = watches.find((w) => w.id === id);
       if (!old) return wait({ policy: { id, path: "", lifespan: req.lifespan, age: req.age, createdAt: new Date().toISOString() }, error: `no folder policy #${id}` });
+      const scopeError = createScopeValidation(req.scope, req.maxDepth, req.maxItems);
+      if (scopeError) return wait({ policy: { ...old }, error: scopeError });
+      const nextScope = { scope: req.scope ?? old.scope, maxDepth: req.maxDepth ?? old.maxDepth, maxItems: req.maxItems ?? old.maxItems };
+      const scopeChanged = effectiveWatchScope(old) !== effectiveWatchScope(nextScope) || (req.scope !== undefined && old.maxDepth !== req.maxDepth) || (req.scope !== undefined && old.maxItems !== req.maxItems);
+      const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
+      const widening = scopeChanged && isWatchScopeWidening(old, nextScope);
+      if (scopeChanged && widening && approved && !req.confirmed) return wait({ policy: { ...old }, error: "recursive scope changes require explicit confirmation" });
       const filters = req.filters;
       if (filters) {
         const minSizeBytes = filters.minSizeBytes ?? 0;
@@ -666,15 +724,16 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
         });
       }
       const rev = (old.rev ?? 0) + 1;
-      const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
       Object.assign(old, {
         lifespan: req.lifespan,
         age: req.age || old.age,
+        ...(scopeChanged ? { scope: effectiveWatchScope(nextScope), maxDepth: effectiveWatchScope(nextScope) === "recursive" ? req.maxDepth ?? old.maxDepth : 0, maxItems: effectiveWatchScope(nextScope) === "recursive" ? req.maxItems ?? old.maxItems : 0 } : {}),
         rev,
         consent: approved ? "approved" : "pending",
         approvedRev: approved ? rev : 0,
       });
-      return wait({ policy: { ...old }, recalculatedCount: 0, skippedCustomCount: 0 });
+      const scan = old.scope === "recursive" ? { policyId: old.id, rev, state: "degraded", trackedCount: Math.min(old.maxItems ?? DEFAULT_RECURSIVE_MAX_ITEMS, DEFAULT_RECURSIVE_MAX_ITEMS), cap: old.maxItems ?? DEFAULT_RECURSIVE_MAX_ITEMS, truncated: true, depthTruncatedCount: 3 } : undefined;
+      return wait({ policy: { ...old }, scan, recalculatedCount: 0, skippedCustomCount: 0 });
     },
     ResolveWatchIgnoreDir: (id, pickedPath) => {
       const old = watches.find((w) => w.id === id);
@@ -832,14 +891,14 @@ export function createMockApi(scenario: Scenario = "normal"): Api {
     InitialPage: () => wait(""),
     UpdateNotifications: (next) => { settings.notifications = { ...next }; return wait({ ...next }); },
     ScanSpaceRadar: ({ includeTemp }) => {
-      const base: SpaceRadarItem[] = scenario === "empty" ? [] : [
+      const base: SpaceRadarItem[] = selected === "empty" ? [] : [
         { path: `${DL}\\OBS-Studio-30.2.3-Windows-Installer.exe`, name: "OBS-Studio-30.2.3-Windows-Installer.exe", category: "installers", size: 138 * MiB, modTime: at(-24 * 19), ageDays: 19, isDir: false, source: "downloads" },
         { path: `${DL}\\raw-footage-backup-2026-10.zip`, name: "raw-footage-backup-2026-10.zip", category: "archives", size: 642 * MiB, modTime: at(-24 * 2), ageDays: 2, isDir: false, source: "downloads", reason: "extracted_archive" },
         { path: `${DL}\\demo-capture-4k.mkv`, name: "demo-capture-4k.mkv", category: "large", size: Math.round(1.35 * GiB), modTime: at(-24 * 22), ageDays: 22, isDir: false, source: "downloads" },
         { path: "C:\\Users\\me\\Documents\\WeChat Files\\demo\\FileStorage\\File\\2026-10\\product-demo.mp4", name: "product-demo.mp4", category: "app", size: 286 * MiB, modTime: at(-24 * 38), ageDays: 38, isDir: false, source: "app:wechat", appKey: "wechat" },
         { path: "C:\\Users\\me\\Pictures\\Screenshots\\Screenshot 2026-10-12 191022.png", name: "Screenshot 2026-10-12 191022.png", category: "screenshots", size: 4.8 * MiB, modTime: at(-24 * 46), ageDays: 46, isDir: false, source: "screenshots" },
       ];
-      if (includeTemp && scenario !== "empty") {
+      if (includeTemp && selected !== "empty") {
         base.push(
           { path: "C:\\Users\\me\\AppData\\Local\\Temp\\7zS8912.tmp", name: "7zS8912.tmp", category: "temp", size: 216 * MiB, modTime: at(-24 * 14), ageDays: 14, isDir: true, source: "temp" },
           { path: "C:\\Users\\me\\AppData\\Local\\Temp\\installer-unpack-old.tmp", name: "installer-unpack-old.tmp", category: "temp", size: 42 * MiB, modTime: at(-24 * 11), ageDays: 11, isDir: false, source: "temp" },

@@ -4,9 +4,10 @@ export const POLICY_GROUP_STEP = 50;
 export const COLUMN_INITIAL_VISIBLE = 30;
 export const COLUMN_VISIBLE_STEP = 50;
 
-export interface BucketEntry { id: number; at: string; watchId?: number; groupLabel?: string }
+export interface BucketEntry { id: number; at: string; watchId?: number; groupLabel?: string; recursive?: boolean }
 export interface PolicyGroup<T extends BucketEntry> {
   watchId: number;
+  recursive?: boolean;
   label: string;
   items: T[];
   ids: number[];
@@ -41,7 +42,7 @@ export function buildColumnLayout<T extends BucketEntry>(bucket: readonly T[], t
   const ungrouped: T[] = [];
   for (const item of bucket) {
     const watchId = item.watchId;
-    if (watchId != null && watchId > 0 && (counts.get(watchId) ?? 0) >= threshold) {
+    if (watchId != null && watchId > 0 && (item.recursive || (counts.get(watchId) ?? 0) >= threshold)) {
       const items = grouped.get(watchId);
       if (items) items.push(item);
       else grouped.set(watchId, [item]);
@@ -55,6 +56,7 @@ export function buildColumnLayout<T extends BucketEntry>(bucket: readonly T[], t
       items: sorted,
       ids: sorted.map((item) => item.id),
       earliestAt: sorted[0].at,
+      ...(items.some((item) => Boolean(item.recursive)) ? { recursive: true } : {}),
     };
   }).sort((a, b) => +new Date(a.earliestAt) - +new Date(b.earliestAt) || a.watchId - b.watchId);
   return { allItems, allIds: allItems.map((item) => item.id), groups, ungrouped };

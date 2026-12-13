@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 )
 
 // SetWatchApproved creates or updates a folder policy and immediately activates
@@ -17,10 +19,39 @@ func (s *Service) SetWatchApproved(path, lifespan, age string) (WatchPolicy, err
 	if err != nil {
 		return WatchPolicy{}, err
 	}
-	return s.commitApprovedWatch(policy, false)
+	return s.commitApprovedWatch(policy, false, false)
 }
 
-func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters bool) (WatchPolicy, error) {
+// SetWatchApprovedWithConfig creates or updates a folder policy with explicit
+// filter and recursive-scope consent. Nil scope preserves an existing scope.
+func (s *Service) SetWatchApprovedWithConfig(path, lifespan, age string, filters *WatchFilters, scope *WatchScopeConfig) (WatchPolicy, error) {
+	replaceFilters := filters != nil
+	if filters != nil {
+		norm, err := ledger.NormalizeWatchFilters(*filters)
+		if err != nil {
+			return WatchPolicy{}, err
+		}
+		filters = &norm
+	}
+	policy, err := s.prepareWatchPolicy(path, lifespan, age)
+	if err != nil {
+		return WatchPolicy{}, err
+	}
+	if filters != nil {
+		policy.ApplyFilters(*filters)
+	}
+	replaceScope := scope != nil
+	if scope != nil {
+		norm, err := ledger.NormalizeWatchScope(*scope)
+		if err != nil {
+			return WatchPolicy{}, err
+		}
+		policy.ApplyScope(norm)
+	}
+	return s.commitApprovedWatch(policy, replaceFilters, replaceScope)
+}
+
+func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters, replaceScope bool) (WatchPolicy, error) {
 	out := policy
 	changed := false
 	err := s.Store.UpdateHot(func(st *State) error {
@@ -31,11 +62,21 @@ func (s *Service) commitApprovedWatch(policy WatchPolicy, replaceFilters bool) (
 		if currentID != out.Identity {
 			return fmt.Errorf("watched directory was replaced: %w", ErrUnsafe)
 		}
-		out, changed = upsertApprovedWatch(st, out, s.now(), replaceFilters)
+		out, changed = upsertApprovedWatch(st, out, s.now(), replaceFilters, replaceScope)
 		return nil
 	})
-	if err != nil || !changed {
+	if err != nil {
 		return out, err
+	}
+	pruned, pruneErr := s.pruneWatchItemsForPolicyChangeCount(out)
+	if pruned > 0 {
+		s.notifyChange()
+	}
+	if pruneErr != nil {
+		return out, pruneErr
+	}
+	if !changed {
+		return out, nil
 	}
 	detail := fmt.Sprintf("folder policy approved: %s from %s (explicit consent, volume=%x)", out.Lifespan, out.Age, out.Identity.Serial)
 	return out, s.Store.RecordCommitted(Event{Time: s.now(), Action: "watch-approved", ID: out.ID, Path: out.Path, Detail: detail})
@@ -112,25 +153,28 @@ func (s *Service) prepareWatchPolicy(path, lifespan, age string) (WatchPolicy, e
 	return WatchPolicy{Path: realPath, Identity: identity, Project: root, Lifespan: lifespan, Age: age, Aliases: []string{alias}}, nil
 }
 
-func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time, replaceFilters bool) (WatchPolicy, bool) {
+func upsertApprovedWatch(st *State, out WatchPolicy, now time.Time, replaceFilters, replaceScope bool) (WatchPolicy, bool) {
 	out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = st.NextID, 1, ConsentApproved, 1, now
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool {
 		return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path
 	})
 	if idx >= 0 {
-		return mergeApprovedWatch(st, idx, out, replaceFilters)
+		return mergeApprovedWatch(st, idx, out, replaceFilters, replaceScope)
 	}
 	st.NextID++
 	st.Watches = append(st.Watches, out)
 	return out, true
 }
 
-func mergeApprovedWatch(st *State, idx int, out WatchPolicy, replaceFilters bool) (WatchPolicy, bool) {
+func mergeApprovedWatch(st *State, idx int, out WatchPolicy, replaceFilters, replaceScope bool) (WatchPolicy, bool) {
 	old := st.Watches[idx]
 	out.ID, out.CreatedAt = old.ID, old.CreatedAt
 	out.Exclusions = old.Exclusions
 	if !replaceFilters {
 		out.ApplyFilters(old.Filters())
+	}
+	if !replaceScope {
+		out.ApplyScope(old.ScopeConfig())
 	}
 	out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
 	sameConfig := sameWatchIdentity(old.Identity, out.Identity) &&
@@ -138,7 +182,8 @@ func mergeApprovedWatch(st *State, idx int, out WatchPolicy, replaceFilters bool
 		old.Project == out.Project &&
 		old.Lifespan == out.Lifespan &&
 		old.Age == out.Age &&
-		old.Filters().Equal(out.Filters())
+		old.Filters().Equal(out.Filters()) &&
+		old.ScopeConfig().Equal(out.ScopeConfig())
 	if sameConfig && explicitlyApproved(old) {
 		out.Rev, out.Consent, out.ApprovedRev = old.Rev, old.Consent, old.ApprovedRev
 		if !slices.Equal(old.Aliases, out.Aliases) {

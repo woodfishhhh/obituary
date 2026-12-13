@@ -24,6 +24,8 @@ type options struct {
 	remove, age                           string
 	minSize, maxSize                      string
 	ignoreDirs, ignoreExts, onlyExts      []string
+	scope                                 string
+	maxDepth, maxItems                    int
 	removeID, policyID, clearExclusion    int64
 }
 
@@ -59,6 +61,9 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().StringSliceVar(&o.onlyExts, "only-ext", nil, "only clean matching extensions; directories are skipped (e.g. .exe,.msi,.zip)")
 	cmd.Flags().StringVar(&o.minSize, "min-size", "", "skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears)")
 	cmd.Flags().StringVar(&o.maxSize, "max-size", "", "skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears)")
+	cmd.Flags().StringVar(&o.scope, "scope", "", "scan scope: top-level (default) or recursive (manages nested files only; disables Explorer/Finder labels)")
+	cmd.Flags().IntVar(&o.maxDepth, "max-depth", 0, "maximum folder depth for recursive policies (1-8, default 8)")
+	cmd.Flags().IntVar(&o.maxItems, "max-items", 0, "maximum active tracked items for recursive policies (1-1000, default 500; oldest-mtime sliding window)")
 	cmd.Flags().BoolVar(&o.applyExisting, "apply-existing", false, "also recalculate existing active items under this folder policy (takes effect once approved; custom lifespans are preserved)")
 	cmd.Flags().BoolVar(&o.asJSON, "json", false, "print JSON")
 	cmd.Flags().BoolVar(&o.noDaemon, "no-daemon", false, "do not start the background runner")
@@ -66,7 +71,7 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 	cmd.Flags().Int64Var(&o.policyID, "policy", 0, "policy ID whose exclusion should be cleared")
 	cmd.Flags().Int64Var(&o.clearExclusion, "clear-exclusion", 0, "explicitly clear this exclusion ID (with --policy)")
 	cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", "age")
-	for _, flag := range []string{"ignore-dir", "ignore-ext", "only-ext", "min-size", "max-size", "apply-existing"} {
+	for _, flag := range []string{"ignore-dir", "ignore-ext", "only-ext", "min-size", "max-size", "scope", "max-depth", "max-items", "apply-existing"} {
 		cmd.MarkFlagsMutuallyExclusive("list", "remove", "remove-id", "clear-exclusion", flag)
 	}
 	cmd.MarkFlagsRequiredTogether("policy", "clear-exclusion")
@@ -76,6 +81,9 @@ func (o *options) bindFlags(cmd *cobra.Command) {
 		c.Flags().Lookup("only-ext").Usage = l.Text("cli.watch.flag_only_ext", nil)
 		c.Flags().Lookup("min-size").Usage = l.Text("cli.watch.flag_min_size", nil)
 		c.Flags().Lookup("max-size").Usage = l.Text("cli.watch.flag_max_size", nil)
+		c.Flags().Lookup("scope").Usage = l.Text("cli.watch.flag_scope", nil)
+		c.Flags().Lookup("max-depth").Usage = l.Text("cli.watch.flag_max_depth", nil)
+		c.Flags().Lookup("max-items").Usage = l.Text("cli.watch.flag_max_items", nil)
 		c.Flags().Lookup("apply-existing").Usage = l.Text("cli.watch.flag_apply_existing", nil)
 	})
 }
@@ -151,14 +159,49 @@ func (o *options) removeByPath(svc *lifecycle.Service) error {
 }
 
 func (o *options) setPolicy(cmd *cobra.Command, svc *lifecycle.Service, path, lifespan string) (ledger.WatchPolicy, error) {
-	if !o.hasFilterFlags(cmd) {
+	filters, scope := o.hasFilterFlags(cmd), o.hasScopeFlags(cmd)
+	if !filters && !scope {
 		return svc.SetWatchWithOptions(path, lifespan, o.age, o.applyExisting)
 	}
-	patch, err := o.parseFilterPatch(cmd, svc, path)
-	if err != nil {
-		return ledger.WatchPolicy{}, err
+	opts := lifecycle.WatchSetOptions{ApplyToExisting: o.applyExisting}
+	if filters {
+		patch, err := o.parseFilterPatch(cmd, svc, path)
+		if err != nil {
+			return ledger.WatchPolicy{}, err
+		}
+		opts.Filters = &patch
 	}
-	return svc.SetWatchWithFilterPatchAndOptions(path, lifespan, o.age, patch, o.applyExisting)
+	if scope {
+		patch, err := o.parseScopePatch(cmd)
+		if err != nil {
+			return ledger.WatchPolicy{}, err
+		}
+		opts.Scope = &patch
+	}
+	return svc.SetWatchWithConfig(path, lifespan, o.age, opts)
+}
+
+func (o *options) hasScopeFlags(cmd *cobra.Command) bool {
+	flags := cmd.Flags()
+	return flags.Changed("scope") || flags.Changed("max-depth") || flags.Changed("max-items")
+}
+
+func (o *options) parseScopePatch(cmd *cobra.Command) (ledger.WatchScopePatch, error) {
+	flags := cmd.Flags()
+	var patch ledger.WatchScopePatch
+	if flags.Changed("scope") {
+		patch.Scope = &o.scope
+	}
+	if flags.Changed("max-depth") {
+		patch.MaxDepth = &o.maxDepth
+	}
+	if flags.Changed("max-items") {
+		patch.MaxItems = &o.maxItems
+	}
+	if err := patch.Validate(); err != nil {
+		return ledger.WatchScopePatch{}, fmt.Errorf(cmdutil.Text("cli.watch.invalid_scope"), err)
+	}
+	return patch, nil
 }
 
 func (o *options) hasFilterFlags(cmd *cobra.Command) bool {
@@ -232,6 +275,9 @@ func (o *options) printPolicy(svc *lifecycle.Service, p ledger.WatchPolicy, reap
 }
 
 func printPolicyFilters(p ledger.WatchPolicy) {
+	if p.IsRecursive() {
+		fmt.Printf(cmdutil.Text("cli.watch.scope_recursive"), p.EffectiveMaxDepth(), p.EffectiveMaxItems())
+	}
 	if len(p.IgnoreDirs) > 0 {
 		fmt.Printf(cmdutil.Text("cli.watch.filter_ignore_dir"), strings.Join(p.IgnoreDirs, ", "))
 	}

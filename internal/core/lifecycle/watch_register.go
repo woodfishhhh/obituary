@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/guard"
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
 
@@ -58,6 +59,9 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 		if idx := st.FindIdentity(c.identity); idx >= 0 {
 			return s.refreshWatchItem(st, idx, p, c)
 		}
+		if err := s.checkWatchCap(st, p, c); err != nil {
+			return err
+		}
 		roots := s.resolveGraveyardRoots(*st, path)
 		if err := s.checkWatchNew(st, c, roots); err != nil {
 			return err
@@ -105,12 +109,18 @@ func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *ca
 		return WatchPolicy{}, "", "", &RefusedError{Path: c.path, Reason: WatchPolicyStaleReason}
 	}
 	p := st.Watches[idx]
+	if p.IsRecursive() && c.isDir {
+		return p, "", "", &RefusedError{Path: c.path, Reason: WatchRecursiveFilesOnlyReason}
+	}
 	watchRoot, err := s.WatchPath(p)
 	if err != nil {
 		return p, "", "", err
 	}
 	real, err := s.FS.RealPath(c.path)
 	if err != nil {
+		return p, "", "", err
+	}
+	if err := s.checkNestedWatchPolicy(st, p, watchRoot, real); err != nil {
 		return p, "", "", err
 	}
 	const notChild = "not a top-level child of the watched folder"
@@ -128,6 +138,22 @@ func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *ca
 		return p, "", "", err
 	}
 	return p, real, rel, nil
+}
+
+func (s *Service) checkWatchCap(st *State, p WatchPolicy, c *candidate) error {
+	if !p.IsRecursive() {
+		return nil
+	}
+	count := 0
+	for _, it := range st.Items {
+		if it.Source == ledger.SourceWatch && it.WatchID == p.ID {
+			count++
+		}
+	}
+	if count >= p.EffectiveMaxItems() {
+		return &RefusedError{Path: c.path, Reason: fmt.Sprintf("%s (%d)", WatchCapReachedReason, p.EffectiveMaxItems())}
+	}
+	return nil
 }
 
 func (s *Service) newWatchItem(p WatchPolicy, c *candidate, rel string) (Item, error) {

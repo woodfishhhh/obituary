@@ -54,7 +54,7 @@ func (s *Service) SetWatchWithFilterPatchAndOptions(path, lifespan, age string, 
 	if err != nil {
 		return WatchPolicy{}, err
 	}
-	out, err := s.saveWatchPolicyWithOptions(policy, &patch, applyToExisting)
+	out, err := s.saveWatchPolicyWithOptions(policy, &patch, applyToExisting, nil)
 	if err == nil && out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
 		err = s.pruneWatchItemsForIgnoreDirs(out)
 	}
@@ -73,10 +73,7 @@ func (s *Service) SetWatchApprovedWithFilters(path, lifespan, age string, filter
 		return WatchPolicy{}, err
 	}
 	policy.ApplyFilters(norm)
-	out, err := s.commitApprovedWatch(policy, true)
-	if err == nil && len(out.IgnoreDirs) > 0 {
-		err = s.pruneWatchItemsForIgnoreDirs(out)
-	}
+	out, err := s.commitApprovedWatch(policy, true, false)
 	return out, err
 }
 
@@ -163,9 +160,13 @@ func (s *Service) updateWatchFilters(id int64, filters WatchFilters, explicitCon
 	if action != "" {
 		auditErr = s.Store.RecordCommitted(Event{Time: s.now(), Action: action, ID: out.ID, Path: out.Path, Detail: detail})
 	}
-	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
-		if pruneErr := s.pruneWatchItemsForIgnoreDirs(out); pruneErr != nil {
+	if out.Consent == ConsentApproved {
+		pruned, pruneErr := s.pruneWatchItemsForPolicyChangeCount(out)
+		if pruneErr != nil {
 			return out, errors.Join(auditErr, pruneErr)
+		}
+		if pruned > 0 {
+			s.notifyChange()
 		}
 	}
 	return out, auditErr
@@ -211,11 +212,11 @@ func (s *Service) dropFilteredWatchItem(st *State, watchID int64, c *candidate, 
 // checkWatchFilter enforces protected-folder, extension and size filters on
 // the canonical path and verified file identity.
 func (s *Service) checkWatchFilter(p WatchPolicy, realPath, rel string, id Identity, isDir bool) error {
-	if !p.HasFilters() {
-		return nil
-	}
 	if err := s.checkWatchIgnoreDirTarget(p, realPath, rel, isDir); err != nil {
 		return err
+	}
+	if !p.HasFilters() {
+		return nil
 	}
 	if rel == "" {
 		rel = filepath.Base(realPath)

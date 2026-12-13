@@ -11,11 +11,55 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 )
 
-const WatchFirstSeen = ledger.WatchFirstSeen
-const WatchModified = ledger.WatchModified
-const ProposalWatch = ledger.ProposalWatch
+const (
+	WatchFirstSeen           = ledger.WatchFirstSeen
+	WatchModified            = ledger.WatchModified
+	ProposalWatch            = ledger.ProposalWatch
+	WatchScopeTopLevel       = ledger.WatchScopeTopLevel
+	WatchScopeRecursive      = ledger.WatchScopeRecursive
+	DefaultRecursiveMaxDepth = ledger.DefaultRecursiveMaxDepth
+	HardRecursiveMaxDepth    = ledger.HardRecursiveMaxDepth
+	DefaultRecursiveMaxItems = ledger.DefaultRecursiveMaxItems
+	HardRecursiveMaxItems    = ledger.HardRecursiveMaxItems
+)
 
 type WatchPolicy = ledger.WatchPolicy
+type WatchScopeConfig = ledger.WatchScopeConfig
+type WatchScopePatch = ledger.WatchScopePatch
+
+// WatchSetOptions configures optional filters, recursive scope and reapplication.
+type WatchSetOptions struct {
+	Filters         *WatchFilterPatch
+	Scope           *WatchScopePatch
+	ApplyToExisting bool
+}
+
+// SetWatchWithConfig configures filters and recursive guardrails together.
+func (s *Service) SetWatchWithConfig(path, lifespan, age string, opts WatchSetOptions) (WatchPolicy, error) {
+	if opts.Filters != nil {
+		if err := opts.Filters.Validate(); err != nil {
+			return WatchPolicy{}, err
+		}
+	}
+	if opts.Scope != nil {
+		if err := opts.Scope.Validate(); err != nil {
+			return WatchPolicy{}, err
+		}
+	}
+	policy, err := s.prepareWatchPolicy(path, lifespan, age)
+	if err != nil {
+		return WatchPolicy{}, err
+	}
+	out, err := s.saveWatchPolicyWithOptions(policy, opts.Filters, opts.ApplyToExisting, opts.Scope)
+	if err == nil && out.Consent == ConsentApproved {
+		pruned, pruneErr := s.pruneWatchItemsForPolicyChangeCount(out)
+		if pruned > 0 {
+			s.notifyChange()
+		}
+		err = pruneErr
+	}
+	return out, err
+}
 
 // Watches returns persisted policies, including policies waiting for approval.
 func (s *Service) Watches() ([]WatchPolicy, error) {
@@ -37,10 +81,10 @@ func (s *Service) SetWatchWithOptions(path, lifespan, age string, applyToExistin
 	if err != nil {
 		return WatchPolicy{}, err
 	}
-	return s.saveWatchPolicyWithOptions(policy, nil, applyToExisting)
+	return s.saveWatchPolicyWithOptions(policy, nil, applyToExisting, nil)
 }
 
-func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFilterPatch, applyToExisting bool) (WatchPolicy, error) {
+func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFilterPatch, applyToExisting bool, scopePatch *WatchScopePatch) (WatchPolicy, error) {
 	out := policy
 	var auditEvent *Event
 	err := s.Store.UpdateHot(func(st *State) error {
@@ -48,7 +92,7 @@ func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFil
 		idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return sameWatchIdentity(p.Identity, out.Identity) || p.Path == out.Path })
 		if idx >= 0 {
 			var err error
-			out, auditEvent, err = s.mergeWatchPolicy(st, st.Watches[idx], out, patch, applyToExisting)
+			out, auditEvent, err = s.mergeWatchPolicy(st, st.Watches[idx], out, patch, applyToExisting, scopePatch)
 			if err != nil {
 				return err
 			}
@@ -62,6 +106,13 @@ func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFil
 			}
 			out.ApplyFilters(merged)
 		}
+		if scopePatch != nil {
+			merged, err := scopePatch.Apply(out.ScopeConfig())
+			if err != nil {
+				return err
+			}
+			out.ApplyScope(merged)
+		}
 		st.NextID++
 		proposeWatchWithOptions(st, out, s.now(), applyToExisting)
 		st.Watches = append(st.Watches, out)
@@ -73,7 +124,7 @@ func (s *Service) saveWatchPolicyWithOptions(policy WatchPolicy, patch *WatchFil
 	return out, s.Store.RecordCommitted(*auditEvent)
 }
 
-func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *WatchFilterPatch, applyToExisting bool) (WatchPolicy, *Event, error) {
+func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *WatchFilterPatch, applyToExisting bool, scopePatch *WatchScopePatch) (WatchPolicy, *Event, error) {
 	out.Exclusions = old.Exclusions
 	if patch == nil {
 		out.ApplyFilters(old.Filters())
@@ -84,29 +135,52 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 		}
 		out.ApplyFilters(merged)
 	}
+	scopePatch, err := mergeWatchScopePatch(old, scopePatch)
+	if err != nil {
+		return out, nil, err
+	}
+	scope, err := scopePatch.Apply(old.ScopeConfig())
+	if err != nil {
+		return out, nil, err
+	}
+	out.ApplyScope(scope)
 	out.Aliases = slices.Compact(slices.Sorted(slices.Values(append(slices.Clone(old.Aliases), out.Aliases...))))
 	oldDuration, _ := ParseDuration(old.Lifespan)
 	newDuration, _ := ParseDuration(out.Lifespan)
 	sameBase := sameWatchIdentity(old.Identity, out.Identity) && old.Project == out.Project && oldDuration == newDuration && old.Age == out.Age
+	tighter := ledger.WatchFiltersTighterOrEqual(old.Filters(), out.Filters()) && ledger.WatchScopeTighterOrEqual(old.ScopeConfig(), out.ScopeConfig())
+	sameConfig := sameBase && old.Filters().Equal(out.Filters()) && old.ScopeConfig().Equal(out.ScopeConfig())
 	reviewed := out
 	reviewed.ID, reviewed.Rev, reviewed.Consent = old.ID, old.Rev, old.Consent
 	needsReapplyConsent := applyToExisting && explicitlyApproved(old) && hasPendingWatchReapplyCandidates(st, old.ID, out)
-	if !needsReapplyConsent && sameBase && old.Filters().Equal(out.Filters()) && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed, applyToExisting) {
+	if !needsReapplyConsent && sameConfig && (old.Consent != ConsentApproved || explicitlyApproved(old)) && hasWatchReview(st, reviewed, applyToExisting) {
 		out.ID, out.Rev, out.Consent, out.CreatedAt = old.ID, old.Rev, old.Consent, old.CreatedAt
 		out.ApprovedRev = old.ApprovedRev
 		return out, nil, nil
 	}
-	if !needsReapplyConsent && sameBase && explicitlyApproved(old) && ledger.WatchFiltersTighterOrEqual(old.Filters(), out.Filters()) {
+	if !needsReapplyConsent && sameBase && explicitlyApproved(old) && tighter {
 		out.ID, out.Rev, out.Consent, out.ApprovedRev, out.CreatedAt = old.ID, old.Rev, old.Consent, old.ApprovedRev, old.CreatedAt
 		reviseScope(&out)
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
-		return out, &Event{Time: s.now(), Action: "watch-filters-updated", ID: out.ID, Path: out.Path, Detail: "folder policy filters tightened"}, nil
+		return out, &Event{Time: s.now(), Action: "watch-filters-updated", ID: out.ID, Path: out.Path, Detail: "folder policy filters or recursive scope tightened"}, nil
 	}
 	out.ID, out.Rev, out.CreatedAt = old.ID, old.Rev+1, old.CreatedAt
 	out.Consent, out.ApprovedRev = "pending", 0
 	st.Proposals = slices.DeleteFunc(st.Proposals, func(p Proposal) bool { return p.WatchID == old.ID })
 	proposeWatchWithOptions(st, out, s.now(), applyToExisting)
 	return out, nil, nil
+}
+
+func mergeWatchScopePatch(old WatchPolicy, patch *WatchScopePatch) (*WatchScopePatch, error) {
+	if patch == nil {
+		cfg := old.ScopeConfig()
+		return &WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
+	}
+	cfg, err := patch.Apply(old.ScopeConfig())
+	if err != nil {
+		return nil, err
+	}
+	return &WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
 }
 
 // ApproveWatch is called while the existing proposal claim is held.
@@ -172,8 +246,8 @@ func (s *Service) finishApprovedWatch(approved WatchPolicy, reapplyRes WatchReap
 			Detail: formatWatchReapplyDetail(approved, reapplyRes),
 		})
 	}
-	pruned, pruneErr := s.pruneWatchItemsForIgnoreDirsCount(approved)
-	if reapplyRes.RecalculatedCount > 0 || pruned > 0 {
+	pruned, pruneErr := s.pruneWatchItemsForPolicyChangeCount(approved)
+	if approved.IsRecursive() || reapplyRes.RecalculatedCount > 0 || pruned > 0 {
 		s.notifyChange()
 	}
 	return errors.Join(auditErr, pruneErr)

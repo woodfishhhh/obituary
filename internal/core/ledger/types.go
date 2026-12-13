@@ -26,11 +26,17 @@ const (
 	ObservationMaxAge      = 7 * 24 * time.Hour
 	ObservationMaxAttempts = 20
 
-	SourceWatch       = "watch"
-	WatchFirstSeen    = "first-seen"
-	WatchModified     = "modified"
-	ProposalWatch     = "watch-policy"
-	WatchStableWindow = 10 * time.Minute
+	SourceWatch              = "watch"
+	WatchFirstSeen           = "first-seen"
+	WatchModified            = "modified"
+	ProposalWatch            = "watch-policy"
+	WatchStableWindow        = 10 * time.Minute
+	WatchScopeTopLevel       = "top-level" // "" is equivalent to top-level
+	WatchScopeRecursive      = "recursive"
+	DefaultRecursiveMaxDepth = 8
+	HardRecursiveMaxDepth    = 8
+	DefaultRecursiveMaxItems = 500
+	HardRecursiveMaxItems    = 1000
 )
 
 type WatchSnapshot = corefs.WatchSnapshot
@@ -92,6 +98,9 @@ type WatchPolicy struct {
 	OnlyExts     []string         `json:"onlyExts,omitempty"`
 	MinSizeBytes int64            `json:"minSizeBytes,omitempty"`
 	MaxSizeBytes int64            `json:"maxSizeBytes,omitempty"`
+	Scope        string           `json:"scope,omitempty"`
+	MaxDepth     int              `json:"maxDepth,omitempty"`
+	MaxItems     int              `json:"maxItems,omitempty"`
 }
 
 type WatchExclusion struct {

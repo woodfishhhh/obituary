@@ -38,6 +38,7 @@ func TestScanSpaceRadarExcludesTrackedSparedAndGuardRefused(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-20 * 24 * time.Hour)
 	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
 
 	userHome := filepath.Join(root, "user")
 	downloads := filepath.Join(userHome, "Downloads")
@@ -114,6 +115,7 @@ func TestScanSpaceRadarTempCandidateBuryAndResurrectE2E(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-15 * 24 * time.Hour)
 	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
 
 	// Mirror real Windows layout where %TEMP% lives inside %LOCALAPPDATA%\Temp
 	// and Guard protects LOCALAPPDATA in Keep (not System) while home is in System.
@@ -223,6 +225,7 @@ func TestScanSpaceRadarRespectsApprovedWatchFilters(t *testing.T) {
 	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
 	old := now.Add(-20 * 24 * time.Hour)
 	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
 
 	userHome := filepath.Join(root, "user")
 	downloads := filepath.Join(userHome, "Downloads")
@@ -261,6 +264,7 @@ func TestScanSpaceRadarDiscoversAppFoldersAndRespectsWatchFiltersAndChatDBSafety
 	old20 := now.Add(-20 * 24 * time.Hour)
 	fresh := now.Add(-1 * 24 * time.Hour)
 	a.deps.Now = func() time.Time { return now }
+	a.deps.Service.Now = a.deps.Now
 
 	userHome := filepath.Join(root, "user")
 	downloads := filepath.Join(userHome, "Downloads")

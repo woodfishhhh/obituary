@@ -60,6 +60,52 @@ func TestDoctorWatches(t *testing.T) {
 	}
 }
 
+func TestDoctorWatchesRecursiveCap(t *testing.T) {
+	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name       string
+		items      []ledger.Item
+		wantStatus string
+		wantAtCap  int
+	}{
+		{name: "under cap", items: []ledger.Item{{Source: "watch", WatchID: 1}}, wantStatus: "PASS"},
+		{name: "at cap", items: []ledger.Item{{Source: "watch", WatchID: 1}, {Source: "watch", WatchID: 1}}, wantStatus: "WARN", wantAtCap: 1},
+		{
+			name: "other sources and policies do not count",
+			items: []ledger.Item{
+				{Source: "watch", WatchID: 1},
+				{Source: "watch", WatchID: 2},
+				{Source: "watch"},
+				{Source: "cli", WatchID: 1},
+			},
+			wantStatus: "PASS",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := ledger.State{
+				Watches: []ledger.WatchPolicy{{ID: 1, Path: t.TempDir(), Consent: ledger.ConsentApproved, Scope: ledger.WatchScopeRecursive, MaxItems: 2}},
+				Items:   tc.items,
+			}
+			got := english.diagnoseWatches(state, nil, now, func(policy ledger.WatchPolicy) (string, error) {
+				return policy.Path, nil
+			})
+			if got.Status != tc.wantStatus || got.Watch.Recursive != 1 || got.Watch.AtCap != tc.wantAtCap {
+				t.Fatalf("recursive watch diagnosis: %+v %+v", got, got.Watch)
+			}
+			if !strings.Contains(got.Detail, "1 recursive (file-manager labels off)") {
+				t.Fatalf("missing recursive label status: %+v", got)
+			}
+			if tc.wantAtCap == 1 {
+				if !strings.Contains(got.Detail, "active item cap") || !strings.Contains(got.Detail, "--ignore-dir/--only-ext") {
+					t.Fatalf("missing cap guidance: %+v", got)
+				}
+			} else if strings.Contains(got.Detail, "active item cap") {
+				t.Fatalf("unexpected cap warning: %+v", got)
+			}
+		})
+	}
+}
+
 func TestDoctorWatchStability(t *testing.T) {
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {

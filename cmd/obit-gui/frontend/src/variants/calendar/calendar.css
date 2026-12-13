@@ -231,6 +231,8 @@ body.cal-col-resizing * {
 .cal-group-check[aria-pressed="true"] svg, .cal-group-check[aria-pressed="mixed"] svg { color: var(--panel); }
 .cal-group-card[data-on="true"] .cal-group-check[aria-pressed="true"] svg, .cal-group-card[data-on="true"] .cal-group-check[aria-pressed="mixed"] svg { color: var(--cobalt); }
 .cal-group-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 700; }
+.cal-group-recursive { flex: none; padding: 1px 4px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text-2); font-size: 9px; font-weight: 600; line-height: 1.4; }
+.cal-group-card[data-on="true"] .cal-group-recursive { border-color: currentColor; color: inherit; }
 .cal-group-toggle, .cal-show-more { padding: 2px 4px; border: 0; border-radius: 5px; background: transparent; color: inherit; font: inherit; font-size: 11px; cursor: pointer; opacity: 0.8; }
 .cal-group-toggle:hover, .cal-show-more:hover:not(:disabled) { background: var(--hover); opacity: 1; }
 .cal-group-due { color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; }

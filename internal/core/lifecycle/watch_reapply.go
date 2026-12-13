@@ -3,9 +3,7 @@ package lifecycle
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
@@ -40,6 +38,7 @@ type WatchUpdateOptions struct {
 	Lifespan              string
 	Age                   string
 	Filters               *WatchFilters
+	Scope                 *WatchScopeConfig
 	ExplicitConfirm       bool
 	ApplyToExisting       bool
 	RequireShortenConfirm bool
@@ -155,6 +154,15 @@ func validateWatchTiming(lifespan, age string) (time.Duration, error) {
 }
 
 func validateWatchUpdateOptions(opts WatchUpdateOptions) (time.Duration, WatchFilters, bool, error) {
+	if opts.Scope != nil {
+		if _, err := ledger.NormalizeWatchScope(*opts.Scope); err != nil {
+			return 0, WatchFilters{}, false, err
+		}
+	}
+	return validateWatchFilterTimingOptions(opts)
+}
+
+func validateWatchFilterTimingOptions(opts WatchUpdateOptions) (time.Duration, WatchFilters, bool, error) {
 	dur, err := validateWatchTiming(opts.Lifespan, opts.Age)
 	if err != nil {
 		return 0, WatchFilters{}, false, err
@@ -182,6 +190,9 @@ func (s *Service) prepareWatchReapplyInputs(id int64, opts WatchUpdateOptions, n
 		return watchReapplyPrepared{}
 	}
 	probePolicy := st.Watches[idx]
+	if opts.Scope != nil {
+		probePolicy.ApplyScope(*opts.Scope)
+	}
 	if hasFilters {
 		probePolicy.ApplyFilters(norm)
 	}
@@ -201,20 +212,18 @@ func (s *Service) preObserveWatchReapply(watchID int64, review *WatchReview, wan
 		return watchReapplyPrepared{}
 	}
 	probePolicy := st.Watches[idx]
+	probePolicy.Scope, probePolicy.MaxDepth, probePolicy.MaxItems = review.Scope, review.MaxDepth, review.MaxItems
 	probePolicy.IgnoreDirs = slices.Clone(review.IgnoreDirs)
 	return s.prepareWatchReapplyForPolicy(&st, probePolicy, review.Age)
 }
 
 func (s *Service) prepareWatchReapplyForPolicy(st *State, policy WatchPolicy, age string) watchReapplyPrepared {
-	skipIDs, errSkipIDs := s.watchReapplyIgnoreDirExclusions(st, policy)
+	skipIDs, errSkipIDs := s.watchReapplyPolicyExclusions(st, policy)
 	obs := s.observeWatchItemsForReapply(st, policy.ID, age, skipIDs, errSkipIDs)
 	return watchReapplyPrepared{obs: obs, skipIDs: skipIDs, errSkipIDs: errSkipIDs}
 }
 
-func (s *Service) watchReapplyIgnoreDirExclusions(st *State, policy WatchPolicy) (map[int64]bool, map[int64]bool) {
-	if len(policy.IgnoreDirs) == 0 {
-		return nil, nil
-	}
+func (s *Service) watchReapplyPolicyExclusions(st *State, policy WatchPolicy) (map[int64]bool, map[int64]bool) {
 	skipIDs := make(map[int64]bool)
 	errSkipIDs := make(map[int64]bool)
 	watchRoot, rootErr := s.WatchPath(policy)
@@ -223,38 +232,45 @@ func (s *Service) watchReapplyIgnoreDirExclusions(st *State, policy WatchPolicy)
 		if !eligible {
 			continue
 		}
-		if rootErr != nil {
+		skip, err := s.watchReapplyPolicyExcluded(st, policy, watchRoot, rootErr, it)
+		if err != nil {
 			errSkipIDs[it.ID] = true
-			continue
+		} else if skip {
+			skipIDs[it.ID] = true
 		}
-		s.classifyIgnoreDirReapplyItem(policy, watchRoot, it, skipIDs, errSkipIDs)
 	}
 	return skipIDs, errSkipIDs
 }
 
-func (s *Service) classifyIgnoreDirReapplyItem(policy WatchPolicy, watchRoot string, it Item, skipIDs, errSkipIDs map[int64]bool) {
+func (s *Service) watchReapplyPolicyExcluded(st *State, policy WatchPolicy, watchRoot string, rootErr error, it Item) (bool, error) {
+	if policy.IsRecursive() && it.IsDir {
+		return true, nil
+	}
+	if rootErr != nil {
+		return false, rootErr
+	}
 	real, ok := s.resolveWatchItemRealPath(it)
-	if !ok || !isInside(real, watchRoot) {
-		errSkipIDs[it.ID] = true
-		return
+	if !ok {
+		return false, ErrUnsafe
 	}
-	rel, err := filepath.Rel(watchRoot, real)
-	if err != nil || rel == "." || strings.HasPrefix(rel, "..") {
-		errSkipIDs[it.ID] = true
-		return
-	}
-	err = s.checkWatchIgnoreDirTarget(policy, real, filepath.ToSlash(rel), it.IsDir)
+	rel, ancestors, err := s.walkWatchAncestors(policy, watchRoot, it.Path, real, "not a child of the watched folder")
 	if err == nil {
-		return
+		err = s.checkWatchAncestors(policy, real, ancestors, "not a child of the watched folder")
+	}
+	if err == nil {
+		err = s.checkWatchIgnoreDirTarget(policy, real, rel, it.IsDir)
+	}
+	if err == nil && policy.IsRecursive() {
+		err = s.checkNestedWatchPolicy(st, policy, watchRoot, real)
+	}
+	if err == nil {
+		return false, nil
 	}
 	var refused *RefusedError
 	if errors.As(err, &refused) {
-		skipIDs[it.ID] = true
-		return
+		return true, nil
 	}
-	// Fail closed on non-RefusedError probe failures (permission error or
-	// exceeding WatchIgnoreWalkLimit) so unverifiable folders are never shortened.
-	errSkipIDs[it.ID] = true
+	return false, err
 }
 
 func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOptions, newDur time.Duration, norm WatchFilters, hasFilters bool, prepared watchReapplyPrepared) (WatchPolicy, WatchReapplyResult, string, string, error) {
@@ -268,14 +284,19 @@ func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOption
 	}
 	timingChanged := old.Lifespan != opts.Lifespan || old.Age != opts.Age
 	filtersChanged := hasFilters && !old.Filters().Equal(norm)
+	scopeChanged := opts.Scope != nil && !old.ScopeConfig().Equal(*opts.Scope)
 	p := old
 	var action, detail string
-	if timingChanged || filtersChanged {
+	if timingChanged || filtersChanged || scopeChanged {
 		p.Lifespan, p.Age = opts.Lifespan, opts.Age
 		if hasFilters {
 			p.ApplyFilters(norm)
 		}
-		tightened := !filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)
+		if opts.Scope != nil {
+			p.ApplyScope(*opts.Scope)
+		}
+		tightened := (!filtersChanged || ledger.WatchFiltersTighterOrEqual(old.Filters(), norm)) &&
+			(!scopeChanged || ledger.WatchScopeTighterOrEqual(old.ScopeConfig(), p.ScopeConfig()))
 		st.Proposals = slices.DeleteFunc(st.Proposals, func(prop Proposal) bool { return prop.WatchID == p.ID })
 		action, detail = applyWatchCombinedConsent(st, &p, old, timingChanged, filtersChanged, tightened, opts.ExplicitConfirm, opts.ApplyToExisting, s.now())
 	} else if opts.ApplyToExisting && !explicitlyApproved(p) && !hasWatchReview(st, p, true) {
@@ -291,7 +312,7 @@ func (s *Service) applyWatchUpdateTx(st *State, id int64, opts WatchUpdateOption
 		}
 		action, detail = mergeWatchReapplyAudit(action, detail, p, reapplyRes)
 	}
-	if timingChanged || filtersChanged {
+	if timingChanged || filtersChanged || scopeChanged {
 		st.Watches[idx] = p
 	}
 	return p, reapplyRes, action, detail, nil
@@ -314,10 +335,10 @@ func (s *Service) finishWatchUpdate(out WatchPolicy, reapplyRes WatchReapplyResu
 	}
 	var pruned int
 	var pruneErr error
-	if out.Consent == ConsentApproved && len(out.IgnoreDirs) > 0 {
-		pruned, pruneErr = s.pruneWatchItemsForIgnoreDirsCount(out)
+	if out.Consent == ConsentApproved {
+		pruned, pruneErr = s.pruneWatchItemsForPolicyChangeCount(out)
 	}
-	if reapplyRes.RecalculatedCount > 0 || pruned > 0 {
+	if out.IsRecursive() || reapplyRes.RecalculatedCount > 0 || pruned > 0 {
 		s.notifyChange()
 	}
 	return errors.Join(auditErr, pruneErr)

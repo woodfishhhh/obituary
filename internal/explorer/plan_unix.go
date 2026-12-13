@@ -20,7 +20,7 @@ func Prepare(string, authorization, map[string]time.Time, i18n.Language) (*Plan,
 	return nil, fmt.Errorf("the Explorer label feature is Windows-only: %w", corefs.ErrUnsupported)
 }
 
-func (projection) add(*lifecycle.Service, string, ledger.Item, Options, []string) error {
+func (projection) add(*lifecycle.Service, string, ledger.Item, Options, []string, map[int64]bool) error {
 	return fmt.Errorf("the Explorer label feature is Windows-only: %w", corefs.ErrUnsupported)
 }
 func (*Plan) Apply() error { return corefs.ErrUnsupported }

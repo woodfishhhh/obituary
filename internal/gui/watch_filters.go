@@ -27,10 +27,25 @@ type WatchReapplyPreviewReply struct {
 type WatchUpdateRequest struct {
 	Lifespan         string        `json:"lifespan"`
 	Age              string        `json:"age"`
+	Scope            string        `json:"scope,omitempty"`
+	MaxDepth         int           `json:"maxDepth,omitempty"`
+	MaxItems         int           `json:"maxItems,omitempty"`
 	Filters          *WatchFilters `json:"filters,omitempty"`
 	Confirmed        bool          `json:"confirmed,omitempty"`
 	ApplyToExisting  bool          `json:"applyToExisting,omitempty"`
 	ReapplyConfirmed bool          `json:"reapplyConfirmed,omitempty"`
+}
+
+// WatchCreateRequest configures an optional folder policy and recursive guardrails.
+type WatchCreateRequest struct {
+	Path     string        `json:"path"`
+	Lifespan string        `json:"lifespan"`
+	Age      string        `json:"age"`
+	Scope    string        `json:"scope,omitempty"`
+	MaxDepth int           `json:"maxDepth,omitempty"`
+	MaxItems int           `json:"maxItems,omitempty"`
+	Filters  *WatchFilters `json:"filters,omitempty"`
+	Approved bool          `json:"approved,omitempty"`
 }
 
 // ResolveWatchIgnoreDirReply returns a normalized relative IgnoreDirs pattern
@@ -131,10 +146,12 @@ func (a *API) UpdateWatchWithOptions(id int64, req WatchUpdateRequest) (WatchRep
 		age = ledger.WatchFirstSeen
 	}
 	before, _ := a.deps.Service.Watches()
+	scopeCfg := watchRequestScope(req.Scope, req.MaxDepth, req.MaxItems)
 	policy, reapply, err := a.deps.Service.UpdateWatchWithOptions(id, lifecycle.WatchUpdateOptions{
 		Lifespan:              req.Lifespan,
 		Age:                   age,
 		Filters:               req.Filters,
+		Scope:                 scopeCfg,
 		ExplicitConfirm:       req.Confirmed,
 		ApplyToExisting:       req.ApplyToExisting,
 		RequireShortenConfirm: req.ApplyToExisting && !req.ReapplyConfirmed,
@@ -166,4 +183,59 @@ func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters Wat
 		Filters:   &filters,
 		Confirmed: confirmed,
 	})
+}
+
+func watchRequestScope(scope string, maxDepth, maxItems int) *ledger.WatchScopeConfig {
+	if scope == "" && maxDepth == 0 && maxItems == 0 {
+		return nil
+	}
+	return &ledger.WatchScopeConfig{Scope: scope, MaxDepth: maxDepth, MaxItems: maxItems}
+}
+
+// SetWatchWithOptions creates or updates a folder policy with optional recursive
+// guardrails, then schedules reconciliation without blocking the GUI request.
+func (a *API) SetWatchWithOptions(req WatchCreateRequest) (WatchReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	age := req.Age
+	if age == "" {
+		age = ledger.WatchFirstSeen
+	}
+	before, _ := a.deps.Service.Watches()
+	policy, err := a.setWatchRequest(req, age)
+	if err != nil && !ledger.OnlyAuditErrors(err) {
+		return WatchReply{Policy: policy, Error: errorText(err)}, nil
+	}
+	unchanged := watchPolicyUnchanged(before, policy)
+	scan := a.scheduleWatchScan(a.watchServiceSnapshot(), policy)
+	return WatchReply{Policy: policy, Scan: scan, Unchanged: unchanged, Error: errorText(err)}, nil
+}
+
+func (a *API) setWatchRequest(req WatchCreateRequest, age string) (ledger.WatchPolicy, error) {
+	scopeCfg := watchRequestScope(req.Scope, req.MaxDepth, req.MaxItems)
+	if req.Approved {
+		return a.deps.Service.SetWatchApprovedWithConfig(req.Path, req.Lifespan, age, req.Filters, scopeCfg)
+	}
+	opts := lifecycle.WatchSetOptions{Scope: watchScopePatch(scopeCfg)}
+	if req.Filters != nil {
+		filters, err := ledger.NormalizeWatchFilters(*req.Filters)
+		if err != nil {
+			return ledger.WatchPolicy{}, err
+		}
+		opts.Filters = &lifecycle.WatchFilterPatch{
+			IgnoreDirs:   &filters.IgnoreDirs,
+			IgnoreExts:   &filters.IgnoreExts,
+			OnlyExts:     &filters.OnlyExts,
+			MinSizeBytes: &filters.MinSizeBytes,
+			MaxSizeBytes: &filters.MaxSizeBytes,
+		}
+	}
+	return a.deps.Service.SetWatchWithConfig(req.Path, req.Lifespan, age, opts)
+}
+
+func watchScopePatch(cfg *ledger.WatchScopeConfig) *ledger.WatchScopePatch {
+	if cfg == nil {
+		return nil
+	}
+	return &ledger.WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}
 }

@@ -8,7 +8,19 @@ import type { Settings as SettingsData, WatchPolicy, WatchScanStatus } from "../
 import { Button, useConfirm, useNavigate, useToast } from "../ui";
 import {
   classifyWatchSaveToast,
+  DEFAULT_RECURSIVE_MAX_DEPTH,
+  DEFAULT_RECURSIVE_MAX_ITEMS,
+  effectiveMaxDepth,
+  effectiveMaxItems,
+  effectiveWatchScope,
+  HARD_RECURSIVE_MAX_DEPTH,
+  HARD_RECURSIVE_MAX_ITEMS,
+  isWatchScopeWidening,
   needsWatchReapplyConfirm,
+  parseWatchScopeInputs,
+  watchScopeEqual,
+  WATCH_SCOPE_RECURSIVE,
+  WATCH_SCOPE_TOP_LEVEL,
 } from "../watch_filter";
 import WatchFilterEditor, {
   draftToWatchFilters,
@@ -75,6 +87,9 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
   const [editUnit, setEditUnit] = useState<"h" | "d" | "w">("d");
   const [editAge, setEditAge] = useState("first-seen");
   const [editFilters, setEditFilters] = useState<WatchFilterDraft>(emptyWatchFilterDraft);
+  const [editScope, setEditScope] = useState(WATCH_SCOPE_TOP_LEVEL);
+  const [editMaxDepth, setEditMaxDepth] = useState(String(DEFAULT_RECURSIVE_MAX_DEPTH));
+  const [editMaxItems, setEditMaxItems] = useState(String(DEFAULT_RECURSIVE_MAX_ITEMS));
   const [applyExisting, setApplyExisting] = useState(false);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [liveScans, setLiveScans] = useState<WatchScanStatus[]>(scans);
@@ -151,6 +166,9 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     setEditUnit(parsed.unit);
     setEditAge(p.age === "modified" ? "modified" : "first-seen");
     setEditFilters(policyToFilterDraft(p));
+    setEditScope(effectiveWatchScope(p));
+    setEditMaxDepth(String(effectiveMaxDepth(p) || DEFAULT_RECURSIVE_MAX_DEPTH));
+    setEditMaxItems(String(effectiveMaxItems(p) || DEFAULT_RECURSIVE_MAX_ITEMS));
     setApplyExisting(false);
   }
 
@@ -233,22 +251,30 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
       toast(t("filter.invalidSizeRange"), "error");
       return;
     }
+    const nextScope = parseWatchScopeInputs(editScope, editMaxDepth, editMaxItems);
+    if (nextScope.errorKey) {
+      toast(t(`set.${nextScope.errorKey}`), "error");
+      return;
+    }
     const oldFilters = policyToFilters(p);
     const nextFilters = parsed.filters;
     const filtersChanged = !watchFiltersEqual(oldFilters, nextFilters);
     const timingChanged = p.lifespan !== lifespan || p.age !== editAge;
+    const scopeChanged = !watchScopeEqual(p, nextScope);
+    const scopeWidening = scopeChanged && isWatchScopeWidening(p, nextScope);
     const active = watchActive(p);
     const widening = filtersChanged && isWatchFilterWidening(oldFilters, nextFilters);
     let widenConfirmed = false;
-    if (widening && active) {
+    if ((widening || scopeWidening) && active) {
       const ok = await confirm({
-        title: t("filter.widenTitle"),
-        body: <p>{t("filter.widenBody")}</p>,
-        ok: t("filter.widenConfirm"),
+        title: t(scopeWidening ? "set.watchRecursiveChangeTitle" : "filter.widenTitle"),
+        body: <p>{t(scopeWidening ? "set.watchRecursiveChangeBody" : "filter.widenBody")}</p>,
+        ok: t(scopeWidening ? "set.watchRecursiveChangeConfirm" : "filter.widenConfirm"),
       });
       if (!ok) return;
       widenConfirmed = true;
     }
+    const settingsChanged = timingChanged || filtersChanged || scopeChanged;
     const wantReapply = timingChanged && applyExisting && active;
     let reapplyConfirmed = false;
     if (wantReapply) {
@@ -267,11 +293,18 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     let recalculatedCount = 0;
     let skippedCustomCount = 0;
     try {
+      if (scopeChanged && !api.UpdateWatchWithOptions) {
+        toast(t("set.watchRecursiveUnsupported"), "error");
+        return;
+      }
       if (api.UpdateWatchWithOptions) {
         const reply = await api.UpdateWatchWithOptions(p.id, {
           lifespan,
           age: editAge,
           filters: filtersChanged ? nextFilters : undefined,
+          scope: scopeChanged ? nextScope.scope : undefined,
+          maxDepth: scopeChanged ? nextScope.maxDepth : undefined,
+          maxItems: scopeChanged ? nextScope.maxItems : undefined,
           confirmed: widenConfirmed,
           applyToExisting: wantReapply,
           reapplyConfirmed,
@@ -283,7 +316,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
         latestScan = reply.scan;
         recalculatedCount = reply.recalculatedCount ?? 0;
         skippedCustomCount = reply.skippedCustomCount ?? 0;
-      } else if (filtersChanged && api.UpdateWatchWithFilters) {
+      } else if (settingsChanged && filtersChanged && api.UpdateWatchWithFilters) {
         const reply = await api.UpdateWatchWithFilters(p.id, lifespan, editAge, nextFilters, widenConfirmed);
         if (reply.error) {
           toast(reply.error, "error");
@@ -310,7 +343,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
           latestScan = reply.scan ?? latestScan;
         }
       } else {
-        if (timingChanged || !filtersChanged) {
+        if (timingChanged || !settingsChanged) {
           const reply = api.UpdateWatch
             ? await api.UpdateWatch(p.id, lifespan, editAge)
             : await api.SetWatch(p.path, lifespan, editAge);
@@ -426,6 +459,21 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                   {scanWarnings > 0 ? (
                     <span className="tag warn" title={scan?.sampleError}>{t("set.watchScanWarnings", scanWarnings)}</span>
                   ) : null}
+                  {effectiveWatchScope(p) === WATCH_SCOPE_RECURSIVE ? (
+                    <span className="tag" title={t("set.watchRecursiveBadgeHint")}>
+                      {t("set.watchRecursiveBadge", effectiveMaxDepth(p), effectiveMaxItems(p))}
+                    </span>
+                  ) : null}
+                  {watchActive(p) && scan?.state === "degraded" && scan.truncated && (scan.cap ?? 0) > 0 ? (
+                    <span className="tag warn" title={t("set.watchScanCapHint")}>
+                      {t("set.watchScanCap", scan.trackedCount ?? 0, scan.cap!)}
+                    </span>
+                  ) : null}
+                  {watchActive(p) && scan?.state === "degraded" && (scan.depthTruncatedCount ?? 0) > 0 ? (
+                    <span className="tag warn" title={t("set.watchScanDepthHint", effectiveMaxDepth(p), scan.depthTruncatedCount!)}>
+                      {t("set.watchScanDepth", scan.depthTruncatedCount!)}
+                    </span>
+                  ) : null}
                   <WatchFilterBadges p={p} />
                 </div>
                 <span className="tag">{lifespanText(p.lifespan)}</span>
@@ -511,6 +559,33 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                   >
                     {ages().map(([v, label]) => <option key={v} value={v}>{label}</option>)}
                   </select>
+                  <select
+                    className="select"
+                    aria-label={t("set.watchScopeLabel")}
+                    value={editScope}
+                    disabled={savingId === p.id}
+                    onChange={(e) => setEditScope(e.target.value)}
+                  >
+                    <option value={WATCH_SCOPE_TOP_LEVEL}>{t("set.watchScopeTopLevel")}</option>
+                    <option value={WATCH_SCOPE_RECURSIVE}>{t("set.watchScopeRecursive")}</option>
+                  </select>
+                  {editScope === WATCH_SCOPE_RECURSIVE ? (
+                    <>
+                      <label className="fp-scope-field">
+                        <span>{t("set.watchMaxDepth")}</span>
+                        <input className="input" type="number" min={1} max={HARD_RECURSIVE_MAX_DEPTH} style={{ width: 64 }}
+                          aria-label={t("set.watchMaxDepth")} disabled={savingId === p.id} value={editMaxDepth}
+                          onChange={(e) => setEditMaxDepth(e.target.value)} />
+                      </label>
+                      <label className="fp-scope-field">
+                        <span>{t("set.watchMaxItems")}</span>
+                        <input className="input" type="number" min={1} max={HARD_RECURSIVE_MAX_ITEMS} style={{ width: 72 }}
+                          aria-label={t("set.watchMaxItems")} disabled={savingId === p.id} value={editMaxItems}
+                          onChange={(e) => setEditMaxItems(e.target.value)} />
+                      </label>
+                      <p className="hint fp-scope-hint">{t("set.watchRecursiveHint", HARD_RECURSIVE_MAX_DEPTH, DEFAULT_RECURSIVE_MAX_ITEMS, HARD_RECURSIVE_MAX_ITEMS)}</p>
+                    </>
+                  ) : null}
                   <span className="grow" />
                   <Button kind="ghost" icon={X} disabled={savingId === p.id} onClick={() => { setApplyExisting(false); setEditingId(null); }}>
                     {t("set.watchCancelEdit")}
@@ -562,7 +637,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
         })}
       </div>
 
-      <AddWatchForm downloads={s.downloads} desktop={s.desktop} screenshots={s.screenshots} onScanStarted={trackScan} />
+      <AddWatchForm downloads={s.downloads} desktop={s.desktop} screenshots={s.screenshots} recursiveSupported={Boolean(api.UpdateWatchWithOptions && api.SetWatchWithOptions)} onScanStarted={trackScan} />
       <SuggestedFoldersCard policies={policies} onScanStarted={trackScan} />
     </>
   );
@@ -572,20 +647,26 @@ function AddWatchForm({
   downloads,
   desktop,
   screenshots,
+  recursiveSupported,
   onScanStarted,
 }: {
   downloads?: string;
   desktop?: string;
   screenshots?: string;
+  recursiveSupported: boolean;
   onScanStarted?: (scan?: WatchScanStatus) => void;
 }) {
   const api = useApi();
   const { bump } = useRefresh();
   const toast = useToast();
+  const confirm = useConfirm();
   const [path, setPath] = useState("");
   const [count, setCount] = useState("2");
   const [unit, setUnit] = useState<"h" | "d" | "w">("w");
   const [age, setAge] = useState("first-seen");
+  const [scope, setScope] = useState(WATCH_SCOPE_TOP_LEVEL);
+  const [maxDepth, setMaxDepth] = useState(String(DEFAULT_RECURSIVE_MAX_DEPTH));
+  const [maxItems, setMaxItems] = useState(String(DEFAULT_RECURSIVE_MAX_ITEMS));
   const [picking, setPicking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const pickingRef = useRef(false);
@@ -615,11 +696,39 @@ function AddWatchForm({
       toast(t("set.needPath"), "error");
       return;
     }
+    const scopeInputs = parseWatchScopeInputs(scope, maxDepth, maxItems);
+    if (scopeInputs.errorKey) {
+      toast(t(`set.${scopeInputs.errorKey}`), "error");
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
     try {
-      const fn = age === "first-seen" && api.SetWatchApproved ? api.SetWatchApproved : api.SetWatch;
-      const reply = await fn.call(api, trimmed, lifespan, age);
+      let reply;
+      if (scope === WATCH_SCOPE_RECURSIVE) {
+        const confirmed = await confirm({
+          title: t("set.watchRecursiveAddTitle"),
+          body: <p>{t("set.watchRecursiveAddBody", scopeInputs.maxDepth ?? DEFAULT_RECURSIVE_MAX_DEPTH, scopeInputs.maxItems ?? DEFAULT_RECURSIVE_MAX_ITEMS, DEFAULT_RECURSIVE_MAX_ITEMS, HARD_RECURSIVE_MAX_ITEMS)}</p>,
+          ok: t("set.watchRecursiveChangeConfirm"),
+        });
+        if (!confirmed) return;
+        if (!api.SetWatchWithOptions) {
+          toast(t("set.watchRecursiveUnsupported"), "error");
+          return;
+        }
+        reply = await api.SetWatchWithOptions({
+          path: trimmed,
+          lifespan,
+          age,
+          scope: WATCH_SCOPE_RECURSIVE,
+          maxDepth: scopeInputs.maxDepth,
+          maxItems: scopeInputs.maxItems,
+          approved: age === "first-seen",
+        });
+      } else {
+        const fn = age === "first-seen" && api.SetWatchApproved ? api.SetWatchApproved : api.SetWatch;
+        reply = await fn.call(api, trimmed, lifespan, age);
+      }
       if (reply.error) {
         toast(reply.error, "error");
         return;
@@ -633,6 +742,7 @@ function AddWatchForm({
         toast(t("set.watchAdded"));
       }
       setPath("");
+      setScope(WATCH_SCOPE_TOP_LEVEL);
       bump();
     } catch (error) {
       toast(errorText(error), "error");
@@ -663,12 +773,29 @@ function AddWatchForm({
         <select className="select" aria-label={t("set.ageLabel")} disabled={submitting} value={age} onChange={(e) => setAge(e.target.value)}>
           {ages().map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
+        <select className="select" aria-label={t("set.watchScopeLabel")} disabled={submitting} value={scope} onChange={(e) => setScope(e.target.value)}>
+          <option value={WATCH_SCOPE_TOP_LEVEL}>{t("set.watchScopeTopLevel")}</option>
+          <option value={WATCH_SCOPE_RECURSIVE} disabled={!recursiveSupported}>{t("set.watchScopeRecursive")}</option>
+        </select>
+        {scope === WATCH_SCOPE_RECURSIVE ? (
+          <>
+            <label className="fp-scope-field">
+              <span>{t("set.watchMaxDepth")}</span>
+              <input className="input" type="number" min={1} max={HARD_RECURSIVE_MAX_DEPTH} style={{ width: 64 }} aria-label={t("set.watchMaxDepth")} disabled={submitting} value={maxDepth} onChange={(e) => setMaxDepth(e.target.value)} />
+            </label>
+            <label className="fp-scope-field">
+              <span>{t("set.watchMaxItems")}</span>
+              <input className="input" type="number" min={1} max={HARD_RECURSIVE_MAX_ITEMS} style={{ width: 72 }} aria-label={t("set.watchMaxItems")} disabled={submitting} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
+            </label>
+          </>
+        ) : null}
         <span className="grow" />
         <Button kind="primary" icon={submitting ? Loader2 : Plus} disabled={submitting} onClick={submit}>
           {submitting ? t("set.addingWatch") : t("set.addWatch")}
         </Button>
       </div>
       {age === "first-seen" ? <p className="hint watch-age-hint">{t("set.age.firstSeenHint")}</p> : null}
+      {scope === WATCH_SCOPE_RECURSIVE ? <p className="hint watch-age-hint">{t("set.watchRecursiveHint", HARD_RECURSIVE_MAX_DEPTH, DEFAULT_RECURSIVE_MAX_ITEMS, HARD_RECURSIVE_MAX_ITEMS)}</p> : null}
       <p className="hint watch-preview">{path.trim() ? t("set.watchPreview", path.trim(), lifespanText(lifespan), age === "modified") : t("set.watchHint")}</p>
     </div>
   );

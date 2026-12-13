@@ -12,19 +12,26 @@ type WatchExclusion = ledger.WatchExclusion
 
 func (s *Service) checkWatchExclusions(p WatchPolicy, path string, id Identity) error {
 	for _, e := range p.Exclusions {
-		blocked := sameWatchIdentity(e.Identity, id) || samePath(path, e.Path) || isInside(e.Path, path)
+		if blocked := watchExclusionPath(e.Path, path); blocked {
+			return &RefusedError{Path: path, Reason: fmt.Sprintf("excluded folder #%d; explicitly clear its watch exclusion to resume", e.ID)}
+		}
+		blocked := sameWatchIdentity(e.Identity, id)
 		if !blocked {
 			current, err := s.FS.Locate(e.Identity)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
-			blocked = err == nil && (samePath(path, current) || isInside(current, path))
+			blocked = err == nil && watchExclusionPath(current, path)
 		}
 		if blocked {
 			return &RefusedError{Path: path, Reason: fmt.Sprintf("excluded folder #%d; explicitly clear its watch exclusion to resume", e.ID)}
 		}
 	}
 	return nil
+}
+
+func watchExclusionPath(excluded, target string) bool {
+	return samePath(excluded, target) || isInside(target, excluded) || isInside(excluded, target)
 }
 
 // ClearWatchExclusion explicitly allows an ancestor to manage this unit again.

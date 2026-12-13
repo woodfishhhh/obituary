@@ -44,6 +44,10 @@ func watchDownload(path string) bool {
 	}
 }
 
+// IsWatchDownloadTemp reports whether path matches a known in-progress
+// browser/download-manager temporary filename or staging directory.
+func IsWatchDownloadTemp(path string) bool { return watchDownload(path) }
+
 func checkWatchDownload(path string) error {
 	if watchDownload(path) {
 		return fmt.Errorf("download temporary name is still present: %s", path)

@@ -75,11 +75,15 @@ func (s Store) WithDeadline(deadline time.Time) Store {
 // IgnoreDirs remain v18 for seamless rollback; once any watch policy or review
 // stores IgnoreDirs, persistence upgrades to v19 so older binaries refuse to
 // silently drop folder protections on write.
+// Version 20 preserves aggregated watch burial proposals and recursive folder
+// policy scope/limits. Ledgers without v20 features remain v18/v19 for
+// seamless rollback; once any v20 field is persisted, older binaries refuse to
+// silently drop recursive scope/limits or aggregated burial entries on write.
 const (
-	stateVersion                      = 18
-	ignoreDirsStateVersion            = 19
-	aggregatedWatchBurialStateVersion = 20
-	maxStateVersion                   = aggregatedWatchBurialStateVersion
+	stateVersion           = 18
+	ignoreDirsStateVersion = 19
+	recursiveStateVersion  = 20
+	maxStateVersion        = recursiveStateVersion
 )
 
 func hasWatchIgnoreDirs(st State) bool {
@@ -105,9 +109,28 @@ func hasAggregatedWatchBurial(st State) bool {
 	return false
 }
 
+func hasV20Features(st State) bool {
+	if hasAggregatedWatchBurial(st) {
+		return true
+	}
+	for i := range st.Watches {
+		w := st.Watches[i]
+		if w.Scope == WatchScopeRecursive || w.MaxDepth > 0 || w.MaxItems > 0 {
+			return true
+		}
+	}
+	for i := range st.Proposals {
+		r := st.Proposals[i].WatchReview
+		if r != nil && (r.Scope == WatchScopeRecursive || r.MaxDepth > 0 || r.MaxItems > 0) {
+			return true
+		}
+	}
+	return false
+}
+
 func targetStateVersion(st State) int {
-	if hasAggregatedWatchBurial(st) || st.Version >= aggregatedWatchBurialStateVersion {
-		return aggregatedWatchBurialStateVersion
+	if hasV20Features(st) || st.Version >= recursiveStateVersion {
+		return recursiveStateVersion
 	}
 	if hasWatchIgnoreDirs(st) || st.Version >= ignoreDirsStateVersion {
 		return ignoreDirsStateVersion

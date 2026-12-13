@@ -14,6 +14,8 @@ type WatchCheck struct {
 	Pending          int                   `json:"pending"`
 	Unavailable      int                   `json:"unavailable"`
 	Unstable         int                   `json:"unstable"`
+	Recursive        int                   `json:"recursive,omitempty"`
+	AtCap            int                   `json:"atCap,omitempty"`
 	Exclusions       int                   `json:"exclusions"`
 	Exemptions       int                   `json:"exemptions"`
 	FirstUnavailable string                `json:"firstUnavailable,omitempty"`
@@ -29,9 +31,16 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 	}
 	w := &WatchCheck{Policies: len(state.Watches), Exemptions: len(state.WatchExemptions)}
 	c.Watch = w
+	activeByPolicy := watchItemsByPolicy(state.Items)
 	firstError := ""
 	for _, policy := range state.Watches {
 		w.Exclusions += len(policy.Exclusions)
+		if policy.IsRecursive() {
+			w.Recursive++
+			if activeByPolicy[policy.ID] >= policy.EffectiveMaxItems() {
+				w.AtCap++
+			}
+		}
 		if policy.Consent == "pending" {
 			w.Pending++
 		}
@@ -57,8 +66,14 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 		}
 	}
 	c.Detail = fmt.Sprintf(lang.Text("cli.doctor.pending_approval_older_than_day_still_awaiting", nil), lang.Count("cli.count.folder_policy", w.Policies), w.Pending, lang.Count("cli.count.unavailable_changed_folder", w.Unavailable), lang.Count("cli.count.exclusion", w.Exclusions), lang.Count("cli.count.exemption", w.Exemptions), lang.Count("cli.count.item", w.Unstable))
-	if w.Pending+w.Unavailable+w.Unstable > 0 {
+	if w.Pending+w.Unavailable+w.Unstable+w.AtCap > 0 {
 		c.Status = "WARN"
+	}
+	if w.Recursive > 0 {
+		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_summary", nil), w.Recursive)
+	}
+	if w.AtCap > 0 {
+		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_at_cap", nil), w.AtCap)
 	}
 	if w.Unavailable > 0 {
 		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.first_unavailable_reconnect_the_folder_or_review", nil), w.FirstUnavailable, firstError)
@@ -70,6 +85,16 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 		c.Detail += fmt.Sprintf("; %s: %s; %s", skip.Path, skip.Reason, skip.Manage)
 	}
 	return c
+}
+
+func watchItemsByPolicy(items []ledger.Item) map[int64]int {
+	activeByPolicy := make(map[int64]int)
+	for _, item := range items {
+		if item.Source == "watch" && item.WatchID != 0 {
+			activeByPolicy[item.WatchID]++
+		}
+	}
+	return activeByPolicy
 }
 
 func watchAwaitingStability(item ledger.Item, now time.Time) bool {

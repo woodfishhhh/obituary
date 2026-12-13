@@ -344,7 +344,11 @@ func TestExplorerTracksMovedParentAndBuriedChildLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertNoINI(t, grave)
+	// Explorer sync never mutates directories while they reside inside a graveyard;
+	// cleanup runs once the directory is resurrected back outside the graveyard.
+	if !strings.Contains(labelText(t, grave), "report.log=") {
+		t.Fatal("burial sync unexpectedly modified graveyard desktop.ini")
+	}
 	r, err = svc.Resurrect([]string{strconv.FormatInt(r[0].Burial.ID, 10)})
 	if err != nil || len(r) != 1 || r[0].Action != ledger.ActionResurrected {
 		t.Fatalf("restore: %+v %v", r, err)

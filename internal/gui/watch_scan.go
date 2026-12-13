@@ -25,13 +25,17 @@ const (
 // WatchScanStatus exposes lightweight background scan progress for one folder
 // policy without blocking GUI requests on large directory trees.
 type WatchScanStatus struct {
-	PolicyID     int64          `json:"policyId"`
-	Rev          int64          `json:"rev"`
-	State        WatchScanState `json:"state"`
-	Total        int            `json:"total,omitempty"`
-	Scanned      int            `json:"scanned,omitempty"`
-	WarningCount int            `json:"warningCount,omitempty"`
-	SampleError  string         `json:"sampleError,omitempty"`
+	PolicyID            int64          `json:"policyId"`
+	Rev                 int64          `json:"rev"`
+	State               WatchScanState `json:"state"`
+	Total               int            `json:"total,omitempty"`
+	Scanned             int            `json:"scanned,omitempty"`
+	WarningCount        int            `json:"warningCount,omitempty"`
+	SampleError         string         `json:"sampleError,omitempty"`
+	TrackedCount        int            `json:"trackedCount,omitempty"`
+	Cap                 int            `json:"cap,omitempty"`
+	Truncated           bool           `json:"truncated,omitempty"`
+	DepthTruncatedCount int            `json:"depthTruncatedCount,omitempty"`
 }
 
 type watchReconcileFunc func(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, onProgress func(watch.ReconcileProgress)) watch.ReconcilePolicyResult
@@ -136,6 +140,10 @@ func (s *watchScanner) updateProgress(policyID int64, gen uint64, prog watch.Rec
 	cur.status.Scanned = prog.Scanned
 	cur.status.WarningCount = prog.WarningCount
 	cur.status.SampleError = prog.SampleError
+	cur.status.TrackedCount = prog.TrackedCount
+	cur.status.Cap = prog.Cap
+	cur.status.Truncated = prog.Truncated
+	cur.status.DepthTruncatedCount = prog.DepthTruncatedCount
 }
 
 func (s *watchScanner) finish(policyID int64, gen uint64, ctx context.Context, res watch.ReconcilePolicyResult) {
@@ -154,7 +162,11 @@ func (s *watchScanner) finish(policyID int64, gen uint64, ctx context.Context, r
 	cur.status.Scanned = res.Scanned
 	cur.status.WarningCount = res.WarningCount
 	cur.status.SampleError = res.SampleError
-	if res.WarningCount > 0 {
+	cur.status.TrackedCount = res.TrackedCount
+	cur.status.Cap = res.Cap
+	cur.status.Truncated = res.Truncated
+	cur.status.DepthTruncatedCount = res.DepthTruncatedCount
+	if res.WarningCount > 0 || res.Truncated || res.DepthTruncatedCount > 0 {
 		cur.status.State = WatchScanDegraded
 		return
 	}
@@ -325,5 +337,6 @@ func watchPolicyUnchanged(before []ledger.WatchPolicy, after ledger.WatchPolicy)
 		old.ApprovedRev == after.ApprovedRev &&
 		old.Lifespan == after.Lifespan &&
 		old.Age == after.Age &&
-		old.Filters().Equal(after.Filters())
+		old.Filters().Equal(after.Filters()) &&
+		old.ScopeConfig().Equal(after.ScopeConfig())
 }

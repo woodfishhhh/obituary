@@ -85,7 +85,7 @@ func Sync(svc *lifecycle.Service, options Options) error {
 }
 
 func projectDirectories(svc *lifecycle.Service, index string, state ledger.State, previous map[string]directory, options Options) error {
-	wanted, err := desired(svc, state.Items, options)
+	wanted, err := desired(svc, state, options)
 	if err != nil {
 		return err
 	} // retain all old labels when a location is uncertain
@@ -299,7 +299,17 @@ func permissionBackoff(attempts int) time.Duration {
 	}
 }
 
-func desired(svc *lifecycle.Service, items []ledger.Item, options Options) (projection, error) {
+func recursiveWatchIDSet(watches []ledger.WatchPolicy) map[int64]bool {
+	recursive := make(map[int64]bool)
+	for _, p := range watches {
+		if p.IsRecursive() {
+			recursive[p.ID] = true
+		}
+	}
+	return recursive
+}
+
+func desired(svc *lifecycle.Service, state ledger.State, options Options) (projection, error) {
 	wanted := projection{make(map[string]map[string]time.Time), make(map[string]directory), make(map[string]authorization)}
 	if !options.Enabled {
 		return wanted, nil
@@ -308,8 +318,12 @@ func desired(svc *lifecycle.Service, items []ledger.Item, options Options) (proj
 	if err != nil {
 		return wanted, err
 	}
-	for _, item := range items {
+	recursiveWatches := recursiveWatchIDSet(state.Watches)
+	for _, item := range state.Items {
 		if item.Identity == nil {
+			continue
+		}
+		if item.WatchID != 0 && recursiveWatches[item.WatchID] {
 			continue
 		}
 		path, err := livePath(svc, *item.Identity)
@@ -319,7 +333,7 @@ func desired(svc *lifecycle.Service, items []ledger.Item, options Options) (proj
 		if path == "" || pathutil.IsExplorerMetadata(filepath.Base(path)) {
 			continue
 		}
-		if err := wanted.add(svc, path, item, options, folders); err != nil {
+		if err := wanted.add(svc, path, item, options, folders, recursiveWatches); err != nil {
 			return wanted, err
 		}
 	}

@@ -74,6 +74,62 @@ func (s *Service) checkWatchedFolders(st *State, path string, identity Identity,
 	return nil
 }
 
+// Recursive policy guardrails and registration outcomes.
+const (
+	WatchCapReachedReason         = "recursive folder policy reached max items limit"
+	WatchRecursiveFilesOnlyReason = "recursive folder policy manages files only"
+)
+
+type resolvedNestedPolicy struct {
+	id      int64
+	stored  string
+	current string
+}
+
+func (s *Service) resolveNestedWatchPolicies(watches []WatchPolicy, p WatchPolicy, watchRoot string) ([]resolvedNestedPolicy, error) {
+	if !p.IsRecursive() {
+		return nil, nil
+	}
+	var out []resolvedNestedPolicy
+	for _, other := range watches {
+		if other.ID == p.ID {
+			continue
+		}
+		current := other.Path
+		if other.Identity != (Identity{}) {
+			located, err := s.FS.Locate(other.Identity)
+			if err == nil {
+				current = located
+			} else if !errors.Is(err, ErrNotFound) {
+				return nil, err
+			}
+		}
+		nested := isInside(other.Path, p.Path) || isInside(current, p.Path) ||
+			(watchRoot != "" && (isInside(other.Path, watchRoot) || isInside(current, watchRoot)))
+		if nested {
+			out = append(out, resolvedNestedPolicy{id: other.ID, stored: other.Path, current: current})
+		}
+	}
+	return out, nil
+}
+
+func matchNestedWatchPolicy(nested []resolvedNestedPolicy, real string) error {
+	for _, other := range nested {
+		if samePath(real, other.stored) || isInside(real, other.stored) || samePath(real, other.current) || isInside(real, other.current) {
+			return &RefusedError{Path: real, Reason: fmt.Sprintf("managed by nested folder policy #%d", other.id)}
+		}
+	}
+	return nil
+}
+
+func (s *Service) checkNestedWatchPolicy(st *State, p WatchPolicy, watchRoot, real string) error {
+	nested, err := s.resolveNestedWatchPolicies(st.Watches, p, watchRoot)
+	if err != nil {
+		return err
+	}
+	return matchNestedWatchPolicy(nested, real)
+}
+
 func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error {
 	if !s.watchMove(it, reason) {
 		return nil
@@ -86,6 +142,9 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 		return &RefusedError{Path: path, Reason: "folder policy is no longer active"}
 	}
 	p := st.Watches[idx]
+	if p.IsRecursive() && it.IsDir {
+		return &RefusedError{Path: path, Reason: WatchRecursiveFilesOnlyReason}
+	}
 	if it.Identity == nil || watchExempt(st, p.ID, *it.Identity) {
 		return &RefusedError{Path: path, Reason: "object was explicitly spared or restored"}
 	}
@@ -95,6 +154,9 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	}
 	real, err := s.FS.RealPath(path)
 	if err != nil {
+		return err
+	}
+	if err := s.checkNestedWatchPolicy(st, p, watchRoot, real); err != nil {
 		return err
 	}
 	const leftWatched = "it left the watched folder"
