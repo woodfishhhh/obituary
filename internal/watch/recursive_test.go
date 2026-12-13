@@ -213,28 +213,75 @@ func TestRecursiveDiscoveryWalkLimitCommitsOldestBatch(t *testing.T) {
 }
 
 func TestRecursiveDiscoveryFiltersDoNotStealCapSlots(t *testing.T) {
-	svc, dir, p := recursiveFixture(t, ledger.WatchFilters{
-		IgnoreDirs: []string{"private"}, OnlyExts: []string{".txt"}, MinSizeBytes: 4, MaxSizeBytes: 32,
-	}, 4, 3)
-	write(t, filepath.Join(dir, "private", "hidden.txt"))
-	write(t, filepath.Join(dir, "nested", "match.txt"))
-	write(t, filepath.Join(dir, "nested", "tiny.txt"))
-	if err := os.WriteFile(filepath.Join(dir, "nested", "tiny.txt"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
+	setup := func(t *testing.T, setTimes func(t *testing.T, filtered, eligible []string)) (*lifecycle.Service, string, ledger.WatchPolicy) {
+		t.Helper()
+		svc, dir, p := recursiveFixture(t, ledger.WatchFilters{
+			IgnoreDirs: []string{"private"}, OnlyExts: []string{".txt"}, MinSizeBytes: 4, MaxSizeBytes: 32,
+		}, 4, 3)
+		hidden := filepath.Join(dir, "private", "hidden.txt")
+		tiny := filepath.Join(dir, "nested", "tiny.txt")
+		huge := filepath.Join(dir, "nested", "huge.txt")
+		wrong := filepath.Join(dir, "nested", "wrong.bin")
+		for _, f := range []string{hidden, wrong} {
+			write(t, f)
+		}
+		write(t, tiny)
+		if err := os.WriteFile(tiny, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		write(t, huge)
+		if err := os.WriteFile(huge, []byte(strings.Repeat("x", 33)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		eligible := []string{
+			filepath.Join(dir, "nested", "match.txt"),
+			filepath.Join(dir, "other", "second.txt"),
+			filepath.Join(dir, "other", "third.txt"),
+			filepath.Join(dir, "other", "fourth.txt"),
+		}
+		for _, f := range eligible {
+			write(t, f)
+		}
+		setTimes(t, []string{hidden, tiny, huge, wrong}, eligible)
+		return svc, dir, p
 	}
-	write(t, filepath.Join(dir, "nested", "huge.txt"))
-	if err := os.WriteFile(filepath.Join(dir, "nested", "huge.txt"), []byte(strings.Repeat("x", 33)), 0o600); err != nil {
-		t.Fatal(err)
+	run := func(t *testing.T, svc *lifecycle.Service, dir string, p ledger.WatchPolicy, want []string) {
+		t.Helper()
+		res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
+		if res.Canceled || res.WarningCount != 0 || !res.Truncated || res.TrackedCount != 3 {
+			t.Fatalf("filtered recursive scan: %+v", res)
+		}
+		assertTrackedRelPaths(t, svc, dir, want)
 	}
-	write(t, filepath.Join(dir, "nested", "wrong.bin"))
-	for _, name := range []string{"second.txt", "third.txt", "fourth.txt"} {
-		write(t, filepath.Join(dir, "other", name))
-	}
-	res := watch.ReconcilePolicy(t.Context(), svc, p, nil)
-	if res.Canceled || res.WarningCount != 0 || !res.Truncated || res.TrackedCount != 3 {
-		t.Fatalf("filtered recursive scan: %+v", res)
-	}
-	assertTrackedRelPaths(t, svc, dir, []string{"nested/match.txt", "other/second.txt", "other/third.txt"})
+	t.Run("distinct-mtime", func(t *testing.T) {
+		base := time.Now().Add(-time.Hour).Truncate(time.Second)
+		svc, dir, p := setup(t, func(t *testing.T, filtered, eligible []string) {
+			older := base.Add(-10 * time.Minute)
+			for _, f := range filtered {
+				if err := os.Chtimes(f, older, older); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for i, f := range eligible {
+				stamp := base.Add(time.Duration(i) * time.Minute)
+				if err := os.Chtimes(f, stamp, stamp); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		run(t, svc, dir, p, []string{"nested/match.txt", "other/second.txt", "other/third.txt"})
+	})
+	t.Run("equal-mtime", func(t *testing.T) {
+		same := time.Now().Add(-time.Hour).Truncate(time.Second)
+		svc, dir, p := setup(t, func(t *testing.T, filtered, eligible []string) {
+			for _, f := range append(filtered, eligible...) {
+				if err := os.Chtimes(f, same, same); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		run(t, svc, dir, p, []string{"nested/match.txt", "other/fourth.txt", "other/second.txt"})
+	})
 }
 
 func TestRecursiveDiscoverySteadyStateZeroWrite(t *testing.T) {
