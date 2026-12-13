@@ -384,7 +384,19 @@ func TestWatchFileExpiryProposal(t *testing.T) {
 		}
 		return nil
 	}}
-	out := f.sweepAt(2 * time.Hour)
+	f.clock = f.clock.Add(2 * time.Hour)
+	dryOut, err := f.svc.Sweep(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if len(dryOut) != 1 || dryOut[0].Action != core.ActionBuried || !exists(path) {
+			t.Fatalf("Windows dry-run should project burial: %+v", dryOut)
+		}
+	} else if len(dryOut) != 1 || dryOut[0].Action != core.ActionProposed || !exists(path) {
+		t.Fatalf("dry-run moved or skipped proposal: %+v", dryOut)
+	}
+	out := f.sweepAt(0)
 	if runtime.GOOS == "windows" {
 		if len(out) != 1 || out[0].Action != core.ActionBuried || exists(path) {
 			t.Fatalf("Windows exclusive handle should still bury: %+v", out)
@@ -409,6 +421,19 @@ func TestWatchFileExpiryProposal(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Error != "" || exists(path) || len(f.burials()) != 1 {
 		t.Fatalf("approved file not buried: %+v %v", rows, err)
 	}
+	t.Run("recycle-mode-still-proposes", func(t *testing.T) {
+		rf, rpath, _ := watchFixture(t, "file.zip", core.WatchFirstSeen)
+		rf.svc.WatchFileProposals = true
+		rf.svc.Mode = core.ModeRecycle
+		if err := watch.Reconcile(rf.svc); err != nil {
+			t.Fatal(err)
+		}
+		rout := rf.sweepAt(2 * time.Hour)
+		if len(rout) != 1 || rout[0].Action != core.ActionProposed || !exists(rpath) {
+			t.Fatalf("recycle-mode watch file moved without approval: %+v", rout)
+		}
+		expiredWatchProposal(t, rf)
+	})
 }
 
 func TestWatchBurialProposalReportsNestedIgnoredExtFiles(t *testing.T) {

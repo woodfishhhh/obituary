@@ -2,7 +2,7 @@ module github.com/woodfishhhh/obituary
 
 go 1.26.4
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	fyne.io/systray v1.12.2

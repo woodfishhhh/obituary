@@ -91,7 +91,7 @@ func (s *Service) prepareSettlement(item Item, dryRun bool, reason string, roots
 	if moved {
 		out.Detail = "moved from " + item.Path
 	}
-	if reason == ReasonExpired && item.Source == "watch" && (item.IsDir || posixWatchFile(item) && s.WatchFileProposals) {
+	if reason == ReasonExpired && needsWatchBurialProposal(item, s.WatchFileProposals) {
 		return s.proposeWatchBurial(out, dryRun)
 	}
 	if quotaOut, deferred := s.checkBurialQuota(out, dryRun, reason); deferred {
