@@ -91,7 +91,7 @@ Cierra lo que tiene el archivo abierto y haz clic en «Retry», o ejecuta `obit 
 
 ## Un archivo resucitado tiene otro nombre
 
-`obit resurrect` no dio ningún error, pero el archivo volvió como `report (resurrected).txt`, porque en el sitio original ya había algo con ese nombre. Resucitar nunca sobrescribe, así que, cuando el nombre está ocupado, devuelve el archivo a la misma carpeta con otro nombre, y las dos copias quedan intactas. Compáralas, quédate con la que quieras y cámbiale el nombre.
+`obit resurrect` no dio ningún error, pero el archivo volvió como `report (resurrected).txt`, porque en el sitio original ya había algo con ese nombre. Resucitar nunca sobrescribe, así que, cuando el nombre está ocupado, devuelve el archivo a la misma carpeta con otro nombre, y las dos copias quedan intactas. Compáralas, quédate con la que quieras y cámbiale el nombre. Si primero resucitaste un archivo anidado (reconstruyendo las carpetas padre) y luego resucitas una subcarpeta vigilada puramente vacía sobre ese directorio ordinario existente, FileTomb reutiliza el directorio y limpia la tumba vacía en lugar de crear una carpeta vacía `(resurrected)` (las carpetas con archivos reales o `desktop.ini` propio siguen protegidas).
 
 ## El archivo de configuración tiene un error
 
@@ -134,3 +134,9 @@ Cierra los programas que tengan abierto el archivo. Si solo falta información d
 ## La insignia de la bandeja no vuelve a cero tras borrar una carpeta con `.obitrules`
 
 Si confiaste en un `.obitrules` y luego borraste esa carpeta o el archivo, el registro figura como **File removed** (`missing-trusted`). Haz clic en **Remove record** en la ventana de escritorio, o ejecuta `obit untrust <dir>`, para limpiar la entrada obsoleta y reiniciar el contador.
+
+## Una política recursiva alcanzó el límite de elementos, o faltan las fechas en Explorador/Finder
+
+Las políticas recursivas (`--scope recursive`) limitan los elementos activos a `500` por defecto (hasta `1000`) y profundidad `8`, con ventana deslizante por antigüedad. Si `obit doctor` o Ajustes avisan que se alcanzó el límite o la profundidad máxima, acota el árbol con `--ignore-dir` u `--only-ext`.
+
+Además, las políticas recursivas desactivan intencionalmente `desktop.ini` y las etiquetas de Finder/Dolphin para evitar tormentas de escritura y bloqueos al comprobar carpetas vacías; consulta las fechas en Calendario, `obit list` u `obit watch --list`.

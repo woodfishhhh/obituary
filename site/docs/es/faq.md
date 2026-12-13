@@ -53,3 +53,7 @@ No. `obit uninstall` conserva el cementerio y el registro por defecto. Añade `-
 ## ¿Por qué las políticas de carpetas no cuentan desde la última hora de acceso (`atime`)?
 
 Porque las marcas de acceso del sistema de archivos no son fiables: en volúmenes NTFS grandes, Windows 10 y 11 desactivan `LastAccessTime` por defecto, por lo que dependencias o archivos que usas cada día mantienen la fecha de descarga de hace meses; las opciones `relatime`/`noatime` en Linux, las actualizaciones diferidas de APFS en macOS y los análisis de antivirus o indexadores también alteran `atime`. Para proteger tus archivos activos, FileTomb descarta el cálculo por `atime`; en su lugar, usa `modified` (desde la última modificación) junto con subcarpetas protegidas (`--ignore-dir`). Consulta [Políticas de carpetas](./folder-policies#why-not-atime).
+
+## ¿Por qué las políticas recursivas no muestran fechas en el Explorador o Finder?
+
+Para evitar escribir cientos de archivos `desktop.ini` o atributos extendidos por subcarpetas profundas y evitar que el propio `desktop.ini` de FileTomb bloquee la detección de carpetas vacías (las carpetas con `desktop.ini` de icono personalizado siguen protegidas), `--scope recursive` desactiva las etiquetas de fecha del gestor de archivos. Puedes ver las fechas en Calendario, `obit list` y `obit watch --list`.

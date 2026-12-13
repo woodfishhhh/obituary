@@ -53,3 +53,7 @@
 ## 为什么文件夹策略不按「最后访问时间（`atime`）」算？
 
 因为操作系统的访问时间并不可靠：Windows 10/11 在大容量 NTFS 卷上默认关闭 `LastAccessTime` 更新，会导致每天在用的依赖或文件仍显示几个月前的下载时间；Linux 的 `relatime`/`noatime`、macOS APFS 懒更新以及杀毒软件和系统索引扫描也会让 `atime` 失真。为了不误伤活跃文件，文件墓碑明确不做按访问时间计龄，建议改用「从最后修改时算（`modified`）」并结合「保护的文件夹（`--ignore-dir`）」管理缓存目录。详情见[文件夹策略](./folder-policies#why-not-atime)。
+
+## 为什么递归文件夹策略不在资源管理器或访达里显示日期？
+
+为了避免在几百个子目录或文件上集中写入 `desktop.ini` 和系统扩展属性造成磁盘抖动，同时防止 FileTomb 自己写入的 `desktop.ini` 干扰空目录判定，启用 `--scope recursive` 时会自动关闭文件管理器日期标签（自定义 `desktop.ini` 图标目录也会受到保护不被当成空目录）。文件的到期日期可在桌面端日历、`obit list` 与 `obit watch --list` 中查看。

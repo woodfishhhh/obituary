@@ -1129,12 +1129,15 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | --- | --- | --- | --- |
 | `--age` | aucun | `"first-seen"` | Base de l’âge : first-seen ou modified (nécessite une approbation) |
 | `--apply-existing` | aucun | `false` | Recalculer également les éléments actifs existants sous cette règle de dossier (prend effet après approbation ; les durées personnalisées sont conservées) |
+| `--clean-empty-dirs` | aucun | `false` | Proposer l’enterrement des sous-dossiers feuilles vides restés vides toute une durée de vie (portée recursive uniquement ; protège desktop.ini) |
 | `--clear-exclusion` | aucun | `0` | Effacer explicitement cet ID d’exclusion (avec --policy) |
 | `--help` | `-h` | `false` | Aide pour watch |
 | `--ignore-dir` | aucun | `` | Protéger du nettoyage les sous-dossiers correspondants (répétable ou séparés par des virgules, syntaxe .gitignore, ex. deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | aucun | `` | Protéger du nettoyage les extensions correspondantes (répétable ou séparées par des virgules, ex. .pdf,.docx) |
 | `--json` | aucun | `false` | Afficher le JSON |
 | `--list` | aucun | `false` | Lister les règles de dossier |
+| `--max-depth` | aucun | `0` | Profondeur maximale des dossiers pour les règles récursives (1-8, 8 par défaut) |
+| `--max-items` | aucun | `0` | Nombre maximal d’éléments suivis actifs pour les règles récursives (1-1000, 500 par défaut ; fenêtre glissante par date de modification la plus ancienne) |
 | `--max-size` | aucun | `""` | Ignorer les fichiers plus volumineux que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 500MB, 2GB ; 0 efface) |
 | `--min-size` | aucun | `""` | Ignorer les fichiers plus petits que cette taille ; les dossiers sont ignorés lorsqu’un filtre de taille est actif (ex. 10MB, 500KB ; 0 efface) |
 | `--no-daemon` | aucun | `false` | Ne pas démarrer le processus en arrière-plan |
@@ -1142,5 +1145,6 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | `--policy` | aucun | `0` | ID de la règle dont l’exclusion doit être effacée |
 | `--remove` | aucun | `""` | Retirer une règle et annuler les durées de vie qu’elle a enregistrées |
 | `--remove-id` | aucun | `0` | Retirer une règle de dossier par ID, y compris pour les chemins manquants |
+| `--scope` | aucun | `""` | Portée de l’analyse : top-level (par défaut) ou recursive (gère uniquement les fichiers imbriqués ; désactive les étiquettes Explorateur/Finder) |
 
 <!-- generated-command-reference:end -->

@@ -91,7 +91,7 @@ Schließe, was die Datei festhält, und klicke auf „Retry“, oder führe `obi
 
 ## Eine wiederbelebte Datei hat einen anderen Namen
 
-`obit resurrect` hat keinen Fehler gemeldet, aber die Datei kam als `report (resurrected).txt` zurück, weil am ursprünglichen Ort schon etwas mit diesem Namen lag. Das Wiederbeleben überschreibt nie; ist der Name vergeben, legt es die Datei im selben Ordner unter einem anderen Namen ab, und beide Kopien bleiben unversehrt. Vergleiche sie, behalte die gewünschte und benenne sie um.
+`obit resurrect` hat keinen Fehler gemeldet, aber die Datei kam als `report (resurrected).txt` zurück, weil am ursprünglichen Ort schon etwas mit diesem Namen lag. Das Wiederbeleben überschreibt nie; ist der Name vergeben, legt es die Datei im selben Ordner unter einem anderen Namen ab, und beide Kopien bleiben unversehrt. Vergleiche sie, behalte die gewünschte und benenne sie um. Wurde zuerst eine verschachtelte Datei wiederbelebt (wodurch Elternordner neu erstellt wurden) und stellst du später einen rein leeren überwachten Unterordner am selben bestehenden Ordnernamen wieder her, nutzt FileTomb den vorhandenen Ordner weiter und bereinigt die leere Grabhülle, statt einen leeren `(resurrected)`-Ordner anzulegen (Ordner mit echten Dateien oder eigener `desktop.ini` behalten den Überschreibschutz).
 
 ## Die Konfigurationsdatei enthält einen Fehler
 
@@ -134,3 +134,9 @@ Schließen Sie Programme, die die Datei geöffnet haben. Fehlen nur Prozessinfor
 ## Der Zähler im Infobereich bleibt nach dem Löschen eines Ordners mit `.obitrules` ungleich null
 
 Wurde eine zuvor vertrauenswürdige `.obitrules`-Datei samt Ordner gelöscht, zeigt FileTomb den Eintrag als **File removed** (`missing-trusted`). Klicke im Fenster auf **Remove record** oder führe `obit untrust <dir>` aus, um den veralteten Eintrag zu entfernen und den Zähler im Infobereich zurückzusetzen.
+
+## Eine rekursive Richtlinie hat ihr Elementlimit erreicht, oder Explorer-/Finder-Daten fehlen
+
+Rekursive Richtlinien (`--scope recursive`) begrenzen aktive Einträge standardmäßig auf `500` (bis `1000`) bei einer Tiefe von `8` und ziehen per gleitendem Zeitfenster nach dem ältesten Änderungsdatum nach. Melden `obit doctor` oder die Einstellungen das Erreichen des Limits oder eine Tiefenkappung, grenze den Baum mit `--ignore-dir` oder `--only-ext` ein.
+
+Außerdem deaktivieren rekursive Richtlinien bewusst `desktop.ini` und Finder-/Dolphin-Markierungen, um Schreibstürme und Selbstblockaden bei der Leerordner-Erkennung zu verhindern; Fristen siehst du im Kalender, mit `obit list` oder `obit watch --list`.

@@ -1129,12 +1129,15 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | --- | --- | --- | --- |
 | `--age` | none | `"first-seen"` | age basis: first-seen or modified (requires approval) |
 | `--apply-existing` | none | `false` | also recalculate existing active items under this folder policy (takes effect once approved; custom lifespans are preserved) |
+| `--clean-empty-dirs` | none | `false` | propose burial of empty leaf subdirectories after staying empty for lifespan (recursive scope only; protects desktop.ini) |
 | `--clear-exclusion` | none | `0` | explicitly clear this exclusion ID (with --policy) |
 | `--help` | `-h` | `false` | help for watch |
 | `--ignore-dir` | none | `` | protect matching subfolders from cleanup (repeatable or comma-separated, .gitignore syntax, e.g. deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | none | `` | protect matching extensions from cleanup (repeatable or comma-separated, e.g. .pdf,.docx) |
 | `--json` | none | `false` | print JSON |
 | `--list` | none | `false` | list folder policies |
+| `--max-depth` | none | `0` | maximum folder depth for recursive policies (1-8, default 8) |
+| `--max-items` | none | `0` | maximum active tracked items for recursive policies (1-1000, default 500; oldest-mtime sliding window) |
 | `--max-size` | none | `""` | skip files larger than this size; directories are skipped while a size filter is active (e.g. 500MB, 2GB; 0 clears) |
 | `--min-size` | none | `""` | skip files smaller than this size; directories are skipped while a size filter is active (e.g. 10MB, 500KB; 0 clears) |
 | `--no-daemon` | none | `false` | do not start the background runner |
@@ -1142,5 +1145,6 @@ Usage: `obit watch <directory> <lifespan> | watch --list | watch --remove <direc
 | `--policy` | none | `0` | policy ID whose exclusion should be cleared |
 | `--remove` | none | `""` | remove a policy and cancel its registered lifespans |
 | `--remove-id` | none | `0` | remove a folder policy by ID, including missing paths |
+| `--scope` | none | `""` | scan scope: top-level (default) or recursive (manages nested files only; disables Explorer/Finder labels) |
 
 <!-- generated-command-reference:end -->

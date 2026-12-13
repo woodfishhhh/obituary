@@ -53,3 +53,7 @@ No. `obit uninstall` keeps the graveyard and ledger by default; add `--purge-dat
 ## Why don't folder policies support counting from last access time (`atime`)?
 
 Because filesystem access times are unreliable: Windows 10/11 disables `LastAccessTime` updates by default on larger NTFS volumes, leaving dependencies and files you use every day with months-old download timestamps; Linux `relatime`/`noatime`, macOS APFS lazy updates, and background antivirus or search scans also skew `atime`. To keep active files safe, FileTomb deliberately does not support `atime`-based expiry—use `modified` ("counting from its last change") with protected subfolders (`--ignore-dir`) instead. See [Folder policies](./folder-policies#why-not-atime).
+
+## Why do recursive folder policies hide dates in Explorer or Finder?
+
+To avoid writing hundreds of `desktop.ini` or extended-attribute entries across deep subdirectories and to prevent FileTomb's own `desktop.ini` files from locking empty-folder detection (custom-icon `desktop.ini` folders remain protected), `--scope recursive` disables file-manager date labels. Due dates stay visible in Calendar, `obit list`, and `obit watch --list`.

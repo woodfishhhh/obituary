@@ -1129,12 +1129,15 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | --- | --- | --- | --- |
 | `--age` | nenhum | `"first-seen"` | Base da idade: first-seen ou modified (requer aprovação) |
 | `--apply-existing` | nenhum | `false` | Também recalcular os itens ativos existentes sob esta política de pasta (entra em vigor após aprovação; vidas úteis personalizadas são preservadas) |
+| `--clean-empty-dirs` | nenhum | `false` | Propor o enterro de subpastas folha vazias após permanecerem vazias por toda uma vida útil (apenas no escopo recursive; protege desktop.ini) |
 | `--clear-exclusion` | nenhum | `0` | Remover explicitamente a exceção com este ID (com --policy) |
 | `--help` | `-h` | `false` | Ajuda de watch |
 | `--ignore-dir` | nenhum | `` | Proteger da limpeza as subpastas correspondentes (repetível ou separadas por vírgula, sintaxe .gitignore, ex.: deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | nenhum | `` | Proteger da limpeza as extensões correspondentes (repetível ou separadas por vírgula, ex.: .pdf,.docx) |
 | `--json` | nenhum | `false` | Exibir JSON |
 | `--list` | nenhum | `false` | Listar as políticas de pasta |
+| `--max-depth` | nenhum | `0` | Profundidade máxima de pastas para políticas recursivas (1-8, padrão 8) |
+| `--max-items` | nenhum | `0` | Máximo de itens ativos rastreados para políticas recursivas (1-1000, padrão 500; janela deslizante pelos mais antigos) |
 | `--max-size` | nenhum | `""` | Ignorar arquivos maiores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 500MB, 2GB; 0 limpa) |
 | `--min-size` | nenhum | `""` | Ignorar arquivos menores que este tamanho; diretórios são ignorados enquanto um filtro de tamanho estiver ativo (ex.: 10MB, 500KB; 0 limpa) |
 | `--no-daemon` | nenhum | `false` | Não iniciar o processo em segundo plano |
@@ -1142,5 +1145,6 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | `--policy` | nenhum | `0` | ID da política cuja exceção deve ser removida |
 | `--remove` | nenhum | `""` | Remover uma política e cancelar as vidas úteis que ela registrou |
 | `--remove-id` | nenhum | `0` | Remover uma política de pasta por ID, inclusive para caminhos ausentes |
+| `--scope` | nenhum | `""` | Escopo da varredura: top-level (padrão) ou recursive (gerencia apenas arquivos aninhados; desativa etiquetas do Explorer/Finder) |
 
 <!-- generated-command-reference:end -->

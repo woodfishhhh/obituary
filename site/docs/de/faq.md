@@ -53,3 +53,7 @@ Nein. `obit uninstall` behält Friedhof und Register standardmäßig bei. Gib `-
 ## Warum unterstützen Ordnerrichtlinien keine Zählung nach letztem Zugriff (`atime`)?
 
 Weil Zugriffszeiten des Dateisystems unzuverlässig sind: Auf größeren NTFS-Laufwerken deaktivieren Windows 10 und 11 `LastAccessTime` standardmäßig, sodass täglich genutzte Abhängigkeiten oder Dateien ihren monatealten Download-Zeitstempel behalten; Linux-Optionen wie `relatime`/`noatime`, verzögerte APFS-Updates unter macOS sowie Virenscanner und Suchindizes verfälschen `atime` zusätzlich. Um aktive Dateien sicher zu schützen, verzichtet FileTomb bewusst auf `atime`; nutze stattdessen `modified` (ab letzter Änderung) zusammen mit geschützten Unterordnern (`--ignore-dir`). Siehe [Ordnerrichtlinien](./folder-policies#why-not-atime).
+
+## Warum zeigen rekursive Ordnerrichtlinien keine Daten im Explorer oder Finder?
+
+Um Hunderte `desktop.ini`-Dateien oder erweiterte Attribute in tiefen Unterordnern zu vermeiden und sicherzustellen, dass FileTombs eigene `desktop.ini`-Dateien die Leerordner-Prüfung nicht blockieren (Ordner mit eigener Symbol-`desktop.ini` bleiben geschützt), deaktiviert `--scope recursive` Dateimanager-Datumsmarkierungen. Fristen stehen im Kalender, unter `obit list` und `obit watch --list`.

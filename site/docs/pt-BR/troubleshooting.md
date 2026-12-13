@@ -91,7 +91,7 @@ Feche o que está segurando o arquivo e clique em “Retry”, ou execute `obit 
 
 ## Um arquivo ressuscitado tem outro nome
 
-`obit resurrect` não deu erro, mas o arquivo voltou como `report (resurrected).txt`, porque já havia algo com esse nome no lugar original. Ressuscitar nunca sobrescreve; quando o nome está ocupado, o arquivo volta para a mesma pasta com outro nome, e as duas cópias ficam intactas. Compare-as, fique com a que quiser e renomeie.
+`obit resurrect` não deu erro, mas o arquivo voltou como `report (resurrected).txt`, porque já havia algo com esse nome no lugar original. Ressuscitar nunca sobrescreve; quando o nome está ocupado, o arquivo volta para a mesma pasta com outro nome, e as duas cópias ficam intactas. Compare-as, fique com a que quiser e renomeie. Se um arquivo aninhado foi ressuscitado antes (recriando pastas pai) e você ressuscitar depois uma subpasta monitorada puramente vazia sobre esse diretório comum existente, o FileTomb reutiliza a pasta e limpa a sepultura vazia em vez de criar `(resurrected)` (pastas com arquivos reais ou `desktop.ini` próprio mantêm proteção).
 
 ## O arquivo de configuração tem um erro
 
@@ -134,3 +134,9 @@ Feche os programas que mantêm o arquivo aberto. Se apenas faltarem informaçõe
 ## O contador da bandeja não volta a zero depois de excluir uma pasta com `.obitrules`
 
 Se você confiou em um arquivo `.obitrules` e depois excluiu essa pasta ou o arquivo, a entrada aparece marcada como **File removed** (`missing-trusted`). Clique em **Remove record** na janela ou execute `obit untrust <dir>` para limpar o registro obsoleto e zerar a contagem da bandeja.
+
+## Uma política recursiva atingiu o limite de itens, ou as datas sumiram no Explorer/Finder
+
+Políticas recursivas (`--scope recursive`) limitam itens ativos a `500` por padrão (até `1000`) e profundidade `8`, usando janela deslizante dos mais antigos primeiro. Se o `obit doctor` ou as Configurações avisarem que o teto ou a profundidade máxima foi atingida, restrinja a árvore com `--ignore-dir` ou `--only-ext`.
+
+Políticas recursivas também desativam propositalmente `desktop.ini` e etiquetas do Finder/Dolphin para evitar tempestades de escrita e travamento ao checar pastas vazias; veja as datas no Calendário, `obit list` ou `obit watch --list`.

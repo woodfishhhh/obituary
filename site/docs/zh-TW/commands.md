@@ -1129,12 +1129,15 @@ obit mktemp 2h --name screenshots
 | --- | --- | --- | --- |
 | `--age` | 無 | `"first-seen"` | 計齡基準：first-seen 或 modified（需要核准） |
 | `--apply-existing` | 無 | `false` | 同時按新規則重算此資料夾策略下既有的活躍項目（策略核准後生效，保留手動調整的壽命） |
+| `--clean-empty-dirs` | 無 | `false` | 葉子空子資料夾持續為空滿一個週期後提議下葬（僅遞迴範圍有效，嚴格保護 desktop.ini） |
 | `--clear-exclusion` | 無 | `0` | 明確清除這個排除項 ID（須與 --policy 一起使用） |
 | `--help` | `-h` | `false` | watch 的說明 |
 | `--ignore-dir` | 無 | `` | 保護符合的子資料夾免於清理（可重複指定或以逗號分隔，支援 .gitignore 語法，例如 deps,android/ndk/deps,**/vendor） |
 | `--ignore-ext` | 無 | `` | 保護符合的副檔名免於清理（可重複指定或以逗號分隔，例如 .pdf,.docx） |
 | `--json` | 無 | `false` | 輸出 JSON |
 | `--list` | 無 | `false` | 列出資料夾策略 |
+| `--max-depth` | 無 | `0` | 遞迴策略的最大資料夾深度（1-8，預設 8） |
+| `--max-items` | 無 | `0` | 遞迴策略的最多活躍追蹤項目數（1-1000，預設 500；依最舊修改時間優先滑動） |
 | `--max-size` | 無 | `""` | 略過大於此大小的檔案；啟用大小篩選時會略過目錄（例如 500MB、2GB；設為 0 可清除） |
 | `--min-size` | 無 | `""` | 略過小於此大小的檔案；啟用大小篩選時會略過目錄（例如 10MB、500KB；設為 0 可清除） |
 | `--no-daemon` | 無 | `false` | 不啟動背景程式 |
@@ -1142,5 +1145,6 @@ obit mktemp 2h --name screenshots
 | `--policy` | 無 | `0` | 要清除排除項的策略 ID |
 | `--remove` | 無 | `""` | 移除策略，並取消它登記的壽命 |
 | `--remove-id` | 無 | `0` | 依 ID 移除資料夾策略，路徑已不存在的也可以 |
+| `--scope` | 無 | `""` | 掃描範圍：top-level（預設）或 recursive（僅管理巢狀檔案，停用檔案總管或 Finder 標籤） |
 
 <!-- generated-command-reference:end -->

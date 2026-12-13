@@ -91,7 +91,7 @@ Close whatever is holding the file and click "Retry", or run `obit sweep`. If yo
 
 ## A resurrected file has a different name
 
-`obit resurrect` reported no error, but the file came back as `report (resurrected).txt`, because something with that name was already in the original place. Resurrection never overwrites, so when the name is taken it puts the file back in the same folder under another name, and both copies are intact. Compare them, keep the one you want and rename it.
+`obit resurrect` reported no error, but the file came back as `report (resurrected).txt`, because something with that name was already in the original place. Resurrection never overwrites, so when the name is taken it puts the file back in the same folder under another name, and both copies are intact. Compare them, keep the one you want and rename it. When a nested file was resurrected first (rebuilding parent folders) and you later resurrect a purely empty watched subfolder onto that existing ordinary directory, FileTomb reuses the directory and clears the empty grave shell instead of creating an empty `(resurrected)` folder; directories holding real files or custom `desktop.ini` still keep `(resurrected)` protection.
 
 ## The configuration file has a mistake
 
@@ -134,3 +134,9 @@ Close programs holding the file and try again. If process information alone is i
 ## Tray badge stays non-zero after deleting a `.obitrules` folder
 
 If you previously trusted a `.obitrules` file and later deleted that folder or `.obitrules`, the trust entry is marked **File removed** (`missing-trusted`). Click **Remove record** on that entry in the desktop window, or run `obit untrust <dir>`, to clear the stale record and reset the tray and Decisions alert count.
+
+## A recursive folder policy hit its item cap, or Explorer/Finder dates disappeared
+
+Recursive policies (`--scope recursive`) cap active tracked items at `500` by default (up to `1000`) and depth at `8`, using an oldest-mtime sliding window so newer files enter once older ones are buried. If `obit doctor` or Settings warns that a policy reached its item cap or depth limit, narrow the tree with `--ignore-dir` or `--only-ext`.
+
+Recursive policies also deliberately turn off Explorer `desktop.ini` and Finder/Dolphin date labels so deep directory trees never trigger label-write storms or interfere with empty-folder checks; check due dates in Calendar, `obit list`, or `obit watch --list` instead.

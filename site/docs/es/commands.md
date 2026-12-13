@@ -1129,12 +1129,15 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | --- | --- | --- | --- |
 | `--age` | ninguno | `"first-seen"` | Base de la antigüedad: first-seen o modified (requiere aprobación) |
 | `--apply-existing` | ninguno | `false` | Recalcular también los elementos activos existentes bajo esta política de carpeta (se aplica al aprobarla; se conservan las vidas útiles personalizadas) |
+| `--clean-empty-dirs` | ninguno | `false` | Proponer el entierro de subcarpetas hoja vacías tras permanecer vacías toda una vida útil (solo en alcance recursive; protege desktop.ini) |
 | `--clear-exclusion` | ninguno | `0` | Borrar de forma explícita este ID de exclusión (con --policy) |
 | `--help` | `-h` | `false` | Ayuda de watch |
 | `--ignore-dir` | ninguno | `` | Proteger de la limpieza las subcarpetas que coincidan (repetible o separado por comas, sintaxis .gitignore, p. ej., deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | ninguno | `` | Proteger de la limpieza las extensiones que coincidan (repetible o separado por comas, p. ej., .pdf,.docx) |
 | `--json` | ninguno | `false` | Imprimir JSON |
 | `--list` | ninguno | `false` | Listar las políticas de carpeta |
+| `--max-depth` | ninguno | `0` | Profundidad máxima de carpetas para políticas recursivas (1-8, predeterminado 8) |
+| `--max-items` | ninguno | `0` | Máximo de elementos activos rastreados para políticas recursivas (1-1000, predeterminado 500; ventana deslizante por antigüedad de modificación) |
 | `--max-size` | ninguno | `""` | Omitir archivos mayores que este tamaño; los directorios se omiten mientras haya un filtro de tamaño activo (p. ej., 500MB, 2GB; 0 lo borra) |
 | `--min-size` | ninguno | `""` | Omitir archivos menores que este tamaño; los directorios se omiten mientras haya un filtro de tamaño activo (p. ej., 10MB, 500KB; 0 lo borra) |
 | `--no-daemon` | ninguno | `false` | No iniciar el proceso en segundo plano |
@@ -1142,5 +1145,6 @@ Uso: `obit watch <directory> <lifespan> | watch --list | watch --remove <directo
 | `--policy` | ninguno | `0` | ID de la política cuya exclusión se debe borrar |
 | `--remove` | ninguno | `""` | Quitar una política y cancelar las vidas útiles que registró |
 | `--remove-id` | ninguno | `0` | Quitar una política de carpeta por ID, incluso si faltan las rutas |
+| `--scope` | ninguno | `""` | Alcance del escaneo: top-level (predeterminado) o recursive (gestiona solo archivos anidados; desactiva etiquetas en Explorador/Finder) |
 
 <!-- generated-command-reference:end -->

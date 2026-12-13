@@ -4,6 +4,7 @@
 
 ```powershell
 obit watch C:\Users\you\Downloads 2w        # files that land in Downloads are buried two weeks later
+obit watch C:\Users\you\Archive 30d --scope recursive --clean-empty-dirs --max-depth 8 --max-items 500 # opt-in recursive mode (adds --clean-empty-dirs for safe leaf empty-folder cleanup)
 obit watch --list                           # folder policies, their exemptions and quiet periods
 obit watch --remove C:\Users\you\Downloads  # remove a policy and the lifespans it registered
 ```
@@ -30,10 +31,12 @@ obit watch "$HOME/Downloads" 2w
 - **바탕 화면·스크린샷, 앱 수신 폴더, 필터 및 비동기 스캔.** 다운로드, 바탕 화면(`.lnk`, `.url`, `.desktop`, `.appref-ms` 바로 가기와 `desktop.ini`, `.DS_Store`, `Thumbs.db` 자동 보호), 스크린샷 외에도 데스크톱 앱은 앱 수신 폴더(WeChat `FileStorage/File` 및 `xwechat_files/*/msg/file` 월별 폴더, QQ `FileRecv`, 화면 녹화 `Captures`, Telegram Desktop, Feishu/Lark; 채팅 DB와 설정 제외)를 읽기 전용으로 탐지합니다. `--ignore-ext`, `--only-ext`, `--min-size`, `--max-size`로 확장자와 크기를 필터링할 수 있고, 큰 폴더 정책을 추가해도 창을 멈추지 않고 즉시 저장한 뒤 백그라운드에서 비동기 스캔합니다(제거 시 즉시 취소).
 - 정책을 제거하면 그 정책이 등록한 수명도 취소됩니다.
 
-## 기준 시점과 최상위 항목 스캔
+## 기준 시점과 스캔 범위
 
-- **직접 하위 항목(최상위 단위) 기준으로 등록**: 기본적으로 폴더 정책은 감시 폴더 바로 아래의 각 파일이나 하위 폴더를 하나의 단위로 등록하고 카운트다운합니다. 보호 대상 하위 폴더(`--ignore-dir`)에 해당하는 경우에만 상위 폴더가 투명하게 하위 탐색되어 같은 계층의 형제 폴더와 파일이 정상적으로 만료됩니다.
+- **직접 하위 항목(최상위 단위) 기준으로 등록**: 기본적으로 폴더 정책은 감시 폴더 바로 아래의 각 파일이나 하위 폴더를 하나의 단위로 등록하고 카운트다운합니다(`--scope top-level`). 보호 대상 하위 폴더(`--ignore-dir`)에 해당하는 경우에만 상위 폴더가 투명하게 하위 탐색되어 같은 계층의 형제 폴더와 파일이 정상적으로 만료됩니다.
+- **선택적 재귀 모드 및 빈 폴더 안전 정리(`--scope recursive` / `--clean-empty-dirs`)**: 하위 폴더 안의 개별 파일마다 만료를 적용하려면 CLI에서 `--scope recursive`를 지정하거나 Settings → Cleanup & policies에서 스캔 범위를 전환하고, 최대 깊이(`--max-depth` 1–8, 기본값 8)와 활성 추적 상한(`--max-items` 1–1000, 기본값 500)을 조절할 수 있습니다. 상한을 넘으면 수정 시각이 가장 오래된 항목부터 우선 추적하는 슬라이딩 윈도우로 동작해 이전 파일이 매장될 때마다 다음 배치를 받아들이며 범위 축소 안내를 표시합니다. 중첩된 `.git` 저장소와 worktree(정책 루트 자체가 Git 저장소 안에 있으면 `.git`과 Git 추적 파일만 건너뜀), 심볼릭 링크/정션/재분석 지점, 다른 정책, 묘지 디렉터리는 엄격히 건너뜁니다. 기본값은 파일만 추적하며, `--clean-empty-dirs`(또는 설정의 빈 폴더 자동 정리)를 켠 경우에만 **말단 빈 하위 폴더**(하위 폴더, 사용자 지정 `desktop.ini`, 실제 파일이 없고 단일 하드링크·1 MiB 이하의 `.DS_Store` / `Thumbs.db`만 허용)가 처음 연속으로 비어 있다고 관측된 시각(`EmptySince`)부터 한 수명 주기 내내 비어 있을 때 정책별 통합 승인 카드로 제안됩니다(승인 전 다시 채워지면 자동 철회, 다층 빈 폴더는 아래에서 한 단계씩 진행). 범위 변경·빈 폴더 정리 활성화·상한 상향 전에는 명시적 확인이 필요하며, 재귀 기능을 쓰면 원장을 백업한 뒤 v20으로 업그레이드됩니다(비재귀 환경은 v18/v19 유지).
 - **`first-seen`과 `modified`의 차이**: 기본값인 `first-seen`(FileTomb가 처음 발견한 시점 기준)은 최초 감지 시점부터 카운트다운하며, **이후 파일을 수정하거나 하위 폴더 내용을 변경해도 만료 기한이 연장되지 않습니다**(일반 파일은 만료 후 10분간의 무변경 대기 시간을 거친 뒤 매장되고, 만료된 하위 폴더는 승인을 기다리는 제안을 생성합니다). 자주 수정하는 활성 폴더의 기한을 자동으로 늦추려면 `modified`(마지막 수정 시점 기준, CLI `--age modified`)를 선택하세요.
+- **크로스 플랫폼 안전 부활**: 재귀 정책으로 매장된 항목은 Windows뿐 아니라 macOS / Linux(POSIX)에서도 사라진 상위 폴더를 안전하게 복구할 수 있습니다. 비재귀 기록은 기존 전체 경로 원본 inode 검증을 한 글자도 완화하지 않고 유지하며, 검증된 정책 루트 앵커(`WatchRootID`)를 가진 재귀 기록만 정책 루트 무결성·누락 상위 폴더의 비심볼릭 링크 이력·깊이 ≤ 8·Guard 허용을 확인한 뒤 `openat`/`mkdirat`과 동일 볼륨 시리얼 검증으로 상위 폴더를 생성하고 이름 변경 직전에 재검증합니다. 일괄 부활은 위상 순서(폴더를 하위 파일보다 먼저)로 복원하며, 빈 감시 하위 폴더가 이미 존재하는 일반 폴더와 이름이 겹치면 기존 폴더를 재사용하고 빈 묘지 껍질만 안전하게 정리합니다(실제 파일이나 `desktop.ini`가 있으면 `(resurrected)` 보호 유지).
 
 ## 마지막 접근 시간(`atime`) 기준을 지원하지 않는 이유 {#why-not-atime}
 
@@ -50,6 +53,7 @@ FileTomb는 안전을 최우선으로 삼기 때문에 파일 시스템의 마�
 - 날짜 정보는 폴더의 숨김 파일 `desktop.ini`에서 가져옵니다.
 - `config.toml`의 `[explorer]` 섹션에서 `enabled = false`로 날짜 표시를 끄거나 `everywhere = true`로 모든 위치에서 표시할 수 있습니다.
 - 폴더 정책을 삭제하거나 보호 규칙으로 항목을 정리하거나 폴더 매장 제안을 거절하면, 다음 백그라운드 주기를 기다리지 않고 탐색기 `desktop.ini` 표시, 읽기 전용 속성, Finder 및 Dolphin 태그가 즉시 정리됩니다.
+- **재귀 정책에서는 파일 관리자 라벨 비활성화**: 깊은 하위 트리에 수백 개의 `desktop.ini` / xattr을 쓰는 부하와 자체 `desktop.ini`가 빈 폴더 감지를 잠그는 문제를 막기 위해 `--scope recursive` 정책은 탐색기·Finder·Dolphin 라벨을 끕니다(기존 정책을 재귀로 전환하면 기존 라벨이 자동 정리됨). 만료 날짜는 달력, `obit list`, `obit watch --list`에서 확인하세요.
 - 파일 탐색기는 폴더 보기를 캐시하므로 수명을 늘린 뒤 같은 창에 최대 1분 동안 이전 날짜가 남을 수 있습니다.
 
 Finder와 Dolphin은 파일 이름을 바꾸지 않고 매장 날짜를 태그로 표시합니다. 수명을 연장하면 날짜도 바뀌며, 추적을 해제하거나 프로그램을 제거하면 FileTomb가 추가한 태그만 지웁니다. Nautilus에서는 `obit list` 명령으로 확인하세요.

@@ -53,3 +53,7 @@
 ## 為什麼資料夾策略不支援依「最後存取時間（`atime`）」起算？
 
 因為作業系統記錄的存取時間並不可靠：Windows 10／11 在大容量 NTFS 磁碟區上預設停用 `LastAccessTime` 更新，會使每天都在使用的依賴套件或檔案仍顯示數個月前的下載時間；Linux 的 `relatime`／`noatime`、macOS APFS 延遲更新，以及防毒軟體與系統索引的背景掃描也會讓 `atime` 失真。為避免誤傷活躍檔案，文件墓碑明確不做依存取時間計齡，建議改用「從最後修改時間起算（`modified`）」並搭配「保護的資料夾（`--ignore-dir`）」管理快取目錄。詳見[資料夾策略](./folder-policies#why-not-atime)。
+
+## 為什麼遞迴資料夾策略不在檔案總管或 Finder 顯示日期？
+
+為避免在數百個子目錄或檔案上集中寫入 `desktop.ini` 與系統延伸屬性造成磁碟抖動，同時防止文件墓碑自己寫入的 `desktop.ini` 干擾空目錄判定，啟用 `--scope recursive` 時會自動關閉檔案管理員日期標籤（自訂 `desktop.ini` 圖示目錄仍會受到保護不被當成空目錄）。檔案的到期日期可在桌面端月曆、`obit list` 與 `obit watch --list` 中查看。

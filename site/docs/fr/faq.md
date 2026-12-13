@@ -53,3 +53,7 @@ Non. `obit uninstall` conserve le cimetière et le registre par défaut. N’ajo
 ## Pourquoi les règles de dossier ne comptent-elles pas depuis le dernier accès (`atime`) ?
 
 Parce que les dates d’accès du système de fichiers ne sont pas fiables : sur les grands volumes NTFS, Windows 10 et 11 désactivent `LastAccessTime` par défaut, laissant aux dépendances et fichiers utilisés tous les jours leur date de téléchargement vieille de plusieurs mois ; les options `relatime`/`noatime` sous Linux, les mises à jour différées d’APFS sous macOS et les analyses d’antivirus ou d’indexation faussent également `atime`. Pour ne jamais risquer vos fichiers actifs, FileTomb exclut délibérément le mode `atime` ; utilisez plutôt `modified` (depuis la dernière modification) avec les sous-dossiers protégés (`--ignore-dir`). Voir [Règles de dossier](./folder-policies#why-not-atime).
+
+## Pourquoi les règles récursives n’affichent-elles pas de dates dans l’Explorateur ou le Finder ?
+
+Pour éviter d’écrire des centaines de fichiers `desktop.ini` ou d’attributs étendus dans des sous-dossiers profonds et empêcher les `desktop.ini` de FileTomb de verrouiller la détection des dossiers vides (les dossiers avec un `desktop.ini` d’icône personnalisée restent protégés), `--scope recursive` désactive les étiquettes de date dans les gestionnaires de fichiers. Consultez les dates dans le Calendrier, `obit list` et `obit watch --list`.

@@ -4386,6 +4386,20 @@
         "ru": "Также пересчитать существующие активные элементы по этому правилу папки (вступит в силу после одобрения; вручную изменённые сроки сохраняются)"
       }
     },
+    "--clean-empty-dirs": {
+      "source": "propose burial of empty leaf subdirectories after staying empty for lifespan (recursive scope only; protects desktop.ini)",
+      "translations": {
+        "zh": "叶子空子目录持续为空满一个周期后提议下葬（仅递归范围有效，严格保护 desktop.ini）",
+        "zh-TW": "葉子空子資料夾持續為空滿一個週期後提議下葬（僅遞迴範圍有效，嚴格保護 desktop.ini）",
+        "ja": "末端の空サブフォルダーが寿命期間ずっと空のまま保たれた場合に埋葬を提案する（recursive 範囲のみ・desktop.ini を保護）",
+        "ko": "말단 빈 하위 폴더가 수명 기간 내내 비어 있으면 매장을 제안합니다(recursive 범위 전용, desktop.ini 보호)",
+        "es": "Proponer el entierro de subcarpetas hoja vacías tras permanecer vacías toda una vida útil (solo en alcance recursive; protege desktop.ini)",
+        "fr": "Proposer l’enterrement des sous-dossiers feuilles vides restés vides toute une durée de vie (portée recursive uniquement ; protège desktop.ini)",
+        "de": "Begraben leerer Blatt-Unterordner vorschlagen, nachdem sie eine volle Lebensdauer leer geblieben sind (nur im Bereich recursive; schützt desktop.ini)",
+        "pt-BR": "Propor o enterro de subpastas folha vazias após permanecerem vazias por toda uma vida útil (apenas no escopo recursive; protege desktop.ini)",
+        "ru": "Предлагать захоронение конечных пустых подпапок, остававшихся пустыми весь срок жизни (только в режиме recursive; защищает desktop.ini)"
+      }
+    },
     "--clear-exclusion": {
       "source": "explicitly clear this exclusion ID (with --policy)",
       "translations": {
@@ -4468,6 +4482,34 @@
         "de": "Ordnerrichtlinien auflisten",
         "pt-BR": "Listar as políticas de pasta",
         "ru": "Показать список правил для папок"
+      }
+    },
+    "--max-depth": {
+      "source": "maximum folder depth for recursive policies (1-8, default 8)",
+      "translations": {
+        "zh": "递归策略的最大文件夹深度（1-8，默认 8）",
+        "zh-TW": "遞迴策略的最大資料夾深度（1-8，預設 8）",
+        "ja": "再帰ポリシーの最大フォルダー深度（1-8、既定 8）",
+        "ko": "재귀 정책의 최대 폴더 깊이(1-8, 기본값 8)",
+        "es": "Profundidad máxima de carpetas para políticas recursivas (1-8, predeterminado 8)",
+        "fr": "Profondeur maximale des dossiers pour les règles récursives (1-8, 8 par défaut)",
+        "de": "Maximale Ordnertiefe für rekursive Richtlinien (1-8, Standard 8)",
+        "pt-BR": "Profundidade máxima de pastas para políticas recursivas (1-8, padrão 8)",
+        "ru": "Максимальная глубина папок для рекурсивных правил (1-8, по умолчанию 8)"
+      }
+    },
+    "--max-items": {
+      "source": "maximum active tracked items for recursive policies (1-1000, default 500; oldest-mtime sliding window)",
+      "translations": {
+        "zh": "递归策略的最多活跃跟踪条目数（1-1000，默认 500；按最旧修改时间优先滑动）",
+        "zh-TW": "遞迴策略的最多活躍追蹤項目數（1-1000，預設 500；依最舊修改時間優先滑動）",
+        "ja": "再帰ポリシーの最大有効追跡項目数（1-1000、既定 500、古い変更時刻順のスライディングウィンドウ）",
+        "ko": "재귀 정책의 최대 활성 추적 항목 수(1-1000, 기본값 500, 오래된 수정 시각 우선 슬라이딩 윈도우)",
+        "es": "Máximo de elementos activos rastreados para políticas recursivas (1-1000, predeterminado 500; ventana deslizante por antigüedad de modificación)",
+        "fr": "Nombre maximal d’éléments suivis actifs pour les règles récursives (1-1000, 500 par défaut ; fenêtre glissante par date de modification la plus ancienne)",
+        "de": "Maximale Anzahl aktiv verfolgter Einträge für rekursive Richtlinien (1-1000, Standard 500; gleitendes Fenster ab ältestem Änderungsdatum)",
+        "pt-BR": "Máximo de itens ativos rastreados para políticas recursivas (1-1000, padrão 500; janela deslizante pelos mais antigos)",
+        "ru": "Максимум активных отслеживаемых элементов для рекурсивных правил (1-1000, по умолчанию 500; скользящее окно по старейшему времени изменения)"
       }
     },
     "--max-size": {
@@ -4566,6 +4608,20 @@
         "de": "Eine Ordnerrichtlinie per ID entfernen, auch bei fehlenden Pfaden",
         "pt-BR": "Remover uma política de pasta por ID, inclusive para caminhos ausentes",
         "ru": "Удалить правило для папки по ID, в том числе для отсутствующих путей"
+      }
+    },
+    "--scope": {
+      "source": "scan scope: top-level (default) or recursive (manages nested files only; disables Explorer/Finder labels)",
+      "translations": {
+        "zh": "扫描范围：top-level（默认）或 recursive（仅管理嵌套文件，关闭资源管理器或访达标签）",
+        "zh-TW": "掃描範圍：top-level（預設）或 recursive（僅管理巢狀檔案，停用檔案總管或 Finder 標籤）",
+        "ja": "スキャン範囲：top-level（既定）または recursive（ネストされたファイルのみを管理し、Explorer/Finder ラベルを無効化）",
+        "ko": "스캔 범위: top-level(기본값) 또는 recursive(중첩된 파일만 관리하며 탐색기/Finder 라벨 비활성화)",
+        "es": "Alcance del escaneo: top-level (predeterminado) o recursive (gestiona solo archivos anidados; desactiva etiquetas en Explorador/Finder)",
+        "fr": "Portée de l’analyse : top-level (par défaut) ou recursive (gère uniquement les fichiers imbriqués ; désactive les étiquettes Explorateur/Finder)",
+        "de": "Scan-Bereich: top-level (Standard) oder recursive (verwaltet nur verschachtelte Dateien; deaktiviert Explorer-/Finder-Markierungen)",
+        "pt-BR": "Escopo da varredura: top-level (padrão) ou recursive (gerencia apenas arquivos aninhados; desativa etiquetas do Explorer/Finder)",
+        "ru": "Область сканирования: top-level (по умолчанию) или recursive (управляет только вложенными файлами; отключает метки Проводника/Finder)"
       }
     }
   },

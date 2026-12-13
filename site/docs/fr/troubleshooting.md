@@ -91,7 +91,7 @@ Fermez ce qui retient le fichier et cliquez sur « Retry », ou lancez `obit swe
 
 ## Un fichier ressuscité porte un autre nom
 
-`obit resurrect` n’a signalé aucune erreur, mais le fichier est revenu sous le nom `report (resurrected).txt`, parce qu’un élément portait déjà ce nom à l’emplacement d’origine. La résurrection n’écrase jamais : quand le nom est pris, elle remet le fichier dans le même dossier sous un autre nom, et les deux copies sont intactes. Comparez-les, gardez celle que vous voulez et renommez-la.
+`obit resurrect` n’a signalé aucune erreur, mais le fichier est revenu sous le nom `report (resurrected).txt`, parce qu’un élément portait déjà ce nom à l’emplacement d’origine. La résurrection n’écrase jamais : quand le nom est pris, elle remet le fichier dans le même dossier sous un autre nom, et les deux copies sont intactes. Comparez-les, gardez celle que vous voulez et renommez-la. Lorsqu’un fichier imbriqué a d’abord été ressuscité (recréant les dossiers parents) et que vous ressuscitez ensuite un sous-dossier surveillé purement vide sur ce dossier ordinaire existant, FileTomb réutilise le dossier et supprime proprement l’enveloppe vide du cimetière au lieu de créer un dossier `(resurrected)` vide (les dossiers contenant de vrais fichiers ou un `desktop.ini` personnalisé gardent la protection).
 
 ## Le fichier de configuration contient une erreur
 
@@ -134,3 +134,9 @@ Fermez les programmes qui utilisent le fichier. Si seules les informations sur l
 ## Le compteur de la barre d’état reste non nul après suppression d’un dossier `.obitrules`
 
 Si un dossier contenant un fichier `.obitrules` approuvé a été supprimé, l’entrée apparaît comme **File removed** (`missing-trusted`). Cliquez sur **Remove record** dans la fenêtre, ou exécutez `obit untrust <dir>`, pour effacer l’entrée obsolète et remettre le compteur à zéro.
+
+## Une règle récursive a atteint son plafond d’éléments, ou les dates n’apparaissent pas dans l’Explorateur/Finder
+
+Les règles récursives (`--scope recursive`) limitent les éléments suivis actifs à `500` par défaut (jusqu’à `1000`) et la profondeur à `8`, via une fenêtre glissante triée du plus ancien au plus récent. Si `obit doctor` ou les Réglages signalent le plafond atteint ou une troncature de profondeur, resserrez l’arborescence avec `--ignore-dir` ou `--only-ext`.
+
+Ces règles désactivent aussi délibérément `desktop.ini` et les étiquettes Finder/Dolphin pour éviter les tempêtes d’écriture et ne pas bloquer la détection des dossiers vides ; consultez les échéances dans le Calendrier, `obit list` ou `obit watch --list`.

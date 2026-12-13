@@ -321,7 +321,7 @@
   2. **INV-17.2（可清理叶子空目录谓词 `IsCleanableEmpty(D)`）**：
      目录 $D$ 被判定为可清理空目录当且仅当以下 6 条全部满足：
      - $D$ 为普通目录（`Lstat` 非 symlink/junction/重解析点/挂载点），与策略根同卷，非 `watchRoot`，非其他任何 `WatchPolicy` 根目录；
-     - $D$ 不命中 `IgnoreDirs` 且不是任何 `IgnoreDirs` 规则的祖先目录，本身不是 Git 仓库（不含 `.git`）也不在 Git 仓库内；
+     - $D$ 不命中 `IgnoreDirs` 且不是任何 `IgnoreDirs` 规则的祖先目录，不进入嵌套 `.git` 仓库（$D$ 本身不含 `.git`；当策略根目录本身位于 Git 仓库内时仅跳过被 Git 追踪文件与 `.git` 目录，允许清理未追踪的空目录）；
      - `OpenBurialDirectory` 枚举直接子项集合 $E$ 不含**任何子目录**（即使子目录也为空，严格只认叶子空目录）；
      - $E$ 不含 **`desktop.ini`**（不区分大小写，绝对保护用户自定义图标/本地化文件夹）；
      - $E$ 不含任何非 `guard.IsSystemMetadata`（非 `.DS_Store` / 非 `Thumbs.db`）的条目；

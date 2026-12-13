@@ -1129,12 +1129,15 @@ Verwendung: `obit watch <directory> <lifespan> | watch --list | watch --remove <
 | --- | --- | --- | --- |
 | `--age` | keiner | `"first-seen"` | Altersbasis: first-seen oder modified (erfordert Genehmigung) |
 | `--apply-existing` | keiner | `false` | Auch bestehende aktive Elemente dieser Ordnerrichtlinie neu berechnen (greift nach Genehmigung; manuell angepasste Lebensdauern bleiben erhalten) |
+| `--clean-empty-dirs` | keiner | `false` | Begraben leerer Blatt-Unterordner vorschlagen, nachdem sie eine volle Lebensdauer leer geblieben sind (nur im Bereich recursive; schützt desktop.ini) |
 | `--clear-exclusion` | keiner | `0` | Diese Ausschluss-ID ausdrücklich aufheben (mit --policy) |
 | `--help` | `-h` | `false` | Hilfe zu watch |
 | `--ignore-dir` | keiner | `` | Passende Unterordner vor der Bereinigung schützen (wiederholbar oder kommagetrennt, .gitignore-Syntax, z. B. deps,android/ndk/deps,**/vendor) |
 | `--ignore-ext` | keiner | `` | Passende Dateierweiterungen vor der Bereinigung schützen (wiederholbar oder kommagetrennt, z. B. .pdf,.docx) |
 | `--json` | keiner | `false` | JSON ausgeben |
 | `--list` | keiner | `false` | Ordnerrichtlinien auflisten |
+| `--max-depth` | keiner | `0` | Maximale Ordnertiefe für rekursive Richtlinien (1-8, Standard 8) |
+| `--max-items` | keiner | `0` | Maximale Anzahl aktiv verfolgter Einträge für rekursive Richtlinien (1-1000, Standard 500; gleitendes Fenster ab ältestem Änderungsdatum) |
 | `--max-size` | keiner | `""` | Dateien überspringen, die größer als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 500MB, 2GB; 0 löscht den Filter) |
 | `--min-size` | keiner | `""` | Dateien überspringen, die kleiner als dieser Wert sind; Verzeichnisse werden übersprungen, solange ein Größenfilter aktiv ist (z. B. 10MB, 500KB; 0 löscht den Filter) |
 | `--no-daemon` | keiner | `false` | Den Hintergrundprozess nicht starten |
@@ -1142,5 +1145,6 @@ Verwendung: `obit watch <directory> <lifespan> | watch --list | watch --remove <
 | `--policy` | keiner | `0` | ID der Richtlinie, deren Ausschluss aufgehoben werden soll |
 | `--remove` | keiner | `""` | Eine Richtlinie entfernen und ihre registrierten Lebensdauern abbrechen |
 | `--remove-id` | keiner | `0` | Eine Ordnerrichtlinie per ID entfernen, auch bei fehlenden Pfaden |
+| `--scope` | keiner | `""` | Scan-Bereich: top-level (Standard) oder recursive (verwaltet nur verschachtelte Dateien; deaktiviert Explorer-/Finder-Markierungen) |
 
 <!-- generated-command-reference:end -->
