@@ -50,6 +50,39 @@ export function summarizeBatchApprovalSnapshot(snapshot: Proposal[]): BatchAppro
   return { burialProposalCount, burialItemCount, otherProposalCount };
 }
 
+export interface WatchBurialKindCounts {
+  emptyDirs: number;
+  nonEmptyDirs: number;
+  files: number;
+  totalFiles: number;
+}
+
+// Summarizes empty leaf folders vs. non-empty folders and files inside a watch-burial card.
+export function summarizeWatchBurialKinds(p: Proposal): WatchBurialKindCounts {
+  const entries = p.watchBurial?.entries;
+  if (entries && entries.length > 0) {
+    let emptyDirs = 0;
+    let nonEmptyDirs = 0;
+    let files = 0;
+    let totalFiles = 0;
+    for (const e of entries) {
+      if (e.emptyDir) emptyDirs++;
+      else if (e.isDir) {
+        nonEmptyDirs++;
+        totalFiles += e.files;
+      } else {
+        files++;
+        totalFiles += Math.max(1, e.files);
+      }
+    }
+    return { emptyDirs, nonEmptyDirs, files, totalFiles };
+  }
+  if (p.watchBurial?.emptyDir) {
+    return { emptyDirs: Math.max(1, p.candidates.length), nonEmptyDirs: 0, files: 0, totalFiles: 0 };
+  }
+  return { emptyDirs: 0, nonEmptyDirs: p.candidates.length, files: 0, totalFiles: p.watchBurial?.files ?? p.candidates.length };
+}
+
 // True when every aggregated watch-burial entry is a directory (or entry kinds
 // are omitted by an older backend). False when any POSIX watch file is present.
 export function watchBurialAllDirs(p: Proposal): boolean {

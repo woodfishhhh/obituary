@@ -36,6 +36,12 @@ func (s *Service) preflightChildLifespans(st *State, item Item, path, reason str
 	if reason == ReasonBury {
 		expires = s.now()
 	}
+	if isEmptyDirWatchItem(item) {
+		if _, err := s.scanCleanableEmptyEntries(st, item.WatchID, real, *item.Identity); err != nil {
+			return nil, err
+		}
+		return &lifespanSnapshot{real: real, expires: expires}, nil
+	}
 	if err := s.preflightContained(st, item, real, expires); err != nil {
 		return nil, err
 	}

@@ -54,6 +54,12 @@ func (s *Service) previewBurialChildren(st *State, out Outcome) error {
 }
 
 func (s *Service) currentBurialChildren(st *State, item Item, snap *lifespanSnapshot) ([]Item, error) {
+	if isEmptyDirWatchItem(item) {
+		if _, err := s.scanCleanableEmptyEntries(st, item.WatchID, snap.real, *item.Identity); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
 	active := make(map[string]bool)
 	for i := range st.Items {
 		other := &st.Items[i]

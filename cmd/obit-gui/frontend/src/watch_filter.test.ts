@@ -9,6 +9,7 @@ import {
   DEFAULT_RECURSIVE_MAX_DEPTH,
   DEFAULT_RECURSIVE_MAX_ITEMS,
   draftToWatchFilters,
+  effectiveCleanEmptyDirs,
   effectiveMaxDepth,
   effectiveMaxItems,
   effectiveWatchScope,
@@ -71,12 +72,12 @@ test("watch scope defaults, equality, and effective bounds match ledger rules", 
 });
 
 test("parseWatchScopeInputs validates bounds, defaults blanks, and clears limits for top-level", () => {
-  assert.deepEqual(parseWatchScopeInputs("top-level", "invalid", "invalid"), { scope: "top-level", maxDepth: 0, maxItems: 0 });
-  assert.deepEqual(parseWatchScopeInputs("recursive", "", ""), { scope: "recursive", maxDepth: 8, maxItems: 500 });
-  assert.deepEqual(parseWatchScopeInputs("recursive", "1", "1"), { scope: "recursive", maxDepth: 1, maxItems: 1 });
-  assert.deepEqual(parseWatchScopeInputs("recursive", " 8 ", " 1000 "), { scope: "recursive", maxDepth: 8, maxItems: 1000 });
-  assert.deepEqual(parseWatchScopeInputs("recursive", "4", ""), { scope: "recursive", maxDepth: 4, maxItems: 500 });
-  assert.deepEqual(parseWatchScopeInputs("recursive", "", "250"), { scope: "recursive", maxDepth: 8, maxItems: 250 });
+  assert.deepEqual(parseWatchScopeInputs("top-level", "invalid", "invalid"), { scope: "top-level", cleanEmptyDirs: false, maxDepth: 0, maxItems: 0 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "", ""), { scope: "recursive", cleanEmptyDirs: false, maxDepth: 8, maxItems: 500 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "1", "1"), { scope: "recursive", cleanEmptyDirs: false, maxDepth: 1, maxItems: 1 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", " 8 ", " 1000 "), { scope: "recursive", cleanEmptyDirs: false, maxDepth: 8, maxItems: 1000 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "4", ""), { scope: "recursive", cleanEmptyDirs: false, maxDepth: 4, maxItems: 500 });
+  assert.deepEqual(parseWatchScopeInputs("recursive", "", "250"), { scope: "recursive", cleanEmptyDirs: false, maxDepth: 8, maxItems: 250 });
   for (const raw of ["0", "9", "-1", "1.5", "1e2", "abc", "Infinity"]) {
     assert.deepEqual(parseWatchScopeInputs("recursive", raw, "500"), { errorKey: "invalidMaxDepth" }, raw);
   }
@@ -249,4 +250,26 @@ test("watch reapply confirmation gate and save toast classification cover all ou
   assert.equal(classifyWatchSaveToast(true, true, 3, 2), "reappliedCustom");
   assert.equal(classifyWatchSaveToast(true, true, 0, 1), "reappliedNone");
   assert.equal(classifyWatchSaveToast(true, true, 0, 0), "reappliedNone");
+});
+
+test("recursive cleanEmptyDirs scope equality, widening confirmation, and parsing", () => {
+  const recOff = { scope: WATCH_SCOPE_RECURSIVE, cleanEmptyDirs: false, maxDepth: 8, maxItems: 500 };
+  const recOn = { scope: WATCH_SCOPE_RECURSIVE, cleanEmptyDirs: true, maxDepth: 8, maxItems: 500 };
+  assert.equal(effectiveCleanEmptyDirs({ scope: WATCH_SCOPE_TOP_LEVEL, cleanEmptyDirs: true }), false);
+  assert.equal(effectiveCleanEmptyDirs(recOn), true);
+  assert.equal(watchScopeEqual(recOff, recOn), false);
+  assert.equal(isWatchScopeWidening(recOff, recOn), true);
+  assert.equal(isWatchScopeWidening(recOn, recOff), false);
+  assert.deepEqual(parseWatchScopeInputs(WATCH_SCOPE_RECURSIVE, "6", "300", true), {
+    scope: WATCH_SCOPE_RECURSIVE,
+    cleanEmptyDirs: true,
+    maxDepth: 6,
+    maxItems: 300,
+  });
+  assert.deepEqual(parseWatchScopeInputs(WATCH_SCOPE_TOP_LEVEL, "6", "300", true), {
+    scope: WATCH_SCOPE_TOP_LEVEL,
+    cleanEmptyDirs: false,
+    maxDepth: 0,
+    maxItems: 0,
+  });
 });

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -38,6 +39,8 @@ type WatchBatchOp struct {
 	RelPath        string
 	Identity       Identity
 	IsDir          bool
+	EmptyDir       bool
+	EmptySince     time.Time
 	Snapshot       WatchSnapshot
 	OwnerRoot      string
 	WithdrawReason string
@@ -71,6 +74,7 @@ type WatchPrepareResult struct {
 	existing          map[Identity]Item
 	exempts           map[watchBatchExemptKey]bool
 	autoExempts       []AutoExemption
+	baseline          State
 	root              string
 	activePolicyCount int
 	nestedPolicies    []resolvedNestedPolicy
@@ -114,6 +118,7 @@ func prepareWatchBaseline(s *Service, policy WatchPolicy, baseline State) (Watch
 		existing:          watchBatchItems(baseline.Items),
 		exempts:           watchBatchExempts(baseline, policy.ID),
 		autoExempts:       baseline.AutoExemptions,
+		baseline:          baseline,
 		root:              watchRoot,
 		activePolicyCount: countActivePolicyItems(baseline.Items, policy.ID),
 		nestedPolicies:    nested,
@@ -174,7 +179,7 @@ func prepareWatchTarget(s *Service, p WatchPolicy, target string, res *WatchPrep
 		res.addError(target, 0, err)
 		return nil, false, nil
 	}
-	if p.IsRecursive() && c.isDir {
+	if p.IsRecursive() && c.isDir && !p.EffectiveCleanEmptyDirs() {
 		res.addError(target, 0, &RefusedError{Path: target, Reason: WatchRecursiveFilesOnlyReason})
 		return nil, true, nil
 	}
@@ -184,6 +189,11 @@ func prepareWatchTarget(s *Service, p WatchPolicy, target string, res *WatchPrep
 		return nil, false, nil
 	}
 	op := WatchBatchOp{Kind: WatchOpAdd, Path: c.path, RealPath: real, RelPath: rel, Identity: c.identity, IsDir: c.isDir}
+	if p.EffectiveCleanEmptyDirs() && c.isDir {
+		if s.prepareWatchEmptyDir(p, &op, res) {
+			return nil, false, nil
+		}
+	}
 	if s.prepareWatchFilter(p, op, res) {
 		return nil, false, nil
 	}
@@ -250,6 +260,23 @@ func prepareWatchPath(s *Service, p WatchPolicy, root string, c *candidate, nest
 	return real, rel, nil
 }
 
+func (s *Service) prepareWatchEmptyDir(p WatchPolicy, op *WatchBatchOp, res *WatchPrepareResult) bool {
+	if _, err := s.checkCleanableEmptyDir(&res.baseline, p, res.root, op.RealPath, op.RelPath, op.Identity, res.nestedPolicies); err != nil {
+		var refused *RefusedError
+		if errors.As(err, &refused) {
+			if it, ok := res.existing[op.Identity.Normalized()]; ok && it.Source == "watch" && it.WatchID == p.ID {
+				res.Ops = append(res.Ops, WatchBatchOp{Kind: WatchOpWithdraw, Path: op.Path, Identity: op.Identity, WithdrawReason: refused.Reason})
+				return true
+			}
+		}
+		res.addError(op.Path, 0, err)
+		return true
+	}
+	op.EmptyDir = true
+	op.EmptySince = s.now()
+	return false
+}
+
 func (s *Service) prepareWatchFilter(p WatchPolicy, op WatchBatchOp, res *WatchPrepareResult) bool {
 	err := s.checkWatchFilter(p, op.RealPath, op.RelPath, op.Identity, op.IsDir)
 	if err == nil {
@@ -278,7 +305,13 @@ func prepareWatchNew(s *Service, p WatchPolicy, c *candidate, op WatchBatchOp, r
 			return nil, nil
 		}
 	}
-	snap, err := observeWatchChild(s, c, p.Age)
+	var snap WatchSnapshot
+	var err error
+	if op.EmptyDir {
+		snap, err = observeEmptyDirChild(s, c)
+	} else {
+		snap, err = observeWatchChild(s, c, p.Age)
+	}
 	if err != nil {
 		res.addError(op.Path, WatchOpAdd, err)
 		return nil, nil
@@ -320,7 +353,13 @@ func prepareWatchRefresh(s *Service, p WatchPolicy, it Item, c candidate, op Wat
 	if it.Watch != nil {
 		age = it.Watch.Age
 	}
-	snap, err := observeWatchChild(s, &c, age)
+	var snap WatchSnapshot
+	var err error
+	if op.EmptyDir || isEmptyDirWatchItem(it) {
+		snap, err = observeEmptyDirChild(s, &c)
+	} else {
+		snap, err = observeWatchChild(s, &c, age)
+	}
 	if err != nil {
 		res.addError(op.Path, WatchOpRefresh, err)
 		return nil, false, nil
@@ -341,6 +380,14 @@ func prepareWatchRefresh(s *Service, p WatchPolicy, it Item, c candidate, op Wat
 
 func observeWatchChild(s *Service, c *candidate, age string) (WatchSnapshot, error) {
 	snap, release, err := s.observeWatchChild(c.path, c.identity, c.isDir, age)
+	if release != nil {
+		release()
+	}
+	return snap, err
+}
+
+func observeEmptyDirChild(s *Service, c *candidate) (WatchSnapshot, error) {
+	snap, release, err := s.observeEmptyDirWatch(c.path, c.identity)
 	if release != nil {
 		release()
 	}
@@ -484,8 +531,12 @@ func watchOwnerRejected(s *Service, p WatchPolicy, path string, owner Ownership)
 		return true
 	}
 	if owner.Root != "" && s.Recheck != nil {
+		isDir := false
+		if info, err := os.Lstat(path); err == nil {
+			isDir = info.IsDir()
+		}
 		var refused *RefusedError
-		if errors.As(s.Recheck(owner.Root, path, false), &refused) {
+		if errors.As(s.Recheck(owner.Root, path, isDir), &refused) {
 			return true
 		}
 	}
@@ -736,7 +787,7 @@ func (b *watchBatchState) withdraw(s *Service, op WatchBatchOp, res *WatchBatchR
 	b.activePolicyCount--
 	b.changed = true
 	detail := op.WithdrawReason
-	if !strings.HasPrefix(detail, "folder policy filter: ") {
+	if detail != WatchEmptyDirRepopulatedReason && !strings.HasPrefix(detail, "folder policy filter: ") {
 		detail = "folder policy filter: " + detail
 	}
 	b.mutated = append(b.mutated, Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: op.Path, Detail: detail})
@@ -777,7 +828,7 @@ func (b *watchBatchState) add(s *Service, op WatchBatchOp, res *WatchBatchResult
 		return b.refresh(s, op, res)
 	}
 	if b.policy.IsRecursive() {
-		if op.IsDir {
+		if op.IsDir && (!b.policy.EffectiveCleanEmptyDirs() || !op.EmptyDir) {
 			return &RefusedError{Path: op.Path, Reason: WatchRecursiveFilesOnlyReason}
 		}
 		if b.activePolicyCount >= b.policy.EffectiveMaxItems() {
@@ -800,13 +851,26 @@ func (b *watchBatchState) add(s *Service, op WatchBatchOp, res *WatchBatchResult
 	if err := b.checkNestedPolicy(real); err != nil {
 		return err
 	}
+	if b.policy.EffectiveCleanEmptyDirs() && op.IsDir {
+		if _, err := s.checkCleanableEmptyDir(b.activeState(), b.policy, b.root, real, op.RelPath, op.Identity, b.nested); err != nil {
+			return err
+		}
+	}
 	if err := b.checkAdd(s, op, c); err != nil {
 		return err
 	}
 	id := op.Identity
 	item := Item{ID: b.st.NextID, Path: op.Path, IsDir: op.IsDir, Identity: &id,
 		CreatedAt: s.now(), Source: "watch", WatchID: b.policy.ID, Project: op.OwnerRoot}
-	if err := updateWatchTiming(&item, b.policy, op.Snapshot, s.now()); err != nil {
+	now := s.now()
+	if op.EmptyDir {
+		since := op.EmptySince
+		if since.IsZero() || since.After(now) {
+			since = now
+		}
+		item.Watch = &WatchTiming{Age: b.policy.Age, Lifespan: b.policy.Lifespan, StableSince: now, Snapshot: op.Snapshot, EmptyDir: true, EmptySince: since}
+	}
+	if err := updateWatchTiming(&item, b.policy, op.Snapshot, now); err != nil {
 		return err
 	}
 	b.st.NextID++
@@ -814,7 +878,11 @@ func (b *watchBatchState) add(s *Service, op WatchBatchOp, res *WatchBatchResult
 	b.activePolicyCount++
 	b.index(item)
 	b.changed = true
-	b.mutated = append(b.mutated, Event{Time: s.now(), Action: ActionAdded, ID: item.ID, Path: item.Path, Detail: "folder policy " + b.policy.Lifespan + " from " + b.policy.Age})
+	detail := "folder policy " + b.policy.Lifespan + " from " + b.policy.Age
+	if op.EmptyDir {
+		detail = "folder policy empty dir " + b.policy.Lifespan + " from empty-since"
+	}
+	b.mutated = append(b.mutated, Event{Time: now, Action: ActionAdded, ID: item.ID, Path: item.Path, Detail: detail})
 	res.Added++
 	return nil
 }

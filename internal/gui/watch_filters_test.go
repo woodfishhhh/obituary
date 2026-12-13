@@ -371,10 +371,13 @@ func TestUpdateWatchWithOptionsConfirmedRecursiveScope(t *testing.T) {
 	}
 	waitWatchScans(t, a)
 	confirmed, err := a.UpdateWatchWithOptions(created.Policy.ID, WatchUpdateRequest{
-		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, MaxDepth: 4, MaxItems: 200, Confirmed: true,
+		Lifespan: "14d", Scope: ledger.WatchScopeRecursive, CleanEmptyDirs: true, MaxDepth: 4, MaxItems: 200, Confirmed: true,
 	})
 	if err != nil || confirmed.Error != "" || !ledger.ExplicitlyApproved(confirmed.Policy) {
 		t.Fatalf("confirmed recursive scope: %+v %v", confirmed, err)
+	}
+	if !confirmed.Policy.CleanEmptyDirs {
+		t.Fatalf("expected CleanEmptyDirs=true, got %+v", confirmed.Policy)
 	}
 	assertRecursiveWatchPolicy(t, confirmed.Policy, 4, 200)
 	waitWatchScans(t, a)

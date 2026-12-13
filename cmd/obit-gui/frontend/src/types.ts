@@ -122,6 +122,7 @@ export interface WatchBurialEntry {
   itemRev: number;
   path: string;
   isDir: boolean;
+  emptyDir?: boolean;
   files: number;
   size: number;
   kept?: string[];
@@ -131,6 +132,7 @@ export interface WatchBurialEntry {
 export interface WatchBurialReview {
   itemId?: number;
   itemRev?: number;
+  emptyDir?: boolean;
   files?: number;
   kept?: string[];
   ignoredExtFiles?: number;
@@ -233,6 +235,7 @@ export interface WatchPolicy {
   minSizeBytes?: number;
   maxSizeBytes?: number;
   scope?: "top-level" | "recursive" | string;
+  cleanEmptyDirs?: boolean;
   maxDepth?: number;
   maxItems?: number;
 }
@@ -277,6 +280,7 @@ export interface WatchCreateRequest {
   lifespan: string;
   age: string;
   scope?: string;
+  cleanEmptyDirs?: boolean;
   maxDepth?: number;
   maxItems?: number;
   filters?: WatchFilters;
@@ -287,6 +291,7 @@ export interface WatchUpdateRequest {
   lifespan: string;
   age: string;
   scope?: string;
+  cleanEmptyDirs?: boolean;
   maxDepth?: number;
   maxItems?: number;
   filters?: WatchFilters;
@@ -459,7 +464,7 @@ export interface LogPage {
   scannedLines: number;
 }
 
-export interface GraveResult { ref: string; action?: string; burial?: Burial; path?: string; error?: string }
+export interface GraveResult { ref: string; action?: string; burial?: Burial; path?: string; detail?: string; error?: string }
 export interface Result { ref: string; action?: string; error?: string }
 export interface BatchReply<T> { results: T[]; error?: string; errorCode?: string }
 export interface BuryReply extends BatchReply<GraveResult> { buriedIds?: number[] }

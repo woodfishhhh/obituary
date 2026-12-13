@@ -162,6 +162,8 @@ type graveyardSummaryBurial struct {
 	ID           int64           `json:"id"`
 	Path         string          `json:"path"`
 	Identity     *ledgerIdentity `json:"identity,omitempty"`
+	WatchID      int64           `json:"watchId,omitempty"`
+	WatchRootID  *ledgerIdentity `json:"watchRootId,omitempty"`
 	Size         int64           `json:"size"`
 	PurgeAt      time.Time       `json:"purgeAt"`
 	Contains     []int64         `json:"contains,omitempty"`
@@ -289,6 +291,9 @@ func validateSummaryIndex(st State, snap graveyardSummarySnapshot) error {
 	wire := ledgerState{plainState: &plainState{Version: snap.Version}, Volumes: snap.Volumes}
 	add := func(b graveyardSummaryBurial) error {
 		if _, err := wire.unpackIdentity(b.GraveID); err != nil {
+			return err
+		}
+		if _, err := wire.unpackIdentity(b.WatchRootID); err != nil {
 			return err
 		}
 		if b.Kind != "" {

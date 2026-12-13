@@ -2,7 +2,7 @@
 
 [首页](../README.zh-CN.md) · [文档](README.md) · [架构](architecture.md) · **不变量规约**
 
-本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 16 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
+本文档记录文件墓碑（FileTomb / `obituary`）核心子系统与展示沙箱的 17 条关键隐式不变量：每一条均给出形式化/半形式化前置条件、状态转换与保持证明；对审查中打穿的不变量，记录可复现反例、根因修复以及固化该不变量的确定性属性测试（Property-Based Tests）。
 
 ---
 
@@ -26,6 +26,7 @@
 | INV-14 | `site/landing` | 官网展示沙箱对象/字节守恒与跨 OS 发布资产 URL 合法性 | **发现 5 处反例并修复** | `site/landing/src/demo/api.property.test.ts`, `site/landing/src/lib/release.property.test.ts`, `site/landing/src/lib/lab-state.property.test.ts` |
 | INV-15 | `winfs` · `core/lifecycle` | Windows NTFS 原始 UTF-16 孤立代理项与字面量 `U+FFFD` 精确区分不变量 | **发现真实反例并修复** | `internal/winfs/utf16_windows_test.go`, `internal/winfs/burial_directory_windows_test.go`, `internal/winfs/purge_windows_test.go`, `internal/core/lifecycle/burial_tree_test.go` |
 | INV-16 | `gui` · `watch` · `core/lifecycle` | 桌面端文件夹策略异步扫描非阻塞、防连点幂等与删后不复活不变量 | **发现真实反例并修复** | `internal/gui/watch_scan_test.go`, `internal/watch/reconcile_test.go`, `internal/core/lifecycle/watch_direct_test.go` |
+| INV-17 | `watch` · `core/lifecycle` · `winfs` | 递归空目录零重叠叶子状态机、`EmptySince` 计时与 POSIX 受信任锚点重建不变量 | **已证明** | `internal/watch/empty_dir_test.go`, `internal/core/lifecycle/watch_empty_dir_test.go`, `internal/core/lifecycle/restore_posix_anchor_test.go`, `internal/winfs/restore_unix_test.go` |
 
 ---
 
@@ -308,3 +309,33 @@
     3. `internal/gui`：新增有界并发、世代隔离、可取消的 `watchScanner`（`internal/gui/watch_scan.go`）与 `gui.Close`（接入 `cmd/obit-gui` `OnShutdown`），所有 `SetWatch*` / `UpdateWatch*` / `Approve` 异步触发扫描并立即释放 `API.mu`；
     4. 前端：`AddWatchForm` 增加同步 ref + 状态防连点保护、策略行展示后台扫描进度与降级摘要并在扫描完成后自动刷新，`ToastProvider` 增加同类去重与可见条数上限。
 - **固化测试**：`internal/gui/watch_scan_test.go`（2,020 文件深层大目录非阻塞回归、12 并发防连点零重复 goroutine、删后不复活取消、受限子树降级摘要与多随机种子 `-race` 属性测试 `TestWatchScannerPropertyConcurrentOperations`）、`internal/watch/reconcile_test.go`、`internal/core/lifecycle/watch_direct_test.go`。
+
+---
+
+## INV-17：递归空目录零重叠叶子状态机、`EmptySince` 计时与 POSIX 受信任锚点重建不变量
+
+- **涉及模块**：`internal/core/ledger`、`internal/core/lifecycle`、`internal/watch`、`internal/winfs`
+- **形式化规约**：
+  1. **INV-17.1（父子零重叠不变量）**：
+     对任意启用了 `Scope == recursive` 与 `CleanEmptyDirs == true` 的策略 $P$，其下非空子目录永不进入 `st.Items`；`st.Items` 中归属 $P$ 的条目仅可能为叶子普通文件（`IsDir == false`）或叶子空目录（`IsDir == true && Watch != nil && Watch.EmptyDir == true`）。对任意两条活跃项 $a, b \in \text{st.Items}$，$\neg\text{overlapsPath}(a.\text{Path}, b.\text{Path})$ 恒成立；一旦空目录 $D$ 被放入新文件或子目录，下轮扫描先产出 `WatchOpWithdraw(empty-dir-repopulated)` 删除 $D$ 并剥离其待审提议，再登记新子项。
+  2. **INV-17.2（可清理叶子空目录谓词 `IsCleanableEmpty(D)`）**：
+     目录 $D$ 被判定为可清理空目录当且仅当以下 6 条全部满足：
+     - $D$ 为普通目录（`Lstat` 非 symlink/junction/重解析点/挂载点），与策略根同卷，非 `watchRoot`，非其他任何 `WatchPolicy` 根目录；
+     - $D$ 不命中 `IgnoreDirs` 且不是任何 `IgnoreDirs` 规则的祖先目录，本身不是 Git 仓库（不含 `.git`）也不在 Git 仓库内；
+     - `OpenBurialDirectory` 枚举直接子项集合 $E$ 不含**任何子目录**（即使子目录也为空，严格只认叶子空目录）；
+     - $E$ 不含 **`desktop.ini`**（不区分大小写，绝对保护用户自定义图标/本地化文件夹）；
+     - $E$ 不含任何非 `guard.IsSystemMetadata`（非 `.DS_Store` / 非 `Thumbs.db`）的条目；
+     - $E$ 中每个 `.DS_Store` 或 `Thumbs.db` 均须满足：`Lstat` 普通文件（非 symlink/重解析点）、`Nlink == 1`、体积 $\le 1\text{ MiB}$、同卷、未在 `st.Items` 追踪、未被 `WatchExemptions`/`AutoExemptions` 豁免。
+  3. **INV-17.3（`EmptySince` 计时、单步推进与锁内复核）**：
+     - 叶子空目录统一以首次连续观测为空的 `EmptySince` 计龄（`ExpiresAt = EmptySince + Lifespan`），不受最后一个文件移出瞬间目录 `mtime` 刷新影响；
+     - 到期空目录全走策略级聚合审批卡 `ProposalWatchBurial`，用户拒绝写入 `WatchExemption`，批准前在 `store.lock` 内二次复核 `IsCleanableEmpty`（审批瞬间变非空立即撤回并写 `empty-dir-repopulated` 审计，绝不误删）；
+     - 严格自底向上单步推进：下葬叶子空目录绝不同轮级联删除父目录；最多 32 个已确认无子寿命的 `EmptyDir` 可在移入隔离墓地并复核为空后同批落盘 1 代冷快照。
+  4. **INV-17.4（POSIX 受信任锚点重建零放宽与拓扑复活收敛）**：
+     - 仅当 `Burial.WatchRootID != nil` 且已存在前缀 `ordered[0..k]` 经 `openat(O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC)` 严格校验全部原始 `Identity`（macOS 同步 `F_GETPATH`）并命中 `*b.WatchRootID`、后缀全部 `Reparse == false`、深度 $\le 8$、每级通过 `Guard.ProtectedReason` 时，才允许通过 `mkdirat` + `openat(O_NOFOLLOW)` + 同卷 `Serial` + 非 root `EEXIST` 同 `Uid` + `BeforeRestoreRename` 瞬前 `VerifyRestoreParentChainWithRebuilt` 重建父目录；
+     - 非递归记录（`WatchRootID == nil`）100% 沿用现行最严格 POSIX 全链原始 inode 校验，绝不放宽；
+     - 批量复活按（路径深度升序 → 目录优先于文件 → ID 升序）执行并按原槽位回填结果；分次复活空目录遇同名普通目录时，仅在目标为同卷普通目录且墓地源绝对空时经 `PurgeGrave` 清理空壳并按 `ActionResurrected` 核销，否则沿用 `(resurrected)` 保护零覆盖。
+- **证明概要**：
+  1. `discoverRecursive` 在锁外跳过非空子目录并仅为叶子空目录产出候选；当已追踪空目录变为非空时，`WatchOpWithdraw` 恒排在 `prepared.Ops` 之前，`watchBatchState` 在单次 `store.lock` 内先删除旧目录再对新文件校验 `overlapsPath`；
+  2. `preflightChildLifespans`、`currentBurialChildren` 与 `verifyMovedEmptyDirGrave` 均以 `OpenBurialDirectory` + `ReadDir(32)` 做 $O(1)$ 复核，移入隔离墓地确认无活跃后代后才在同批 `UpdateGraveyard` 中调用 `entomb`；
+  3. `tryPOSIXAnchoredRestoreParent` 在入口以 `b.WatchRootID == nil` 短路返回未处理，确保非递归记录完全不可达；锚点前缀经 `VerifyAndOpenRestorePrefix` 直接移交 pinned `fd`，消灭 `Resolve` + `OpenRestoreParent` 二次按路径打开的 TOCTOU 窗口，并在 `renameat` 前一微秒再次全链复验。$\square$
+- **固化测试**：`internal/watch/empty_dir_test.go`（INV-17 随机状态机 PBT、自定义 `desktop.ini` 零误删、`.DS_Store` 硬链接/超 1 MiB 拒止与自底向上单步推进）、`internal/core/lifecycle/watch_empty_dir_test.go`（锁内二次复核审批瞬间回填安全撤回、32 项空目录单代冷快照合批落盘、批量拓扑复活与空壳撞名收敛）、`internal/core/lifecycle/restore_posix_anchor_test.go` 与 `internal/winfs/restore_unix_test.go`（POSIX 锚点重建、非递归零放宽、symlink/跨卷/重名拒绝与 WSL 原生 Linux 实跑）。

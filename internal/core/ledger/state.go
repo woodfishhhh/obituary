@@ -100,9 +100,10 @@ type Burial struct {
 	Project          string           `json:"project,omitempty"`
 	Session          string           `json:"session,omitempty"`
 	WatchID          int64            `json:"watchId,omitempty"`
-	Operation        *BurialOperation `json:"operation,omitempty"` // explicit deletion invocation, not the item's origin
-	Contains         []int64          `json:"contains,omitempty"`  // retired lifespans moved with this directory
-	Children         []BuriedChild    `json:"children,omitempty"`  // identities only; never authority to rebuild lifespans
+	WatchRootID      *Identity        `json:"watchRootId,omitempty"` // recursive policy root anchor for safe POSIX parent rebuild
+	Operation        *BurialOperation `json:"operation,omitempty"`   // explicit deletion invocation, not the item's origin
+	Contains         []int64          `json:"contains,omitempty"`    // retired lifespans moved with this directory
+	Children         []BuriedChild    `json:"children,omitempty"`    // identities only; never authority to rebuild lifespans
 	PurgeAttempts    int              `json:"purgeAttempts,omitempty"`
 	NextPurgeAttempt time.Time        `json:"nextPurgeAttempt,omitzero"`
 	LastPurgeError   string           `json:"lastPurgeError,omitempty"`

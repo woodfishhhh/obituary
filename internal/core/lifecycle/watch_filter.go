@@ -206,7 +206,11 @@ func (s *Service) dropFilteredWatchItem(st *State, watchID int64, c *candidate, 
 	dropWatchBurial(st, it.ID)
 	dropQuotaProposal(st, it.ID, it.Identity)
 	st.Items = slices.Delete(st.Items, idx, idx+1)
-	return &Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: c.path, Detail: "folder policy filter: " + refused.Reason}, true
+	detail := "folder policy filter: " + refused.Reason
+	if refused.Reason == WatchEmptyDirRepopulatedReason {
+		detail = WatchEmptyDirRepopulatedReason
+	}
+	return &Event{Time: s.now(), Action: ActionCanceled, ID: it.ID, Path: c.path, Detail: detail}, true
 }
 
 // checkWatchFilter enforces protected-folder, extension and size filters on

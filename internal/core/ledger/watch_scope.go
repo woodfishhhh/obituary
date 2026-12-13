@@ -9,17 +9,19 @@ import (
 // WatchPolicy. Top-level policies normalize to empty/zero fields so ledgers
 // without recursive policies stay on v18/v19 wire format.
 type WatchScopeConfig struct {
-	Scope    string `json:"scope,omitempty"`
-	MaxDepth int    `json:"maxDepth,omitempty"`
-	MaxItems int    `json:"maxItems,omitempty"`
+	Scope          string `json:"scope,omitempty"`
+	CleanEmptyDirs bool   `json:"cleanEmptyDirs,omitempty"`
+	MaxDepth       int    `json:"maxDepth,omitempty"`
+	MaxItems       int    `json:"maxItems,omitempty"`
 }
 
 // WatchScopePatch updates only explicitly supplied scope/guardrail fields on an
 // existing WatchPolicy. Nil fields preserve their existing values.
 type WatchScopePatch struct {
-	Scope    *string
-	MaxDepth *int
-	MaxItems *int
+	Scope          *string
+	CleanEmptyDirs *bool
+	MaxDepth       *int
+	MaxItems       *int
 }
 
 // EffectiveScope returns the canonical scope name ("top-level" or "recursive").
@@ -45,15 +47,21 @@ func (p WatchPolicy) EffectiveMaxItems() int {
 	return p.ScopeConfig().EffectiveMaxItems()
 }
 
+// EffectiveCleanEmptyDirs reports whether recursive empty-directory cleanup is active.
+func (p WatchPolicy) EffectiveCleanEmptyDirs() bool {
+	return p.IsRecursive() && p.CleanEmptyDirs
+}
+
 // ScopeConfig extracts the policy's normalized scope configuration.
 func (p WatchPolicy) ScopeConfig() WatchScopeConfig {
 	if !p.IsRecursive() {
 		return WatchScopeConfig{}
 	}
 	return WatchScopeConfig{
-		Scope:    WatchScopeRecursive,
-		MaxDepth: p.MaxDepth,
-		MaxItems: p.MaxItems,
+		Scope:          WatchScopeRecursive,
+		CleanEmptyDirs: p.CleanEmptyDirs,
+		MaxDepth:       p.MaxDepth,
+		MaxItems:       p.MaxItems,
 	}
 }
 
@@ -61,11 +69,13 @@ func (p WatchPolicy) ScopeConfig() WatchScopeConfig {
 func (p *WatchPolicy) ApplyScope(cfg WatchScopeConfig) {
 	if cfg.EffectiveScope() != WatchScopeRecursive {
 		p.Scope = ""
+		p.CleanEmptyDirs = false
 		p.MaxDepth = 0
 		p.MaxItems = 0
 		return
 	}
 	p.Scope = WatchScopeRecursive
+	p.CleanEmptyDirs = cfg.CleanEmptyDirs
 	p.MaxDepth = cfg.MaxDepth
 	p.MaxItems = cfg.MaxItems
 }
@@ -114,7 +124,8 @@ func (c WatchScopeConfig) Equal(other WatchScopeConfig) bool {
 	if !c.IsRecursive() {
 		return true
 	}
-	return c.EffectiveMaxDepth() == other.EffectiveMaxDepth() &&
+	return c.CleanEmptyDirs == other.CleanEmptyDirs &&
+		c.EffectiveMaxDepth() == other.EffectiveMaxDepth() &&
 		c.EffectiveMaxItems() == other.EffectiveMaxItems()
 }
 
@@ -152,12 +163,18 @@ func (p WatchScopePatch) Apply(base WatchScopeConfig) (WatchScopeConfig, error) 
 		}
 	}
 	if switchedToTopLevel {
+		if p.CleanEmptyDirs == nil {
+			merged.CleanEmptyDirs = false
+		}
 		if p.MaxDepth == nil {
 			merged.MaxDepth = 0
 		}
 		if p.MaxItems == nil {
 			merged.MaxItems = 0
 		}
+	}
+	if p.CleanEmptyDirs != nil {
+		merged.CleanEmptyDirs = *p.CleanEmptyDirs
 	}
 	if p.MaxDepth != nil {
 		merged.MaxDepth = *p.MaxDepth
@@ -183,15 +200,19 @@ func NormalizeWatchScope(cfg WatchScopeConfig) (WatchScopeConfig, error) {
 		return WatchScopeConfig{}, fmt.Errorf("max-items must be between 1 and %d (or 0 for default %d)", HardRecursiveMaxItems, DefaultRecursiveMaxItems)
 	}
 	if scope != WatchScopeRecursive {
+		if cfg.CleanEmptyDirs {
+			return WatchScopeConfig{}, fmt.Errorf("clean-empty-dirs only applies to recursive folder policies")
+		}
 		if cfg.MaxDepth > 0 || cfg.MaxItems > 0 {
 			return WatchScopeConfig{}, fmt.Errorf("max-depth and max-items only apply to recursive folder policies")
 		}
 		return WatchScopeConfig{}, nil
 	}
 	return WatchScopeConfig{
-		Scope:    WatchScopeRecursive,
-		MaxDepth: cfg.MaxDepth,
-		MaxItems: cfg.MaxItems,
+		Scope:          WatchScopeRecursive,
+		CleanEmptyDirs: cfg.CleanEmptyDirs,
+		MaxDepth:       cfg.MaxDepth,
+		MaxItems:       cfg.MaxItems,
 	}, nil
 }
 
@@ -216,6 +237,9 @@ func WatchScopeTighterOrEqual(old, next WatchScopeConfig) bool {
 	}
 	if !old.IsRecursive() {
 		return true
+	}
+	if !old.CleanEmptyDirs && next.CleanEmptyDirs {
+		return false
 	}
 	return next.EffectiveMaxDepth() <= old.EffectiveMaxDepth() &&
 		next.EffectiveMaxItems() <= old.EffectiveMaxItems()

@@ -67,6 +67,7 @@ func (s *Service) prepareSettlement(item Item, dryRun bool, reason string, roots
 	}
 	target := out.Path
 	item = out.Item
+	attachWatchRootID(&out, state)
 	if s.insideGraveyard(roots, target) {
 		out.Action, out.Detail = ActionRetry, "recovery warning: tracked object is in the graveyard without a verified manifest; see obit doctor"
 		if !dryRun {

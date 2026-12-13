@@ -43,6 +43,21 @@ func (s *Service) observeWatchChild(path string, want Identity, isDir bool, age 
 	return s.FS.ObserveWatch(path, false)
 }
 
+func (s *Service) observeEmptyDirWatch(path string, want Identity) (WatchSnapshot, func(), error) {
+	if err := checkWatchDownload(path); err != nil {
+		return WatchSnapshot{}, nil, err
+	}
+	snap, release, err := s.FS.ObserveWatch(path, false)
+	if err != nil {
+		return WatchSnapshot{}, nil, err
+	}
+	if !sameWatchIdentity(snap.Identity, want) || !snap.Directory {
+		release()
+		return WatchSnapshot{}, nil, fmt.Errorf("watch observation identity changed")
+	}
+	return snap, release, nil
+}
+
 func (s *Service) observeObjectTree(path string, want Identity, isDir, hold, downloads bool) (WatchSnapshot, func(), error) {
 	o := watchObserver{svc: s, root: path, hash: sha256.New(), hold: hold, downloads: downloads}
 	snap, err := o.visit(path)
@@ -149,6 +164,12 @@ func updateWatchTiming(it *Item, p WatchPolicy, snap WatchSnapshot, now time.Tim
 		it.Watch = &copy
 	}
 	w := it.Watch
+	if p.EffectiveCleanEmptyDirs() && it.IsDir {
+		w.EmptyDir = true
+		if w.EmptySince.IsZero() {
+			w.EmptySince = now
+		}
+	}
 	if w.StableSince.IsZero() || now.Before(w.StableSince) || !sameWatchSnapshot(w.Snapshot, snap) {
 		w.StableSince, w.Snapshot = now, snap
 	}
@@ -156,12 +177,9 @@ func updateWatchTiming(it *Item, p WatchPolicy, snap WatchSnapshot, now time.Tim
 	if err != nil {
 		return err
 	}
-	age := it.CreatedAt
-	if w.Age == WatchModified {
-		age = snap.Modified
-	}
-	if w.Age != WatchFirstSeen && w.Age != WatchModified {
-		return fmt.Errorf("unknown watch age basis")
+	age, err := watchTimingAgeBasis(*it, *w, snap)
+	if err != nil {
+		return err
 	}
 	if next := age.Add(d); next.After(w.Automatic) {
 		w.Automatic = next
@@ -174,6 +192,23 @@ func updateWatchTiming(it *Item, p WatchPolicy, snap WatchSnapshot, now time.Tim
 		it.Attempts, it.NextAttempt, it.LastError = 0, time.Time{}, ""
 	}
 	return nil
+}
+
+func watchTimingAgeBasis(it Item, w WatchTiming, snap WatchSnapshot) (time.Time, error) {
+	if w.EmptyDir {
+		if w.EmptySince.IsZero() {
+			return it.CreatedAt, nil
+		}
+		return w.EmptySince, nil
+	}
+	switch w.Age {
+	case WatchFirstSeen:
+		return it.CreatedAt, nil
+	case WatchModified:
+		return snap.Modified, nil
+	default:
+		return time.Time{}, fmt.Errorf("unknown watch age basis")
+	}
 }
 
 // The caller commits timing changes even when the move must wait.

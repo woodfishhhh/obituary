@@ -258,7 +258,10 @@ func TestWatchRejectsInvalidScopeFlags(t *testing.T) {
 		{[]string{dir, "7d", "--max-depth", "9", "--no-daemon"}, "max-depth must be between 1 and 8"},
 		{[]string{dir, "7d", "--max-items", "1001", "--no-daemon"}, "max-items must be between 1 and 1000"},
 		{[]string{dir, "7d", "--scope", "top-level", "--max-depth", "4", "--no-daemon"}, "only apply to recursive"},
+		{[]string{dir, "7d", "--scope", "top-level", "--clean-empty-dirs", "--no-daemon"}, "clean-empty-dirs only applies to recursive"},
+		{[]string{dir, "7d", "--clean-empty-dirs", "--no-daemon"}, "clean-empty-dirs only applies to recursive"},
 		{[]string{"--list", "--scope", "recursive"}, "none of the others can be"},
+		{[]string{"--list", "--clean-empty-dirs"}, "none of the others can be"},
 	} {
 		out, stderr, err := clitest.Execute(t, NewCmd(), tc.args...)
 		if err == nil || !strings.Contains(out+stderr+err.Error(), tc.want) {
@@ -284,12 +287,16 @@ func TestWatchRejectsInvalidScopeFlags(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(out), &p) != nil || p.MaxDepth != 4 || p.MaxItems != 200 {
 		t.Fatalf("partial max-items update: %s %v", out, err)
 	}
+	out, _, err = clitest.Execute(t, NewCmd(), dir, "7d", "--clean-empty-dirs", "--json", "--no-daemon")
+	if err != nil || json.Unmarshal([]byte(out), &p) != nil || !p.CleanEmptyDirs || p.Consent != "pending" {
+		t.Fatalf("enable clean-empty-dirs must require pending approval: %s %v", out, err)
+	}
 }
 
 func TestWatchRecursiveScopeLocalizedHelp(t *testing.T) {
 	t.Setenv("OBIT_LANG", "zh-CN")
 	out, _, err := clitest.Execute(t, NewCmd(), "--help")
-	for _, want := range []string{"--scope", "--max-depth", "--max-items", "扫描范围", "最大文件夹深度", "最大活跃跟踪条目数"} {
+	for _, want := range []string{"--scope", "--clean-empty-dirs", "--max-depth", "--max-items", "扫描范围", "叶子空子文件夹", "最大文件夹深度", "最大活跃跟踪条目数"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Fatalf("recursive help missing %q: %s %v", want, out, err)
 		}

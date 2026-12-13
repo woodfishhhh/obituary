@@ -120,19 +120,32 @@ export function effectiveMaxItems(p: Pick<WatchPolicy, "scope" | "maxItems">): n
   return Math.min(Math.trunc(p.maxItems!), HARD_RECURSIVE_MAX_ITEMS);
 }
 
-export function watchScopeEqual(a: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">, b: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">): boolean {
+export function effectiveCleanEmptyDirs(p: Pick<WatchPolicy, "scope" | "cleanEmptyDirs">): boolean {
+  return effectiveWatchScope(p) === WATCH_SCOPE_RECURSIVE && Boolean(p.cleanEmptyDirs);
+}
+
+export function watchScopeEqual(
+  a: Pick<WatchPolicy, "scope" | "cleanEmptyDirs" | "maxDepth" | "maxItems">,
+  b: Pick<WatchPolicy, "scope" | "cleanEmptyDirs" | "maxDepth" | "maxItems">,
+): boolean {
   return effectiveWatchScope(a) === effectiveWatchScope(b)
+    && effectiveCleanEmptyDirs(a) === effectiveCleanEmptyDirs(b)
     && effectiveMaxDepth(a) === effectiveMaxDepth(b)
     && effectiveMaxItems(a) === effectiveMaxItems(b);
 }
 
-// Any scope transition, and any larger recursive bound, needs confirmation.
-export function isWatchScopeWidening(oldScope: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">, nextScope: Pick<WatchPolicy, "scope" | "maxDepth" | "maxItems">): boolean {
+// Any scope transition, enabling empty-dir cleanup, and any larger recursive bound needs confirmation.
+export function isWatchScopeWidening(
+  oldScope: Pick<WatchPolicy, "scope" | "cleanEmptyDirs" | "maxDepth" | "maxItems">,
+  nextScope: Pick<WatchPolicy, "scope" | "cleanEmptyDirs" | "maxDepth" | "maxItems">,
+): boolean {
   const oldKind = effectiveWatchScope(oldScope);
   const nextKind = effectiveWatchScope(nextScope);
   if (oldKind !== nextKind) return true;
   return nextKind === WATCH_SCOPE_RECURSIVE
-    && (effectiveMaxDepth(nextScope) > effectiveMaxDepth(oldScope) || effectiveMaxItems(nextScope) > effectiveMaxItems(oldScope));
+    && ((!effectiveCleanEmptyDirs(oldScope) && effectiveCleanEmptyDirs(nextScope))
+      || effectiveMaxDepth(nextScope) > effectiveMaxDepth(oldScope)
+      || effectiveMaxItems(nextScope) > effectiveMaxItems(oldScope));
 }
 
 function parseWatchScopeLimit(raw: string, hardMax: number): number | undefined {
@@ -143,14 +156,19 @@ function parseWatchScopeLimit(raw: string, hardMax: number): number | undefined 
   return Number.isSafeInteger(value) && value >= 1 && value <= hardMax ? value : NaN;
 }
 
-export function parseWatchScopeInputs(scope: string, maxDepthRaw: string, maxItemsRaw: string): { scope?: "top-level" | "recursive"; maxDepth?: number; maxItems?: number; errorKey?: "invalidMaxDepth" | "invalidMaxItems" } {
-  if (scope !== WATCH_SCOPE_RECURSIVE) return { scope: WATCH_SCOPE_TOP_LEVEL, maxDepth: 0, maxItems: 0 };
+export function parseWatchScopeInputs(
+  scope: string,
+  maxDepthRaw: string,
+  maxItemsRaw: string,
+  cleanEmptyDirs = false,
+): { scope?: "top-level" | "recursive"; cleanEmptyDirs?: boolean; maxDepth?: number; maxItems?: number; errorKey?: "invalidMaxDepth" | "invalidMaxItems" } {
+  if (scope !== WATCH_SCOPE_RECURSIVE) return { scope: WATCH_SCOPE_TOP_LEVEL, cleanEmptyDirs: false, maxDepth: 0, maxItems: 0 };
   const depth = parseWatchScopeLimit(maxDepthRaw, HARD_RECURSIVE_MAX_DEPTH) ?? DEFAULT_RECURSIVE_MAX_DEPTH;
   if (Number.isNaN(depth)) return { errorKey: "invalidMaxDepth" };
   const items = parseWatchScopeLimit(maxItemsRaw, HARD_RECURSIVE_MAX_ITEMS);
-  if (items === undefined) return { scope: WATCH_SCOPE_RECURSIVE, maxDepth: depth, maxItems: DEFAULT_RECURSIVE_MAX_ITEMS };
+  if (items === undefined) return { scope: WATCH_SCOPE_RECURSIVE, cleanEmptyDirs: Boolean(cleanEmptyDirs), maxDepth: depth, maxItems: DEFAULT_RECURSIVE_MAX_ITEMS };
   if (Number.isNaN(items)) return { errorKey: "invalidMaxItems" };
-  return { scope: WATCH_SCOPE_RECURSIVE, maxDepth: depth, maxItems: items };
+  return { scope: WATCH_SCOPE_RECURSIVE, cleanEmptyDirs: Boolean(cleanEmptyDirs), maxDepth: depth, maxItems: items };
 }
 
 export function hasAnyWatchFilter(p: WatchPolicy): boolean {

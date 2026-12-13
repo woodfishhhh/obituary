@@ -184,19 +184,9 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if !s.watchMove(it, reason) {
 		return nil
 	}
-	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == it.WatchID })
-	if idx >= 0 && st.Watches[idx].Consent == "pending" {
-		return fmt.Errorf("folder policy awaits approval; existing lifespan paused")
-	}
-	if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
-		return &RefusedError{Path: path, Reason: "folder policy is no longer active"}
-	}
-	p := st.Watches[idx]
-	if p.IsRecursive() && it.IsDir {
-		return &RefusedError{Path: path, Reason: WatchRecursiveFilesOnlyReason}
-	}
-	if it.Identity == nil || watchExempt(st, p.ID, *it.Identity) {
-		return &RefusedError{Path: path, Reason: "object was explicitly spared or restored"}
+	p, err := s.watchScopePolicy(st, it, path)
+	if err != nil {
+		return err
 	}
 	watchRoot, err := s.WatchPath(p)
 	if err != nil {
@@ -206,9 +196,35 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	if err != nil {
 		return err
 	}
-	if err := s.checkNestedWatchPolicy(st, p, watchRoot, real); err != nil {
+	nested, err := s.resolveNestedWatchPolicies(st.Watches, p, watchRoot)
+	if err != nil {
 		return err
 	}
+	if err := matchNestedWatchPolicy(nested, real); err != nil {
+		return err
+	}
+	return s.checkWatchScopeTarget(st, p, it, watchRoot, path, real, nested)
+}
+
+func (s *Service) watchScopePolicy(st *State, it Item, path string) (WatchPolicy, error) {
+	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == it.WatchID })
+	if idx >= 0 && st.Watches[idx].Consent == "pending" {
+		return WatchPolicy{}, fmt.Errorf("folder policy awaits approval; existing lifespan paused")
+	}
+	if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
+		return WatchPolicy{}, &RefusedError{Path: path, Reason: "folder policy is no longer active"}
+	}
+	p := st.Watches[idx]
+	if p.IsRecursive() && it.IsDir && (!p.EffectiveCleanEmptyDirs() || !isEmptyDirWatchItem(it)) {
+		return WatchPolicy{}, &RefusedError{Path: path, Reason: WatchRecursiveFilesOnlyReason}
+	}
+	if it.Identity == nil || watchExempt(st, p.ID, *it.Identity) {
+		return WatchPolicy{}, &RefusedError{Path: path, Reason: "object was explicitly spared or restored"}
+	}
+	return p, nil
+}
+
+func (s *Service) checkWatchScopeTarget(st *State, p WatchPolicy, it Item, watchRoot, path, real string, nested []resolvedNestedPolicy) error {
 	const leftWatched = "it left the watched folder"
 	rel, ancestors, err := s.walkWatchAncestors(p, watchRoot, path, real, leftWatched)
 	if err != nil {
@@ -225,6 +241,11 @@ func (s *Service) checkWatchScope(st *State, it Item, path, reason string) error
 	}
 	if err := s.checkWatchExclusions(p, path, *it.Identity); err != nil {
 		return err
+	}
+	if p.EffectiveCleanEmptyDirs() && isEmptyDirWatchItem(it) {
+		if _, err := s.checkCleanableEmptyDir(st, p, watchRoot, real, rel, *it.Identity, nested); err != nil {
+			return err
+		}
 	}
 	return s.checkWatchFilter(p, real, rel, *it.Identity, it.IsDir)
 }

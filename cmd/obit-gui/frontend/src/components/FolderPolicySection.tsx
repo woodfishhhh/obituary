@@ -10,6 +10,7 @@ import {
   classifyWatchSaveToast,
   DEFAULT_RECURSIVE_MAX_DEPTH,
   DEFAULT_RECURSIVE_MAX_ITEMS,
+  effectiveCleanEmptyDirs,
   effectiveMaxDepth,
   effectiveMaxItems,
   effectiveWatchScope,
@@ -88,6 +89,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
   const [editAge, setEditAge] = useState("first-seen");
   const [editFilters, setEditFilters] = useState<WatchFilterDraft>(emptyWatchFilterDraft);
   const [editScope, setEditScope] = useState(WATCH_SCOPE_TOP_LEVEL);
+  const [editCleanEmpty, setEditCleanEmpty] = useState(false);
   const [editMaxDepth, setEditMaxDepth] = useState(String(DEFAULT_RECURSIVE_MAX_DEPTH));
   const [editMaxItems, setEditMaxItems] = useState(String(DEFAULT_RECURSIVE_MAX_ITEMS));
   const [applyExisting, setApplyExisting] = useState(false);
@@ -167,6 +169,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
     setEditAge(p.age === "modified" ? "modified" : "first-seen");
     setEditFilters(policyToFilterDraft(p));
     setEditScope(effectiveWatchScope(p));
+    setEditCleanEmpty(effectiveCleanEmptyDirs(p));
     setEditMaxDepth(String(effectiveMaxDepth(p) || DEFAULT_RECURSIVE_MAX_DEPTH));
     setEditMaxItems(String(effectiveMaxItems(p) || DEFAULT_RECURSIVE_MAX_ITEMS));
     setApplyExisting(false);
@@ -251,7 +254,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
       toast(t("filter.invalidSizeRange"), "error");
       return;
     }
-    const nextScope = parseWatchScopeInputs(editScope, editMaxDepth, editMaxItems);
+    const nextScope = parseWatchScopeInputs(editScope, editMaxDepth, editMaxItems, editCleanEmpty);
     if (nextScope.errorKey) {
       toast(t(`set.${nextScope.errorKey}`), "error");
       return;
@@ -303,6 +306,7 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
           age: editAge,
           filters: filtersChanged ? nextFilters : undefined,
           scope: scopeChanged ? nextScope.scope : undefined,
+          cleanEmptyDirs: scopeChanged ? nextScope.cleanEmptyDirs : undefined,
           maxDepth: scopeChanged ? nextScope.maxDepth : undefined,
           maxItems: scopeChanged ? nextScope.maxItems : undefined,
           confirmed: widenConfirmed,
@@ -464,6 +468,9 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                       {t("set.watchRecursiveBadge", effectiveMaxDepth(p), effectiveMaxItems(p))}
                     </span>
                   ) : null}
+                  {effectiveCleanEmptyDirs(p) ? (
+                    <span className="tag">{t("set.watchCleanEmptyBadge")}</span>
+                  ) : null}
                   {watchActive(p) && scan?.state === "degraded" && scan.truncated && (scan.cap ?? 0) > 0 ? (
                     <span className="tag warn" title={t("set.watchScanCapHint")}>
                       {t("set.watchScanCap", scan.trackedCount ?? 0, scan.cap!)}
@@ -583,7 +590,19 @@ export default function FolderPolicySection({ s, policies, scans = EMPTY_SCANS }
                           aria-label={t("set.watchMaxItems")} disabled={savingId === p.id} value={editMaxItems}
                           onChange={(e) => setEditMaxItems(e.target.value)} />
                       </label>
+                      <label className="fp-scope-field">
+                        <input type="checkbox" checked={editCleanEmpty} disabled={savingId === p.id}
+                          onChange={(e) => setEditCleanEmpty(e.target.checked)} />
+                        <span>{t("set.watchCleanEmptyCheck")}</span>
+                      </label>
                       <p className="hint fp-scope-hint">{t("set.watchRecursiveHint", HARD_RECURSIVE_MAX_DEPTH, DEFAULT_RECURSIVE_MAX_ITEMS, HARD_RECURSIVE_MAX_ITEMS)}</p>
+                      {editCleanEmpty ? (
+                        <p className="hint fp-scope-hint">
+                          {editFilters.onlyExts.length > 0 || editFilters.minSizeMb.trim() !== "" || editFilters.maxSizeMb.trim() !== ""
+                            ? t("set.watchCleanEmptyFilterWarn")
+                            : t("set.watchCleanEmptyHint")}
+                        </p>
+                      ) : null}
                     </>
                   ) : null}
                   <span className="grow" />
@@ -665,6 +684,7 @@ function AddWatchForm({
   const [unit, setUnit] = useState<"h" | "d" | "w">("w");
   const [age, setAge] = useState("first-seen");
   const [scope, setScope] = useState(WATCH_SCOPE_TOP_LEVEL);
+  const [cleanEmptyDirs, setCleanEmptyDirs] = useState(false);
   const [maxDepth, setMaxDepth] = useState(String(DEFAULT_RECURSIVE_MAX_DEPTH));
   const [maxItems, setMaxItems] = useState(String(DEFAULT_RECURSIVE_MAX_ITEMS));
   const [picking, setPicking] = useState(false);
@@ -696,7 +716,7 @@ function AddWatchForm({
       toast(t("set.needPath"), "error");
       return;
     }
-    const scopeInputs = parseWatchScopeInputs(scope, maxDepth, maxItems);
+    const scopeInputs = parseWatchScopeInputs(scope, maxDepth, maxItems, cleanEmptyDirs);
     if (scopeInputs.errorKey) {
       toast(t(`set.${scopeInputs.errorKey}`), "error");
       return;
@@ -721,6 +741,7 @@ function AddWatchForm({
           lifespan,
           age,
           scope: WATCH_SCOPE_RECURSIVE,
+          cleanEmptyDirs: scopeInputs.cleanEmptyDirs,
           maxDepth: scopeInputs.maxDepth,
           maxItems: scopeInputs.maxItems,
           approved: age === "first-seen",
@@ -743,6 +764,7 @@ function AddWatchForm({
       }
       setPath("");
       setScope(WATCH_SCOPE_TOP_LEVEL);
+      setCleanEmptyDirs(false);
       bump();
     } catch (error) {
       toast(errorText(error), "error");
@@ -787,6 +809,10 @@ function AddWatchForm({
               <span>{t("set.watchMaxItems")}</span>
               <input className="input" type="number" min={1} max={HARD_RECURSIVE_MAX_ITEMS} style={{ width: 72 }} aria-label={t("set.watchMaxItems")} disabled={submitting} value={maxItems} onChange={(e) => setMaxItems(e.target.value)} />
             </label>
+            <label className="fp-scope-field">
+              <input type="checkbox" checked={cleanEmptyDirs} disabled={submitting} onChange={(e) => setCleanEmptyDirs(e.target.checked)} />
+              <span>{t("set.watchCleanEmptyCheck")}</span>
+            </label>
           </>
         ) : null}
         <span className="grow" />
@@ -796,6 +822,7 @@ function AddWatchForm({
       </div>
       {age === "first-seen" ? <p className="hint watch-age-hint">{t("set.age.firstSeenHint")}</p> : null}
       {scope === WATCH_SCOPE_RECURSIVE ? <p className="hint watch-age-hint">{t("set.watchRecursiveHint", HARD_RECURSIVE_MAX_DEPTH, DEFAULT_RECURSIVE_MAX_ITEMS, HARD_RECURSIVE_MAX_ITEMS)}</p> : null}
+      {scope === WATCH_SCOPE_RECURSIVE && cleanEmptyDirs ? <p className="hint watch-age-hint">{t("set.watchCleanEmptyHint")}</p> : null}
       <p className="hint watch-preview">{path.trim() ? t("set.watchPreview", path.trim(), lifespanText(lifespan), age === "modified") : t("set.watchHint")}</p>
     </div>
   );

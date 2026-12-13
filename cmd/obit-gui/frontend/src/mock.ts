@@ -623,7 +623,7 @@ export function createMockApi(scenario?: Scenario): Api {
       const old = watches.find((w) => w.path.toLowerCase() === path.toLowerCase());
       const rev = (old?.rev ?? 0) + 1;
       const approved = Boolean(req.approved);
-      const policy: WatchPolicy = { id: old?.id ?? watches.length + 10, path, lifespan: req.lifespan, age: req.age || "first-seen", createdAt: old?.createdAt ?? new Date().toISOString(), consent: approved ? "approved" : "pending", rev, approvedRev: approved ? rev : 0, scope: req.scope, maxDepth: req.maxDepth, maxItems: req.maxItems, ignoreDirs: req.filters?.ignoreDirs, ignoreExts: req.filters?.ignoreExts, onlyExts: req.filters?.onlyExts, minSizeBytes: req.filters?.minSizeBytes, maxSizeBytes: req.filters?.maxSizeBytes };
+      const policy: WatchPolicy = { id: old?.id ?? watches.length + 10, path, lifespan: req.lifespan, age: req.age || "first-seen", createdAt: old?.createdAt ?? new Date().toISOString(), consent: approved ? "approved" : "pending", rev, approvedRev: approved ? rev : 0, scope: req.scope, cleanEmptyDirs: req.scope === "recursive" ? Boolean(req.cleanEmptyDirs) : false, maxDepth: req.maxDepth, maxItems: req.maxItems, ignoreDirs: req.filters?.ignoreDirs, ignoreExts: req.filters?.ignoreExts, onlyExts: req.filters?.onlyExts, minSizeBytes: req.filters?.minSizeBytes, maxSizeBytes: req.filters?.maxSizeBytes };
       if (old) Object.assign(old, policy); else watches.push(policy);
       return wait({ policy });
     },
@@ -699,8 +699,8 @@ export function createMockApi(scenario?: Scenario): Api {
       if (!old) return wait({ policy: { id, path: "", lifespan: req.lifespan, age: req.age, createdAt: new Date().toISOString() }, error: `no folder policy #${id}` });
       const scopeError = createScopeValidation(req.scope, req.maxDepth, req.maxItems);
       if (scopeError) return wait({ policy: { ...old }, error: scopeError });
-      const nextScope = { scope: req.scope ?? old.scope, maxDepth: req.maxDepth ?? old.maxDepth, maxItems: req.maxItems ?? old.maxItems };
-      const scopeChanged = effectiveWatchScope(old) !== effectiveWatchScope(nextScope) || (req.scope !== undefined && old.maxDepth !== req.maxDepth) || (req.scope !== undefined && old.maxItems !== req.maxItems);
+      const nextScope = { scope: req.scope ?? old.scope, cleanEmptyDirs: req.cleanEmptyDirs ?? old.cleanEmptyDirs, maxDepth: req.maxDepth ?? old.maxDepth, maxItems: req.maxItems ?? old.maxItems };
+      const scopeChanged = effectiveWatchScope(old) !== effectiveWatchScope(nextScope) || Boolean(old.cleanEmptyDirs) !== Boolean(nextScope.cleanEmptyDirs) || (req.scope !== undefined && old.maxDepth !== req.maxDepth) || (req.scope !== undefined && old.maxItems !== req.maxItems);
       const approved = old.consent === "approved" && (old.approvedRev ?? 0) === (old.rev ?? 0);
       const widening = scopeChanged && isWatchScopeWidening(old, nextScope);
       if (scopeChanged && widening && approved && !req.confirmed) return wait({ policy: { ...old }, error: "recursive scope changes require explicit confirmation" });
@@ -727,7 +727,7 @@ export function createMockApi(scenario?: Scenario): Api {
       Object.assign(old, {
         lifespan: req.lifespan,
         age: req.age || old.age,
-        ...(scopeChanged ? { scope: effectiveWatchScope(nextScope), maxDepth: effectiveWatchScope(nextScope) === "recursive" ? req.maxDepth ?? old.maxDepth : 0, maxItems: effectiveWatchScope(nextScope) === "recursive" ? req.maxItems ?? old.maxItems : 0 } : {}),
+        ...(scopeChanged ? { scope: effectiveWatchScope(nextScope), cleanEmptyDirs: effectiveWatchScope(nextScope) === "recursive" ? Boolean(nextScope.cleanEmptyDirs) : false, maxDepth: effectiveWatchScope(nextScope) === "recursive" ? req.maxDepth ?? old.maxDepth : 0, maxItems: effectiveWatchScope(nextScope) === "recursive" ? req.maxItems ?? old.maxItems : 0 } : {}),
         rev,
         consent: approved ? "approved" : "pending",
         approvedRev: approved ? rev : 0,

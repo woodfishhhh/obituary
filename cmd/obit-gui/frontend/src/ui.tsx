@@ -278,17 +278,30 @@ export function useBatch() {
   };
 }
 
+export const EMPTY_GRAVE_MERGED_DETAIL = "original directory already exists; empty grave merged";
+
 // One resurrected item: say where it went, with a way to open its folder.
-// Several are reported like any batch.
+// Several are reported like any batch, surfacing gentle notices when empty shells merged.
 export function useResurrectReport() {
   const api = useApi();
   const toast = useToast();
   const report = useBatch();
-  return (reply: { results: { ref: string; path?: string; error?: string }[]; error?: string }) => {
-    const one = !reply.error && reply.results?.length === 1 && !reply.results[0].error ? reply.results[0].path : undefined;
-    if (!one) return report(reply, t("resurrect"));
-    const show = api.ShowInFolder;
-    toast(t("grave.backAt", one), "", show ? { label: t("showInFolder"), run: () => show(one).catch((e) => toast(errorText(e), "error")) } : undefined);
+  return (reply: { results: { ref: string; path?: string; detail?: string; error?: string }[]; error?: string }) => {
+    const first = !reply.error && reply.results?.length === 1 && !reply.results[0].error ? reply.results[0] : undefined;
+    if (first?.path) {
+      const show = api.ShowInFolder;
+      const msg = first.detail === EMPTY_GRAVE_MERGED_DETAIL ? t("grave.emptyMergedAt", first.path) : t("grave.backAt", first.path);
+      toast(msg, "", show ? { label: t("showInFolder"), run: () => show(first.path!).catch((e) => toast(errorText(e), "error")) } : undefined);
+      return;
+    }
+    const results = reply.results ?? [];
+    const failed = results.filter((r) => r.error);
+    const merged = results.filter((r) => !r.error && r.detail === EMPTY_GRAVE_MERGED_DETAIL).length;
+    if (!reply.error && failed.length === 0 && merged > 0) {
+      toast(t("batch.doneEmptyMerged", results.length, merged));
+      return;
+    }
+    return report(reply, t("resurrect"));
   };
 }
 

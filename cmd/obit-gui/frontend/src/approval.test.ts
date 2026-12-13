@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, watchBurialAllDirs } from "./approval.ts";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, summarizeWatchBurialKinds, watchBurialAllDirs } from "./approval.ts";
 import type { Proposal } from "./types.ts";
 
 test("an approval preserves completed, failed and still pending candidate paths", () => {
@@ -124,4 +124,27 @@ test("summarizeBatchApprovalSnapshot counts aggregated watch-burial entries accu
   assert.equal(watchBurialAllDirs(mixed), false);
   assert.equal(countBuriedResults({ ref: "#1", results: [{ ref: "a", action: "buried" }, { ref: "b", action: "refused", error: "git" }, { ref: "c", action: "buried" }] }, 3), 2);
   assert.equal(countBuriedResults({ ref: "#1" }, 3), 3);
+
+  const emptyOnly: Proposal = {
+    ...snapshot[0],
+    watchBurial: {
+      policyPath: "D:\\dl",
+      entries: [
+        { itemId: 20, itemRev: 1, path: "D:\\dl\\e1", isDir: true, emptyDir: true, files: 0, size: 0 },
+        { itemId: 21, itemRev: 1, path: "D:\\dl\\e2", isDir: true, emptyDir: true, files: 0, size: 0 },
+      ],
+    },
+  };
+  assert.deepEqual(summarizeWatchBurialKinds(emptyOnly), { emptyDirs: 2, nonEmptyDirs: 0, files: 0, totalFiles: 0 });
+  const emptyAndFiles: Proposal = {
+    ...snapshot[0],
+    watchBurial: {
+      policyPath: "/tmp/dl",
+      entries: [
+        { itemId: 22, itemRev: 1, path: "/tmp/dl/e1", isDir: true, emptyDir: true, files: 0, size: 0 },
+        { itemId: 23, itemRev: 1, path: "/tmp/dl/a.tmp", isDir: false, files: 1, size: 100 },
+      ],
+    },
+  };
+  assert.deepEqual(summarizeWatchBurialKinds(emptyAndFiles), { emptyDirs: 1, nonEmptyDirs: 0, files: 1, totalFiles: 1 });
 });

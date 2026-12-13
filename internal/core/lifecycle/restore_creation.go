@@ -16,6 +16,9 @@ func (s *Service) prepareRestoreParent(b Burial, dest string) (*restoreParentCha
 		return nil, &RefusedError{Path: dest, Reason: reason}
 	}
 	dir := filepath.Dir(dest)
+	if chain, handled, err := s.tryPOSIXAnchoredRestoreParent(b, dest, dir); handled {
+		return chain, err
+	}
 	nearest, missing, err := s.existingRestoreAncestor(b, dir)
 	if err != nil {
 		return nil, err

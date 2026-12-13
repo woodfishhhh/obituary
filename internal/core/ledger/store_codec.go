@@ -28,6 +28,7 @@ type ledgerBurial struct {
 	OperationRef *int            `json:"operationRef,omitempty"`
 	Identity     *ledgerIdentity `json:"identity,omitempty"`
 	GraveID      *ledgerIdentity `json:"graveId,omitempty"`
+	WatchRootID  *ledgerIdentity `json:"watchRootId,omitempty"`
 	Project      json.RawMessage `json:"project,omitempty"`
 	Session      json.RawMessage `json:"session,omitempty"`
 	OriginRef    *int            `json:"originRef,omitempty"`
@@ -144,6 +145,10 @@ func (wire *ledgerState) packBurialMetadata(row ledgerBurial, tables *ledgerTabl
 		return row, err
 	}
 	row.GraveID, err = wire.packIdentity(row.Burial.GraveID, tables.volumes)
+	if err != nil {
+		return row, err
+	}
+	row.WatchRootID, err = wire.packIdentity(row.Burial.WatchRootID, tables.volumes)
 	if err != nil {
 		return row, err
 	}
@@ -321,6 +326,10 @@ func (wire ledgerState) unpackBurialMetadata(row ledgerBurial) (ledgerBurial, er
 		return row, err
 	}
 	row.Burial.GraveID, err = wire.unpackIdentity(row.GraveID)
+	if err != nil {
+		return row, err
+	}
+	row.Burial.WatchRootID, err = wire.unpackIdentity(row.WatchRootID)
 	if err != nil {
 		return row, err
 	}

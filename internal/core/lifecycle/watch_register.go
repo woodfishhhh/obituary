@@ -42,11 +42,11 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 	var event *Event
 	var filterRefused error
 	err = s.Store.UpdateHot(func(st *State) error {
-		p, real, rel, err := s.watchRegistrationPolicy(st, policy, c)
+		p, watchRoot, real, rel, err := s.watchRegistrationPolicy(st, policy, c)
 		if err != nil {
 			return err
 		}
-		if err := s.checkWatchFilter(p, real, rel, c.identity, c.isDir); err != nil {
+		if err := s.checkWatchChildCandidate(st, p, watchRoot, real, rel, c); err != nil {
 			if ev, dropped := s.dropFilteredWatchItem(st, p.ID, c, err); dropped {
 				event, filterRefused = ev, err
 				return nil
@@ -73,7 +73,11 @@ func (s *Service) RegisterWatchChild(policy WatchPolicy, path string) error {
 		item.ID = st.NextID
 		st.NextID++
 		st.Items = append(st.Items, item)
-		event = &Event{Time: s.now(), Action: ActionAdded, ID: item.ID, Path: item.Path, Detail: "folder policy " + p.Lifespan + " from " + p.Age}
+		detail := "folder policy " + p.Lifespan + " from " + p.Age
+		if isEmptyDirWatchItem(item) {
+			detail = "folder policy empty dir " + p.Lifespan + " from empty-since"
+		}
+		event = &Event{Time: s.now(), Action: ActionAdded, ID: item.ID, Path: item.Path, Detail: detail}
 		return nil
 	})
 	if errors.Is(err, errWatchUnchanged) {
@@ -103,41 +107,54 @@ func (s *Service) checkWatchNew(st *State, c *candidate, roots []resolvedGraveya
 // removed, revised, or moved back to pending before a child could register.
 const WatchPolicyStaleReason = "folder policy changed or awaits approval"
 
-func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *candidate) (WatchPolicy, string, string, error) {
+func (s *Service) checkWatchChildCandidate(st *State, p WatchPolicy, watchRoot, real, rel string, c *candidate) error {
+	if p.EffectiveCleanEmptyDirs() && c.isDir {
+		nested, err := s.resolveNestedWatchPolicies(st.Watches, p, watchRoot)
+		if err != nil {
+			return err
+		}
+		if _, err := s.checkCleanableEmptyDir(st, p, watchRoot, real, rel, c.identity, nested); err != nil {
+			return err
+		}
+	}
+	return s.checkWatchFilter(p, real, rel, c.identity, c.isDir)
+}
+
+func (s *Service) watchRegistrationPolicy(st *State, snapshot WatchPolicy, c *candidate) (WatchPolicy, string, string, string, error) {
 	idx := slices.IndexFunc(st.Watches, func(p WatchPolicy) bool { return p.ID == snapshot.ID && p.Rev == snapshot.Rev })
 	if idx < 0 || st.Watches[idx].Consent != ConsentApproved {
-		return WatchPolicy{}, "", "", &RefusedError{Path: c.path, Reason: WatchPolicyStaleReason}
+		return WatchPolicy{}, "", "", "", &RefusedError{Path: c.path, Reason: WatchPolicyStaleReason}
 	}
 	p := st.Watches[idx]
-	if p.IsRecursive() && c.isDir {
-		return p, "", "", &RefusedError{Path: c.path, Reason: WatchRecursiveFilesOnlyReason}
+	if p.IsRecursive() && c.isDir && !p.EffectiveCleanEmptyDirs() {
+		return p, "", "", "", &RefusedError{Path: c.path, Reason: WatchRecursiveFilesOnlyReason}
 	}
 	watchRoot, err := s.WatchPath(p)
 	if err != nil {
-		return p, "", "", err
+		return p, "", "", "", err
 	}
 	real, err := s.FS.RealPath(c.path)
 	if err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
 	if err := s.checkNestedWatchPolicy(st, p, watchRoot, real); err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
 	const notChild = "not a top-level child of the watched folder"
 	rel, ancestors, err := s.walkWatchAncestors(p, watchRoot, c.path, real, notChild)
 	if err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
 	if err := s.checkWatchAncestors(p, real, ancestors, notChild); err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
 	if err := s.checkWatchExclusions(p, c.path, c.identity); err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
 	if err := s.checkWatchedFolders(st, c.path, c.identity, c.isDir); err != nil {
-		return p, "", "", err
+		return p, watchRoot, "", "", err
 	}
-	return p, real, rel, nil
+	return p, watchRoot, real, rel, nil
 }
 
 func (s *Service) checkWatchCap(st *State, p WatchPolicy, c *candidate) error {
@@ -175,7 +192,13 @@ func (s *Service) newWatchItem(p WatchPolicy, c *candidate, rel string) (Item, e
 			return Item{}, err
 		}
 	}
-	snap, release, err := s.observeWatchChild(c.path, c.identity, c.isDir, p.Age)
+	var snap WatchSnapshot
+	var release func()
+	if p.EffectiveCleanEmptyDirs() && c.isDir {
+		snap, release, err = s.observeEmptyDirWatch(c.path, c.identity)
+	} else {
+		snap, release, err = s.observeWatchChild(c.path, c.identity, c.isDir, p.Age)
+	}
 	if err != nil {
 		return Item{}, err
 	}
@@ -207,7 +230,14 @@ func (s *Service) refreshWatchItem(st *State, idx int, p WatchPolicy, c *candida
 	if it.Watch != nil {
 		age = it.Watch.Age
 	}
-	snap, release, err := s.observeWatchChild(c.path, c.identity, c.isDir, age)
+	var snap WatchSnapshot
+	var release func()
+	var err error
+	if isEmptyDirWatchItem(*it) || p.EffectiveCleanEmptyDirs() && c.isDir {
+		snap, release, err = s.observeEmptyDirWatch(c.path, c.identity)
+	} else {
+		snap, release, err = s.observeWatchChild(c.path, c.identity, c.isDir, age)
+	}
 	if err != nil {
 		return err
 	}

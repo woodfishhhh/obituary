@@ -52,7 +52,7 @@ func buildWatchBurialProposalEntries(entries []ledger.WatchBurialEntry, policyPa
 	if len(entries) == 1 {
 		e := entries[0]
 		p.WatchBurial = &WatchBurialReview{ItemID: e.ItemID, ItemRev: e.ItemRev, Identity: e.Identity,
-			Files: e.Files, Kept: e.Kept, IgnoredExtFiles: e.IgnoredExtFiles}
+			EmptyDir: e.EmptyDir, Files: e.Files, Kept: e.Kept, IgnoredExtFiles: e.IgnoredExtFiles}
 		return p
 	}
 	p.WatchBurial = &WatchBurialReview{PolicyPath: policyPath, Entries: entries}
@@ -80,6 +80,10 @@ func (s *Service) prepareWatchBurialProposal(item Item, roots []resolvedGraveyar
 	}
 	e, err := s.watchBurialEntry(st, out)
 	if err != nil {
+		if isEmptyDirWatchItem(out.Item) && isRepopulatedEmptyDirError(err) {
+			out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+			return ledger.WatchBurialEntry{}, out, false
+		}
 		return ledger.WatchBurialEntry{}, failedMove(out, err), false
 	}
 	out.Action, out.Detail = ActionProposed, formatWatchBurialEntryRule(e)
@@ -87,6 +91,9 @@ func (s *Service) prepareWatchBurialProposal(item Item, roots []resolvedGraveyar
 }
 
 func formatWatchBurialEntryRule(e ledger.WatchBurialEntry) string {
+	if e.EmptyDir {
+		return "空文件夹已到期，批准后下葬；不包含业务文件"
+	}
 	return formatWatchBurialRule(&WatchBurialReview{Files: e.Files, Kept: e.Kept, IgnoredExtFiles: e.IgnoredExtFiles})
 }
 
@@ -96,9 +103,14 @@ func needsWatchBurialProposal(it Item, watchFiles bool) bool {
 
 func (s *Service) watchBurialEntry(st *State, out Outcome) (ledger.WatchBurialEntry, error) {
 	it := out.Item
-	e := ledger.WatchBurialEntry{ItemID: it.ID, ItemRev: it.Rev, Identity: *it.Identity, Path: out.Path, IsDir: it.IsDir}
+	emptyDir := isEmptyDirWatchItem(it)
+	e := ledger.WatchBurialEntry{ItemID: it.ID, ItemRev: it.Rev, Identity: *it.Identity, Path: out.Path, IsDir: it.IsDir, EmptyDir: emptyDir}
 	if err := s.checkWatchScope(st, it, out.Path, ReasonExpired); err != nil {
 		return e, err
+	}
+	if emptyDir {
+		// INV-17: checkWatchScope already ran O(1) checkCleanableEmptyDir; skip WalkDir.
+		return e, nil
 	}
 	ignoreExts := watchByID(st, it.WatchID).IgnoreExts
 	err := filepath.WalkDir(out.Path, func(current string, entry fs.DirEntry, err error) error {
@@ -162,6 +174,13 @@ func (s *Service) proposeWatchBurial(out Outcome, dryRun bool) Outcome {
 		return ledgerOutcome(out, err)
 	}
 	if err := s.checkWatchScope(&st, out.Item, out.Path, ReasonExpired); err != nil {
+		if isEmptyDirWatchItem(out.Item) && isRepopulatedEmptyDirError(err) {
+			out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+			if !dryRun {
+				return ledgerOutcome(out, s.withdrawRepopulatedEmptyDirItem(out.Item, out.Path))
+			}
+			return out
+		}
 		return failedMove(out, err)
 	}
 	e, err := s.watchBurialEntry(&st, out)
@@ -304,6 +323,13 @@ func (s *Service) ApproveWatchBurial(p Proposal) (Outcome, error) {
 	tx.approvedWatch, tx.Mode = &p, ModeGraveyard
 	roots := tx.resolveGraveyardRoots(st, it.Path)
 	out := tx.settle(it, false, ReasonBury, roots)
+	if isEmptyDirWatchItem(it) && out.Action == ActionRefused && strings.Contains(out.Detail, WatchEmptyDirRepopulatedReason) {
+		if wErr := s.withdrawRepopulatedEmptyDirItem(it, out.Path); wErr != nil {
+			return out, wErr
+		}
+		out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+		return out, nil
+	}
 	if out.Action == ActionBuried && s.GraveyardMaxBytes > 0 {
 		ev, evErr := s.EnforceGraveyardQuota(false)
 		if ev.PurgedCount > 0 || ev.FailedCount > 0 {
@@ -423,6 +449,11 @@ func prepareWatchBatchMovements(tx *Service, items []Item, roots []resolvedGrave
 	for _, it := range items {
 		tx.approvedWatchItem = it.ID
 		out := tx.prepareSettlement(it, false, ReasonBury, roots, nil)
+		if isEmptyDirWatchItem(it) && out.Action == ActionRefused && strings.Contains(out.Detail, WatchEmptyDirRepopulatedReason) {
+			out = tx.withdrawApprovedEmptyDir(it, out)
+			outcomes = append(outcomes, out)
+			continue
+		}
 		out = tx.watchBatchGuard(out)
 		if out.Action == "" && out.err == nil {
 			prepared := tx.prepareBurial(out, ReasonBury)
@@ -435,6 +466,18 @@ func prepareWatchBatchMovements(tx *Service, items []Item, roots []resolvedGrave
 		outcomes = append(outcomes, out)
 	}
 	return pending, outcomes
+}
+
+func (tx *Service) withdrawApprovedEmptyDir(it Item, out Outcome) Outcome {
+	if err := tx.withdrawRepopulatedEmptyDirItem(it, out.Path); err != nil {
+		out.err = err
+		return out
+	}
+	if tx.approvedWatchDone != nil {
+		tx.approvedWatchDone[it.ID] = true
+	}
+	out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+	return out
 }
 
 func (s *Service) hasBuriedWatchBatch(outcomes []Outcome) bool {
@@ -603,11 +646,13 @@ func (s *Service) checkSingleWatchBurialReview(st *State, p Proposal) error {
 
 func sameWatchBurialEntry(a, b ledger.WatchBurialEntry) bool {
 	return a.ItemID == b.ItemID && a.ItemRev == b.ItemRev && a.Identity == b.Identity && a.Path == b.Path &&
+		a.EmptyDir == b.EmptyDir &&
 		a.Files == b.Files && a.Size == b.Size && a.IgnoredExtFiles == b.IgnoredExtFiles && slices.Equal(a.Kept, b.Kept)
 }
 
 func reviewEntry(p Proposal, e ledger.WatchBurialEntry) ledger.WatchBurialEntry {
 	if len(p.WatchBurial.Entries) == 0 {
+		e.EmptyDir = p.WatchBurial.EmptyDir
 		e.Files, e.Kept, e.IgnoredExtFiles = p.WatchBurial.Files, p.WatchBurial.Kept, p.WatchBurial.IgnoredExtFiles
 	}
 	return e

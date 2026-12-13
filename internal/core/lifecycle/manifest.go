@@ -245,8 +245,13 @@ func sameBurial(a, b Burial) bool {
 	}
 	return a.GraveID != nil && b.GraveID != nil && a.Identity != nil && b.Identity != nil &&
 		*a.GraveID == *b.GraveID && *a.Identity == *b.Identity &&
+		sameOptionalIdentity(a.WatchRootID, b.WatchRootID) &&
 		a.LongNames == b.LongNames && a.IsDir == b.IsDir &&
 		slices.Equal(a.Parents, b.Parents) && slices.EqualFunc(a.Children, b.Children, sameBuriedChild)
+}
+
+func sameOptionalIdentity(a, b *Identity) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
 // Contains can shrink during recovery; the original identity snapshots agree.

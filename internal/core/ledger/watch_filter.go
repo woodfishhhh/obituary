@@ -288,6 +288,9 @@ func WatchFilterSkipReason(policy WatchPolicy, name string, sizeBytes int64, isD
 }
 
 func watchDirFilterSkipReason(policy WatchPolicy) string {
+	if policy.EffectiveCleanEmptyDirs() {
+		return ""
+	}
 	if len(policy.OnlyExts) > 0 {
 		return "directories are skipped when folder policy only-ext is active"
 	}

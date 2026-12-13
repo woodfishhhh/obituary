@@ -28,6 +28,7 @@ type WatchUpdateRequest struct {
 	Lifespan         string        `json:"lifespan"`
 	Age              string        `json:"age"`
 	Scope            string        `json:"scope,omitempty"`
+	CleanEmptyDirs   bool          `json:"cleanEmptyDirs,omitempty"`
 	MaxDepth         int           `json:"maxDepth,omitempty"`
 	MaxItems         int           `json:"maxItems,omitempty"`
 	Filters          *WatchFilters `json:"filters,omitempty"`
@@ -38,14 +39,15 @@ type WatchUpdateRequest struct {
 
 // WatchCreateRequest configures an optional folder policy and recursive guardrails.
 type WatchCreateRequest struct {
-	Path     string        `json:"path"`
-	Lifespan string        `json:"lifespan"`
-	Age      string        `json:"age"`
-	Scope    string        `json:"scope,omitempty"`
-	MaxDepth int           `json:"maxDepth,omitempty"`
-	MaxItems int           `json:"maxItems,omitempty"`
-	Filters  *WatchFilters `json:"filters,omitempty"`
-	Approved bool          `json:"approved,omitempty"`
+	Path           string        `json:"path"`
+	Lifespan       string        `json:"lifespan"`
+	Age            string        `json:"age"`
+	Scope          string        `json:"scope,omitempty"`
+	CleanEmptyDirs bool          `json:"cleanEmptyDirs,omitempty"`
+	MaxDepth       int           `json:"maxDepth,omitempty"`
+	MaxItems       int           `json:"maxItems,omitempty"`
+	Filters        *WatchFilters `json:"filters,omitempty"`
+	Approved       bool          `json:"approved,omitempty"`
 }
 
 // ResolveWatchIgnoreDirReply returns a normalized relative IgnoreDirs pattern
@@ -146,7 +148,7 @@ func (a *API) UpdateWatchWithOptions(id int64, req WatchUpdateRequest) (WatchRep
 		age = ledger.WatchFirstSeen
 	}
 	before, _ := a.deps.Service.Watches()
-	scopeCfg := watchRequestScope(req.Scope, req.MaxDepth, req.MaxItems)
+	scopeCfg := watchRequestScope(req.Scope, req.CleanEmptyDirs, req.MaxDepth, req.MaxItems)
 	policy, reapply, err := a.deps.Service.UpdateWatchWithOptions(id, lifecycle.WatchUpdateOptions{
 		Lifespan:              req.Lifespan,
 		Age:                   age,
@@ -185,11 +187,11 @@ func (a *API) UpdateWatchWithFilters(id int64, lifespan, age string, filters Wat
 	})
 }
 
-func watchRequestScope(scope string, maxDepth, maxItems int) *ledger.WatchScopeConfig {
-	if scope == "" && maxDepth == 0 && maxItems == 0 {
+func watchRequestScope(scope string, cleanEmptyDirs bool, maxDepth, maxItems int) *ledger.WatchScopeConfig {
+	if scope == "" && !cleanEmptyDirs && maxDepth == 0 && maxItems == 0 {
 		return nil
 	}
-	return &ledger.WatchScopeConfig{Scope: scope, MaxDepth: maxDepth, MaxItems: maxItems}
+	return &ledger.WatchScopeConfig{Scope: scope, CleanEmptyDirs: cleanEmptyDirs, MaxDepth: maxDepth, MaxItems: maxItems}
 }
 
 // SetWatchWithOptions creates or updates a folder policy with optional recursive
@@ -212,7 +214,7 @@ func (a *API) SetWatchWithOptions(req WatchCreateRequest) (WatchReply, error) {
 }
 
 func (a *API) setWatchRequest(req WatchCreateRequest, age string) (ledger.WatchPolicy, error) {
-	scopeCfg := watchRequestScope(req.Scope, req.MaxDepth, req.MaxItems)
+	scopeCfg := watchRequestScope(req.Scope, req.CleanEmptyDirs, req.MaxDepth, req.MaxItems)
 	if req.Approved {
 		return a.deps.Service.SetWatchApprovedWithConfig(req.Path, req.Lifespan, age, req.Filters, scopeCfg)
 	}
@@ -237,5 +239,5 @@ func watchScopePatch(cfg *ledger.WatchScopeConfig) *ledger.WatchScopePatch {
 	if cfg == nil {
 		return nil
 	}
-	return &ledger.WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}
+	return &ledger.WatchScopePatch{Scope: &cfg.Scope, CleanEmptyDirs: &cfg.CleanEmptyDirs, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}
 }

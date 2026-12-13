@@ -385,3 +385,76 @@ func TestVerifyRestoreParentChainRejectsSameTargetReplacementLink(t *testing.T) 
 		t.Fatalf("same-target replacement link was accepted: %v cause=%v issue=%+v", err, issue.Cause, issue)
 	}
 }
+
+func TestMkdirRestoreParentHardeningAndAnchoredPrefixVerify(t *testing.T) {
+	root := t.TempDir()
+	anchor := filepath.Join(root, "anchor")
+	if err := os.Mkdir(anchor, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Build root-first ordered records for prefix [/, ..., root, anchor].
+	var rev []corefs.RestoreParentRecord
+	for cur := anchor; ; cur = filepath.Dir(cur) {
+		rev = append(rev, corefs.RestoreParentRecord{Path: cur, Identity: posixID(t, cur)})
+		if filepath.Dir(cur) == cur {
+			break
+		}
+	}
+	orderedPrefix := make([]corefs.RestoreParentRecord, len(rev))
+	for i := range rev {
+		orderedPrefix[len(rev)-1-i] = rev[i]
+	}
+	fsImpl := FS{}
+	pinnedAnchor, err := fsImpl.VerifyAndOpenRestorePrefix(orderedPrefix)
+	if err != nil {
+		t.Fatalf("VerifyAndOpenRestorePrefix failed: %v", err)
+	}
+	defer pinnedAnchor.Close()
+	if pinnedAnchor.Identity() != posixID(t, anchor) {
+		t.Fatalf("pinned anchor identity mismatch: got=%+v want=%+v", pinnedAnchor.Identity(), posixID(t, anchor))
+	}
+
+	// Create 2 nested levels under pinned anchor via MkdirRestoreParent.
+	subA, err := fsImpl.MkdirRestoreParent(pinnedAnchor, "a")
+	if err != nil {
+		t.Fatalf("MkdirRestoreParent a: %v", err)
+	}
+	defer subA.Close()
+	subB, err := fsImpl.MkdirRestoreParent(subA, "b")
+	if err != nil {
+		t.Fatalf("MkdirRestoreParent b: %v", err)
+	}
+	defer subB.Close()
+
+	// Symlink child must be rejected by O_NOFOLLOW.
+	decoy := t.TempDir()
+	if err := os.Symlink(decoy, filepath.Join(anchor, "a", "b", "evil")); err != nil {
+		t.Fatal(err)
+	}
+	if bad, err := fsImpl.MkdirRestoreParent(subB, "evil"); err == nil {
+		_ = bad.Close()
+		t.Fatal("MkdirRestoreParent accepted symlink child")
+	}
+
+	fullOrdered := append(append([]corefs.RestoreParentRecord(nil), orderedPrefix...),
+		corefs.RestoreParentRecord{Path: filepath.Join(anchor, "a")},
+		corefs.RestoreParentRecord{Path: filepath.Join(anchor, "a", "b")},
+	)
+	rebuiltIDs := []corefs.Identity{subA.Identity(), subB.Identity()}
+	anchorEnd := len(orderedPrefix) - 1
+	if err := fsImpl.VerifyRestoreParentChainWithRebuilt(fullOrdered, anchorEnd, rebuiltIDs); err != nil {
+		t.Fatalf("VerifyRestoreParentChainWithRebuilt valid chain failed: %v", err)
+	}
+
+	// Swap subB with a fresh directory (new inode) -> must fail closed!
+	bPath := filepath.Join(anchor, "a", "b")
+	if err := os.RemoveAll(bPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(bPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsImpl.VerifyRestoreParentChainWithRebuilt(fullOrdered, anchorEnd, rebuiltIDs); err == nil {
+		t.Fatal("VerifyRestoreParentChainWithRebuilt accepted replaced directory inode")
+	}
+}

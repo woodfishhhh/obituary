@@ -102,7 +102,7 @@ func hasWatchIgnoreDirs(st State) bool {
 
 func hasAggregatedWatchBurial(st State) bool {
 	for i := range st.Proposals {
-		if p := st.Proposals[i].WatchBurial; p != nil && len(p.Entries) > 0 {
+		if p := st.Proposals[i].WatchBurial; p != nil && (len(p.Entries) > 0 || p.EmptyDir) {
 			return true
 		}
 	}
@@ -110,18 +110,37 @@ func hasAggregatedWatchBurial(st State) bool {
 }
 
 func hasV20Features(st State) bool {
-	if hasAggregatedWatchBurial(st) {
+	if hasAggregatedWatchBurial(st) || hasV20Burials(st) {
 		return true
 	}
 	for i := range st.Watches {
 		w := st.Watches[i]
-		if w.Scope == WatchScopeRecursive || w.MaxDepth > 0 || w.MaxItems > 0 {
+		if w.Scope == WatchScopeRecursive || w.CleanEmptyDirs || w.MaxDepth > 0 || w.MaxItems > 0 {
+			return true
+		}
+	}
+	for i := range st.Items {
+		if st.Items[i].Watch != nil && st.Items[i].Watch.EmptyDir {
 			return true
 		}
 	}
 	for i := range st.Proposals {
 		r := st.Proposals[i].WatchReview
-		if r != nil && (r.Scope == WatchScopeRecursive || r.MaxDepth > 0 || r.MaxItems > 0) {
+		if r != nil && (r.Scope == WatchScopeRecursive || r.CleanEmptyDirs || r.MaxDepth > 0 || r.MaxItems > 0) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasV20Burials(st State) bool {
+	for i := range st.Burials {
+		if st.Burials[i].WatchRootID != nil {
+			return true
+		}
+	}
+	for i := range st.RestoreCleanups {
+		if st.RestoreCleanups[i].Burial.WatchRootID != nil {
 			return true
 		}
 	}
@@ -402,7 +421,7 @@ func (s Store) normalizeIDs(state *State) error {
 		ids = append(ids, item.ID)
 	}
 	for _, b := range state.Burials {
-		for _, id := range []*Identity{b.Identity, b.GraveID} {
+		for _, id := range []*Identity{b.Identity, b.GraveID, b.WatchRootID} {
 			if id != nil {
 				*id = id.Normalized()
 			}

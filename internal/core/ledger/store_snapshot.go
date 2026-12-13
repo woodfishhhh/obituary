@@ -360,6 +360,7 @@ func (c *coldHasher) burial(b *Burial) {
 	c.str(b.Project)
 	c.str(b.Session)
 	c.u64(uint64(b.WatchID))
+	c.identity(b.WatchRootID)
 	c.burialTail(b)
 }
 

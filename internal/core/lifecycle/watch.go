@@ -174,13 +174,13 @@ func (s *Service) mergeWatchPolicy(st *State, old, out WatchPolicy, patch *Watch
 func mergeWatchScopePatch(old WatchPolicy, patch *WatchScopePatch) (*WatchScopePatch, error) {
 	if patch == nil {
 		cfg := old.ScopeConfig()
-		return &WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
+		return &WatchScopePatch{Scope: &cfg.Scope, CleanEmptyDirs: &cfg.CleanEmptyDirs, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
 	}
 	cfg, err := patch.Apply(old.ScopeConfig())
 	if err != nil {
 		return nil, err
 	}
-	return &WatchScopePatch{Scope: &cfg.Scope, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
+	return &WatchScopePatch{Scope: &cfg.Scope, CleanEmptyDirs: &cfg.CleanEmptyDirs, MaxDepth: &cfg.MaxDepth, MaxItems: &cfg.MaxItems}, nil
 }
 
 // ApproveWatch is called while the existing proposal claim is held.

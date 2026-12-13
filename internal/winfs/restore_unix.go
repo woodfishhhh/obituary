@@ -80,15 +80,15 @@ func (fs FS) OpenRestoreParent(path string) (corefs.RestoreParent, error) {
 }
 
 func (fs FS) MkdirRestoreParent(parent corefs.RestoreParent, name string) (corefs.RestoreParent, error) {
-	return fs.mkdirRestoreParent(parent, name, restoreParentAccess)
+	return fs.mkdirRestoreParent(parent, name, restoreParentAccess, 0755)
 }
 
-func (fs FS) mkdirRestoreParent(parent corefs.RestoreParent, name string, access int) (corefs.RestoreParent, error) {
+func (fs FS) mkdirRestoreParent(parent corefs.RestoreParent, name string, access int, mode uint32) (corefs.RestoreParent, error) {
 	p, ok := parent.(*restoreParent)
 	if !ok || !singleName(name) {
 		return nil, fmt.Errorf("invalid restore parent or filename: %w", corefs.ErrUnsafe)
 	}
-	err := unix.Mkdirat(p.fd(), name, 0700)
+	err := unix.Mkdirat(p.fd(), name, mode)
 	created := err == nil
 	if err != nil && !os.IsExist(err) {
 		return nil, err
@@ -99,17 +99,36 @@ func (fs FS) mkdirRestoreParent(parent corefs.RestoreParent, name string, access
 	}
 	path := filepath.Join(p.path, name)
 	f := os.NewFile(uintptr(fd), path)
-	st, err := fs.statAt(fd, "")
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	id, err := identity(&st, path)
+	id, err := fs.verifyCreatedRestoreDir(fd, p.id.Serial, path, created)
 	if err != nil {
 		f.Close()
 		return nil, err
 	}
 	return &restoreParent{file: f, path: path, id: id, created: created}, nil
+}
+
+func (fs FS) verifyCreatedRestoreDir(fd int, parentSerial uint64, path string, created bool) (corefs.Identity, error) {
+	st, err := fs.statAt(fd, "")
+	if err != nil {
+		return corefs.Identity{}, err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
+		return corefs.Identity{}, fmt.Errorf("restore parent is not a directory: %w", corefs.ErrUnsafe)
+	}
+	id, err := identity(&st, path)
+	if err != nil {
+		return corefs.Identity{}, err
+	}
+	if id.Serial != parentSerial {
+		return corefs.Identity{}, fmt.Errorf("restore parent crossed filesystem boundary: %w", corefs.ErrUnsafe)
+	}
+	if !created && os.Geteuid() != 0 && st.Uid != uint32(os.Geteuid()) {
+		return corefs.Identity{}, fmt.Errorf("existing restore parent is owned by uid %d: %w", st.Uid, corefs.ErrUnsafe)
+	}
+	if err := restoreParentPathMatches(fd, path); err != nil {
+		return corefs.Identity{}, fmt.Errorf("%w: %w", err, corefs.ErrUnsafe)
+	}
+	return id, nil
 }
 
 // FindRestoredIn supplies a spelling, never an identity assertion. The pinned
@@ -179,99 +198,188 @@ func (fs FS) VerifyRestoreParentChain(records []corefs.RestoreParentRecord) erro
 	for i, record := range records {
 		ordered[len(records)-1-i] = record
 	}
-	root := filepath.VolumeName(ordered[0].Path) + string(filepath.Separator)
-	fd, err := unix.Open(root, restoreParentFlags, 0)
+	fd, _, _, err := fs.openVerifiedRestorePrefixFD(ordered)
 	if err != nil {
-		return restoreParentChainError(ordered[0].Path, err)
+		return err
+	}
+	unix.Close(fd)
+	return nil
+}
+
+// VerifyAndOpenRestorePrefix verifies ordered[0..len-1] from root via handle
+// traversal (openat O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC) and transfers the final
+// pinned directory fd directly as a RestoreParent with zero TOCTOU reopen gap.
+func (fs FS) VerifyAndOpenRestorePrefix(ordered []corefs.RestoreParentRecord) (corefs.RestoreParent, error) {
+	if len(ordered) == 0 {
+		return nil, restoreParentChainError("", corefs.ErrUnsafe)
+	}
+	fd, lastID, reparseAncestor, err := fs.openVerifiedRestorePrefixFD(ordered)
+	if err != nil {
+		return nil, err
+	}
+	lastPath := ordered[len(ordered)-1].Path
+	resolved, err := restoreParentPath(fd, lastPath)
+	if err != nil {
+		unix.Close(fd)
+		return nil, restoreParentChainError(lastPath, err)
+	}
+	if reparseAncestor {
+		if real, canonErr := Canonical(lastPath); canonErr == nil {
+			resolved = real
+		}
+	}
+	return &restoreParent{file: os.NewFile(uintptr(fd), resolved), path: resolved, id: lastID}, nil
+}
+
+// VerifyRestoreParentChainWithRebuilt verifies ordered[0..anchorEndIdx] against
+// recorded identities and ordered[anchorEndIdx+1..] against rebuiltIDs via
+// openat(O_NOFOLLOW|O_DIRECTORY), asserting same Serial and exact Identity.
+func (fs FS) VerifyRestoreParentChainWithRebuilt(ordered []corefs.RestoreParentRecord, anchorEndIdx int, rebuiltIDs []corefs.Identity) error {
+	if anchorEndIdx < 0 || anchorEndIdx >= len(ordered) || len(rebuiltIDs) != len(ordered)-1-anchorEndIdx {
+		return restoreParentChainError("", corefs.ErrUnsafe)
+	}
+	fd, prevID, reparseAncestor, err := fs.openVerifiedRestorePrefixFD(ordered[:anchorEndIdx+1])
+	if err != nil {
+		return err
 	}
 	defer func() { unix.Close(fd) }()
-	reparseAncestor := false
-	for i, record := range ordered {
-		if i == 0 {
-			if err := fs.verifyRestoreParentHandle(fd, record); err != nil {
-				return err
-			}
-			continue
-		}
-		if filepath.Dir(record.Path) != ordered[i-1].Path {
+	for j, wantID := range rebuiltIDs {
+		idx := anchorEndIdx + 1 + j
+		record := ordered[idx]
+		if record.Reparse || filepath.Dir(record.Path) != ordered[idx-1].Path {
 			return restoreParentChainError(record.Path, corefs.ErrUnsafe)
 		}
-		child, err := fs.verifyRestoreParentChild(fd, record, reparseAncestor)
+		child, childID, err := fs.verifyRebuiltRestoreChild(fd, prevID.Serial, record, wantID, reparseAncestor)
 		if err != nil {
 			return err
 		}
 		unix.Close(fd)
-		fd = child
-		reparseAncestor = reparseAncestor || record.Reparse
+		fd, prevID = child, childID
 	}
 	return nil
 }
 
-func (fs FS) verifyRestoreParentChild(fd int, record corefs.RestoreParentRecord, reparseAncestor bool) (int, error) {
-	name := filepath.Base(record.Path)
-	st, err := fs.statAt(fd, name)
+func (fs FS) openVerifiedRestorePrefixFD(ordered []corefs.RestoreParentRecord) (int, corefs.Identity, bool, error) {
+	root := filepath.VolumeName(ordered[0].Path) + string(filepath.Separator)
+	fd, err := unix.Open(root, restoreParentFlags, 0)
 	if err != nil {
-		return -1, restoreParentChainError(record.Path, err)
+		return -1, corefs.Identity{}, false, restoreParentChainError(ordered[0].Path, err)
 	}
-	isLink := st.Mode&unix.S_IFMT == unix.S_IFLNK
-	if isLink != record.Reparse {
-		return -1, &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
+	lastID, err := fs.verifyRestoreParentHandleID(fd, ordered[0])
+	if err != nil {
+		unix.Close(fd)
+		return -1, corefs.Identity{}, false, err
 	}
-	if record.Reparse {
-		id, err := fs.IdentifyFollowing(record.Path)
+	reparseAncestor := false
+	for i := 1; i < len(ordered); i++ {
+		record := ordered[i]
+		if filepath.Dir(record.Path) != ordered[i-1].Path {
+			unix.Close(fd)
+			return -1, corefs.Identity{}, false, restoreParentChainError(record.Path, corefs.ErrUnsafe)
+		}
+		child, childID, err := fs.verifyRestoreParentChild(fd, record, reparseAncestor)
 		if err != nil {
-			return -1, restoreParentChainError(record.Path, err)
+			unix.Close(fd)
+			return -1, corefs.Identity{}, false, err
 		}
-		if !restoreIdentityMatches(record.Identity, id) {
-			return -1, restoreParentChainError(record.Path, corefs.ErrUnsafe)
-		}
-		child, err := unix.Openat(fd, name, restoreFollowFlags, 0)
-		if err != nil {
-			return -1, restoreParentChainError(record.Path, err)
-		}
-		return child, nil
+		unix.Close(fd)
+		fd, lastID = child, childID
+		reparseAncestor = reparseAncestor || record.Reparse
 	}
+	return fd, lastID, reparseAncestor, nil
+}
+
+func (fs FS) verifyRebuiltRestoreChild(fd int, parentSerial uint64, record corefs.RestoreParentRecord, wantID corefs.Identity, reparseAncestor bool) (int, corefs.Identity, error) {
+	name := filepath.Base(record.Path)
 	child, err := unix.Openat(fd, name, restoreParentFlags, 0)
 	if err != nil {
-		return -1, restoreParentChainError(record.Path, err)
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
 	}
 	childStat, err := fs.statAt(child, "")
 	if err == nil && childStat.Mode&unix.S_IFMT != unix.S_IFDIR {
 		err = corefs.ErrUnsafe
 	}
+	var got corefs.Identity
 	if err == nil {
-		id, identityErr := identity(&childStat, record.Path)
-		if identityErr != nil {
-			err = identityErr
-		} else if !restoreIdentityMatches(record.Identity, id) {
+		got, err = identity(&childStat, record.Path)
+	}
+	if err == nil && (got.Serial != parentSerial || !restoreIdentityMatches(wantID, got)) {
+		err = corefs.ErrUnsafe
+	}
+	if err == nil && !reparseAncestor {
+		err = restoreParentPathMatches(child, record.Path)
+	}
+	if err != nil {
+		unix.Close(child)
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+	}
+	return child, got, nil
+}
+
+func (fs FS) verifyRestoreParentChild(fd int, record corefs.RestoreParentRecord, reparseAncestor bool) (int, corefs.Identity, error) {
+	name := filepath.Base(record.Path)
+	st, err := fs.statAt(fd, name)
+	if err != nil {
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+	}
+	isLink := st.Mode&unix.S_IFMT == unix.S_IFLNK
+	if isLink != record.Reparse {
+		return -1, corefs.Identity{}, &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
+	}
+	if record.Reparse {
+		id, err := fs.IdentifyFollowing(record.Path)
+		if err != nil {
+			return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+		}
+		if !restoreIdentityMatches(record.Identity, id) {
+			return -1, corefs.Identity{}, restoreParentChainError(record.Path, corefs.ErrUnsafe)
+		}
+		child, err := unix.Openat(fd, name, restoreFollowFlags, 0)
+		if err != nil {
+			return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+		}
+		return child, id, nil
+	}
+	child, err := unix.Openat(fd, name, restoreParentFlags, 0)
+	if err != nil {
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+	}
+	var id corefs.Identity
+	childStat, err := fs.statAt(child, "")
+	if err == nil && childStat.Mode&unix.S_IFMT != unix.S_IFDIR {
+		err = corefs.ErrUnsafe
+	}
+	if err == nil {
+		id, err = identity(&childStat, record.Path)
+		if err == nil && !restoreIdentityMatches(record.Identity, id) {
 			err = corefs.ErrUnsafe
-		} else if !reparseAncestor {
+		} else if err == nil && !reparseAncestor {
 			err = restoreParentPathMatches(child, record.Path)
 		}
 	}
 	if err != nil {
 		unix.Close(child)
-		return -1, restoreParentChainError(record.Path, err)
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
 	}
-	return child, nil
+	return child, id, nil
 }
 
-func (fs FS) verifyRestoreParentHandle(fd int, record corefs.RestoreParentRecord) error {
+func (fs FS) verifyRestoreParentHandleID(fd int, record corefs.RestoreParentRecord) (corefs.Identity, error) {
 	st, err := fs.statAt(fd, "")
 	if err != nil {
-		return restoreParentChainError(record.Path, err)
+		return corefs.Identity{}, restoreParentChainError(record.Path, err)
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFDIR || record.Reparse {
-		return &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
+		return corefs.Identity{}, &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
 	}
 	id, err := identity(&st, record.Path)
 	if err != nil {
-		return restoreParentChainError(record.Path, err)
+		return corefs.Identity{}, restoreParentChainError(record.Path, err)
 	}
 	if !restoreIdentityMatches(record.Identity, id) {
-		return restoreParentChainError(record.Path, corefs.ErrUnsafe)
+		return corefs.Identity{}, restoreParentChainError(record.Path, corefs.ErrUnsafe)
 	}
-	return nil
+	return id, nil
 }
 
 func restoreIdentityMatches(want, got corefs.Identity) bool {

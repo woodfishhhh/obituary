@@ -1,12 +1,15 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 )
 
 // Resurrect moves verified burials back through pinned handles, using a
@@ -24,17 +27,90 @@ func (s *Service) Resurrect(refs []string) (results []GraveResult, finalErr erro
 	for i, ref := range refs {
 		results[i] = GraveResult{Ref: ref, Action: ActionNotExecuted, Error: "not executed: an earlier operation failed"}
 	}
+	order := s.resurrectExecutionOrder(refs)
 	var auditErr error
-	for i, ref := range refs {
+	for _, origIdx := range order {
 		var err error
-		results[i], err = s.resurrectRef(ref)
+		results[origIdx], err = s.resurrectRef(refs[origIdx])
 		if commitFailed(err) {
-			results[i].Error = err.Error()
+			results[origIdx].Error = err.Error()
 			return results, err
 		}
 		auditErr = errors.Join(auditErr, err)
 	}
 	return results, auditErr
+}
+
+type resurrectOrderItem struct {
+	origIdx int
+	depth   int
+	isDir   bool
+	id      int64
+}
+
+// resurrectExecutionOrder sorts multi-record file resurrections topologically
+// (path depth asc -> directories before files -> burial ID asc) so restored
+// parent directories regain their original inode before descendant files, while
+// non-file or pending-confirmation refs stay in place and callers still receive
+// results in their original ref slots without pre-scanning graveyard roots.
+func (s *Service) resurrectExecutionOrder(refs []string) []int {
+	order := make([]int, len(refs))
+	for i := range refs {
+		order[i] = i
+	}
+	if len(refs) <= 1 {
+		return order
+	}
+	state, err := s.Store.ReadSnapshot()
+	if err != nil {
+		return order
+	}
+	var slots []int
+	var items []resurrectOrderItem
+	for i, ref := range refs {
+		idx, lookupErr := s.findBurial(&state, ref)
+		if lookupErr != nil || idx < 0 {
+			continue
+		}
+		b := &state.Burials[idx]
+		if !b.IsFile() {
+			continue
+		}
+		slots = append(slots, i)
+		items = append(items, resurrectOrderItem{
+			origIdx: i,
+			depth:   restorePathDepth(b.Path),
+			isDir:   b.IsDir,
+			id:      b.ID,
+		})
+	}
+	slices.SortStableFunc(items, compareResurrectOrder)
+	for pos, slot := range slots {
+		order[slot] = items[pos].origIdx
+	}
+	return order
+}
+
+func compareResurrectOrder(a, b resurrectOrderItem) int {
+	if c := cmp.Compare(a.depth, b.depth); c != 0 {
+		return c
+	}
+	if a.isDir != b.isDir {
+		if a.isDir {
+			return -1
+		}
+		return 1
+	}
+	return cmp.Compare(a.id, b.id)
+}
+
+func restorePathDepth(path string) int {
+	clean := filepath.ToSlash(filepath.Clean(path))
+	trimmed := strings.Trim(clean, "/")
+	if trimmed == "" {
+		return 0
+	}
+	return strings.Count(trimmed, "/") + 1
 }
 
 // resurrectRef owns one graveyard lock. A returned error is batch-level (except

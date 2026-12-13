@@ -126,6 +126,10 @@ const maxExtraWatchedDirs = 256
 
 var recursiveRescanCooldown = 30 * time.Second
 
+// watchesErrorRetryFloor prevents tight 1ms retry loops when Watches() fails
+// persistently while a recursive policy still has a pending rescan.
+var watchesErrorRetryFloor = time.Second
+
 type resident struct {
 	svc               *lifecycle.Service
 	watcher           watchSource
@@ -188,6 +192,9 @@ func (r *resident) refreshPolicy(batchSvc *lifecycle.Service, next map[int64]cor
 	wantDirs := r.policyDirs[key]
 	if p.IsRecursive() {
 		wantDirs = []string{path}
+	} else {
+		delete(r.pendingRecursive, key)
+		delete(r.lastRecursiveScan, key)
 	}
 	var wait time.Duration
 	if ok, rem := r.reconcileDecision(p, old, exists, all, forced); ok {
@@ -245,8 +252,8 @@ func (r *resident) nextPendingCooldown() time.Duration {
 	now := r.now()
 	for id := range r.pendingRecursive {
 		wait := recursiveRescanCooldown - now.Sub(r.lastRecursiveScan[id])
-		if wait <= 0 {
-			wait = time.Millisecond
+		if wait < watchesErrorRetryFloor {
+			wait = watchesErrorRetryFloor
 		}
 		if nextWait == 0 || wait < nextWait {
 			nextWait = wait

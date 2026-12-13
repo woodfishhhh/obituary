@@ -1,7 +1,7 @@
 import { Archive, Check, CheckCheck, EyeOff, FileCode2, Flame, HardDrive, Inbox, RotateCcw, Settings as SettingsIcon, ShieldCheck, ShieldOff, TimerReset, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { errorText, useApi } from "../api";
-import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, watchBurialAllDirs } from "../approval";
+import { aggregateBatchQuotaEviction, approvalReceipt, batchApprovalDetails, batchableProposals, countBuriedResults, formatFailureSummary, proposalDisplayTarget, summarizeBatchApprovalSnapshot, summarizeWatchBurialKinds, watchBurialAllDirs } from "../approval";
 import RecoveryDiagnosticsCard from "../components/RecoveryDiagnosticsCard";
 import { t } from "../i18n";
 import { bytes, extendedTo, lifespanText, ruleOrigin, rulePattern, underProject, when } from "../format";
@@ -504,10 +504,16 @@ function ProposalCard({ p, disabled = false, onOutcome }: { p: Proposal; disable
   const review = p.watchBurial;
   const entryByPath = new Map(review?.entries?.map((item) => [item.path, item]));
   const summaryFiles = review?.files ?? p.candidates.length;
+  const n = p.candidates.length;
+  const burialKinds = burial ? summarizeWatchBurialKinds(p) : null;
+  const aggregateSummaryText = burialKinds && burialKinds.emptyDirs > 0
+    ? (burialKinds.files > 0 || burialKinds.nonEmptyDirs > 0
+      ? t("dec.aggregateSummaryEmptyAndFiles", burialKinds.emptyDirs, burialKinds.totalFiles, bytes(total))
+      : t("dec.aggregateSummaryEmptyDirs", burialKinds.emptyDirs))
+    : t(watchBurialAllDirs(p) ? "dec.aggregateSummary" : "dec.aggregateSummaryItems", n, summaryFiles, bytes(total));
   const policy = p.kind === "watch-policy";
   // A policy is about the folder, a container has no file size: neither shows bytes.
   const sized = !policy && p.candidates.some((c) => !isContainer(c.kind));
-  const n = p.candidates.length;
   const shown = expanded || n <= PROPOSAL_PREVIEW_LIMIT ? p.candidates : p.candidates.slice(0, PROPOSAL_PREVIEW_LIMIT);
   // The confirmation names what changes and when, not the proposal number.
   const items = <ul>{p.candidates.slice(0, CONFIRM_LIST_LIMIT).map((c) => {
@@ -599,7 +605,7 @@ function ProposalCard({ p, disabled = false, onOutcome }: { p: Proposal; disable
         <span className="name-sub grow" title={isAggregatedBurial ? review?.policyPath || p.project || p.candidates[0]?.path : p.project}>
           {isAggregatedBurial ? review?.policyPath || p.project || folderOf(p.candidates[0]?.path ?? "") : p.project}
         </span>
-        {isAggregatedBurial ? <span className="tag">{t(watchBurialAllDirs(p) ? "dec.aggregateSummary" : "dec.aggregateSummaryItems", n, summaryFiles, bytes(total))}</span> : null}
+        {isAggregatedBurial || (burial && (burialKinds?.emptyDirs ?? 0) > 0) ? <span className="tag">{aggregateSummaryText}</span> : null}
         <span className="hint">#{p.id}，{when(p.createdAt)}</span>
       </div>
       <div className={`card list${expanded ? " proposal-list-scroll" : ""}`}>

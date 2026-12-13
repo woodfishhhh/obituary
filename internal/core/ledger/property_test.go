@@ -189,6 +189,9 @@ func burialFieldMutations(now time.Time) []stateMutation {
 		{"Project", func(s *State) { s.Burials[0].Project = `C:\proj2` }},
 		{"Session", func(s *State) { s.Burials[0].Session = "s2" }},
 		{"WatchID", func(s *State) { s.Burials[0].WatchID = 3 }},
+		{"WatchRootID", func(s *State) {
+			s.Burials[0].WatchRootID = &Identity{Volume: `C:\`, Serial: 1, FileID: "000000000000000000000000000000cc"}
+		}},
 		{"ParentReparse", func(s *State) { s.Burials[0].Parents[0].Reparse = true }},
 		{"OperationID", func(s *State) { s.Burials[0].Operation.ID = "op2" }},
 		{"Contains", func(s *State) { s.Burials[0].Contains = []int64{9} }},
@@ -208,7 +211,7 @@ func TestPropertyLedgerCodecRoundTrip(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(0x55aa55aa, 0xaa55aa55))
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
-	for _, ver := range []int{15, 16, 17, 18} {
+	for _, ver := range []int{15, 16, 17, 18, 19, 20} {
 		for range 30 {
 			st := randomCodecState(rng, ver, now)
 			data, err := json.Marshal(st)
@@ -258,6 +261,10 @@ func randomCodecBurial(rng *rand.Rand, id int64, idx int, now time.Time) Burial 
 	}
 	if rng.IntN(2) == 0 {
 		b.Project, b.Session = `C:\proj`, "sess"
+	}
+	if rng.IntN(2) == 0 {
+		b.WatchID = 42
+		b.WatchRootID = &Identity{Volume: `C:\`, Serial: uint64(1 + rng.IntN(2)), FileID: "000000000000000000000000000000dd"}
 	}
 	return b
 }

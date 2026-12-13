@@ -160,6 +160,14 @@ type RestoreParentChainChecker interface {
 	VerifyRestoreParentChain([]RestoreParentRecord) error
 }
 
+// RestoreParentAnchorBuilder is an optional POSIX backend capability for safely
+// rebuilding ordinary descendant directories beneath a verified recursive
+// policy root without loosening non-recursive parent verification.
+type RestoreParentAnchorBuilder interface {
+	VerifyAndOpenRestorePrefix(ordered []RestoreParentRecord) (RestoreParent, error)
+	VerifyRestoreParentChainWithRebuilt(ordered []RestoreParentRecord, anchorEndIdx int, rebuiltIDs []Identity) error
+}
+
 // RestoreParentPathResolver returns the kernel spelling of an opened ordinary
 // directory when the platform provides one, such as Darwin F_GETPATH.
 type RestoreParentPathResolver interface {

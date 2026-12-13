@@ -22,6 +22,7 @@ type WatchReview struct {
 	MinSizeBytes    int64    `json:"minSizeBytes,omitempty"`
 	MaxSizeBytes    int64    `json:"maxSizeBytes,omitempty"`
 	Scope           string   `json:"scope,omitempty"`
+	CleanEmptyDirs  bool     `json:"cleanEmptyDirs,omitempty"`
 	MaxDepth        int      `json:"maxDepth,omitempty"`
 	MaxItems        int      `json:"maxItems,omitempty"`
 	ApplyToExisting bool     `json:"applyToExisting,omitempty"`
@@ -41,6 +42,7 @@ func (r WatchReview) Equal(other WatchReview) bool {
 		r.MinSizeBytes == other.MinSizeBytes &&
 		r.MaxSizeBytes == other.MaxSizeBytes &&
 		r.Scope == other.Scope &&
+		r.CleanEmptyDirs == other.CleanEmptyDirs &&
 		r.MaxDepth == other.MaxDepth &&
 		r.MaxItems == other.MaxItems &&
 		r.ApplyToExisting == other.ApplyToExisting
@@ -48,21 +50,22 @@ func (r WatchReview) Equal(other WatchReview) bool {
 
 func WatchReviewOf(p WatchPolicy) WatchReview {
 	return WatchReview{
-		ID:           p.ID,
-		Rev:          p.Rev,
-		Path:         p.Path,
-		Project:      p.Project,
-		Identity:     p.Identity,
-		Lifespan:     p.Lifespan,
-		Age:          p.Age,
-		IgnoreDirs:   slices.Clone(p.IgnoreDirs),
-		IgnoreExts:   slices.Clone(p.IgnoreExts),
-		OnlyExts:     slices.Clone(p.OnlyExts),
-		MinSizeBytes: p.MinSizeBytes,
-		MaxSizeBytes: p.MaxSizeBytes,
-		Scope:        p.Scope,
-		MaxDepth:     p.MaxDepth,
-		MaxItems:     p.MaxItems,
+		ID:             p.ID,
+		Rev:            p.Rev,
+		Path:           p.Path,
+		Project:        p.Project,
+		Identity:       p.Identity,
+		Lifespan:       p.Lifespan,
+		Age:            p.Age,
+		IgnoreDirs:     slices.Clone(p.IgnoreDirs),
+		IgnoreExts:     slices.Clone(p.IgnoreExts),
+		OnlyExts:       slices.Clone(p.OnlyExts),
+		MinSizeBytes:   p.MinSizeBytes,
+		MaxSizeBytes:   p.MaxSizeBytes,
+		Scope:          p.Scope,
+		CleanEmptyDirs: p.CleanEmptyDirs,
+		MaxDepth:       p.MaxDepth,
+		MaxItems:       p.MaxItems,
 	}
 }
 
@@ -91,7 +94,11 @@ func WatchProposalWithOptions(p WatchPolicy, id int64, applyToExisting bool) Pro
 func watchFilterRuleSummary(p WatchPolicy) string {
 	var parts []string
 	if p.IsRecursive() {
-		parts = append(parts, fmt.Sprintf("scope=%s; max-depth=%d; max-items=%d", WatchScopeRecursive, p.EffectiveMaxDepth(), p.EffectiveMaxItems()))
+		rec := fmt.Sprintf("scope=%s; max-depth=%d; max-items=%d", WatchScopeRecursive, p.EffectiveMaxDepth(), p.EffectiveMaxItems())
+		if p.CleanEmptyDirs {
+			rec += "; clean-empty-dirs=true"
+		}
+		parts = append(parts, rec)
 	}
 	if len(p.IgnoreDirs) > 0 {
 		parts = append(parts, "ignore-dir="+strings.Join(p.IgnoreDirs, ","))

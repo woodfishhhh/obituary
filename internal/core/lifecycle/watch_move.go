@@ -6,7 +6,20 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 )
+
+func (s *Service) watchObserveHold(it Item) bool {
+	if posixWatchFile(it) {
+		return false
+	}
+	// Approved recursive leaf empty directories have zero business content and
+	// are verified both before MovePinned and inside the isolated grave.
+	if runtime.GOOS != "windows" && isEmptyDirWatchItem(it) && s.approvedWatch != nil {
+		return false
+	}
+	return true
+}
 
 // Persist before the last Git check: a crash after the rename must never let
 // ordinary manifest recovery entomb an unverified watch directory.
@@ -26,7 +39,7 @@ func (s *Service) prepareWatchVerification(st *State, p *preparedBurial, reason 
 	if it.IsDir {
 		var release func()
 		var err error
-		snap, release, err = s.observeWatch(p.out.Path, *it.Identity, true, true)
+		snap, release, err = s.observeWatch(p.out.Path, *it.Identity, true, s.watchObserveHold(it))
 		if err != nil {
 			return err
 		}
@@ -48,12 +61,15 @@ func (s *Service) verifyWatchMovement(st *State, p *preparedBurial) bool {
 	var snap WatchSnapshot
 	var release func()
 	if err == nil {
-		snap, release, err = s.observeWatch(b.Grave, *b.Identity, b.IsDir, !posixWatchFile(p.out.Item))
+		snap, release, err = s.observeWatch(b.Grave, *b.Identity, b.IsDir, s.watchObserveHold(p.out.Item))
 	}
 	if err == nil {
 		release()
 		if posixWatchFile(p.out.Item) {
 			err = s.FS.CheckWatchClosed(b.Grave, *b.Identity, s.approvedWatch != nil)
+		}
+		if err == nil && isEmptyDirWatchItem(p.out.Item) {
+			err = s.verifyMovedEmptyDirGrave(st, b)
 		}
 		if err == nil && sameWatchSnapshot(*p.watch, snap) {
 			return true

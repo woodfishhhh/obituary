@@ -394,3 +394,21 @@ func TestRunWatchesAndUnwatchesIgnoreDirAncestors(t *testing.T) {
 		}
 	}
 }
+
+func TestNextPendingCooldownFloorAndDowngradeClear(t *testing.T) {
+	// Persistent Watches() failure when cooldown has elapsed must back off by at
+	// least 1s instead of spinning at 1ms.
+	if wait := watch.NextPendingCooldownFloorForTest(time.Hour); wait < time.Second {
+		t.Fatalf("expected >= 1s backoff floor when Watches() fails, got %v", wait)
+	}
+	// Downgrading a policy from recursive to top-level must clear pendingRecursive.
+	svc, dir := fixture(t)
+	svc.Owner = func(string) (string, bool, error) { return "", false, nil }
+	p, err := svc.SetWatchApproved(dir, "7d", ledger.WatchFirstSeen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !watch.RefreshDowngradeClearsPendingForTest(svc, p) {
+		t.Fatal("downgrading policy to top-level did not clear pendingRecursive")
+	}
+}

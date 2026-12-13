@@ -93,6 +93,10 @@ func (s *Service) collectWatchBurialProposals(state State, roots []resolvedGrave
 			continue
 		}
 		outcomes = append(outcomes, out)
+		if out.Action == ActionCanceled && out.Detail == WatchEmptyDirRepopulatedReason {
+			auditErr = errors.Join(auditErr, s.withdrawRepopulatedEmptyDirItem(it, out.Path))
+			continue
+		}
 		if err := s.commit(out); commitFailed(err) {
 			return outcomes, err
 		} else {
@@ -237,7 +241,7 @@ func (s *Service) moveBurialPrefix(st *State, pending []*preparedBurial, owners 
 		if owners != nil {
 			owners.done[p.out.Item.ID] = true
 		}
-		if p.moved && p.burial.IsDir {
+		if p.moved && p.burial.IsDir && !p.emptyDirEntombed {
 			break
 		}
 		if !p.moved {
@@ -255,7 +259,7 @@ func (s *Service) moveBurialPrefix(st *State, pending []*preparedBurial, owners 
 func (s *Service) finishBurialBatch(pending []*preparedBurial, commitErr error) error {
 	if !commitFailed(commitErr) {
 		for _, p := range pending {
-			if p.moved && !p.burial.IsDir {
+			if p.moved && (!p.burial.IsDir || p.emptyDirEntombed) {
 				p.out.Action, p.out.Burial = ActionBuried, &p.burial
 			}
 		}

@@ -33,6 +33,7 @@ type recursiveScan struct {
 	maxDepth         int
 	capLimit         int
 	active           map[string]bool
+	activeEmptyDirs  map[corefs.Identity]string
 	otherActiveIDs   map[corefs.Identity]bool
 	otherActiveDirs  []string
 	exemptIDs        map[corefs.Identity]bool
@@ -80,7 +81,7 @@ func newRecursiveScan(ctx context.Context, svc *lifecycle.Service, p ledger.Watc
 	scan := &recursiveScan{
 		ctx: ctx, svc: svc, policy: p, root: root, isDesktop: svc.IsDesktopWatch(p),
 		maxDepth: p.EffectiveMaxDepth(), capLimit: p.EffectiveMaxItems(),
-		active: make(map[string]bool), otherActiveIDs: make(map[corefs.Identity]bool),
+		active: make(map[string]bool), activeEmptyDirs: make(map[corefs.Identity]string), otherActiveIDs: make(map[corefs.Identity]bool),
 		exemptIDs: make(map[corefs.Identity]bool), autoExemptIDs: make(map[corefs.Identity]bool),
 		graveIDs: make(map[corefs.Identity]bool), watches: baseline.Watches, baselineState: baseline,
 	}
@@ -135,7 +136,11 @@ func (s *recursiveScan) baseline(st ledger.State) {
 			s.out.trackedCount++
 			s.active[recursivePathKey(it.Path)] = true
 			if it.Identity != nil {
-				s.out.activeIDs[it.Identity.Normalized()] = true
+				nid := it.Identity.Normalized()
+				s.out.activeIDs[nid] = true
+				if lifecycle.IsEmptyDirWatchItem(it) {
+					s.activeEmptyDirs[nid] = it.Path
+				}
 			}
 			continue
 		}
@@ -190,7 +195,17 @@ func (s *recursiveScan) walk() error {
 			continue
 		}
 		if node.depth > 0 && hasNestedGitEntry(entries) {
+			s.withdrawActiveEmptyDir(node)
 			continue
+		}
+		if node.depth > 0 && s.policy.EffectiveCleanEmptyDirs() {
+			if s.handleEmptyDirNode(node, entries) {
+				continue
+			}
+			if node.depth >= s.maxDepth {
+				s.out.depthTruncatedCount++
+				continue
+			}
 		}
 		queue = append(queue, s.classifyDir(node, entries)...)
 	}
@@ -247,7 +262,8 @@ func (s *recursiveScan) classifyDirChild(node drillNode, abs, rel string) (*dril
 		return nil, true
 	}
 	if s.matcher != nil {
-		if _, ok := s.matcher.MatchesDir(rel); ok {
+		if rule, ok := s.matcher.MatchesDir(rel); ok {
+			s.withdrawActiveEmptyDirPath(abs, fmt.Sprintf("folder %q is protected by folder policy ignore-dir", rule))
 			return nil, true
 		}
 	}
@@ -260,14 +276,87 @@ func (s *recursiveScan) classifyDirChild(node drillNode, abs, rel string) (*dril
 		s.warn(rel, err)
 		return nil, true
 	}
+	nid := id.Normalized()
 	if id.Serial != s.policy.Identity.Serial || s.isGraveyardOrProtectedDir(abs, id) || s.coveredByOtherWatch(abs, id) {
+		if s.activeEmptyDirs[nid] != "" {
+			s.out.withdraws = append(s.out.withdraws, watchWithdraw{path: abs, reason: lifecycle.WatchEmptyDirRepopulatedReason})
+		}
 		return nil, true
 	}
-	if node.depth+1 >= s.maxDepth {
-		s.out.depthTruncatedCount++
-		return nil, true
+	nextDepth := node.depth + 1
+	if nextDepth >= s.maxDepth {
+		if !s.policy.EffectiveCleanEmptyDirs() || nextDepth > s.maxDepth {
+			s.out.depthTruncatedCount++
+			return nil, true
+		}
 	}
-	return &drillNode{abs: abs, rel: rel, depth: node.depth + 1}, true
+	return &drillNode{abs: abs, rel: rel, depth: nextDepth, id: nid, modTime: info.ModTime().UnixNano()}, true
+}
+
+func (s *recursiveScan) withdrawActiveEmptyDir(node drillNode) {
+	if s.activeEmptyDirs[node.id] != "" {
+		s.out.withdraws = append(s.out.withdraws, watchWithdraw{path: node.abs, reason: lifecycle.WatchEmptyDirRepopulatedReason})
+	}
+}
+
+func (s *recursiveScan) withdrawActiveEmptyDirPath(abs, reason string) {
+	if len(s.activeEmptyDirs) == 0 {
+		return
+	}
+	if id, err := s.svc.FS.Identify(abs); err == nil && s.activeEmptyDirs[id.Normalized()] != "" {
+		s.out.withdraws = append(s.out.withdraws, watchWithdraw{path: abs, reason: reason})
+	}
+}
+
+// handleEmptyDirNode checks INV-17.2 on a visited subdirectory. It returns true
+// when the directory is a cleanable empty leaf (so no child walk is needed).
+func (s *recursiveScan) handleEmptyDirNode(node drillNode, entries []os.DirEntry) bool {
+	cleanable, err := s.nodeIsCleanableEmpty(node, entries)
+	if err != nil {
+		s.warn(node.rel, err)
+		return false
+	}
+	if !cleanable {
+		s.withdrawActiveEmptyDir(node)
+		return false
+	}
+	if s.active[recursivePathKey(node.abs)] || s.out.activeIDs[node.id] {
+		s.tracked = append(s.tracked, node.abs)
+		return true
+	}
+	if ledger.WatchFilterSkipReason(s.policy, node.rel, 0, true) != "" || s.insideOtherActiveDir(node.abs) {
+		return true
+	}
+	if s.exemptIDs[node.id] || s.otherActiveIDs[node.id] || s.hasActivePathUnder(node.abs) {
+		return true
+	}
+	s.candidates = append(s.candidates, recursiveCandidate{abs: node.abs, rel: node.rel, modTime: node.modTime})
+	return true
+}
+
+func (s *recursiveScan) hasActivePathUnder(dir string) bool {
+	key := recursivePathKey(dir)
+	for activePath := range s.active {
+		if pathHasDirPrefix(activePath, key) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *recursiveScan) nodeIsCleanableEmpty(node drillNode, entries []os.DirEntry) (bool, error) {
+	if s.matcher != nil && (s.matcher.IsStaticAncestor(node.rel) || s.matcher.CanMatchUnder(node.rel)) {
+		if s.matcher.IsStaticAncestor(node.rel) {
+			return false, nil
+		}
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || strings.EqualFold(name, "desktop.ini") || pathutil.IsExplorerMetadata(name) || !guard.IsSystemMetadata(name) {
+			return false, nil
+		}
+	}
+	return s.svc.IsCleanableEmptyDir(&s.baselineState, s.policy, s.root, node.abs, node.rel, node.id)
 }
 
 func (s *recursiveScan) isGraveyardOrProtectedDir(abs string, id corefs.Identity) bool {

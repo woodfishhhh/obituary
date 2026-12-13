@@ -429,8 +429,14 @@ func (s *Service) findIgnoreDirItemsToDrop(st *State, policy WatchPolicy, watchR
 	}
 	for _, it := range owned {
 		if policy.IsRecursive() && it.IsDir {
+			if !policy.EffectiveCleanEmptyDirs() || !isEmptyDirWatchItem(it) {
+				paths[it.ID] = it.Path
+				reasons[it.ID] = WatchRecursiveFilesOnlyReason
+				continue
+			}
+		} else if !policy.IsRecursive() && isEmptyDirWatchItem(it) {
 			paths[it.ID] = it.Path
-			reasons[it.ID] = WatchRecursiveFilesOnlyReason
+			reasons[it.ID] = "empty-dir tracking disabled in top-level mode"
 			continue
 		}
 		real, ok := s.resolveWatchItemRealPath(it)

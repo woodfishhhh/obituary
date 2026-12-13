@@ -18,14 +18,15 @@ func (s *Service) burialStep(step string) error {
 }
 
 type preparedBurial struct {
-	out          Outcome
-	burial       Burial
-	manifest     string
-	moved        bool
-	retained     bool // an unverified directory stays quarantined with its manifest
-	watch        *WatchSnapshot
-	sourceParent *os.Root
-	owner        *ownershipBatch
+	out              Outcome
+	burial           Burial
+	manifest         string
+	moved            bool
+	emptyDirEntombed bool // empty leaf directory verified and entombed inside the batch transaction
+	retained         bool // an unverified directory stays quarantined with its manifest
+	watch            *WatchSnapshot
+	sourceParent     *os.Root
+	owner            *ownershipBatch
 }
 
 func (s *Service) prepareBurial(out Outcome, reason string) *preparedBurial {
@@ -63,7 +64,8 @@ func (s *Service) prepareBurial(out Outcome, reason string) *preparedBurial {
 	b := Burial{ID: out.Item.ID, Path: out.Path, Grave: grave, GraveID: graveID,
 		Parents: parents, LongNames: longNames,
 		Identity: out.Item.Identity, IsDir: out.Item.IsDir, BuriedAt: now, PurgeAt: purgeAt,
-		Reason: reason, Note: out.Item.Note, Source: out.Item.Source, Project: out.Item.Project, Session: out.Item.Session, WatchID: out.Item.WatchID}
+		Reason: reason, Note: out.Item.Note, Source: out.Item.Source, Project: out.Item.Project, Session: out.Item.Session,
+		WatchID: out.Item.WatchID, WatchRootID: out.watchRootID}
 	if reason == ReasonBury {
 		b.Operation = s.burialOperation
 	}
@@ -94,6 +96,11 @@ func (s *Service) validatePrepared(st *State, p *preparedBurial, reason string) 
 	if s.approvedWatch != nil {
 		s.approvedWatchItem = out.Item.ID
 		if err := s.checkWatchBurialReview(st, *s.approvedWatch); err != nil {
+			if isEmptyDirWatchItem(out.Item) && isRepopulatedEmptyDirError(err) {
+				s.withdrawRepopulatedEmptyDir(st, out.Item, out.Path)
+				out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+				return "", nil
+			}
 			*out = failedMove(*out, err)
 			if errors.Is(err, ErrProposalChanged) {
 				out.Action = ActionSkipped
@@ -107,6 +114,11 @@ func (s *Service) validatePrepared(st *State, p *preparedBurial, reason string) 
 	if err := s.validateBurialChildren(st, p, reason); err != nil {
 		if errors.Is(err, errLifespanBudget) {
 			return "", err
+		}
+		if isEmptyDirWatchItem(out.Item) && isRepopulatedEmptyDirError(err) {
+			s.withdrawRepopulatedEmptyDir(st, out.Item, out.Path)
+			out.Action, out.Detail = ActionCanceled, WatchEmptyDirRepopulatedReason
+			return "", nil
 		}
 		*out = failedMove(*out, err)
 		return "", nil
@@ -237,6 +249,12 @@ func (s *Service) finishPreparedMove(st *State, p *preparedBurial, reason, real 
 		return err
 	}
 	if b.IsDir {
+		if len(b.Children) == 0 && isEmptyDirWatchItem(out.Item) {
+			if err := s.verifyMovedEmptyDirGrave(st, *b); err == nil {
+				p.emptyDirEntombed = true
+				return s.entomb(st, b, map[string]bool{})
+			}
+		}
 		return nil
 	}
 	return s.entomb(st, b, nil)
@@ -245,7 +263,7 @@ func (s *Service) finishPreparedMove(st *State, p *preparedBurial, reason, real 
 // Finalize only after the complete transaction is durably confirmed. Failed
 // and unconfirmed commits retain every moved object's independent manifest.
 func (s *Service) finishBurial(p *preparedBurial, commitErr error) error {
-	if p.moved && p.burial.IsDir && !commitFailed(commitErr) {
+	if p.moved && p.burial.IsDir && !p.emptyDirEntombed && !commitFailed(commitErr) {
 		p.out.lifespans.close()
 		checkErr, err := s.publishBurial(&p.burial)
 		if checkErr != nil {

@@ -81,26 +81,27 @@ type RestoreCleanup struct {
 }
 
 type WatchPolicy struct {
-	ID           int64            `json:"id"`
-	Rev          int64            `json:"rev"`
-	Path         string           `json:"path"`
-	Project      string           `json:"project,omitempty"`
-	Identity     Identity         `json:"identity"`
-	Lifespan     string           `json:"lifespan"`
-	Age          string           `json:"age"`
-	Consent      string           `json:"consent"`
-	ApprovedRev  int64            `json:"approvedRev,omitempty"`
-	CreatedAt    time.Time        `json:"createdAt"`
-	Aliases      []string         `json:"aliases,omitempty"`
-	Exclusions   []WatchExclusion `json:"exclusions,omitempty"`
-	IgnoreDirs   []string         `json:"ignoreDirs,omitempty"`
-	IgnoreExts   []string         `json:"ignoreExts,omitempty"`
-	OnlyExts     []string         `json:"onlyExts,omitempty"`
-	MinSizeBytes int64            `json:"minSizeBytes,omitempty"`
-	MaxSizeBytes int64            `json:"maxSizeBytes,omitempty"`
-	Scope        string           `json:"scope,omitempty"`
-	MaxDepth     int              `json:"maxDepth,omitempty"`
-	MaxItems     int              `json:"maxItems,omitempty"`
+	ID             int64            `json:"id"`
+	Rev            int64            `json:"rev"`
+	Path           string           `json:"path"`
+	Project        string           `json:"project,omitempty"`
+	Identity       Identity         `json:"identity"`
+	Lifespan       string           `json:"lifespan"`
+	Age            string           `json:"age"`
+	Consent        string           `json:"consent"`
+	ApprovedRev    int64            `json:"approvedRev,omitempty"`
+	CreatedAt      time.Time        `json:"createdAt"`
+	Aliases        []string         `json:"aliases,omitempty"`
+	Exclusions     []WatchExclusion `json:"exclusions,omitempty"`
+	IgnoreDirs     []string         `json:"ignoreDirs,omitempty"`
+	IgnoreExts     []string         `json:"ignoreExts,omitempty"`
+	OnlyExts       []string         `json:"onlyExts,omitempty"`
+	MinSizeBytes   int64            `json:"minSizeBytes,omitempty"`
+	MaxSizeBytes   int64            `json:"maxSizeBytes,omitempty"`
+	Scope          string           `json:"scope,omitempty"`
+	CleanEmptyDirs bool             `json:"cleanEmptyDirs,omitempty"`
+	MaxDepth       int              `json:"maxDepth,omitempty"`
+	MaxItems       int              `json:"maxItems,omitempty"`
 }
 
 type WatchExclusion struct {
@@ -123,6 +124,8 @@ type WatchTiming struct {
 	Automatic   time.Time     `json:"automatic"`
 	StableSince time.Time     `json:"stableSince"`
 	Snapshot    WatchSnapshot `json:"snapshot"`
+	EmptyDir    bool          `json:"emptyDir,omitempty"`
+	EmptySince  time.Time     `json:"emptySince,omitzero"`
 }
 
 func (st *State) leftoverMatch(project, session, path string, matchSession bool) bool {

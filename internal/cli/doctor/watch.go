@@ -15,6 +15,8 @@ type WatchCheck struct {
 	Unavailable      int                   `json:"unavailable"`
 	Unstable         int                   `json:"unstable"`
 	Recursive        int                   `json:"recursive,omitempty"`
+	CleanEmptyDirs   int                   `json:"cleanEmptyDirs,omitempty"`
+	EmptyDirItems    int                   `json:"emptyDirItems,omitempty"`
 	AtCap            int                   `json:"atCap,omitempty"`
 	Exclusions       int                   `json:"exclusions"`
 	Exemptions       int                   `json:"exemptions"`
@@ -37,6 +39,9 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 		w.Exclusions += len(policy.Exclusions)
 		if policy.IsRecursive() {
 			w.Recursive++
+			if policy.CleanEmptyDirs {
+				w.CleanEmptyDirs++
+			}
 			if activeByPolicy[policy.ID] >= policy.EffectiveMaxItems() {
 				w.AtCap++
 			}
@@ -58,6 +63,9 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 		}
 	}
 	for _, item := range state.Items {
+		if lifecycle.IsEmptyDirWatchItem(item) {
+			w.EmptyDirItems++
+		}
 		if watchAwaitingStability(item, now) {
 			w.Unstable++
 			if w.FirstUnstable == "" {
@@ -71,6 +79,9 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 	}
 	if w.Recursive > 0 {
 		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_summary", nil), w.Recursive)
+	}
+	if w.CleanEmptyDirs > 0 {
+		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_clean_empty_dirs", nil), w.CleanEmptyDirs, w.EmptyDirItems)
 	}
 	if w.AtCap > 0 {
 		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_at_cap", nil), w.AtCap)

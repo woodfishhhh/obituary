@@ -229,7 +229,7 @@ func (s *Service) preObserveWatchReapply(watchID int64, review *WatchReview, wan
 		return watchReapplyPrepared{}
 	}
 	probePolicy := st.Watches[idx]
-	probePolicy.Scope, probePolicy.MaxDepth, probePolicy.MaxItems = review.Scope, review.MaxDepth, review.MaxItems
+	probePolicy.Scope, probePolicy.CleanEmptyDirs, probePolicy.MaxDepth, probePolicy.MaxItems = review.Scope, review.CleanEmptyDirs, review.MaxDepth, review.MaxItems
 	probePolicy.IgnoreDirs = slices.Clone(review.IgnoreDirs)
 	return s.prepareWatchReapplyForPolicy(&st, probePolicy, review.Age)
 }
@@ -265,7 +265,10 @@ func (s *Service) watchReapplyPolicyExclusions(st *State, policy WatchPolicy) (m
 }
 
 func (s *Service) watchReapplyPolicyExcluded(policy WatchPolicy, watchRoot string, rootErr error, nested []resolvedNestedPolicy, nestedErr error, it Item) (bool, error) {
-	if policy.IsRecursive() && it.IsDir {
+	if policy.IsRecursive() && it.IsDir && (!policy.EffectiveCleanEmptyDirs() || !isEmptyDirWatchItem(it)) {
+		return true, nil
+	}
+	if !policy.IsRecursive() && isEmptyDirWatchItem(it) {
 		return true, nil
 	}
 	if rootErr != nil {
@@ -440,6 +443,16 @@ func isEligibleWatchReapplyItem(st *State, watchID int64, it Item) (eligible boo
 }
 
 func computeWatchReapplyDeadline(it Item, age string, dur time.Duration, obs map[int64]watchItemObservation) (time.Time, *WatchSnapshot, bool) {
+	if isEmptyDirWatchItem(it) {
+		base := it.Watch.EmptySince
+		if base.IsZero() {
+			base = it.CreatedAt
+		}
+		if base.IsZero() {
+			return time.Time{}, nil, false
+		}
+		return base.Add(dur), nil, true
+	}
 	switch age {
 	case WatchFirstSeen:
 		if it.CreatedAt.IsZero() {

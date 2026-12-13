@@ -186,3 +186,30 @@ func TestDoctorExplainsDownloadSkips(t *testing.T) {
 		t.Fatalf("doctor omitted download skip explanation: %+v", got)
 	}
 }
+
+func TestDoctorReportsRecursiveCleanEmptyDirs(t *testing.T) {
+	path := t.TempDir()
+	id, err := (winfs.FS{}).Identify(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	st := ledger.State{
+		Watches: []ledger.WatchPolicy{{
+			ID: 1, Path: path, Identity: id, Consent: ledger.ConsentApproved,
+			Scope: ledger.WatchScopeRecursive, CleanEmptyDirs: true,
+		}},
+		Items: []ledger.Item{{
+			ID: 2, Path: filepath.Join(path, "empty"), IsDir: true, Source: ledger.SourceWatch, WatchID: 1,
+			Watch: &ledger.WatchTiming{EmptyDir: true, EmptySince: now},
+		}},
+	}
+	svc := &lifecycle.Service{FS: winfs.FS{}}
+	got := english.diagnoseWatches(st, nil, now, svc.WatchPath)
+	if got.Watch == nil || got.Watch.CleanEmptyDirs != 1 || got.Watch.EmptyDirItems != 1 {
+		t.Fatalf("expected doctor CleanEmptyDirs=1 EmptyDirItems=1, got %+v", got.Watch)
+	}
+	if !strings.Contains(got.Detail, "empty-dir cleanup (1 empty dirs tracked)") {
+		t.Fatalf("doctor detail missing clean-empty-dirs summary: %q", got.Detail)
+	}
+}

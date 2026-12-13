@@ -322,9 +322,11 @@ type watchWithdraw struct {
 }
 
 type drillNode struct {
-	abs   string
-	rel   string
-	depth int
+	abs     string
+	rel     string
+	depth   int
+	id      corefs.Identity
+	modTime int64
 }
 
 func discoverPolicyEntries(ctx context.Context, svc *lifecycle.Service, p ledger.WatchPolicy, watchRoot string) (discoveredEntries, error) {

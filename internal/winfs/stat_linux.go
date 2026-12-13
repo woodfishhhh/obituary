@@ -81,7 +81,7 @@ func readLinuxMetadata(fd int, name string) (posixStat, error) {
 	if st.Mask&unix.STATX_BTIME != 0 {
 		birth = birthNanos(st.Btime.Sec, int64(st.Btime.Nsec))
 	}
-	return posixStat{Dev: unix.Mkdev(st.Dev_major, st.Dev_minor), Ino: st.Ino, Mode: uint32(st.Mode), Nlink: uint64(st.Nlink), Size: int64(st.Size), Mtim: unix.Timespec{Sec: st.Mtime.Sec, Nsec: int64(st.Mtime.Nsec)}, Incarnation: birth}, nil
+	return posixStat{Dev: unix.Mkdev(st.Dev_major, st.Dev_minor), Ino: st.Ino, Mode: uint32(st.Mode), Uid: st.Uid, Nlink: uint64(st.Nlink), Size: int64(st.Size), Mtim: unix.Timespec{Sec: st.Mtime.Sec, Nsec: int64(st.Mtime.Nsec)}, Incarnation: birth}, nil
 }
 
 // Birth time alone can repeat when an inode is deleted and recreated within
