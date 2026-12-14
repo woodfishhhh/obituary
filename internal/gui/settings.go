@@ -40,8 +40,13 @@ type Settings struct {
 	DeveloperMode             bool                        `json:"developerMode"`
 	ShellExtPresent           bool                        `json:"shellExtPresent"`
 	LegacyMenuDetected        bool                        `json:"legacyMenuDetected"`
+	ContextMenuError          string                      `json:"contextMenuError,omitempty"`
 	Autostart                 bool                        `json:"autostart"`
+	AutostartError            string                      `json:"autostartError,omitempty"`
+	StartMenuError            string                      `json:"startMenuError,omitempty"`
+	DesktopShortcutError      string                      `json:"desktopShortcutError,omitempty"`
 	Paused                    bool                        `json:"paused"`
+	PausedError               string                      `json:"pausedError,omitempty"`
 	Language                  string                      `json:"language"`
 	EffectiveLanguage         i18n.Language               `json:"effectiveLanguage"`
 	SessionSummary            bool                        `json:"sessionSummary"`
@@ -124,43 +129,79 @@ func (a *API) Settings() (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	capabilities := platformCapabilities()
 	language := i18n.Resolve(cfg.UI.Language, a.deps.SystemLanguage)
-	menu, err := a.inspectContextMenu(language)
-	if err != nil {
-		return Settings{}, err
-	}
-	startup, err := app.PlanAutostart(a.deps.RunKey, a.deps.Daemon, a.deps.Service.Store.Home, a.deps.ConfigDir, false)
-	if err != nil {
-		return Settings{}, err
-	}
+	menu, menuErr := a.inspectContextMenuSetting(language)
+	autostart, autostartErr := a.inspectAutostartSetting()
+	startMenu, startMenuErr := a.inspectShortcutSetting(capabilities.StartMenu, shortcut.StartMenu)
+	desktopShortcut, desktopErr := a.inspectShortcutSetting(capabilities.DesktopShortcut, shortcut.Desktop)
+	paused, pausedErr := a.inspectPausedSetting()
 	var lifetime *Lifetime
 	if st, err := a.deps.Service.Store.Read(); err == nil {
 		lifetime = &Lifetime{Buried: st.Stats.Buried, BuriedBytes: st.Stats.BuriedBytes, PurgedBytes: st.Stats.PurgedBytes, Resurrected: st.Stats.Resurrected}
 	}
-	var start, desktop string
-	if capabilities := platformCapabilities(); capabilities.StartMenu || capabilities.DesktopShortcut {
-		start, err = shortcut.Inspect(a.deps.Shortcuts, a.deps.Executable, shortcut.StartMenu)
-		if err != nil {
-			return Settings{}, err
-		}
-		desktop, err = shortcut.Inspect(a.deps.Shortcuts, a.deps.Executable, shortcut.Desktop)
-		if err != nil {
-			return Settings{}, err
-		}
-	}
-	paused, err := app.Paused(a.deps.Service.Store.Home)
 	graveCount, graveBytes, _ := a.deps.Service.GraveyardDiskUsage()
-	return Settings{Capabilities: platformCapabilities(), TrayIcon: cfg.UI.Tray, Taskbar: cfg.UI.Taskbar, StartMenu: start != "", DesktopShortcut: desktop != "", Lifetime: lifetime, Downloads: downloadsFolder(), Desktop: desktopFolder(), Screenshots: screenshotsFolder(), Mode: cfg.Graveyard.Mode, RetentionDays: cfg.Graveyard.RetentionDays,
-		GraveyardMaxSize: cfg.Graveyard.MaxSize, GraveyardMaxBytes: cfg.Graveyard.MaxBytes(), GraveCount: graveCount, GraveBytes: graveBytes,
+	return Settings{
+		Capabilities: capabilities, TrayIcon: cfg.UI.Tray, Taskbar: cfg.UI.Taskbar,
+		StartMenu: startMenu, StartMenuError: startMenuErr,
+		DesktopShortcut: desktopShortcut, DesktopShortcutError: desktopErr,
+		Lifetime: lifetime, Downloads: downloadsFolder(), Desktop: desktopFolder(), Screenshots: screenshotsFolder(),
+		Mode: cfg.Graveyard.Mode, RetentionDays: cfg.Graveyard.RetentionDays,
+		GraveyardMaxSize: cfg.Graveyard.MaxSize, GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
+		GraveCount: graveCount, GraveBytes: graveBytes,
 		Language: cfg.UI.Language, EffectiveLanguage: language,
-		ConfigPath: filepath.Join(a.deps.ConfigDir, "config.toml"), ContextMenuInstalled: menu.Installed,
-		ContextMenuCurrent: menu.Current, ContextMenuDetail: menu.Detail,
+		ConfigPath:           filepath.Join(a.deps.ConfigDir, "config.toml"),
+		ContextMenuInstalled: menu.Installed, ContextMenuCurrent: menu.Current, ContextMenuDetail: menu.Detail,
 		ContextMenuMode: menu.Mode, ContextMenuFallbackReason: menu.FallbackReason,
 		IsWindows11: menu.IsWindows11, DeveloperMode: menu.DeveloperMode,
 		ShellExtPresent: menu.ShellExtPresent, LegacyMenuDetected: menu.LegacyMenuDetected,
-		Autostart: startup.Before != "", Paused: paused,
-		SessionSummary: cfg.Hooks.SessionSummary, SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,
-		Notifications: notificationSettingsFromConfig(cfg.Notifications)}, err
+		ContextMenuError: menuErr, Autostart: autostart, AutostartError: autostartErr,
+		Paused: paused, PausedError: pausedErr,
+		SessionSummary: cfg.Hooks.SessionSummary, SessionCleanup: cfg.Hooks.SessionCleanup,
+		ProposalMode: cfg.Proposals.Mode, Notifications: notificationSettingsFromConfig(cfg.Notifications),
+	}, nil
+}
+
+func (a *API) inspectContextMenuSetting(language i18n.Language) (contextmenu.WindowsMenuStatus, string) {
+	menu, err := a.inspectContextMenu(language)
+	if err != nil {
+		return contextmenu.WindowsMenuStatus{}, err.Error()
+	}
+	return menu, ""
+}
+
+func (a *API) inspectAutostartSetting() (bool, string) {
+	planFn := app.PlanAutostart
+	if a.deps.Health != nil && a.deps.Health.planAutostart != nil {
+		planFn = a.deps.Health.planAutostart
+	}
+	startup, err := planFn(a.deps.RunKey, a.deps.Daemon, a.deps.Service.Store.Home, a.deps.ConfigDir, false)
+	if err != nil {
+		if errors.Is(err, corefs.ErrUnsupported) {
+			return false, ""
+		}
+		return false, err.Error()
+	}
+	return startup != nil && startup.Before != "", ""
+}
+
+func (a *API) inspectShortcutSetting(supported bool, place shortcut.Location) (bool, string) {
+	if !supported {
+		return false, ""
+	}
+	path, err := shortcut.Inspect(a.deps.Shortcuts, a.deps.Executable, place)
+	if err != nil {
+		return false, err.Error()
+	}
+	return path != "", ""
+}
+
+func (a *API) inspectPausedSetting() (bool, string) {
+	paused, err := app.Paused(a.deps.Service.Store.Home)
+	if err != nil {
+		return false, err.Error()
+	}
+	return paused, ""
 }
 
 type ChangePreview struct {

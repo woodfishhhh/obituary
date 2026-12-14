@@ -1310,4 +1310,7 @@ export const zhTW: Messages = {
   "set.section.overview": "使用概覽",
   "set.section.config": "設定檔",
   "set.configLabel": "設定檔路徑",
+  "set.readError": (e) => `讀取設定失敗：${e}`,
+  "set.inspectWarnBadge": "狀態異常",
+  "set.inspectWarn": (e) => `無法檢查目前狀態（不影響其他設定）：${e}`,
 };

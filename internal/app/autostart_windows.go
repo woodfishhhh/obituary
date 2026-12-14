@@ -45,12 +45,16 @@ func PlanAutostart(store RunRegistry, daemon, home, config string, enabled bool)
 }
 
 // Like integrate's owned hook commands, recognize the complete command shape.
-// The executable directory may move when an installation is refreshed.
+// The executable directory may move when an installation is refreshed, and
+// legacy Run values may omit quotes around paths containing spaces.
 func ownedStartup(command, home, config string) bool {
 	args, err := windows.DecomposeCommandLine(command)
-	return err == nil && len(args) == 6 && filepath.IsAbs(args[0]) &&
+	if err == nil && len(args) == 6 && filepath.IsAbs(args[0]) &&
 		strings.EqualFold(filepath.Base(args[0]), daemonName) && args[1] == "--tray" &&
-		args[2] == "--home" && args[3] == home && args[4] == "--config-dir" && args[5] == config
+		args[2] == "--home" && args[3] == home && args[4] == "--config-dir" && args[5] == config {
+		return true
+	}
+	return ownedUnquotedWindowsStartup(command, home, config)
 }
 
 func (p *AutostartPlan) Pending() bool { return p.before != p.after }
@@ -84,8 +88,7 @@ func SetAutostart(home string, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	wantLegacy := windows.ComposeCommandLine([]string{path, "--tray", "--home", home, "--config-dir", config})
-	if legacy.Exists && legacy != runkey.StringValue(wantLegacy) {
+	if legacy.Exists && !ownedStartup(legacy.Text, home, config) {
 		return fmt.Errorf("preserving edited or differently bound Run value %s", startupName(home))
 	}
 	if enabled {

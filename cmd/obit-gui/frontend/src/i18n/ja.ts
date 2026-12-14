@@ -1301,4 +1301,7 @@ export const ja: Messages = {
   "set.section.overview": "利用状況",
   "set.section.config": "設定ファイル",
   "set.configLabel": "設定ファイル",
+  "set.readError": (e) => `設定を読み込めませんでした：${e}`,
+  "set.inspectWarnBadge": "確認エラー",
+  "set.inspectWarn": (e) => `現在の状態を確認できませんでした（他の設定はそのまま使えます）：${e}`,
 };

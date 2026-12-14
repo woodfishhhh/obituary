@@ -45,8 +45,12 @@ func TestContextMenuPlanApplyAndFailure(t *testing.T) {
 	if _, err := a.PlanContextMenu(true); err == nil {
 		t.Fatal("registry error hidden")
 	}
-	if _, err := a.Settings(); err == nil {
-		t.Fatal("inspect error hidden")
+	degraded, err := a.Settings()
+	if err != nil {
+		t.Fatalf("Settings should isolate contextMenu inspection error, got %v", err)
+	}
+	if degraded.ContextMenuInstalled || !strings.Contains(degraded.ContextMenuError, "registry denied") {
+		t.Fatalf("expected degraded contextMenu warning, got %+v", degraded)
 	}
 	reg.err = nil
 	plan, err = a.PlanContextMenu(true)

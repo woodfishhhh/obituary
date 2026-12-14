@@ -339,8 +339,13 @@ export interface Settings {
   developerMode?: boolean;
   shellExtPresent?: boolean;
   legacyMenuDetected?: boolean;
+  contextMenuError?: string;
   autostart: boolean;
+  autostartError?: string;
+  startMenuError?: string;
+  desktopShortcutError?: string;
   paused: boolean;
+  pausedError?: string;
   // The interface language, kept in config.toml so the tray and the context
   // menu follow it too. language is the user's choice; effectiveLanguage is
   // what "auto" resolves to from the Windows display language. Both are

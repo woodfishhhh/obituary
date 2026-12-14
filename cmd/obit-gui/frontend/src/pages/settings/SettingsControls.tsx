@@ -47,7 +47,10 @@ export function ContextMenuSetting({ s, onToggle, onUpgradeOrRefresh, onOpenDevS
 
   let badge: { text: string; tone: "" | "ok" | "warn" } | null = null;
   let text = t("set.menuDesc");
-  if (s.legacyMenuDetected) {
+  if (s.contextMenuError) {
+    badge = { text: t("set.inspectWarnBadge"), tone: "warn" };
+    text = t("set.inspectWarn", s.contextMenuError);
+  } else if (s.legacyMenuDetected) {
     badge = { text: t("set.menuBadgeLegacy"), tone: "warn" };
     text = t("set.menuLegacyDetected");
   } else if (isWin11Top) {

@@ -1315,4 +1315,7 @@ export const en: Messages = {
   "set.section.overview": "Overview",
   "set.section.config": "Configuration",
   "set.configLabel": "Config file",
+  "set.readError": (e) => `Could not read settings: ${e}`,
+  "set.inspectWarnBadge": "Check failed",
+  "set.inspectWarn": (e) => `Could not inspect current state (other settings still work): ${e}`,
 };

@@ -196,3 +196,52 @@ func TestAutostartReportsWriteFailure(t *testing.T) {
 		t.Fatal("hidden registry failure")
 	}
 }
+
+func TestAutostartUnquotedSpacesAndThirdPartyPreservation(t *testing.T) {
+	exe := `C:\Program Files\FileTomb\obitd.exe`
+	home := `C:\Users\Alice Bob\AppData\Local\obituary`
+	cfg := `C:\Users\Alice Bob\AppData\Roaming\obituary`
+	name := startupName(home)
+
+	for _, legacy := range []string{
+		exe + ` --tray --home "` + home + `" --config-dir "` + cfg + `"`,
+		exe + ` --tray --home ` + home + ` --config-dir ` + cfg,
+	} {
+		store := fakeRunRegistry{name: legacy}
+		plan, err := PlanAutostart(store, exe, home, cfg, true)
+		if err != nil || !plan.Pending() {
+			t.Fatalf("expected legacy unquoted %q to be repairable, got plan=%+v err=%v", legacy, plan, err)
+		}
+		if err := plan.Apply(); err != nil {
+			t.Fatalf("apply normalization for %q: %v", legacy, err)
+		}
+		want := windows.ComposeCommandLine([]string{exe, "--tray", "--home", home, "--config-dir", cfg})
+		if store[name] != want {
+			t.Fatalf("expected normalized quoted value %q, got %q", want, store[name])
+		}
+		disable, err := PlanAutostart(store, exe, home, cfg, false)
+		if err != nil || !disable.Pending() {
+			t.Fatalf("disable after normalization: %+v %v", disable, err)
+		}
+		if err := disable.Apply(); err != nil || store[name] != "" {
+			t.Fatalf("apply disable: %v %v", store, err)
+		}
+	}
+
+	for _, foreign := range []string{
+		`C:\Program Files\OtherApp\app.exe`,
+		`C:\Other\app.exe ` + exe + ` --tray --home "` + home + `" --config-dir "` + cfg + `"`,
+		`"C:\Other\app.exe" ` + exe + ` --tray --home "` + home + `" --config-dir "` + cfg + `"`,
+		`C:\Windows\System32\cmd.exe /c ` + exe + ` --tray --home "` + home + `" --config-dir "` + cfg + `"`,
+	} {
+		store := fakeRunRegistry{name: foreign}
+		for _, enable := range []bool{true, false} {
+			if _, err := PlanAutostart(store, exe, home, cfg, enable); err == nil {
+				t.Fatalf("enable=%v: falsely claimed foreign Run value %q", enable, foreign)
+			}
+			if store[name] != foreign {
+				t.Fatalf("foreign Run value %q was modified to %q", foreign, store[name])
+			}
+		}
+	}
+}

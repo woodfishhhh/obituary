@@ -1313,6 +1313,9 @@ export const zh = {
   "set.section.overview": "使用概览",
   "set.section.config": "配置文件",
   "set.configLabel": "配置文件路径",
+  "set.readError": (e: string) => `读不到设置：${e}`,
+  "set.inspectWarnBadge": "状态异常",
+  "set.inspectWarn": (e: string) => `无法检查当前状态（不影响其他设置）：${e}`,
 };
 
 export type Messages = {

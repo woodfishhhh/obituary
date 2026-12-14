@@ -1,4 +1,4 @@
-import { AppWindow, Archive, CalendarClock, ClipboardList, Compass, FileCode2, FolderClock, Inbox, Info, Languages, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, SlidersHorizontal, Sparkles, Terminal, type LucideIcon } from "lucide-react";
+import { AppWindow, Archive, CalendarClock, ClipboardList, Compass, FileCode2, FolderClock, Inbox, Info, Languages, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RotateCcw, SlidersHorizontal, Sparkles, Terminal, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { errorText, onboardingApi, useApi } from "../api";
 import { useReopenOnboarding } from "../components/DropIngestModal";
@@ -47,6 +47,19 @@ function tabLabel(id: SettingsTabId): string {
   }
 }
 
+function withInspectWarn(desc: ReactNode, warn?: string): ReactNode {
+  if (!warn) return desc;
+  return (
+    <div className="menu-status">
+      <div>{desc}</div>
+      <div className="setting-warn" role="status">
+        <span className="tag warn">{t("set.inspectWarnBadge")}</span>
+        <span>{t("set.inspectWarn", warn)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function Settings() {
   const api = useApi();
   const { version, bump } = useRefresh();
@@ -55,7 +68,7 @@ export default function Settings() {
   const reopenOnboarding = useReopenOnboarding();
   const settingsNav = useSettingsNav();
   const hasOnboardingBridge = useMemo(() => Boolean(onboardingApi()), []);
-  const { data } = useLoad(() => Promise.all([api.Settings(), api.Watches()]), [api, version]);
+  const { data, error, loading } = useLoad(() => Promise.all([api.Settings(), api.Watches()]), [api, version]);
   const [days, setDays] = useState<string | null>(null);
   const [note, setNote] = useState<OutcomeNote | null>(null);
   const [ask, setAsk] = useState(askDecisions);
@@ -129,11 +142,23 @@ export default function Settings() {
     };
   }, [highlight]);
 
-  if (!s || !watches) {
+  if (loading && !data) {
     return (
       <div className="settings-shell">
         <Head title={t("page.settings")} />
         <div className="card"><Skeleton /></div>
+      </div>
+    );
+  }
+
+  if (!s || !watches) {
+    return (
+      <div className="settings-shell">
+        <Head title={t("page.settings")} />
+        <div className="notice error settings-error" role="alert">
+          <span className="settings-error-text">{t("set.readError", error || t("dec.noReply"))}</span>
+          <Button kind="primary" icon={RotateCcw} onClick={bump}>{t("up.retry")}</Button>
+        </div>
       </div>
     );
   }
@@ -176,6 +201,14 @@ export default function Settings() {
     toast(ask ? t("set.applied") : title);
   }
 
+  async function runPlan(makePlan: () => Promise<Plan>, title: string, opts?: { after?: () => Promise<void>; ask?: boolean; body?: ReactNode }) {
+    try {
+      await apply(await makePlan(), title, opts);
+    } catch (err) {
+      toast(errorText(err), "error");
+    }
+  }
+
   function handleTabKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
     const next = nextSettingsTabOnKey(e.key, activeTab, tabs);
     if (!next) return;
@@ -192,11 +225,17 @@ export default function Settings() {
         : t("lang.en");
 
   const hasUpdateDot = Boolean(release?.newer);
-  const hasIntegrationWarn = Boolean(s.legacyMenuDetected);
+  const hasIntegrationWarn = Boolean(s.legacyMenuDetected || s.contextMenuError || s.startMenuError || s.desktopShortcutError);
 
   return (
     <div className="settings-shell">
       <Head title={t("page.settings")} />
+      {error ? (
+        <div className="notice error settings-error" role="alert">
+          <span className="settings-error-text">{t("set.readError", error)}</span>
+          <Button kind="ghost" icon={RotateCcw} onClick={bump}>{t("up.retry")}</Button>
+        </div>
+      ) : null}
       <div className="settings-tabs-bar" role="tablist" aria-label={t("set.tabsLabel")}>
         {tabs.map((id) => {
           const Icon = TAB_ICONS[id];
@@ -271,8 +310,8 @@ export default function Settings() {
                   </div>
                 </div>
               ) : null}
-              <Setting icon={Power} label={t("set.autostart")} desc={t("set.autostartDesc")}>
-                <Switch on={s.autostart} label={t("set.autostart")} onToggle={async () => apply(await api.PlanAutostart(!s.autostart), s.autostart ? t("set.autostartOff") : t("set.autostartOn"))} />
+              <Setting icon={Power} label={t("set.autostart")} desc={withInspectWarn(t("set.autostartDesc"), s.autostartError)}>
+                <Switch on={s.autostart} label={t("set.autostart")} onToggle={() => void runPlan(() => api.PlanAutostart(!s.autostart), s.autostart ? t("set.autostartOff") : t("set.autostartOn"))} />
               </Setting>
               <Setting icon={ListChecks} label={t("set.askDecisions")} desc={ask ? t("set.askDecisionsOn") : t("set.askDecisionsOff")}>
                 <Switch on={ask} label={t("set.askDecisions")} onToggle={() => { setAskDecisions(!ask); setAsk(!ask); toast(!ask ? t("set.askDecisionsOnDone") : t("set.askDecisionsOffDone")); }} />
@@ -300,11 +339,11 @@ export default function Settings() {
           <>
             <div className="section-title">{t("set.section.cleanup")}</div>
             <div className="card">
-              <Setting icon={PauseCircle} label={t("set.auto")} desc={s.paused ? t("set.autoPaused") : t("set.autoOn")}>
-                <Switch on={!s.paused} label={t("set.auto")} onToggle={async () => apply(await api.PlanPause(!s.paused), s.paused ? t("set.resumed") : t("set.paused"))} />
+              <Setting icon={PauseCircle} label={t("set.auto")} desc={withInspectWarn(s.paused ? t("set.autoPaused") : t("set.autoOn"), s.pausedError)}>
+                <Switch on={!s.paused} label={t("set.auto")} onToggle={() => void runPlan(() => api.PlanPause(!s.paused), s.paused ? t("set.resumed") : t("set.paused"))} />
               </Setting>
               <Setting icon={Archive} label={t("set.mode")} desc={s.mode === "recycle" ? t("set.modeRecycle") : t("set.modeGraveyard")}>
-                <select className="select" value={s.mode} aria-label={t("set.mode")} onChange={async (e) => { const recycle = e.target.value === "recycle"; await apply(await api.PlanSettings(e.target.value, s.retentionDays), recycle ? t("set.toRecycle") : t("set.toGraveyard"), { ask: true, body: <p>{recycle ? t("set.toRecycleBody") : t("set.toGraveyardBody", s.retentionDays)}</p> }); }}>
+                <select className="select" value={s.mode} aria-label={t("set.mode")} onChange={(e) => { const recycle = e.target.value === "recycle"; void runPlan(() => api.PlanSettings(e.target.value, s.retentionDays), recycle ? t("set.toRecycle") : t("set.toGraveyard"), { ask: true, body: <p>{recycle ? t("set.toRecycleBody") : t("set.toGraveyardBody", s.retentionDays)}</p> }); }}>
                   <option value="graveyard">{t("set.graveyardOption")}</option>
                   {s.capabilities?.recycle !== false && <option value="recycle">{t("set.recycle")}</option>}
                 </select>
@@ -313,7 +352,7 @@ export default function Settings() {
                 <span className="toolbar" style={{ margin: 0 }}>
                   <input className="input" type="number" min={1} max={365} style={{ width: 72 }} aria-label={t("set.retentionDays")} value={days ?? String(s.retentionDays)} onChange={(e) => setDays(e.target.value)} />
                   <span className="hint">{t("set.daysUnit")}</span>
-                  {days !== null && days !== String(s.retentionDays) ? <Button kind="primary" onClick={async () => apply(await api.PlanSettings(s.mode, Number(days)), t("set.retentionDone", Number(days)))}>{t("set.save")}</Button> : null}
+                  {days !== null && days !== String(s.retentionDays) ? <Button kind="primary" onClick={() => void runPlan(() => api.PlanSettings(s.mode, Number(days)), t("set.retentionDone", Number(days)))}>{t("set.save")}</Button> : null}
                 </span>
               </Setting>
             </div>
@@ -373,22 +412,22 @@ export default function Settings() {
                 <div className="card">
                   {showTray ? (
                     <Setting icon={PanelBottom} label={t("set.tray")} desc={t("set.trayDesc")}>
-                      <Switch on={s.trayIcon!} label={t("set.tray")} onToggle={async () => apply(await api.PlanTrayIcon!(!s.trayIcon), s.trayIcon ? t("set.trayOff") : t("set.trayOn"))} />
+                      <Switch on={s.trayIcon!} label={t("set.tray")} onToggle={() => void runPlan(() => api.PlanTrayIcon!(!s.trayIcon), s.trayIcon ? t("set.trayOff") : t("set.trayOn"))} />
                     </Setting>
                   ) : null}
                   {showTaskbar ? (
                     <Setting icon={AppWindow} label={t("set.taskbar")} desc={t("set.taskbarDesc")}>
-                      <Switch on={s.taskbar!} label={t("set.taskbar")} onToggle={async () => apply(await api.PlanTaskbar!(!s.taskbar), s.taskbar ? t("set.taskbarOff") : t("set.taskbarOn"))} />
+                      <Switch on={s.taskbar!} label={t("set.taskbar")} onToggle={() => void runPlan(() => api.PlanTaskbar!(!s.taskbar), s.taskbar ? t("set.taskbarOff") : t("set.taskbarOn"))} />
                     </Setting>
                   ) : null}
                   {showStartMenu ? (
-                    <Setting icon={LayoutGrid} label={t("set.startMenu")} desc={t("set.startMenuDesc")}>
-                      <Switch on={s.startMenu!} label={t("set.startMenu")} onToggle={async () => apply(await api.PlanStartMenu!(!s.startMenu), s.startMenu ? t("set.startMenuOff") : t("set.startMenuOn"))} />
+                    <Setting icon={LayoutGrid} label={t("set.startMenu")} desc={withInspectWarn(t("set.startMenuDesc"), s.startMenuError)}>
+                      <Switch on={s.startMenu!} label={t("set.startMenu")} onToggle={() => void runPlan(() => api.PlanStartMenu!(!s.startMenu), s.startMenu ? t("set.startMenuOff") : t("set.startMenuOn"))} />
                     </Setting>
                   ) : null}
                   {showDesktop ? (
-                    <Setting icon={Monitor} label={t("set.desktop")} desc={t("set.desktopDesc")}>
-                      <Switch on={s.desktopShortcut!} label={t("set.desktop")} onToggle={async () => apply(await api.PlanDesktopShortcut!(!s.desktopShortcut), s.desktopShortcut ? t("set.desktopOff") : t("set.desktopOn"))} />
+                    <Setting icon={Monitor} label={t("set.desktop")} desc={withInspectWarn(t("set.desktopDesc"), s.desktopShortcutError)}>
+                      <Switch on={s.desktopShortcut!} label={t("set.desktop")} onToggle={() => void runPlan(() => api.PlanDesktopShortcut!(!s.desktopShortcut), s.desktopShortcut ? t("set.desktopOff") : t("set.desktopOn"))} />
                     </Setting>
                   ) : null}
                 </div>
@@ -410,9 +449,9 @@ export default function Settings() {
                   label={t("dec.mode")}
                   desc={t(`dec.modeDesc.${(modes as string[]).includes(s.proposalMode) ? (s.proposalMode as ProposalMode) : "off"}`)}
                 >
-                  <select className="select" value={s.proposalMode} aria-label={t("dec.mode")} onChange={async (e) => {
+                  <select className="select" value={s.proposalMode} aria-label={t("dec.mode")} onChange={(e) => {
                     const next = e.target.value as ProposalMode;
-                    await apply(await api.PlanProposalMode!(next), t("dec.modeDone", t(`dec.mode.${next}`)), { ask: next === "auto", body: <p>{t("dec.askAutoBody")}</p> });
+                    void runPlan(() => api.PlanProposalMode!(next), t("dec.modeDone", t(`dec.mode.${next}`)), { ask: next === "auto", body: <p>{t("dec.askAutoBody")}</p> });
                   }}>
                     {modes.map((m) => <option key={m} value={m}>{t(`dec.mode.${m}`)}</option>)}
                   </select>
@@ -420,12 +459,12 @@ export default function Settings() {
               ) : null}
               {s.sessionSummary !== undefined && api.PlanSessionSummary ? (
                 <Setting icon={ClipboardList} label={t("set.summary")} desc={t("set.summaryDesc")}>
-                  <Switch on={s.sessionSummary} label={t("set.summary")} onToggle={async () => apply(await api.PlanSessionSummary!(!s.sessionSummary), s.sessionSummary ? t("set.summaryOff") : t("set.summaryOn"))} />
+                  <Switch on={s.sessionSummary} label={t("set.summary")} onToggle={() => void runPlan(() => api.PlanSessionSummary!(!s.sessionSummary), s.sessionSummary ? t("set.summaryOff") : t("set.summaryOn"))} />
                 </Setting>
               ) : null}
               {s.sessionCleanup !== undefined && api.PlanSessionCleanup ? (
                 <Setting icon={Sparkles} label={t("set.cleanup")} desc={t("set.cleanupDesc")}>
-                  <Switch on={s.sessionCleanup} label={t("set.cleanup")} onToggle={async () => apply(await api.PlanSessionCleanup!(!s.sessionCleanup), s.sessionCleanup ? t("set.cleanupOff") : t("set.cleanupOn"))} />
+                  <Switch on={s.sessionCleanup} label={t("set.cleanup")} onToggle={() => void runPlan(() => api.PlanSessionCleanup!(!s.sessionCleanup), s.sessionCleanup ? t("set.cleanupOff") : t("set.cleanupOn"))} />
                 </Setting>
               ) : null}
             </div>

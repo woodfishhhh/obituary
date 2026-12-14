@@ -3,13 +3,18 @@ package gui
 import "github.com/woodfishhhh/obituary/internal/testenv"
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/woodfishhhh/obituary/internal/app"
 	"github.com/woodfishhhh/obituary/internal/config"
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
+	"github.com/woodfishhhh/obituary/internal/runkey"
+	"github.com/woodfishhhh/obituary/internal/shortcut"
 )
 
 func TestSettingsDefaultsAndParseFailure(t *testing.T) {
@@ -245,5 +250,107 @@ func TestGUIQuotaPlanDetectsDriftAndReturnsPartialReceipt(t *testing.T) {
 	receipt, err := a.ApplyPlan(plan2.ID)
 	if err != nil || !receipt.Changed || receipt.QuotaEviction == nil || receipt.QuotaEviction.PurgedCount != 2 {
 		t.Fatalf("re-plan apply: %+v %v", receipt, err)
+	}
+}
+
+type failingShortcutCodec struct {
+	failTarget bool
+}
+
+func (f failingShortcutCodec) Encode(string) ([]byte, error) { return []byte("ok"), nil }
+func (f failingShortcutCodec) Target(data []byte) (string, error) {
+	if f.failTarget {
+		return "", errors.New("corrupt lnk payload")
+	}
+	return string(data), nil
+}
+
+func TestSettingsFaultIsolationPropertyAcrossSubsystems(t *testing.T) {
+	for mask := 0; mask < 8; mask++ {
+		failMenu := mask&1 != 0
+		failAuto := mask&2 != 0
+		failPause := mask&4 != 0
+
+		t.Run(fmt.Sprintf("menu=%t,auto=%t,pause=%t", failMenu, failAuto, failPause), func(t *testing.T) {
+			a, root := fixture(t)
+			write(t, filepath.Join(a.deps.ConfigDir, "config.toml"), "[graveyard]\nmode = 'graveyard'\nretention_days = 14\n")
+			origHome := a.deps.Service.Store.Home
+
+			if failMenu {
+				a.deps.ContextMenu.(*fakeMenu).err = errors.New("menu registry denied")
+			}
+			if failAuto {
+				a.deps.Health = &HealthHooks{
+					planAutostart: func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+						return nil, errors.New("preserving unowned Run value")
+					},
+				}
+			} else {
+				a.deps.Health = &HealthHooks{
+					planAutostart: func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+						return &app.AutostartPlan{Before: "owned.exe --tray"}, nil
+					},
+				}
+			}
+			if failPause {
+				a.deps.Service.Store.Home = filepath.Join(root, "bad\x00home")
+			} else {
+				if err := app.SetPaused(origHome, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			out, err := a.Settings()
+			if err != nil {
+				t.Fatalf("Settings must isolate non-fatal errors, got %v", err)
+			}
+			if out.Mode != config.ModeGraveyard || out.RetentionDays != 14 {
+				t.Fatalf("core config fields lost on sub-probe failure: %+v", out)
+			}
+			if failMenu != (out.ContextMenuError != "") || (failMenu && out.ContextMenuInstalled) {
+				t.Fatalf("contextMenu isolation mismatch (wantFail=%t): %+v", failMenu, out)
+			}
+			if failAuto != (out.AutostartError != "") || (failAuto && out.Autostart) || (!failAuto && !out.Autostart) {
+				t.Fatalf("autostart isolation mismatch (wantFail=%t): %+v", failAuto, out)
+			}
+			if failPause != (out.PausedError != "") || (failPause && out.Paused) || (!failPause && !out.Paused) {
+				t.Fatalf("paused isolation mismatch (wantFail=%t): %+v", failPause, out)
+			}
+		})
+	}
+
+	// Unsupported autostart (e.g. POSIX !desktop) degrades cleanly without surfacing an error.
+	a, _ := fixture(t)
+	a.deps.Health = &HealthHooks{
+		planAutostart: func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+			return nil, corefs.ErrUnsupported
+		},
+	}
+	out, err := a.Settings()
+	if err != nil || out.Autostart || out.AutostartError != "" {
+		t.Fatalf("ErrUnsupported should stay silent, got %+v %v", out, err)
+	}
+}
+
+func TestSettingsIsolatesShortcutInspectionFailures(t *testing.T) {
+	a, root := fixture(t)
+	write(t, filepath.Join(root, "programs", shortcut.Name), "broken")
+	write(t, filepath.Join(root, "user", "Desktop", shortcut.Name), "broken")
+	a.deps.Shortcuts = failingShortcutCodec{failTarget: true}
+
+	startOK, startErr := a.inspectShortcutSetting(true, shortcut.StartMenu)
+	deskOK, deskErr := a.inspectShortcutSetting(true, shortcut.Desktop)
+	if startOK || !strings.Contains(startErr, "corrupt lnk payload") || deskOK || !strings.Contains(deskErr, "corrupt lnk payload") {
+		t.Fatalf("shortcut helper did not isolate error: start=(%t,%q) desk=(%t,%q)", startOK, startErr, deskOK, deskErr)
+	}
+
+	if platformCapabilities().StartMenu && platformCapabilities().DesktopShortcut {
+		out, err := a.Settings()
+		if err != nil {
+			t.Fatalf("Settings failed on shortcut inspection error: %v", err)
+		}
+		if out.StartMenu || out.DesktopShortcut || out.StartMenuError == "" || out.DesktopShortcutError == "" {
+			t.Fatalf("expected isolated shortcut warnings, got %+v", out)
+		}
 	}
 }
