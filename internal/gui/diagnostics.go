@@ -49,6 +49,15 @@ func (a *API) ResurrectStuckBurial(id int64) (GraveReply, error) {
 	return GraveReply{Results: []lifecycle.GraveResult{res}, Error: errorText(err)}, nil
 }
 
+// DismissMissingGrave safely removes a stale missing-grave or missing-volume
+// record ONLY after real-time verification proves its grave/root is absent.
+func (a *API) DismissMissingGrave(target string) (GraveReply, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	res, err := a.deps.Service.DismissMissingGrave(target)
+	return GraveReply{Results: []lifecycle.GraveResult{res}, Error: errorText(err)}, nil
+}
+
 // DismissExplorerConflict stops FileTomb from writing desktop.ini labels in
 // dir, cancels tracking for moved items currently inside dir (keeping all
 // original files untouched), and removes dir from explorer.json.

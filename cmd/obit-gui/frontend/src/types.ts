@@ -546,7 +546,7 @@ export interface GraveDiagnostic {
   isDir: boolean;
   size: number;
   status: string;
-  kind: "internal_hardlink" | "external_hardlink" | "purging_stuck" | "empty" | "pending" | "other" | string;
+  kind: "internal_hardlink" | "external_hardlink" | "purging_stuck" | "empty" | "pending" | "missing" | "other" | string;
   error?: string;
   hardlinkFiles?: number;
   externalLinks?: number;
@@ -555,6 +555,9 @@ export interface GraveDiagnostic {
   peerPaths?: string[];
   canForcePurge: boolean;
   canResurrect: boolean;
+  canDismissMissing?: boolean;
+  volume?: string;
+  missingScope?: "volume" | "grave" | string;
 }
 
 export interface AffectedExplorerItem {
@@ -752,6 +755,7 @@ export interface Api {
   RecoveryDiagnostics?(): Promise<RecoveryDiagnostics>;
   ForcePurgeInternalHardlink?(id: number): Promise<BatchReply<GraveResult>>;
   ResurrectStuckBurial?(id: number): Promise<BatchReply<GraveResult>>;
+  DismissMissingGrave?(target: string): Promise<BatchReply<GraveResult>>;
   DismissExplorerConflict?(dir: string): Promise<ExplorerDismissResult>;
   // Desktop daemon/tray/watch/vault health diagnostics & one-click safe self-heal.
   HealthSummary?(): Promise<HealthSummary>;

@@ -1,4 +1,4 @@
-import { Flame, FolderLock, RotateCcw, ShieldAlert } from "lucide-react";
+import { Flame, FolderLock, RefreshCw, RotateCcw, ShieldAlert, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
@@ -18,6 +18,8 @@ function graveTag(g: GraveDiagnostic): [string, string] {
       return [t("rec.tag.internalHardlink"), "warn"];
     case "external_hardlink":
       return [t("rec.tag.externalHardlink"), "danger"];
+    case "missing":
+      return [t("rec.tag.missing"), "warn"];
     default:
       return [t("rec.tag.purgingStuck"), "warn"];
   }
@@ -37,6 +39,12 @@ function graveReason(g: GraveDiagnostic): string {
     const count = g.externalLinks || 1;
     const sample = g.externalSamples?.[0];
     return sample ? t("rec.reason.external", count, sample) : t("rec.reason.externalNoSample", count);
+  }
+  if (g.kind === "missing") {
+    if (g.missingScope === "volume") {
+      return t("rec.reason.missingVolume", g.volume || g.path, g.error ?? "");
+    }
+    return t("rec.reason.missingGrave", g.grave || g.path, g.error ?? "");
   }
   return t("rec.reason.generic", g.error ?? "");
 }
@@ -105,6 +113,32 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
     }
   }
 
+  async function dismissMissing(g: GraveDiagnostic) {
+    if (!api.DismissMissingGrave) return;
+    const target = g.id > 0 ? `#${g.id}` : (g.manifest || g.path);
+    const label = g.volume && g.missingScope === "volume" ? g.volume : g.path;
+    const key = `dismiss-${g.id}-${g.manifest ?? g.path}`;
+    const ok = await confirm({
+      title: t("rec.ask.dismissMissing"),
+      body: <p>{t("rec.ask.dismissMissingBody", label)}</p>,
+      ok: t("rec.btn.dismissMissing"),
+      danger: true,
+    });
+    if (!ok) return;
+    setBusyKey(key);
+    try {
+      const reply = await api.DismissMissingGrave(target);
+      const failure = reply.error || reply.results.find((r) => r.error)?.error;
+      if (failure) toast(failure, "error");
+      else toast(t("rec.toast.dismissedMissing", label));
+    } catch (error) {
+      toast(errorText(error), "error");
+    } finally {
+      setBusyKey(null);
+      bump();
+    }
+  }
+
   async function dismissExplorer(c: ExplorerPermissionConflict) {
     if (!api.DismissExplorerConflict) return;
     const ok = await confirm({
@@ -144,7 +178,12 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
           <div className="card rec-card">
             {graves.map((g) => {
               const [tagLabel, tagTone] = graveTag(g);
-              const busy = busyKey === `purge-${g.id}` || busyKey === `resurrect-${g.id}`;
+              const dismissKey = `dismiss-${g.id}-${g.manifest ?? g.path}`;
+              const busy = busyKey === `purge-${g.id}` || busyKey === `resurrect-${g.id}` || busyKey === dismissKey;
+              const showPurge = !!(g.canForcePurge && api.ForcePurgeInternalHardlink);
+              const showResurrect = !!(g.canResurrect && api.ResurrectStuckBurial);
+              const showDismiss = !!(g.canDismissMissing && api.DismissMissingGrave);
+              const hasAction = showPurge || showResurrect || showDismiss;
               return (
                 <div key={`${g.id}-${g.manifest ?? g.path}`} className="rec-item">
                   <div className="rec-head">
@@ -156,15 +195,28 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
                   </div>
                   <p className="rec-reason">{graveReason(g)}</p>
                   <div className="rec-actions">
-                    {g.canForcePurge && api.ForcePurgeInternalHardlink ? (
+                    {showPurge ? (
                       <Button kind="danger" icon={Flame} disabled={busy} onClick={() => forcePurge(g)}>
                         {t("rec.btn.forcePurge")}
                       </Button>
                     ) : null}
-                    {g.canResurrect && api.ResurrectStuckBurial ? (
+                    {showResurrect ? (
                       <Button kind="gold" icon={RotateCcw} disabled={busy} onClick={() => resurrectStuck(g)}>
                         {t("rec.btn.resurrect")}
                       </Button>
+                    ) : null}
+                    {showDismiss ? (
+                      <Button kind="danger" icon={Trash2} disabled={busy} onClick={() => dismissMissing(g)}>
+                        {t("rec.btn.dismissMissing")}
+                      </Button>
+                    ) : null}
+                    {!hasAction ? (
+                      <>
+                        <p className="hint rec-fallback">{t("rec.fallbackHint")}</p>
+                        <Button icon={RefreshCw} disabled={busy} onClick={bump}>
+                          {t("rec.btn.refresh")}
+                        </Button>
+                      </>
                     ) : null}
                   </div>
                 </div>
@@ -215,7 +267,14 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
                       <Button kind="primary" disabled={busy} onClick={() => dismissExplorer(c)}>
                         {t("rec.btn.dismissExplorer")}
                       </Button>
-                    ) : null}
+                    ) : (
+                      <>
+                        <p className="hint rec-fallback">{c.hasOwnedLabel ? t("rec.explorerFallbackOwned") : t("rec.fallbackHint")}</p>
+                        <Button icon={RefreshCw} disabled={busy} onClick={bump}>
+                          {t("rec.btn.refresh")}
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               );

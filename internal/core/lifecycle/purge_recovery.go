@@ -20,6 +20,7 @@ const (
 	GraveKindPurgingStuck     = "purging_stuck"
 	GraveKindEmpty            = "empty"
 	GraveKindPending          = "pending"
+	GraveKindMissing          = "missing"
 	GraveKindOther            = "other"
 
 	maxHardlinkScanEntries = 50000
@@ -29,22 +30,25 @@ const (
 // GraveDiagnostic summarizes a pending or stuck graveyard record with safe,
 // read-only hard-link classification so callers can present clear recovery actions.
 type GraveDiagnostic struct {
-	ID              int64    `json:"id"`
-	Path            string   `json:"path"`
-	Grave           string   `json:"grave,omitempty"`
-	Manifest        string   `json:"manifest,omitempty"`
-	IsDir           bool     `json:"isDir"`
-	Size            int64    `json:"size"`
-	Status          string   `json:"status"`
-	Kind            string   `json:"kind"`
-	Error           string   `json:"error,omitempty"`
-	HardlinkFiles   int      `json:"hardlinkFiles,omitempty"`
-	ExternalLinks   int      `json:"externalLinks,omitempty"`
-	ExternalSamples []string `json:"externalSamples,omitempty"`
-	PeerBurialIDs   []int64  `json:"peerBurialIds,omitempty"`
-	PeerPaths       []string `json:"peerPaths,omitempty"`
-	CanForcePurge   bool     `json:"canForcePurge"`
-	CanResurrect    bool     `json:"canResurrect"`
+	ID                int64    `json:"id"`
+	Path              string   `json:"path"`
+	Grave             string   `json:"grave,omitempty"`
+	Manifest          string   `json:"manifest,omitempty"`
+	IsDir             bool     `json:"isDir"`
+	Size              int64    `json:"size"`
+	Status            string   `json:"status"`
+	Kind              string   `json:"kind"`
+	Error             string   `json:"error,omitempty"`
+	HardlinkFiles     int      `json:"hardlinkFiles,omitempty"`
+	ExternalLinks     int      `json:"externalLinks,omitempty"`
+	ExternalSamples   []string `json:"externalSamples,omitempty"`
+	PeerBurialIDs     []int64  `json:"peerBurialIds,omitempty"`
+	PeerPaths         []string `json:"peerPaths,omitempty"`
+	CanForcePurge     bool     `json:"canForcePurge"`
+	CanResurrect      bool     `json:"canResurrect"`
+	CanDismissMissing bool     `json:"canDismissMissing"`
+	Volume            string   `json:"volume,omitempty"`
+	MissingScope      string   `json:"missingScope,omitempty"`
 }
 
 type verifiedGraveDir struct {
@@ -94,6 +98,9 @@ func (s *Service) diagnosePendingGrave(p PendingGrave, dirs map[int64]verifiedGr
 		if d.Path == "" {
 			d.Path = p.Manifest
 		}
+		if p.root != "" && p.Status == "unverifiable" {
+			s.applyMissingRootDiagnosis(&d, p.root)
+		}
 		return d
 	}
 	b := *p.Burial
@@ -106,6 +113,9 @@ func (s *Service) diagnosePendingGrave(p PendingGrave, dirs map[int64]verifiedGr
 	}
 	if p.Status == "purging" || strings.Contains(strings.ToLower(p.Error), "hard link") {
 		s.applyHardlinkDiagnosis(&d, b, dirs)
+	}
+	if !d.CanResurrect && !d.CanForcePurge && (p.Status == "unverifiable" || p.Status == "purging" || p.Status == "identity-mismatch") {
+		s.applyMissingBurialDiagnosis(&d, b)
 	}
 	return d
 }

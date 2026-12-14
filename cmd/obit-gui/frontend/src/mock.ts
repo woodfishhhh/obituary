@@ -862,6 +862,7 @@ export function createMockApi(scenario?: Scenario): Api {
     RecoveryDiagnostics: () => wait({ graves: [], explorerConflicts: [] }),
     ForcePurgeInternalHardlink: (id) => wait({ results: [{ ref: `#${id}`, action: "purged" }] }),
     ResurrectStuckBurial: (id) => wait({ results: [{ ref: `#${id}`, action: "resurrected" }] }),
+    DismissMissingGrave: (target) => wait({ results: [{ ref: target, action: "lost" }] }),
     DismissExplorerConflict: (dir) => wait({ directory: dir, cancelledIds: [], cancelledPaths: [], removedTarget: true }),
     HealthSummary: () => wait({
       healthy: true,

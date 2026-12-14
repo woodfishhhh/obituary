@@ -229,7 +229,8 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .rec-files ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
 .rec-files li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rec-file-name { font-family: var(--mono); color: var(--text); }
-.rec-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
+.rec-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 2px; }
+.rec-fallback { margin: 0; flex: 1 1 220px; }
 .well { margin: 8px 0 0; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: var(--radius-sm); background: var(--panel-2); font: 12px/1.6 var(--mono); color: var(--text-2); white-space: pre-wrap; }
 .setting { display: grid; grid-template-columns: 34px 140px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
 .setting:first-child { border-top: 0; }

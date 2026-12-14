@@ -148,6 +148,10 @@ func RecordWatchBatchOutcomeForTesting(s *Service, res *ProposalResult, out Outc
 	recordWatchBatchOutcome(s, res, out)
 }
 
+func IsMissingPathErrorForTest(err error) bool {
+	return isMissingPathError(err)
+}
+
 func RecordQuotaOverflowWithWatchDone(s *Service, item Item, path string, itemBytes int64, reason string) (proposalID int64, done bool, err error) {
 	tx := *s
 	tx.approvedWatchDone = make(map[int64]bool)
