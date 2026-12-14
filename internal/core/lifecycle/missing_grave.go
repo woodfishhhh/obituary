@@ -147,27 +147,35 @@ func (s *Service) findMissingDiagnostic(pending []PendingGrave, dirs map[int64]v
 		if err != nil || id <= 0 {
 			return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("invalid grave reference %q", target)
 		}
-		var matched []PendingGrave
-		for _, p := range pending {
-			if p.Number() == id {
-				matched = append(matched, p)
-			}
-		}
-		if len(matched) == 0 {
-			return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("missing grave #%d not found or no longer pending", id)
-		}
-		if len(matched) > 1 {
-			return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("multiple pending records match #%d: %w", id, ErrUnsafe)
-		}
-		return matched[0], s.diagnosePendingGrave(matched[0], dirs), nil
+		return s.findMissingByID(pending, dirs, id)
 	}
+	return s.findMissingByPath(pending, dirs, target)
+}
+
+func (s *Service) findMissingByID(pending []PendingGrave, dirs map[int64]verifiedGraveDir, id int64) (PendingGrave, GraveDiagnostic, error) {
+	var matched []PendingGrave
+	for _, p := range pending {
+		if p.Number() == id {
+			matched = append(matched, p)
+		}
+	}
+	if len(matched) == 0 {
+		return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("missing grave #%d not found or no longer pending", id)
+	}
+	if len(matched) > 1 {
+		return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("multiple pending records match #%d: %w", id, ErrUnsafe)
+	}
+	return matched[0], s.diagnosePendingGrave(matched[0], dirs), nil
+}
+
+func (s *Service) findMissingByPath(pending []PendingGrave, dirs map[int64]verifiedGraveDir, target string) (PendingGrave, GraveDiagnostic, error) {
 	var roots, others []PendingGrave
 	for _, p := range pending {
 		if p.root != "" && samePath(p.root, target) {
 			roots = append(roots, p)
 			continue
 		}
-		if samePath(p.Manifest, target) || (p.Burial != nil && (samePath(p.Burial.Grave, target) || samePath(filepath.Dir(p.Burial.Grave), target))) {
+		if matchesPendingPath(p, target) {
 			others = append(others, p)
 		}
 	}
@@ -182,6 +190,16 @@ func (s *Service) findMissingDiagnostic(pending []PendingGrave, dirs map[int64]v
 		return PendingGrave{}, GraveDiagnostic{}, fmt.Errorf("multiple pending records match %q: %w", target, ErrUnsafe)
 	}
 	return candidates[0], s.diagnosePendingGrave(candidates[0], dirs), nil
+}
+
+func matchesPendingPath(p PendingGrave, target string) bool {
+	if samePath(p.Manifest, target) {
+		return true
+	}
+	if p.Burial == nil {
+		return false
+	}
+	return samePath(p.Burial.Grave, target) || samePath(filepath.Dir(p.Burial.Grave), target)
 }
 
 type missingRootPlan struct {

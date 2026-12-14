@@ -392,11 +392,7 @@ func (s *Service) HasPendingManifests(st State) bool {
 	for _, root := range s.graveyardRoots(st) {
 		entries, err := os.ReadDir(root)
 		if err != nil {
-			if s.FS != nil {
-				if !s.missingOnOnlineVolume(root, err, nil) {
-					return true
-				}
-			} else if !errors.Is(err, os.ErrNotExist) {
+			if s.isPendingRootError(root, err) {
 				return true
 			}
 			continue
@@ -408,6 +404,13 @@ func (s *Service) HasPendingManifests(st State) bool {
 		}
 	}
 	return false
+}
+
+func (s *Service) isPendingRootError(root string, err error) bool {
+	if s.FS == nil {
+		return !errors.Is(err, os.ErrNotExist)
+	}
+	return !s.missingOnOnlineVolume(root, err, nil)
 }
 
 func (s *Service) graveyardRoots(st State, paths ...string) []string {
