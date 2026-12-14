@@ -2,6 +2,21 @@ package app
 
 import "strings"
 
+// ownedWindowsStartup evaluates both standard 6-argument commands and legacy
+// unquoted space-containing commands using pure-Go Windows argv parsing so the
+// exact ownership gate is directly testable across platforms.
+func ownedWindowsStartup(command, daemon, home, config string) bool {
+	return ownedWindowsStartupWithArgs(command, daemon, home, config, splitWindowsCommandLine(command))
+}
+
+func ownedWindowsStartupWithArgs(command, daemon, home, config string, args []string) bool {
+	if len(args) == 6 && isValidWindowsDaemonPath(args[0]) && args[1] == "--tray" &&
+		args[2] == "--home" && args[3] == home && args[4] == "--config-dir" && args[5] == config {
+		return true
+	}
+	return ownedUnquotedWindowsStartup(command, daemon, home, config)
+}
+
 // ownedUnquotedWindowsStartup recognizes legacy Windows Run values for this
 // installation's daemon path when paths containing spaces were stored without
 // double quotes. Unquoted executables must pass strict segment validation and

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestOwnedUnquotedWindowsStartupCases(t *testing.T) {
+func TestOwnedWindowsStartupCases(t *testing.T) {
 	daemon := `C:\Program Files\FileTomb\obitd.exe`
 	uncDaemon := `\\nas01\TeamTools\FileTomb\obitd.exe`
 	home := `C:\Users\Alice\AppData\Local\obituary`
@@ -21,6 +21,9 @@ func TestOwnedUnquotedWindowsStartupCases(t *testing.T) {
 		d, h string
 		c    string
 	}{
+		{"quoted exe and space home", `"C:\Program Files\FileTomb\obitd.exe" --tray --home "` + spaceHome + `" --config-dir "` + spaceCfg + `"`, daemon, spaceHome, spaceCfg},
+		{"relocated quoted exe", `"C:\Program Files\Old\obitd.exe" --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
+		{"relocated unspaced exe", `C:\old\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"unquoted exe with spaces", `C:\Program Files\FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"unquoted exe case-insensitive", `c:\program files\filetomb\OBITD.EXE --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"unquoted exe with quoted space home", `C:\Program Files\FileTomb\obitd.exe --tray --home "` + spaceHome + `" --config-dir "` + spaceCfg + `"`, daemon, spaceHome, spaceCfg},
@@ -29,7 +32,7 @@ func TestOwnedUnquotedWindowsStartupCases(t *testing.T) {
 		{"unquoted UNC path", `\\nas01\TeamTools\FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, uncDaemon, home, cfg},
 	}
 	for _, tc := range owned {
-		if !ownedUnquotedWindowsStartup(tc.cmd, tc.d, tc.h, tc.c) {
+		if !ownedWindowsStartup(tc.cmd, tc.d, tc.h, tc.c) {
 			t.Errorf("%s: expected owned=true for %q", tc.name, tc.cmd)
 		}
 	}
@@ -41,14 +44,19 @@ func TestOwnedUnquotedWindowsStartupCases(t *testing.T) {
 		h, c string
 	}{
 		{"other exe", `C:\Program Files\Other\other.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
+		{"quoted other exe", `"C:\Program Files\Other\other.exe" --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"wrapper exe before obitd", `C:\Program Files\Other\app.exe C:\Program Files\FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"cmd /c wrapper", `C:\Windows\System32\cmd.exe /c C:\bin\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"quoted other exe before obitd", `"C:\Program Files\Other\app.exe" C:\bin\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"powershell dot-relative obitd", `C:\Windows\System32\WindowsPowerShell\v1.0\powershell .\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"wrapper parent-relative obitd", `C:\Tools\wrapper ..\bin\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
+		{"unspaced dot traversal 6-arg", `C:\Evil\..\..\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `C:\Evil\..\..\obitd.exe`, home, cfg},
+		{"unspaced dot segment 6-arg", `C:\Tools\.\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `C:\Tools\.\obitd.exe`, home, cfg},
 		{"dot-dot traversal segments", `C:\Program Files\Evil\..\..\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `C:\Program Files\Evil\..\..\obitd.exe`, home, cfg},
+		{"quoted UNC host with space 6-arg", `"\\my wrapper\share\obitd.exe" --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"UNC host with space", `\\my wrapper\share\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `\\my wrapper\share\obitd.exe`, home, cfg},
-		{"UNC empty share", `\\nas01\\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `\\nas01\\obitd.exe`, home, cfg},
+		{"UNC empty share 6-arg", `\\nas01\\obitd.exe --tray --home "` + spaceHome + `" --config-dir "` + spaceCfg + `"`, daemon, spaceHome, spaceCfg},
+		{"UNC empty share matching daemon", `\\nas01\\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, `\\nas01\\obitd.exe`, home, cfg},
 		{"script extension wrapper", `C:\Tools\launcher.js FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"wsf extension wrapper", `C:\Tools\launcher.wsf FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
 		{"hta extension wrapper", `C:\Tools\launcher.hta FileTomb\obitd.exe --tray --home ` + home + ` --config-dir ` + cfg, daemon, home, cfg},
@@ -70,13 +78,13 @@ func TestOwnedUnquotedWindowsStartupCases(t *testing.T) {
 		{"already quoted exe with extra arg", `"C:\Program Files\FileTomb\obitd.exe" --tray --home ` + home + ` --config-dir ` + cfg + ` --extra`, daemon, home, cfg},
 	}
 	for _, tc := range foreign {
-		if ownedUnquotedWindowsStartup(tc.cmd, tc.d, tc.h, tc.c) {
+		if ownedWindowsStartup(tc.cmd, tc.d, tc.h, tc.c) {
 			t.Errorf("%s: MUST NOT claim foreign command %q", tc.name, tc.cmd)
 		}
 	}
 }
 
-func TestOwnedUnquotedWindowsStartupProperties(t *testing.T) {
+func TestOwnedWindowsStartupProperties(t *testing.T) {
 	rng := rand.New(rand.NewSource(20261214))
 	dirs := []string{"Program Files", "Program Files (x86)", "My Tools", "FileTomb - Portable", "Local App", "User Data"}
 	hosts := []string{
@@ -109,10 +117,22 @@ func TestOwnedUnquotedWindowsStartupProperties(t *testing.T) {
 			cfg += `\`
 		}
 
-		// Property 1: unquoted legacy commands matching this installation's daemon and (home, cfg) are recognized.
+		// Property 1: both unquoted legacy commands matching (exe, home, cfg) and quoted 6-arg commands are recognized.
 		unquoted := fmt.Sprintf(`%s --tray --home %s --config-dir %s`, exe, home, cfg)
-		if !ownedUnquotedWindowsStartup(unquoted, exe, home, cfg) {
+		if !ownedWindowsStartup(unquoted, exe, home, cfg) {
 			t.Fatalf("trial %d: failed to recognize unquoted owned command %q", i, unquoted)
+		}
+		quotedHome := home
+		if strings.HasSuffix(home, `\`) {
+			quotedHome += `\`
+		}
+		quotedCfg := cfg
+		if strings.HasSuffix(cfg, `\`) {
+			quotedCfg += `\`
+		}
+		quoted := fmt.Sprintf(`"%s" --tray --home "%s" --config-dir "%s"`, exe, quotedHome, quotedCfg)
+		if !ownedWindowsStartup(quoted, exe, home, cfg) {
+			t.Fatalf("trial %d: failed to recognize quoted owned command %q", i, quoted)
 		}
 
 		// Property 2: arbitrary wrapper hosts, relative/traversal paths, malformed UNC, and mutated args are NEVER recognized.
@@ -122,8 +142,11 @@ func TestOwnedUnquotedWindowsStartupProperties(t *testing.T) {
 			fmt.Sprintf(`%s .\obitd.exe --tray --home %s --config-dir %s`, host, home, cfg),
 			fmt.Sprintf(`%s ..\bin\obitd.exe --tray --home %s --config-dir %s`, host, home, cfg),
 			fmt.Sprintf(`%s FileTomb\obitd.exe --tray --home %s --config-dir %s`, host, home, cfg),
+			fmt.Sprintf(`C:\Evil\..\..\obitd.exe --tray --home "%s" --config-dir "%s"`, quotedHome, quotedCfg),
 			fmt.Sprintf(`C:\Program Files\Evil\..\..\obitd.exe --tray --home %s --config-dir %s`, home, cfg),
+			fmt.Sprintf(`"\\my wrapper\share\obitd.exe" --tray --home "%s" --config-dir "%s"`, quotedHome, quotedCfg),
 			fmt.Sprintf(`\\my wrapper\share\obitd.exe --tray --home %s --config-dir %s`, home, cfg),
+			fmt.Sprintf(`\\nas01\\obitd.exe --tray --home "%s" --config-dir "%s"`, quotedHome, quotedCfg),
 			fmt.Sprintf(`\\nas01\\obitd.exe --tray --home %s --config-dir %s`, home, cfg),
 			fmt.Sprintf(`"%s" %s`, host, unquoted),
 			fmt.Sprintf(`%s --extra`, unquoted),
@@ -131,7 +154,7 @@ func TestOwnedUnquotedWindowsStartupProperties(t *testing.T) {
 			fmt.Sprintf(`%s --tray --home %s --config-dir %s\other`, exe, home, cfg),
 		}
 		for j, bad := range adversarial {
-			if ownedUnquotedWindowsStartup(bad, exe, home, cfg) {
+			if ownedWindowsStartup(bad, exe, home, cfg) {
 				t.Fatalf("trial %d case %d: falsely claimed foreign command %q", i, j, bad)
 			}
 		}

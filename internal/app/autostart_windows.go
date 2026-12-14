@@ -49,12 +49,10 @@ func PlanAutostart(store RunRegistry, daemon, home, config string, enabled bool)
 // legacy Run values may omit quotes around paths containing spaces.
 func ownedStartup(command, daemon, home, config string) bool {
 	args, err := windows.DecomposeCommandLine(command)
-	if err == nil && len(args) == 6 && filepath.IsAbs(args[0]) &&
-		strings.EqualFold(filepath.Base(args[0]), daemonName) && args[1] == "--tray" &&
-		args[2] == "--home" && args[3] == home && args[4] == "--config-dir" && args[5] == config {
-		return true
+	if err != nil {
+		args = nil
 	}
-	return ownedUnquotedWindowsStartup(command, daemon, home, config)
+	return ownedWindowsStartupWithArgs(command, daemon, home, config, args)
 }
 
 func (p *AutostartPlan) Pending() bool { return p.before != p.after }
