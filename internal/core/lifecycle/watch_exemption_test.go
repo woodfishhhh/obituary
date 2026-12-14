@@ -188,3 +188,39 @@ func TestWatchExemptionBlocksExistingClaim(t *testing.T) {
 		t.Fatalf("existing claim bypassed watch exemption: %+v", out)
 	}
 }
+
+func TestWatchPolicyExemptionSurvivesWrite(t *testing.T) {
+	for _, direct := range []bool{false, true} {
+		name := "reconcile"
+		if direct {
+			name = "direct"
+		}
+		t.Run(name, func(t *testing.T) {
+			f, path, p := watchFixture(t, "keep.txt", core.WatchFirstSeen)
+			if err := watch.Reconcile(f.svc); err != nil {
+				t.Fatal(err)
+			}
+			rows, err := f.svc.Cancel([]string{path})
+			if err != nil || core.Failed(rows) {
+				t.Fatalf("spare: %+v %v", rows, err)
+			}
+			f.clock = f.clock.Add(time.Minute)
+			if err := os.WriteFile(path, []byte("edited after spare"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(path, f.clock, f.clock); err != nil {
+				t.Fatal(err)
+			}
+			if direct {
+				if err := f.svc.RegisterWatchChild(p, path); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := watch.Reconcile(f.svc); err != nil {
+				t.Fatal(err)
+			}
+			if len(f.items()) != 0 {
+				t.Fatal("spared object registered again")
+			}
+		})
+	}
+}

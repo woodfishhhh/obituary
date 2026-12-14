@@ -849,3 +849,30 @@ func TestPrepareWatchBatchCachesNestedPoliciesPerBatch(t *testing.T) {
 		t.Fatalf("expected Locate called once per batch for nested policies, got %d", countingFS.locateCalls)
 	}
 }
+
+func TestWatchBatchSkipsExemptionAddedAfterPrepare(t *testing.T) {
+	f := newBatchFixture(t)
+	p := f.policy(t)
+	path := f.file("spared-after-prepare.txt")
+	if err := os.Chtimes(path, f.clock, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := f.svc.PrepareWatchBatch(t.Context(), p, []string{path}, nil)
+	if err != nil || len(prepared.Ops) != 1 || prepared.Ops[0].Kind != WatchOpAdd {
+		t.Fatalf("prepare: %+v %v", prepared, err)
+	}
+	if _, err := f.svc.SparePaths([]string{path}); err != nil {
+		t.Fatal(err)
+	}
+	f.clock = f.clock.Add(time.Minute)
+	if err := os.WriteFile(path, []byte("edited after spare"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, f.clock, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.svc.RegisterWatchBatch(p, prepared.Ops, nil)
+	if err != nil || res.Added != 0 || res.Skipped != 1 || len(f.items(t)) != 0 {
+		t.Fatalf("spared object registered after prepare: res=%+v items=%+v err=%v", res, f.items(t), err)
+	}
+}
