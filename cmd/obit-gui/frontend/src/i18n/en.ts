@@ -369,6 +369,7 @@ export const en: Messages = {
   "set.auto": "Automatic clean-up",
   "set.autoPaused": "Paused; expired files stay where they are",
   "set.autoOn": "Expired files go to the graveyard on time",
+  "set.autoUnknown": "Automatic clean-up state unknown",
   "set.resume": "Resume automatic clean-up",
   "set.pause": "Pause automatic clean-up",
   "set.autostart": "Start the tray at sign-in",

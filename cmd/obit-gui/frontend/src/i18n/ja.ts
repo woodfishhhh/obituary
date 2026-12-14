@@ -363,6 +363,7 @@ export const ja: Messages = {
   "set.auto": "自動整理",
   "set.autoPaused": "一時停止中（期限切れ項目はそのまま保持）",
   "set.autoOn": "期限を迎えた項目を自動で墓地へ移動",
+  "set.autoUnknown": "自動整理の現在の状態を確認できません",
   "set.resume": "自動整理を再開",
   "set.pause": "自動整理を一時停止",
   "set.autostart": "ログイン時にトレイを起動",

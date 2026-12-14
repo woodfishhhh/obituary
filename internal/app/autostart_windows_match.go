@@ -2,20 +2,38 @@ package app
 
 import "strings"
 
-// ownedUnquotedWindowsStartup checks legacy Windows Run values whose
-// executable path (or home/config path) contains spaces without double quotes.
-// It rejects any ambiguous multi-executable or extra-flag command line so
-// third-party Run entries are never claimed or overwritten.
-func ownedUnquotedWindowsStartup(command, home, config string) bool {
+// ownedUnquotedWindowsStartup recognizes legacy Windows Run values for this
+// installation's daemon path when paths containing spaces were stored without
+// double quotes. Unquoted executables must pass strict segment validation and
+// match the expected daemon path so no "<host> <arg>obitd.exe" wrapper can
+// ever masquerade as an owned FileTomb entry.
+func ownedUnquotedWindowsStartup(command, daemon, home, config string) bool {
 	trimmed := strings.Trim(command, " \t")
-	if trimmed == "" || home == "" || config == "" || strings.HasPrefix(trimmed, `"`) {
+	if trimmed == "" || daemon == "" || home == "" || config == "" {
 		return false
 	}
+	if strings.HasPrefix(trimmed, `"`) {
+		exePart, rest, ok := splitQuotedExeAndRest(trimmed)
+		return ok && isValidWindowsDaemonPath(exePart) && matchStartupFlags(rest, home, config)
+	}
 	exePart, rest, ok := splitBeforeTrayFlag(trimmed)
-	if !ok || !isValidWindowsDaemonPath(exePart) {
+	if !ok || !isValidWindowsDaemonPath(exePart) || !sameWindowsExePath(exePart, daemon) {
 		return false
 	}
 	return matchStartupFlags(rest, home, config)
+}
+
+func splitQuotedExeAndRest(cmd string) (exePart, rest string, ok bool) {
+	end := strings.IndexByte(cmd[1:], '"')
+	if end < 0 {
+		return "", "", false
+	}
+	exePart = cmd[1 : 1+end]
+	after := cmd[2+end:]
+	if len(after) == 0 || !isCommandSpace(after[0]) {
+		return "", "", false
+	}
+	return exePart, strings.TrimLeft(after, " \t"), true
 }
 
 func splitBeforeTrayFlag(cmd string) (exePart, rest string, ok bool) {
@@ -39,24 +57,40 @@ func splitBeforeTrayFlag(cmd string) (exePart, rest string, ok bool) {
 }
 
 func isValidWindowsDaemonPath(p string) bool {
-	if !hasSafeWindowsPathChars(p) || !isWindowsAbsPath(p) {
+	if !hasSafeWindowsPathChars(p) {
 		return false
 	}
-	lastSlash := strings.LastIndexByte(p, '\\')
-	if lastSlash < 2 || !strings.EqualFold(p[lastSlash+1:], "obitd.exe") {
+	segs, ok := splitWindowsAbsSegments(p)
+	if !ok || len(segs) == 0 || !strings.EqualFold(segs[len(segs)-1], "obitd.exe") {
 		return false
 	}
-	if strings.HasPrefix(p, `\\`) && strings.Count(p, `\`) < 4 {
-		return false
+	for _, seg := range segs {
+		if seg == "" || seg == "." || seg == ".." || strings.Trim(seg, " \t") != seg || strings.ContainsAny(seg, "\t") {
+			return false
+		}
 	}
-	return !hasEmbeddedExecutableOrFlag(p[:lastSlash])
+	return true
+}
+
+func splitWindowsAbsSegments(p string) ([]string, bool) {
+	if len(p) >= 3 && isASCIIAlpha(p[0]) && p[1] == ':' && p[2] == '\\' {
+		if strings.Contains(p[2:], ":") {
+			return nil, false
+		}
+		return strings.Split(p[3:], `\`), true
+	}
+	if strings.HasPrefix(p, `\\`) && len(p) > 2 && p[2] != '\\' && !strings.Contains(p, ":") {
+		segs := strings.Split(p[2:], `\`)
+		if len(segs) < 3 || strings.ContainsAny(segs[0], " \t") || strings.ContainsAny(segs[1], " \t") {
+			return nil, false
+		}
+		return segs, true
+	}
+	return nil, false
 }
 
 func hasSafeWindowsPathChars(p string) bool {
 	if p == "" || strings.ContainsAny(p, `"/<>|?*`) {
-		return false
-	}
-	if strings.Contains(p, " \\") || strings.Contains(p, "\t\\") || strings.Contains(p, " --") || strings.Contains(p, "\t--") {
 		return false
 	}
 	for i := 0; i < len(p); i++ {
@@ -67,29 +101,43 @@ func hasSafeWindowsPathChars(p string) bool {
 	return true
 }
 
-func isWindowsAbsPath(p string) bool {
-	if len(p) >= 3 && isASCIIAlpha(p[0]) && p[1] == ':' && p[2] == '\\' {
-		return !strings.Contains(p[2:], ":")
-	}
-	if strings.HasPrefix(p, `\\`) && len(p) > 2 && p[2] != '\\' {
-		return !strings.Contains(p, ":")
-	}
-	return false
+func sameWindowsExePath(exePart, daemon string) bool {
+	normDaemon := normalizeWindowsExePath(daemon)
+	return isValidWindowsDaemonPath(normDaemon) && strings.EqualFold(exePart, normDaemon)
 }
 
-func hasEmbeddedExecutableOrFlag(dirPart string) bool {
-	for _, tok := range strings.Fields(dirPart) {
-		if len(tok) > 1 && tok[0] == '-' {
-			return true
-		}
-		lower := strings.ToLower(tok)
-		for _, ext := range []string{".exe", ".cmd", ".bat", ".com", ".ps1", ".vbs", ".msi"} {
-			if strings.HasSuffix(lower, ext) {
-				return true
-			}
-		}
+func normalizeWindowsExePath(p string) string {
+	p = strings.Trim(p, " \t")
+	if strings.Contains(p, "/") {
+		return ""
 	}
-	return false
+	prefix := ""
+	rest := ""
+	switch {
+	case len(p) >= 3 && isASCIIAlpha(p[0]) && p[1] == ':' && p[2] == '\\':
+		prefix = p[:3]
+		rest = p[3:]
+	case strings.HasPrefix(p, `\\`):
+		prefix = `\\`
+		rest = p[2:]
+	default:
+		return ""
+	}
+	var clean []string
+	for _, seg := range strings.Split(rest, `\`) {
+		if seg == "" || seg == "." {
+			continue
+		}
+		if seg == ".." {
+			if len(clean) == 0 {
+				return ""
+			}
+			clean = clean[:len(clean)-1]
+			continue
+		}
+		clean = append(clean, seg)
+	}
+	return prefix + strings.Join(clean, `\`)
 }
 
 func matchStartupFlags(rest, home, config string) bool {

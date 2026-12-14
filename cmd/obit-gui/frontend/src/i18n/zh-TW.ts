@@ -372,6 +372,7 @@ export const zhTW: Messages = {
   "set.auto": "自動清理",
   "set.autoPaused": "暫停中，到期項目暫不處理",
   "set.autoOn": "到期項目按時移入墓地",
+  "set.autoUnknown": "目前自動清理狀態未知",
   "set.resume": "恢復自動清理",
   "set.pause": "暫停自動清理",
   "set.autostart": "開機啟動系統匣",

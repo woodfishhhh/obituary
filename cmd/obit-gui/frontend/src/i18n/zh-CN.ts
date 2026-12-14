@@ -375,6 +375,7 @@ export const zh = {
   "set.auto": "自动清理",
   "set.autoPaused": "暂停中，到期的东西先不动",
   "set.autoOn": "到期的东西按时进墓地",
+  "set.autoUnknown": "当前自动清理状态未知",
   "set.resume": "恢复自动清理",
   "set.pause": "暂停自动清理",
   "set.autostart": "开机启动托盘",

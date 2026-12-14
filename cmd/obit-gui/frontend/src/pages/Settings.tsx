@@ -225,7 +225,13 @@ export default function Settings() {
         : t("lang.en");
 
   const hasUpdateDot = Boolean(release?.newer);
-  const hasIntegrationWarn = Boolean(s.legacyMenuDetected || s.contextMenuError || s.startMenuError || s.desktopShortcutError);
+  const hasIntegrationInspectError = Boolean(s.contextMenuError || s.startMenuError || s.desktopShortcutError);
+  const hasIntegrationWarn = Boolean(s.legacyMenuDetected || hasIntegrationInspectError);
+  const integrationWarnLabel = hasIntegrationInspectError && s.legacyMenuDetected
+    ? `${t("set.inspectWarnBadge")} · ${t("set.menuBadgeLegacy")}`
+    : hasIntegrationInspectError
+      ? t("set.inspectWarnBadge")
+      : t("set.menuBadgeLegacy");
 
   return (
     <div className="settings-shell">
@@ -262,7 +268,7 @@ export default function Settings() {
                 <span className="settings-tab-dot" title={t("set.tab.aboutUpdateDot")} aria-label={t("set.tab.aboutUpdateDot")} />
               ) : null}
               {showWarnDot ? (
-                <span className="settings-tab-dot warn" title={t("set.menuBadgeLegacy")} aria-label={t("set.menuBadgeLegacy")} />
+                <span className="settings-tab-dot warn" title={integrationWarnLabel} aria-label={integrationWarnLabel} />
               ) : null}
             </button>
           );
@@ -339,8 +345,8 @@ export default function Settings() {
           <>
             <div className="section-title">{t("set.section.cleanup")}</div>
             <div className="card">
-              <Setting icon={PauseCircle} label={t("set.auto")} desc={withInspectWarn(s.paused ? t("set.autoPaused") : t("set.autoOn"), s.pausedError)}>
-                <Switch on={!s.paused} label={t("set.auto")} onToggle={() => void runPlan(() => api.PlanPause(!s.paused), s.paused ? t("set.resumed") : t("set.paused"))} />
+              <Setting icon={PauseCircle} label={t("set.auto")} desc={withInspectWarn(s.pausedError ? t("set.autoUnknown") : s.paused ? t("set.autoPaused") : t("set.autoOn"), s.pausedError)}>
+                <Switch on={s.pausedError ? false : !s.paused} disabled={Boolean(s.pausedError)} label={t("set.auto")} onToggle={() => void runPlan(() => api.PlanPause(!s.paused), s.paused ? t("set.resumed") : t("set.paused"))} />
               </Setting>
               <Setting icon={Archive} label={t("set.mode")} desc={s.mode === "recycle" ? t("set.modeRecycle") : t("set.modeGraveyard")}>
                 <select className="select" value={s.mode} aria-label={t("set.mode")} onChange={(e) => { const recycle = e.target.value === "recycle"; void runPlan(() => api.PlanSettings(e.target.value, s.retentionDays), recycle ? t("set.toRecycle") : t("set.toGraveyard"), { ask: true, body: <p>{recycle ? t("set.toRecycleBody") : t("set.toGraveyardBody", s.retentionDays)}</p> }); }}>
