@@ -103,6 +103,7 @@ export default function SpaceRadarModal({
   const [state, setState] = useState<SpaceRadarState>(initialRadarState);
   const seqRef = useRef(0);
   const openRef = useRef(false);
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const runScan = useCallback(async (withTemp: boolean) => {
     if (!api.ScanSpaceRadar) return;
@@ -284,20 +285,54 @@ export default function SpaceRadarModal({
     <Dialog.Root open={open} onOpenChange={(next) => { if (!busyAction) onOpenChange(next); }}>
       <Dialog.Portal container={frame ?? undefined}>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="dialog radar-dialog" aria-describedby="radar-sub">
+        <Dialog.Content
+          ref={contentRef}
+          className="dialog radar-dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            contentRef.current?.focus();
+          }}
+        >
+          <Dialog.Description className="radar-sr-only">
+            {isRecycleMode ? t("radar.subtitleRecycle") : t("radar.subtitle")}
+          </Dialog.Description>
+
           <div className="radar-head">
-            <div className="radar-title-wrap">
+            <div className="radar-head-main">
               <div className="radar-title-row">
-                <span className="radar-title-icon"><Radar size={15} aria-hidden /></span>
+                <span className="radar-title-icon" aria-hidden><Radar size={15} /></span>
                 <Dialog.Title asChild><h3>{t("radar.title")}</h3></Dialog.Title>
               </div>
-              <p id="radar-sub" className="radar-sub">
-                {isRecycleMode ? t("radar.subtitleRecycle") : t("radar.subtitle")}
-              </p>
+              <div className="radar-head-stats">
+                <span
+                  className={`radar-stat-pill${scanning ? " scanning" : report && report.totalCount === 0 ? " clean" : ""}`}
+                  title={
+                    scanning
+                      ? t("radar.scanning")
+                      : report && report.totalCount > 0
+                        ? t("radar.summary", report.totalCount, bytes(report.totalBytes))
+                        : t("radar.summaryClean")
+                  }
+                >
+                  {scanning
+                    ? t("radar.scanningShort")
+                    : report && report.totalCount > 0
+                      ? t("radar.summaryCompact", report.totalCount, bytes(report.totalBytes))
+                      : t("radar.summaryCleanShort")}
+                </span>
+                {report && !scanning ? (
+                  <span className="radar-meta" title={t("radar.meta", report.scannedEntries, report.durationMs)}>
+                    {t("radar.metaCompact", report.scannedEntries, report.durationMs)}
+                  </span>
+                ) : null}
+              </div>
             </div>
             <div className="radar-head-actions">
               <Button
                 kind="ghost"
+                className="radar-icon-btn"
                 icon={RefreshCw}
                 disabled={busy}
                 onClick={() => void runScan(includeTemp)}
@@ -305,44 +340,44 @@ export default function SpaceRadarModal({
                 aria-label={t("radar.rescan")}
               />
               <Dialog.Close asChild>
-                <Button kind="ghost" icon={X} disabled={busyAction !== null} aria-label={t("close")} title={t("close")} />
+                <Button
+                  kind="ghost"
+                  className="radar-icon-btn"
+                  icon={X}
+                  disabled={busyAction !== null}
+                  aria-label={t("close")}
+                  title={t("close")}
+                />
               </Dialog.Close>
             </div>
           </div>
 
           <div className="radar-controls">
-            <div className="radar-summary-bar">
-              <span className="radar-summary-main">
-                {scanning
-                  ? t("radar.scanning")
-                  : report && report.totalCount > 0
-                    ? t("radar.summary", report.totalCount, bytes(report.totalBytes))
-                    : t("radar.summaryClean")}
-              </span>
-              {report && !scanning ? (
-                <span className="radar-meta">{t("radar.meta", report.scannedEntries, report.durationMs)}</span>
+            <div className="radar-util-row">
+              <label className="radar-temp-toggle" title={t("radar.includeTempHint")}>
+                <input
+                  type="checkbox"
+                  checked={includeTemp}
+                  disabled={busy}
+                  onChange={(e) => handleToggleTemp(e.target.checked)}
+                />
+                <span className="radar-temp-label">{t("radar.includeTemp")}</span>
+                <span className="radar-temp-info" aria-hidden>
+                  <Info size={13} />
+                </span>
+              </label>
+
+              {report?.truncated && !scanning ? (
+                <span
+                  className="radar-truncated-pill"
+                  role="status"
+                  title={t("radar.truncated", report.scannedEntries)}
+                >
+                  <Info size={12} aria-hidden />
+                  <span>{t("radar.truncatedShort", report.scannedEntries)}</span>
+                </span>
               ) : null}
             </div>
-
-            {report?.truncated && !scanning ? (
-              <div className="radar-truncated" role="status">
-                <Info size={14} aria-hidden />
-                <span>{t("radar.truncated", report.scannedEntries)}</span>
-              </div>
-            ) : null}
-
-            <label className="radar-temp-opt">
-              <input
-                type="checkbox"
-                checked={includeTemp}
-                disabled={busy}
-                onChange={(e) => handleToggleTemp(e.target.checked)}
-              />
-              <span className="radar-temp-copy">
-                <span className="radar-temp-title">{t("radar.includeTemp")}</span>
-                <span className="radar-temp-hint">{t("radar.includeTempHint")}</span>
-              </span>
-            </label>
 
             <div className="radar-tabs" role="group" aria-label={t("radar.title")}>
               {CATEGORIES.map((cat) => (
@@ -383,10 +418,10 @@ export default function SpaceRadarModal({
                   </button>
                 ) : null}
               </div>
-              <span>
+              <span className="radar-select-summary">
                 {selectedItems.length > 0
                   ? t("radar.selectedSummary", selectedItems.length, bytes(selectedBytes))
-                  : ""}
+                  : t("radar.countTotal", visibleItems.length)}
               </span>
             </div>
           ) : null}
@@ -500,6 +535,12 @@ function RadarRow({
         aria-label={t("select", name)}
         onChange={onToggle}
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !disabled) {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
       />
       <span className="radar-row-icon"><Icon size={16} aria-hidden /></span>
       <div className="radar-row-main">
