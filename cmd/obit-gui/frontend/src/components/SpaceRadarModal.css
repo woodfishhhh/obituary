@@ -124,10 +124,15 @@
   flex-shrink: 0;
 }
 
-.radar-icon-btn {
+.radar-head-actions .btn {
   width: 30px;
   height: 30px;
   padding: 0;
+}
+
+.radar-head-actions .btn svg {
+  width: 15px;
+  height: 15px;
 }
 
 .radar-controls {
@@ -312,7 +317,7 @@
 
 .radar-body {
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -346,7 +351,7 @@
 
 .radar-list {
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 0;
   overflow-y: auto;
   list-style: none;
   margin: 0;
@@ -562,13 +567,16 @@
   }
 }
 
+@media (min-height: 680px) {
+  .radar-body,
+  .radar-list {
+    min-height: 160px;
+  }
+}
+
 @media (max-height: 560px) {
   .dialog.radar-dialog {
     max-height: calc(100vh - 16px);
-  }
-  .radar-body,
-  .radar-list {
-    min-height: 0;
   }
 }
 

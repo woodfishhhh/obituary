@@ -14,7 +14,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
 import { useRefresh } from "../hooks";
@@ -104,6 +104,7 @@ export default function SpaceRadarModal({
   const seqRef = useRef(0);
   const openRef = useRef(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const tempHintId = useId();
 
   const runScan = useCallback(async (withTemp: boolean) => {
     if (!api.ScanSpaceRadar) return;
@@ -306,23 +307,25 @@ export default function SpaceRadarModal({
                 <Dialog.Title asChild><h3>{t("radar.title")}</h3></Dialog.Title>
               </div>
               <div className="radar-head-stats">
-                <span
-                  className={`radar-stat-pill${scanning ? " scanning" : report && report.totalCount === 0 ? " clean" : ""}`}
-                  title={
-                    scanning
-                      ? t("radar.scanning")
+                {!scanError && (scanning || report) ? (
+                  <span
+                    className={`radar-stat-pill${scanning ? " scanning" : report && report.totalCount === 0 ? " clean" : ""}`}
+                    title={
+                      scanning
+                        ? t("radar.scanning")
+                        : report && report.totalCount > 0
+                          ? t("radar.summary", report.totalCount, bytes(report.totalBytes))
+                          : t("radar.summaryClean")
+                    }
+                  >
+                    {scanning
+                      ? t("radar.scanningShort")
                       : report && report.totalCount > 0
-                        ? t("radar.summary", report.totalCount, bytes(report.totalBytes))
-                        : t("radar.summaryClean")
-                  }
-                >
-                  {scanning
-                    ? t("radar.scanningShort")
-                    : report && report.totalCount > 0
-                      ? t("radar.summaryCompact", report.totalCount, bytes(report.totalBytes))
-                      : t("radar.summaryCleanShort")}
-                </span>
-                {report && !scanning ? (
+                        ? t("radar.summaryCompact", report.totalCount, bytes(report.totalBytes))
+                        : t("radar.summaryCleanShort")}
+                  </span>
+                ) : null}
+                {report && !scanning && !scanError ? (
                   <span className="radar-meta" title={t("radar.meta", report.scannedEntries, report.durationMs)}>
                     {t("radar.metaCompact", report.scannedEntries, report.durationMs)}
                   </span>
@@ -332,7 +335,6 @@ export default function SpaceRadarModal({
             <div className="radar-head-actions">
               <Button
                 kind="ghost"
-                className="radar-icon-btn"
                 icon={RefreshCw}
                 disabled={busy}
                 onClick={() => void runScan(includeTemp)}
@@ -342,7 +344,6 @@ export default function SpaceRadarModal({
               <Dialog.Close asChild>
                 <Button
                   kind="ghost"
-                  className="radar-icon-btn"
                   icon={X}
                   disabled={busyAction !== null}
                   aria-label={t("close")}
@@ -359,11 +360,15 @@ export default function SpaceRadarModal({
                   type="checkbox"
                   checked={includeTemp}
                   disabled={busy}
+                  aria-describedby={tempHintId}
                   onChange={(e) => handleToggleTemp(e.target.checked)}
                 />
                 <span className="radar-temp-label">{t("radar.includeTemp")}</span>
                 <span className="radar-temp-info" aria-hidden>
                   <Info size={13} />
+                </span>
+                <span id={tempHintId} className="radar-sr-only">
+                  {t("radar.includeTempHint")}
                 </span>
               </label>
 
