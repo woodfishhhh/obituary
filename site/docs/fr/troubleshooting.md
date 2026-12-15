@@ -60,7 +60,7 @@ L’app du DMG n’a pas de signature Developer ID et n’est pas notarisée ; G
 
 Après l’ouverture de session, il n’y a pas d’icône FileTomb dans la barre des menus ou la zone de notification. Le démarrage à l’ouverture de session repose sur une entrée de démarrage : sous macOS, le LaunchAgent utilisateur `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `obituary-tray.service`. Si l’interrupteur des Settings de la fenêtre est désactivé, si l’app a été déplacée, ou si l’interrupteur a été activé pendant que l’app tournait directement depuis le DMG, le chemin enregistré dans l’entrée est périmé et rien n’est trouvé à l’ouverture de session.
 
-Ouvrez la fenêtre et, dans Settings → Integration, désactivez puis réactivez « Start the tray at sign-in » pour que FileTomb réécrive l’entrée. Sous macOS, `launchctl list | grep obituary` doit maintenant afficher `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `systemctl --user status obituary-tray.service` indique l’état du service. Sous Windows 11, passer à la version 2.6.0 ou plus récente corrige les courses au démarrage à l’ouverture de session pouvant laisser une icône vide.
+Ouvrez la fenêtre et, dans Settings → Integration, désactivez puis réactivez « Start the tray at sign-in » pour que FileTomb réécrive l’entrée (sous Windows, cela reconnaît aussi les anciennes entrées `Run` contenant des espaces sans guillemets et les normalise à l’écriture ; si une vérification ponctuelle échoue, Settings affiche un badge « Check failed » sur cette ligne sans bloquer les autres réglages). Sous macOS, `launchctl list | grep obituary` doit maintenant afficher `site.woodfish.obituary.tray.supervised` ; sous Ubuntu, `systemctl --user status obituary-tray.service` indique l’état du service. Sous Windows 11, passer à la version 2.6.0 ou plus récente corrige les courses au démarrage à l’ouverture de session pouvant laisser une icône vide.
 
 ## Ubuntu : la fenêtre ne s’ouvre pas, ou il n’y a pas d’icône de notification
 
@@ -140,3 +140,9 @@ Si un dossier contenant un fichier `.obitrules` approuvé a été supprimé, l�
 Les règles récursives (`--scope recursive`) limitent les éléments suivis actifs à `500` par défaut (jusqu’à `1000`) et la profondeur à `8`, via une fenêtre glissante triée du plus ancien au plus récent. Si `obit doctor` ou les Réglages signalent le plafond atteint ou une troncature de profondeur, resserrez l’arborescence avec `--ignore-dir` ou `--only-ext`.
 
 Ces règles désactivent aussi délibérément `desktop.ini` et les étiquettes Finder/Dolphin pour éviter les tempêtes d’écriture et ne pas bloquer la détection des dossiers vides ; consultez les échéances dans le Calendrier, `obit list` ou `obit watch --list`.
+
+## For you affiche encore un disque ou cimetière manquant après le débranchement d’un lecteur
+
+Lorsqu’un disque amovible est débranché, qu’une partition est supprimée ou qu’un dossier du cimetière disparaît du disque, FileTomb ne supprime jamais silencieusement les fiches du registre : il affiche une carte de diagnostic **Missing disk or grave** dans For you (et Graveyard) et la compte dans les pastilles de notification.
+
+S’il s’agit seulement d’un disque amovible débranché temporairement, rebranchez-le et cliquez sur **Refresh status** ; FileTomb reprendra automatiquement le suivi sans toucher aux fichiers enterrés. Uniquement si le lecteur, la partition ou le dossier a été supprimé définitivement, cliquez sur **Confirm disk removed & clear record** : sous `graveyard.lock`, FileTomb vérifie en temps réel l’absence effective du chemin ou du volume sur disque (et refuse immédiatement si le lecteur est rebranché ou si des fichiers existent encore) avant de nettoyer la fiche obsolète et de remettre les compteurs à zéro.

@@ -60,7 +60,7 @@ DMG の app には Developer ID の署名がなく、公証もされていない
 
 ログインしても、メニューバーやトレイに FileTomb のアイコンが出ません。ログイン時の起動は、起動エントリに頼っています。macOS ではユーザーの LaunchAgent `site.woodfish.obituary.tray.supervised`、Ubuntu では `obituary-tray.service` です。小窓の Settings のスイッチがオフだったり、app を移動したり、DMG の中から直接実行している間にオンにしたりすると、エントリに記録されたパスが古くなり、ログイン時に何も見つからなくなります。
 
-小窓を開き、「Settings → Integration」で「Start the tray at sign-in」を一度オフにして、もう一度オンにしてください。FileTomb がエントリを書き直します。macOS では `launchctl list | grep obituary` に `site.woodfish.obituary.tray.supervised` が表示されるはずです。Ubuntu では `systemctl --user status obituary-tray.service` でサービスの状態を確認できます。Windows 11 でログイン直後の競合によりトレイが空白枠になった場合は、2.6.0 以降へ更新すると解消します。
+小窓を開き、「Settings → Integration」で「Start the tray at sign-in」を一度オフにして、もう一度オンにしてください。FileTomb がエントリを書き直します（Windows ではスペースを含み引用符のない旧 `Run` 自動起動コマンドも認識して引用符付きで正規化し、一部の設定チェックに失敗しても他項目を止めずにその行へ「確認エラー」を表示します）。macOS では `launchctl list | grep obituary` に `site.woodfish.obituary.tray.supervised` が表示されるはずです。Ubuntu では `systemctl --user status obituary-tray.service` でサービスの状態を確認できます。Windows 11 でログイン直後の競合によりトレイが空白枠になった場合は、2.6.0 以降へ更新すると解消します。
 
 ## Ubuntu: 小窓が開かない、またはトレイアイコンがない
 
@@ -140,3 +140,9 @@ obit doctor --verbose      # 各エージェントの接続状況
 再帰ポリシー（`--scope recursive`）では有効追跡上限が既定 `500` 件（最大 `1000` 件）、深度上限が `8` 階層に制限され、古い変更日時から順にスライディングウィンドウで追跡します。`obit doctor` や設定画面で上限到達（`atCap`）や深度制限が出た場合は、`--ignore-dir` や `--only-ext` で対象を絞り込んでください。
 
 また、再帰ポリシーでは深い階層への書き込み負荷や `desktop.ini` による空フォルダー判定ロックを防ぐため、エクスプローラーの `desktop.ini` や Finder / Dolphin の日付ラベルを意図的に無効化しています。期限はカレンダー、`obit list`、`obit watch --list` で確認してください。
+
+## 外付けドライブを外した後や墓地フォルダー削除後も「確認待ち（For you）」に警告が残る
+
+外付けドライブを取り外した場合や、パーティションまたは墓地フォルダーがディスクから失われた場合、FileTomb は台帳の記録を黙って破棄せず、確認待ち（For you）と墓地ページに「ドライブ・墓地不明」の診断カードを表示し、トレイや通知バッジにも反映します。
+
+一時的に外付けドライブを外しただけであれば、ドライブを接続し直してカード上の「状態を再確認」をクリックしてください。埋葬済みファイルに触れることなく自動で認識が戻ります。ドライブや墓地フォルダーを本当に完全削除した場合に限り、「ドライブ削除済みを確認し、記録を消去」を押してください。FileTomb は墓地ロックのもとで対象パスやボリュームがディスクに存在しないことをリアルタイムで再確認し（再接続されていたり生きたファイルが残っていれば即座に拒否します）、無効な記録だけを安全に消去してバッジ件数をリセットします。

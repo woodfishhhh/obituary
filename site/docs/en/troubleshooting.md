@@ -60,7 +60,7 @@ The app in the DMG has no Developer ID signature and is not notarized, so Gateke
 
 After you sign in there is no FileTomb icon in the menu bar or the tray. Starting at login relies on a startup entry: on macOS the user LaunchAgent `site.woodfish.obituary.tray.supervised`, on Ubuntu `obituary-tray.service`. If the switch in the window's Settings is off, or the app was moved, or the switch was turned on while the app ran straight from the DMG, the path recorded in the entry is stale and nothing is found at login.
 
-Open the window and, in Settings → Integration, turn "Start the tray at sign-in" off and on again, so that FileTomb rewrites the entry. On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service. On Windows 11, updating to 2.6.0 or later fixes login boot races that could leave a blank tray slot.
+Open the window and, in Settings → Integration, turn "Start the tray at sign-in" off and on again, so that FileTomb rewrites the entry (on Windows, this also recognizes legacy unquoted `Run` entries whose paths contain spaces and normalizes them on write; if a single Settings inspection fails, an inline warning badge appears on that item without blocking other controls). On macOS, `launchctl list | grep obituary` should now show `site.woodfish.obituary.tray.supervised`; on Ubuntu, `systemctl --user status obituary-tray.service` shows the state of the service. On Windows 11, updating to 2.6.0 or later fixes login boot races that could leave a blank tray slot.
 
 ## Ubuntu: the window does not open, or there is no tray icon
 
@@ -140,3 +140,9 @@ If you previously trusted a `.obitrules` file and later deleted that folder or `
 Recursive policies (`--scope recursive`) cap active tracked items at `500` by default (up to `1000`) and depth at `8`, using an oldest-mtime sliding window so newer files enter once older ones are buried. If `obit doctor` or Settings warns that a policy reached its item cap or depth limit, narrow the tree with `--ignore-dir` or `--only-ext`.
 
 Recursive policies also deliberately turn off Explorer `desktop.ini` and Finder/Dolphin date labels so deep directory trees never trigger label-write storms or interfere with empty-folder checks; check due dates in Calendar, `obit list`, or `obit watch --list` instead.
+
+## "For you" still shows a missing disk or grave after unplugging a drive
+
+When a removable drive is unplugged, a partition is deleted, or a graveyard folder is gone from disk, FileTomb refuses to silently drop records and instead shows a **Missing disk or grave** diagnostic card under For you (and Graveyard), counted in the Decisions and tray badges.
+
+If you only unplugged a removable drive temporarily, plug it back in and click **Refresh status**; FileTomb picks it up again automatically without touching any buried files. Only when the drive, partition, or grave folder is permanently gone should you click **Confirm disk removed & clear record**: under `graveyard.lock`, FileTomb re-verifies in real time that the target path or volume is absent on disk (refusing immediately if the drive reconnected or live files remain) before removing the stale record and clearing the badge count.

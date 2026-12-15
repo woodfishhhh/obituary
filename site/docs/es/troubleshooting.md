@@ -60,7 +60,7 @@ La app del DMG no tiene firma de Developer ID ni está notarizada, así que Gate
 
 Tras iniciar sesión no hay icono de FileTomb en la barra de menús ni en la bandeja. El arranque al iniciar sesión depende de una entrada de inicio: en macOS, el LaunchAgent de usuario `site.woodfish.obituary.tray.supervised`; en Ubuntu, `obituary-tray.service`. Si el interruptor de Settings de la ventana está desactivado, o se movió la app, o el interruptor se activó mientras la app se ejecutaba directamente desde el DMG, la ruta guardada en la entrada ha quedado obsoleta y al iniciar sesión no se encuentra nada.
 
-Abre la ventana y, en Settings → Integration, desactiva y vuelve a activar «Start the tray at sign-in» para que FileTomb reescriba la entrada. En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio. En Windows 11, actualizar a 2.6.0 o posterior corrige las condiciones de carrera al iniciar sesión que dejaban un hueco en blanco en la bandeja.
+Abre la ventana y, en Settings → Integration, desactiva y vuelve a activar «Start the tray at sign-in» para que FileTomb reescriba la entrada (en Windows también reconoce entradas heredadas de `Run` con espacios sin comillas y las normaliza al guardar; si falla una comprobación concreta, Settings muestra una insignia «Check failed» en esa fila sin bloquear el resto de opciones). En macOS, `launchctl list | grep obituary` debería mostrar ahora `site.woodfish.obituary.tray.supervised`; en Ubuntu, `systemctl --user status obituary-tray.service` muestra el estado del servicio. En Windows 11, actualizar a 2.6.0 o posterior corrige las condiciones de carrera al iniciar sesión que dejaban un hueco en blanco en la bandeja.
 
 ## Ubuntu: la ventana no se abre, o no hay icono en la bandeja
 
@@ -140,3 +140,9 @@ Si confiaste en un `.obitrules` y luego borraste esa carpeta o el archivo, el re
 Las políticas recursivas (`--scope recursive`) limitan los elementos activos a `500` por defecto (hasta `1000`) y profundidad `8`, con ventana deslizante por antigüedad. Si `obit doctor` o Ajustes avisan que se alcanzó el límite o la profundidad máxima, acota el árbol con `--ignore-dir` u `--only-ext`.
 
 Además, las políticas recursivas desactivan intencionalmente `desktop.ini` y las etiquetas de Finder/Dolphin para evitar tormentas de escritura y bloqueos al comprobar carpetas vacías; consulta las fechas en Calendario, `obit list` u `obit watch --list`.
+
+## For you sigue mostrando un disco o cementerio ausente tras desconectar una unidad
+
+Cuando se desconecta una unidad extraíble, se elimina una partición o desaparece una carpeta del cementerio del disco, FileTomb no descarta registros en silencio, sino que muestra una tarjeta **Missing disk or grave** en For you (y en Graveyard) y la contabiliza en los contadores de avisos y bandeja.
+
+Si solo desconectaste una unidad extraíble temporalmente, vuelve a conectarla y pulsa **Refresh status**; FileTomb la recuperará automáticamente sin tocar ningún archivo enterrado. Solo si la unidad, partición o carpeta fue eliminada de forma permanente, pulsa **Confirm disk removed & clear record**: bajo `graveyard.lock`, FileTomb verifica en tiempo real que la ruta o el volumen faltan realmente en disco (y rechaza la operación al instante si el disco vuelve a estar conectado o quedan archivos activos) antes de limpiar el registro obsoleto y restablecer los contadores.

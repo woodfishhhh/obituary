@@ -60,7 +60,7 @@ Die App im DMG hat keine Developer-ID-Signatur und ist nicht notarisiert, deshal
 
 Nach der Anmeldung ist kein FileTomb-Symbol in der Menüleiste oder im Infobereich. Der Start bei der Anmeldung beruht auf einem Autostart-Eintrag: unter macOS dem Benutzer-LaunchAgent `site.woodfish.obituary.tray.supervised`, unter Ubuntu `obituary-tray.service`. Ist der Schalter in den Settings des Fensters aus, wurde die App verschoben oder wurde der Schalter eingeschaltet, während die App direkt aus dem DMG lief, ist der im Eintrag gespeicherte Pfad veraltet, und bei der Anmeldung wird nichts gefunden.
 
-Öffne das Fenster und schalte unter „Settings → Integration“ die Option „Start the tray at sign-in“ aus und wieder ein, damit FileTomb den Eintrag neu schreibt. Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen. Unter Windows 11 behebt ein Update auf 2.6.0 oder neuer Start-Wettläufe bei der Anmeldung, die ein leeres Infobereichssymbol hinterlassen konnten.
+Öffne das Fenster und schalte unter „Settings → Integration“ die Option „Start the tray at sign-in“ aus und wieder ein, damit FileTomb den Eintrag neu schreibt (unter Windows erkennt dies auch ältere unquotierte `Run`-Einträge mit Leerzeichen und schreibt sie beim Umschalten sauber normalisiert neu; schlägt eine einzelne Prüfung fehl, zeigt Settings dort nur das Badge „Check failed“, ohne andere Optionen zu blockieren). Unter macOS sollte `launchctl list | grep obituary` nun `site.woodfish.obituary.tray.supervised` zeigen; unter Ubuntu sollte `systemctl --user status obituary-tray.service` den Dienststatus anzeigen. Unter Windows 11 behebt ein Update auf 2.6.0 oder neuer Start-Wettläufe bei der Anmeldung, die ein leeres Infobereichssymbol hinterlassen konnten.
 
 ## Ubuntu: Das Fenster öffnet sich nicht, oder es gibt kein Symbol im Infobereich
 
@@ -140,3 +140,9 @@ Wurde eine zuvor vertrauenswürdige `.obitrules`-Datei samt Ordner gelöscht, ze
 Rekursive Richtlinien (`--scope recursive`) begrenzen aktive Einträge standardmäßig auf `500` (bis `1000`) bei einer Tiefe von `8` und ziehen per gleitendem Zeitfenster nach dem ältesten Änderungsdatum nach. Melden `obit doctor` oder die Einstellungen das Erreichen des Limits oder eine Tiefenkappung, grenze den Baum mit `--ignore-dir` oder `--only-ext` ein.
 
 Außerdem deaktivieren rekursive Richtlinien bewusst `desktop.ini` und Finder-/Dolphin-Markierungen, um Schreibstürme und Selbstblockaden bei der Leerordner-Erkennung zu verhindern; Fristen siehst du im Kalender, mit `obit list` oder `obit watch --list`.
+
+## For you meldet nach dem Entfernen eines Laufwerks weiterhin einen fehlenden Datenträger
+
+Wurde ein Wechsellaufwerk getrennt, eine Partition gelöscht oder ein Friedhofsverzeichnis vom Datenträger entfernt, löscht FileTomb keine Registereinträge stillschweigend, sondern zeigt auf For you (und unter Graveyard) eine Diagnosekarte **Missing disk or grave** inklusive Zähler im Tray- und Hinweis-Badge.
+
+War das externe Laufwerk nur vorübergehend abgesteckt, stecke es wieder an und klicke auf **Refresh status**; FileTomb erkennt es automatisch wieder, ohne begrabene Dateien anzutasten. Nur wenn Laufwerk, Partition oder Verzeichnis endgültig entfernt wurde, klicke auf **Confirm disk removed & clear record**: Unter `graveyard.lock` prüft FileTomb in Echtzeit, ob Pfad oder Volume wirklich nicht mehr existieren (und bricht sofort ab, falls das Laufwerk wieder verbunden wurde oder noch Dateien vorhanden sind), bevor der veraltete Eintrag entfernt und der Zähler zurückgesetzt wird.

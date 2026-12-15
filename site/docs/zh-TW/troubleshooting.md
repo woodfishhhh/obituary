@@ -60,7 +60,7 @@ DMG 裡的 app 沒有 Developer ID 簽名，也沒有公證，所以第一次開
 
 登入之後選單列或系統匣裡沒有文件墓碑的圖示。隨登入啟動靠一個自動啟動項目：macOS 上是使用者 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小視窗設定裡的開關沒開，或是 app 搬過位置、是在 DMG 裡直接執行時開啟的，項目裡記的路徑就失效了，登入時找不到程式。
 
-開啟小視窗，在「Settings → Integration」裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。Windows 11 若曾因開機登入搶跑導致系統匣空白占格，升級到 2.6.0 或更新版本即可解決。
+開啟小視窗，在「Settings → Integration」裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目（Windows 上也會辨識早期含空白未加引號的 `Run` 自啟路徑並以帶引號格式規範寫回；若個別系統狀態檢查異常，設定頁只會在該項目旁顯示內聯警示而不影響其他設定）。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。Windows 11 若曾因開機登入搶跑導致系統匣空白占格，升級到 2.6.0 或更新版本即可解決。
 
 ## Ubuntu：小視窗打不開，或沒有系統匣圖示
 
@@ -140,3 +140,9 @@ obit doctor --verbose      # 每個 agent 的接入情況
 遞迴策略（`--scope recursive`）預設最多同時活躍追蹤 `500` 筆（可調至 `1000`），深度不超過 `8` 層，並依最舊修改時間優先滑動接入後續檔案。如果 `obit doctor` 或設定頁提示策略達到項目上限（`atCap`）或深度截斷，建議以 `--ignore-dir` 排除不需要的子樹或用 `--only-ext` 縮窄範圍。
 
 另外，遞迴策略會刻意關閉檔案總管 `desktop.ini` 與 Finder / Dolphin 日期標籤，以防深層目錄寫入風暴與干擾空資料夾判定；請在小視窗月曆、`obit list` 或 `obit watch --list` 查看各檔案的到期時間。
+
+## 拔除外接磁碟或刪掉墓地目錄後，「待你決定」一直有失效提示
+
+當外接硬碟被拔出、磁碟分割區被刪除或某處墓地目錄已從磁碟移除時，文件墓碑不會悄悄丟棄帳本記錄，而是在「待你決定」（以及墓地頁）顯示一張標示「磁碟或目錄已失效」的診斷卡片，並計入待辦角標。
+
+如果只是暫時拔出外接硬碟，請先插回磁碟並點選卡片上的「重新檢查狀態」，系統會自動恢復辨識，不會刪除墓地裡的任何檔案。只有在確認該磁碟、分割區或墓地目錄已永久移除時，才點選「確認磁碟已移除，移除此失效記錄」；文件墓碑會在墓地鎖保護下再次即時核驗目標路徑與磁碟確實不在磁碟上後才清理該記錄（若此時磁碟已重新插回或仍有存活檔案，會立刻拒絕清理），接著「待你決定」與系統匣角標計數就會同步歸零。

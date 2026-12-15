@@ -60,7 +60,7 @@ DMG 里的 app 没有 Developer ID 签名，也没有公证，所以第一次打
 
 登录之后菜单栏或托盘里没有文件墓碑的图标。随登录启动靠一个自启项：macOS 上是用户 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小窗口设置里的开关没开，或者 app 挪过位置、是在 DMG 里直接运行时开的，自启项里记的路径就失效了，登录时找不到程序。
 
-打开小窗口，在「设置 → 系统集成」里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。Windows 11 早期版本若遇到登录同秒抢跑导致托盘空白占格，升级到 2.6.0 及以上即可解决。
+打开小窗口，在「设置 → 系统集成」里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项（Windows 上也会识别早期含空格未加引号的 `Run` 自启路径并按带引号格式规范写回；若个别系统状态检查异常，设置页只在对应条目展示内联告警而不影响其余设置）。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。Windows 11 早期版本若遇到登录同秒抢跑导致托盘空白占格，升级到 2.6.0 及以上即可解决。
 
 ## Ubuntu：小窗口打不开，或没有托盘图标
 
@@ -140,3 +140,9 @@ obit doctor --verbose      # 每个 agent 的接入情况
 递归策略（`--scope recursive`）默认最多同时活跃追踪 `500` 条（可调至 `1000`），深度不超过 `8` 层，并按最旧修改时间优先滑动接入后续文件。如果 `obit doctor` 或设置页提示策略达到条目上限（`atCap`）或深度截断，建议用 `--ignore-dir` 排除不需要的子树或用 `--only-ext` 缩小范围。
 
 另外，递归策略会刻意关闭资源管理器 `desktop.ini` 与 Finder / Dolphin 日期标签，以防深层目录写入风暴和干扰空文件夹判定；请在小窗口日历、`obit list` 或 `obit watch --list` 查看各文件的到期时间。
+
+## 拔出外置盘或删掉墓地目录后，「待你决定」一直有失效提示
+
+当移动硬盘被拔出、分区被删除或某处墓地目录从磁盘移除时，文件墓碑不会悄悄丢弃账本记录，而是在「待你决定」（以及墓地页）显示一张标有「磁盘或目录已失效」的诊断卡片，并计入待办角标。
+
+如果只是临时拔出了外置移动硬盘，请先插回磁盘并点击卡片上的「重新检查状态」，系统会自动恢复识别，不会删除墓地里的任何文件。只有确认该磁盘、分区或墓地目录已永久移除时，才点击「确认磁盘已移除，移除此失效记录」；文件墓碑会在墓地锁保护下再次实时核验目标路径与盘符确实不在磁盘上后再清理该记录（若此时发现磁盘已重新插回或仍有存活文件，会立刻拒绝清理），随后「待你决定」与托盘角标计数同步归零。

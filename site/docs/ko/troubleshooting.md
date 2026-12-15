@@ -60,7 +60,7 @@ DMG 안의 app에는 Developer ID 서명이 없고 공증도 되어 있지 않�
 
 로그인한 뒤에도 메뉴 막대나 트레이에 FileTomb 아이콘이 없습니다. 로그인 시 시작은 시작 항목에 의존합니다. macOS에서는 사용자 LaunchAgent `site.woodfish.obituary.tray.supervised`, Ubuntu에서는 `obituary-tray.service`입니다. 작은 창 Settings의 스위치가 꺼져 있거나, app을 옮겼거나, DMG 안에서 직접 실행하는 동안 스위치를 켰다면, 항목에 기록된 경로가 낡아서 로그인할 때 아무것도 찾지 못합니다.
 
-작은 창을 열고 ‘Settings → Integration’에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요. macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요. Windows 11에서 로그인 직후 경합으로 트레이 아이콘이 빈 칸으로 남던 문제는 2.6.0 이상으로 업데이트하면 해결됩니다.
+작은 창을 열고 ‘Settings → Integration’에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요(Windows에서는 공백이 포함된 따옴표 없는 기존 `Run` 자동 시작 항목도 인식해 정규화해 기록하며, 개별 상태 점검이 실패해도 다른 설정을 막지 않고 해당 줄에만 ‘Check failed’ 경고를 표시합니다). macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요. Windows 11에서 로그인 직후 경합으로 트레이 아이콘이 빈 칸으로 남던 문제는 2.6.0 이상으로 업데이트하면 해결됩니다.
 
 ## Ubuntu: 작은 창이 열리지 않거나 트레이 아이콘이 없음
 
@@ -140,3 +140,9 @@ obit doctor --verbose      # 각 에이전트의 연결 상태
 재귀 정책(`--scope recursive`)은 기본 활성 항목 상한을 `500`개(최대 `1000`개), 깊이를 `8`단계로 제한하며 수정 시각이 가장 오래된 항목부터 슬라이딩 윈도우로 추적합니다. `obit doctor`나 설정 화면이 상한 도달(`atCap`) 또는 깊이 제한을 알리면 `--ignore-dir`이나 `--only-ext`로 범위를 좁혀 보세요.
 
 또한 재귀 정책은 깊은 트리에서의 쓰기 폭주와 `desktop.ini`로 인한 빈 폴더 잠금을 막기 위해 탐색기 `desktop.ini` 및 Finder/Dolphin 날짜 라벨을 의도적으로 비활성화합니다. 만료 날짜는 달력, `obit list`, `obit watch --list`에서 확인하세요.
+
+## 외장 드라이브를 빼거나 묘지 폴더를 삭제한 뒤 For you에 계속 경고가 남는 경우
+
+외장 드라이브가 분리되거나 파티션 또는 묘지 폴더가 디스크에서 사라지면 FileTomb는 기록을 임의로 버리지 않고 For you(및 Graveyard)에 **Missing disk or grave** 진단 카드를 띄워 트레이 및 알림 배지에 반영합니다.
+
+일시적으로 이동식 드라이브를 뺀 상태라면 다시 연결한 뒤 **Refresh status**를 누르세요. 매장된 파일을 건드리지 않고 자동으로 복구됩니다. 드라이브나 묘지 폴더를 영구히 지웠을 때만 **Confirm disk removed & clear record**를 누르세요. FileTomb는 `graveyard.lock` 아래에서 대상 경로 또는 볼륨이 디스크에 없음을 실시간 재검증한 뒤(드라이브가 다시 연결되었거나 살아 있는 파일이 보이면 즉시 거부) 오래된 기록을 안전하게 지우고 배지 수를 0으로 되돌립니다.
