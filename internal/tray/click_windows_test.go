@@ -68,6 +68,13 @@ var (
 	testWndMessages []forwardedMessage
 	testWndOnce     sync.Once
 	testWndProcPtr  uintptr
+
+	testTaskbarWndMu   sync.Mutex
+	testTaskbarPrev    uintptr
+	testTaskbarMsg     uint32
+	testTaskbarRecord  func(string)
+	testTaskbarWndOnce sync.Once
+	testTaskbarWndProc uintptr
 )
 
 func testOrigWndProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
@@ -77,6 +84,19 @@ func testOrigWndProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) ui
 	}
 	prev := testWndPrev
 	testWndMu.Unlock()
+	ret, _, _ := callWindowProcW.Call(prev, uintptr(hwnd), uintptr(msg), wParam, lParam)
+	return ret
+}
+
+func testTaskbarOrigWndProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
+	testTaskbarWndMu.Lock()
+	prev := testTaskbarPrev
+	targetMsg := testTaskbarMsg
+	record := testTaskbarRecord
+	testTaskbarWndMu.Unlock()
+	if targetMsg != 0 && msg == targetMsg && record != nil {
+		record("origWndProc")
+	}
 	ret, _, _ := callWindowProcW.Call(prev, uintptr(hwnd), uintptr(msg), wParam, lParam)
 	return ret
 }
@@ -103,7 +123,7 @@ func newMessageOnlyWindow(t *testing.T) windows.Handle {
 
 func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
+	t.Cleanup(runtime.UnlockOSThread)
 
 	hwnd := newMessageOnlyWindow(t)
 	testWndOnce.Do(func() { testWndProcPtr = windows.NewCallback(testOrigWndProc) })
@@ -111,6 +131,7 @@ func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { _, _ = setWindowProc(hwnd, basePrev) }()
 	testWndMu.Lock()
 	testWndPrev = basePrev
 	testWndMessages = nil
@@ -173,55 +194,81 @@ func TestSubclassWindowDispatchesTrayMessages(t *testing.T) {
 }
 
 func TestSubclassWindowForwardsAndDispatchesTaskbarCreated(t *testing.T) {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-
-	hwnd := newMessageOnlyWindow(t)
-	testWndOnce.Do(func() { testWndProcPtr = windows.NewCallback(testOrigWndProc) })
-	basePrev, err := setWindowProc(hwnd, testWndProcPtr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const fakeTaskbarMsg = 0xC123
-	var orderMu sync.Mutex
-	var callOrder []string
-	recordCall := func(name string) {
-		orderMu.Lock()
-		callOrder = append(callOrder, name)
-		orderMu.Unlock()
-	}
-	testWndMu.Lock()
-	testWndPrev = basePrev
-	testWndMessages = nil
-	testWndMu.Unlock()
-
-	taskbarWrapped := windows.NewCallback(func(h windows.Handle, msg uint32, wParam, lParam uintptr) uintptr {
-		if msg == fakeTaskbarMsg {
-			recordCall("origWndProc")
-		}
-		ret, _, _ := callWindowProcW.Call(basePrev, uintptr(h), uintptr(msg), wParam, lParam)
-		return ret
-	})
-	if _, err := setWindowProc(hwnd, taskbarWrapped); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name           string
+		swallowTaskbar bool
+		wantOrder      []string
+	}{
+		{
+			name:           "swallowTaskbar keeps single writer and blocks systray blank NIM_ADD",
+			swallowTaskbar: true,
+			wantOrder:      []string{"onTaskbarCreated"},
+		},
+		{
+			name:           "fallback mode forwards TaskbarCreated before resync",
+			swallowTaskbar: false,
+			wantOrder:      []string{"origWndProc", "onTaskbarCreated"},
+		},
 	}
 
-	uninstall, err := attachTrayHookWithTaskbar(hwnd, fakeTaskbarMsg, nil, nil, func() {
-		recordCall("onTaskbarCreated")
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer uninstall()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			runtime.LockOSThread()
+			t.Cleanup(runtime.UnlockOSThread)
 
-	sendMessageW := clickUser32.NewProc("SendMessageW")
-	sendMessageW.Call(uintptr(hwnd), fakeTaskbarMsg, 0, 0)
+			hwnd := newMessageOnlyWindow(t)
+			const fakeTaskbarMsg = 0xC123
+			var orderMu sync.Mutex
+			var callOrder []string
+			recordCall := func(name string) {
+				orderMu.Lock()
+				callOrder = append(callOrder, name)
+				orderMu.Unlock()
+			}
+			origPrev, err := getWindowProc(hwnd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testTaskbarWndMu.Lock()
+			testTaskbarPrev = origPrev
+			testTaskbarMsg = fakeTaskbarMsg
+			testTaskbarRecord = recordCall
+			testTaskbarWndMu.Unlock()
+			defer func() {
+				testTaskbarWndMu.Lock()
+				testTaskbarRecord = nil
+				testTaskbarWndMu.Unlock()
+			}()
 
-	orderMu.Lock()
-	gotOrder := append([]string(nil), callOrder...)
-	orderMu.Unlock()
-	wantOrder := []string{"origWndProc", "onTaskbarCreated"}
-	if !reflect.DeepEqual(gotOrder, wantOrder) {
-		t.Fatalf("call order = %v, want %v", gotOrder, wantOrder)
+			testTaskbarWndOnce.Do(func() { testTaskbarWndProc = windows.NewCallback(testTaskbarOrigWndProc) })
+			actualPrev, err := setWindowProc(hwnd, testTaskbarWndProc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if actualPrev != origPrev {
+				testTaskbarWndMu.Lock()
+				testTaskbarPrev = actualPrev
+				testTaskbarWndMu.Unlock()
+			}
+			defer func() { _, _ = setWindowProc(hwnd, actualPrev) }()
+
+			uninstall, err := attachTrayHookWithTaskbar(hwnd, fakeTaskbarMsg, nil, nil, func() {
+				recordCall("onTaskbarCreated")
+			}, tc.swallowTaskbar)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer uninstall()
+
+			sendMessageW := clickUser32.NewProc("SendMessageW")
+			sendMessageW.Call(uintptr(hwnd), fakeTaskbarMsg, 0, 0)
+
+			orderMu.Lock()
+			gotOrder := append([]string(nil), callOrder...)
+			orderMu.Unlock()
+			if !reflect.DeepEqual(gotOrder, tc.wantOrder) {
+				t.Fatalf("call order = %v, want %v", gotOrder, tc.wantOrder)
+			}
+		})
 	}
 }

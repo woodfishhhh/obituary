@@ -10,13 +10,16 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf16"
+	"unsafe"
 
+	"github.com/woodfishhhh/obituary/internal/app"
 	"golang.org/x/sys/windows"
 )
 
@@ -565,6 +568,695 @@ func TestSetTrayIconAndTooltipUseSingleWriterWhenSyncerActive(t *testing.T) {
 	setTrayTooltipWithFallback("Fallback", func(string) { tipFallbacks++ })
 	if iconFallbacks != 2 || tipFallbacks != 1 {
 		t.Fatalf("inactive fallbacks icon=%d tip=%d, want 2 and 1", iconFallbacks, tipFallbacks)
+	}
+}
+
+type testIconInfo struct {
+	FIcon    int32
+	XHotspot uint32
+	YHotspot uint32
+	HbmMask  windows.Handle
+	HbmColor windows.Handle
+}
+
+type testBitmap struct {
+	BmType       int32
+	BmWidth      int32
+	BmHeight     int32
+	BmWidthBytes int32
+	BmPlanes     uint16
+	BmBitsPixel  uint16
+	BmBits       uintptr
+}
+
+type testBitmapInfoHeader struct {
+	BiSize          uint32
+	BiWidth         int32
+	BiHeight        int32
+	BiPlanes        uint16
+	BiBitCount      uint16
+	BiCompression   uint32
+	BiSizeImage     uint32
+	BiXPelsPerMeter int32
+	BiYPelsPerMeter int32
+	BiClrUsed       uint32
+	BiClrImportant  uint32
+}
+
+func inspectHICONPixels(t *testing.T, hIcon windows.Handle) (w, h, nonZeroAlpha, nonZeroRGB int) {
+	t.Helper()
+	gdi32 := windows.NewLazySystemDLL("gdi32.dll")
+	getIconInfo := iconUser32.NewProc("GetIconInfo")
+	getDC := iconUser32.NewProc("GetDC")
+	releaseDC := iconUser32.NewProc("ReleaseDC")
+	getObjectW := gdi32.NewProc("GetObjectW")
+	getDIBits := gdi32.NewProc("GetDIBits")
+	deleteObject := gdi32.NewProc("DeleteObject")
+
+	var ii testIconInfo
+	if r, _, err := getIconInfo.Call(uintptr(hIcon), uintptr(unsafe.Pointer(&ii))); r == 0 {
+		t.Fatalf("GetIconInfo(%#x): %v", hIcon, err)
+	}
+	defer func() {
+		if ii.HbmMask != 0 {
+			deleteObject.Call(uintptr(ii.HbmMask))
+		}
+		if ii.HbmColor != 0 {
+			deleteObject.Call(uintptr(ii.HbmColor))
+		}
+	}()
+	if ii.HbmColor == 0 {
+		t.Fatalf("HICON %#x has NULL HbmColor", hIcon)
+	}
+	var bm testBitmap
+	if r, _, err := getObjectW.Call(uintptr(ii.HbmColor), unsafe.Sizeof(bm), uintptr(unsafe.Pointer(&bm))); r == 0 {
+		t.Fatalf("GetObjectW: %v", err)
+	}
+	w, h = int(bm.BmWidth), int(bm.BmHeight)
+	if w <= 0 || h <= 0 {
+		t.Fatalf("invalid HICON bitmap dimensions %dx%d", w, h)
+	}
+	hdc, _, _ := getDC.Call(0)
+	if hdc == 0 {
+		t.Fatal("GetDC(0) returned NULL")
+	}
+	defer releaseDC.Call(0, hdc)
+
+	pixels := make([]byte, w*h*4)
+	bih := testBitmapInfoHeader{
+		BiSize:     uint32(unsafe.Sizeof(testBitmapInfoHeader{})),
+		BiWidth:    bm.BmWidth,
+		BiHeight:   -bm.BmHeight,
+		BiPlanes:   1,
+		BiBitCount: 32,
+	}
+	scanLines, _, err := getDIBits.Call(
+		hdc, uintptr(ii.HbmColor), 0, uintptr(h),
+		uintptr(unsafe.Pointer(&pixels[0])), uintptr(unsafe.Pointer(&bih)), 0,
+	)
+	if scanLines == 0 {
+		t.Fatalf("GetDIBits returned 0 scanlines: %v", err)
+	}
+	for i := 0; i < len(pixels); i += 4 {
+		b, g, r, a := pixels[i], pixels[i+1], pixels[i+2], pixels[i+3]
+		if a > 0 {
+			nonZeroAlpha++
+		}
+		if r > 0 || g > 0 || b > 0 {
+			nonZeroRGB++
+		}
+	}
+	return w, h, nonZeroAlpha, nonZeroRGB
+}
+
+func TestEmbeddedIconHasVisibleNonBlankPixelsAcrossDPISizes(t *testing.T) {
+	for _, size := range []int{16, 20, 24, 32, 40, 48} {
+		t.Run(fmt.Sprintf("%dx%d", size, size), func(t *testing.T) {
+			hIcon, err := loadEmbeddedIconForSize(icon, size, size)
+			if err != nil || hIcon == 0 {
+				t.Fatalf("loadEmbeddedIconForSize(%d): h=%#x err=%v", size, hIcon, err)
+			}
+			defer destroyIcon(hIcon)
+
+			w, h, nzA, nzRGB := inspectHICONPixels(t, hIcon)
+			if w != size || h != size {
+				t.Fatalf("icon dimensions = %dx%d, want %dx%d", w, h, size, size)
+			}
+			minVisible := (size * size) * 40 / 100
+			if nzA < minVisible || nzRGB < minVisible {
+				t.Fatalf("blank or nearly empty HICON (%dx%d): nonZeroAlpha=%d nonZeroRGB=%d (want >= %d)",
+					w, h, nzA, nzRGB, minVisible)
+			}
+		})
+	}
+
+	// Also verify default host metric selection produces a non-blank HICON.
+	hHost, err := loadEmbeddedIcon(icon)
+	if err != nil || hHost == 0 {
+		t.Fatalf("loadEmbeddedIcon: h=%#x err=%v", hHost, err)
+	}
+	defer destroyIcon(hHost)
+	w, h, nzA, nzRGB := inspectHICONPixels(t, hHost)
+	if w <= 0 || h <= 0 || nzA == 0 || nzRGB == 0 {
+		t.Fatalf("host HICON blank: %dx%d nzA=%d nzRGB=%d", w, h, nzA, nzRGB)
+	}
+}
+
+func TestWaitForShellTrayImmediateDelayedTimeoutAndCancel(t *testing.T) {
+	t.Run("already ready returns immediately with zero log", func(t *testing.T) {
+		var buf syncBuffer
+		start := time.Now()
+		err := waitForShellTray(context.Background(), time.Second, 20*time.Millisecond, 200*time.Millisecond, func() bool { return true }, nil, log.New(&buf, "", 0))
+		if err != nil {
+			t.Fatalf("expected nil error, got %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
+			t.Fatalf("warm desktop waited %s, want immediate return", elapsed)
+		}
+		if buf.String() != "" {
+			t.Fatalf("unexpected log on warm desktop: %q", buf.String())
+		}
+	})
+
+	t.Run("waits through boot race until ready and settles", func(t *testing.T) {
+		var buf syncBuffer
+		var checks atomic.Int32
+		err := waitForShellTray(context.Background(), time.Second, 10*time.Millisecond, 25*time.Millisecond, func() bool {
+			return checks.Add(1) >= 4
+		}, func() bool { return false }, log.New(&buf, "", 0))
+		if err != nil {
+			t.Fatalf("expected nil error after boot delay, got %v", err)
+		}
+		logs := buf.String()
+		if !strings.Contains(logs, "waiting for Explorer taskbar") || !strings.Contains(logs, "Explorer taskbar ready") {
+			t.Fatalf("unexpected boot wait logs:\n%s", logs)
+		}
+	})
+
+	t.Run("bounded timeout returns non-stopped error", func(t *testing.T) {
+		var buf syncBuffer
+		err := waitForShellTray(context.Background(), 40*time.Millisecond, 10*time.Millisecond, 10*time.Millisecond, func() bool { return false }, nil, log.New(&buf, "", 0))
+		if err == nil {
+			t.Fatal("expected timeout error")
+		}
+		if errors.Is(err, errTrayHostStopped) {
+			t.Fatalf("timeout error should not wrap errTrayHostStopped: %v", err)
+		}
+		if !strings.Contains(buf.String(), "not ready after") || !strings.Contains(buf.String(), "exiting for retry") {
+			t.Fatalf("expected timeout retry log, got:\n%s", buf.String())
+		}
+	})
+
+	t.Run("context cancel stops wait promptly", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		go func() {
+			time.Sleep(20 * time.Millisecond)
+			cancel()
+		}()
+		start := time.Now()
+		err := waitForShellTray(ctx, 5*time.Second, 10*time.Millisecond, time.Second, func() bool { return false }, nil, nil)
+		if !errors.Is(err, errTrayHostStopped) {
+			t.Fatalf("expected errTrayHostStopped on cancel, got %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+			t.Fatalf("did not exit promptly on cancel: %s", elapsed)
+		}
+	})
+
+	t.Run("stop marker before check aborts immediately even on warm desktop", func(t *testing.T) {
+		home := t.TempDir()
+		if err := os.WriteFile(filepath.Join(home, "obitd.stop"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		readyCalled := false
+		err := waitForShellTray(
+			context.Background(),
+			time.Second,
+			10*time.Millisecond,
+			time.Second,
+			func() bool { readyCalled = true; return true },
+			func() bool { return app.StopRequested(home) },
+			nil,
+		)
+		if !errors.Is(err, errTrayHostStopped) {
+			t.Fatalf("expected errTrayHostStopped, got %v", err)
+		}
+		if readyCalled {
+			t.Fatal("ready() should not run when obitd.stop already exists")
+		}
+	})
+
+	t.Run("obitd.stop during polling aborts promptly", func(t *testing.T) {
+		home := t.TempDir()
+		var buf syncBuffer
+		go func() {
+			time.Sleep(25 * time.Millisecond)
+			_ = os.WriteFile(filepath.Join(home, "obitd.stop"), nil, 0o600)
+		}()
+		start := time.Now()
+		err := waitForShellTray(
+			context.Background(),
+			5*time.Second,
+			10*time.Millisecond,
+			time.Second,
+			func() bool { return false },
+			func() bool { return app.StopRequested(home) },
+			log.New(&buf, "", 0),
+		)
+		if !errors.Is(err, errTrayHostStopped) {
+			t.Fatalf("expected errTrayHostStopped during poll, got %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+			t.Fatalf("poll did not abort promptly on obitd.stop: %s", elapsed)
+		}
+		if !strings.Contains(buf.String(), "stop requested") {
+			t.Fatalf("expected stop log, got:\n%s", buf.String())
+		}
+	})
+
+	t.Run("obitd.stop during settle delay aborts promptly", func(t *testing.T) {
+		home := t.TempDir()
+		var buf syncBuffer
+		var checks atomic.Int32
+		enteredSettle := make(chan struct{})
+		var once sync.Once
+		go func() {
+			<-enteredSettle
+			time.Sleep(15 * time.Millisecond)
+			_ = os.WriteFile(filepath.Join(home, "obitd.stop"), nil, 0o600)
+		}()
+		start := time.Now()
+		err := waitForShellTray(
+			context.Background(),
+			5*time.Second,
+			10*time.Millisecond,
+			5*time.Second,
+			func() bool {
+				if checks.Add(1) >= 2 {
+					once.Do(func() { close(enteredSettle) })
+					return true
+				}
+				return false
+			},
+			func() bool { return app.StopRequested(home) },
+			log.New(&buf, "", 0),
+		)
+		if !errors.Is(err, errTrayHostStopped) {
+			t.Fatalf("expected errTrayHostStopped during settle, got %v", err)
+		}
+		if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+			t.Fatalf("settle did not abort promptly on obitd.stop: %s", elapsed)
+		}
+		if !strings.Contains(buf.String(), "stop requested") {
+			t.Fatalf("expected settle stop log, got:\n%s", buf.String())
+		}
+	})
+}
+
+func TestRunTraySessionHostWaitBranching(t *testing.T) {
+	t.Run("host timeout skips systray and returns error", func(t *testing.T) {
+		wantErr := errors.New("Explorer taskbar not ready after 30s")
+		hostReadyCalled := false
+		systrayCalled := false
+		entered, err := runTraySession(
+			context.Background(),
+			50*time.Millisecond,
+			nil,
+			func(context.Context, func() bool, *log.Logger) error { return wantErr },
+			nil,
+			func() { hostReadyCalled = true },
+			func(_, _ func()) { systrayCalled = true },
+			nil,
+			func() {},
+			func() {},
+		)
+		if entered || !errors.Is(err, wantErr) {
+			t.Fatalf("entered=%v err=%v, want false and %v", entered, err, wantErr)
+		}
+		if hostReadyCalled || systrayCalled {
+			t.Fatalf("timeout must skip systray: hostReady=%v systray=%v", hostReadyCalled, systrayCalled)
+		}
+	})
+
+	t.Run("stop during host wait skips systray and returns nil", func(t *testing.T) {
+		hostReadyCalled := false
+		systrayCalled := false
+		entered, err := runTraySession(
+			context.Background(),
+			50*time.Millisecond,
+			nil,
+			func(context.Context, func() bool, *log.Logger) error { return errTrayHostStopped },
+			func() bool { return true },
+			func() { hostReadyCalled = true },
+			func(_, _ func()) { systrayCalled = true },
+			nil,
+			func() {},
+			func() {},
+		)
+		if entered || err != nil {
+			t.Fatalf("entered=%v err=%v, want false and nil", entered, err)
+		}
+		if hostReadyCalled || systrayCalled {
+			t.Fatalf("stop must skip systray: hostReady=%v systray=%v", hostReadyCalled, systrayCalled)
+		}
+	})
+
+	t.Run("host ready records thread before entering systray", func(t *testing.T) {
+		var order []string
+		entered, err := runTraySession(
+			context.Background(),
+			200*time.Millisecond,
+			nil,
+			func(context.Context, func() bool, *log.Logger) error {
+				order = append(order, "waitHost")
+				return nil
+			},
+			nil,
+			func() { order = append(order, "onHostReady") },
+			func(onReady, _ func()) {
+				order = append(order, "runSystray")
+				onReady()
+			},
+			nil,
+			func() { order = append(order, "onReady") },
+			func() {},
+		)
+		if !entered || err != nil {
+			t.Fatalf("entered=%v err=%v, want true and nil", entered, err)
+		}
+		want := "waitHost,onHostReady,runSystray,onReady"
+		if got := strings.Join(order, ","); got != want {
+			t.Fatalf("call order = %s, want %s", got, want)
+		}
+	})
+}
+
+func TestRunTrayLoopGuardsAgainstSilentSystrayInitFailure(t *testing.T) {
+	t.Run("normal ready returns nil and does not abort", func(t *testing.T) {
+		var aborted atomic.Bool
+		var onReadyRan atomic.Bool
+		err := runTrayLoop(
+			context.Background(),
+			500*time.Millisecond,
+			nil,
+			func(onReady, _ func()) {
+				onReady()
+			},
+			func(<-chan struct{}) { aborted.Store(true) },
+			func() { onReadyRan.Store(true) },
+			func() {},
+		)
+		if err != nil || !onReadyRan.Load() || aborted.Load() {
+			t.Fatalf("err=%v onReadyRan=%v aborted=%v", err, onReadyRan.Load(), aborted.Load())
+		}
+	})
+
+	t.Run("duplicate onReady does not panic or run callback twice", func(t *testing.T) {
+		var readyCount atomic.Int32
+		err := runTrayLoop(
+			context.Background(),
+			500*time.Millisecond,
+			nil,
+			func(onReady, _ func()) {
+				onReady()
+				onReady()
+			},
+			nil,
+			func() { readyCount.Add(1) },
+			func() {},
+		)
+		if err != nil || readyCount.Load() != 1 {
+			t.Fatalf("err=%v readyCount=%d, want nil and 1", err, readyCount.Load())
+		}
+	})
+
+	t.Run("stuck nativeLoop without onReady aborts and waits for stopWatch", func(t *testing.T) {
+		var buf syncBuffer
+		unblock := make(chan struct{})
+		var onReadyRan atomic.Bool
+		var abortSawStop atomic.Bool
+		var lateReady func()
+		err := runTrayLoop(
+			context.Background(),
+			40*time.Millisecond,
+			log.New(&buf, "", 0),
+			func(onReady, _ func()) {
+				lateReady = onReady
+				<-unblock
+			},
+			func(stop <-chan struct{}) {
+				close(unblock)
+				<-stop
+				abortSawStop.Store(true)
+			},
+			func() { onReadyRan.Store(true) },
+			func() {},
+		)
+		if err == nil || !strings.Contains(err.Error(), "did not become ready") {
+			t.Fatalf("expected readiness timeout error, got %v", err)
+		}
+		if onReadyRan.Load() {
+			t.Fatal("onReady should not have run")
+		}
+		if !abortSawStop.Load() {
+			t.Fatal("abort did not observe stopWatch close")
+		}
+		// Late onReady callback after abort must be suppressed.
+		lateReady()
+		if onReadyRan.Load() {
+			t.Fatal("late onReady ran after abort")
+		}
+		if !strings.Contains(buf.String(), "Explorer taskbar unavailable") {
+			t.Fatalf("expected watchdog log, got:\n%s", buf.String())
+		}
+	})
+
+	t.Run("external ctx cancel before ready invokes abort", func(t *testing.T) {
+		for _, timeout := range []time.Duration{0, time.Second} {
+			t.Run(fmt.Sprintf("timeout=%s", timeout), func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				unblock := make(chan struct{})
+				var abortCalls atomic.Int32
+				go func() {
+					time.Sleep(20 * time.Millisecond)
+					cancel()
+				}()
+				err := runTrayLoop(
+					ctx,
+					timeout,
+					nil,
+					func(_, _ func()) { <-unblock },
+					func(stop <-chan struct{}) {
+						abortCalls.Add(1)
+						close(unblock)
+						<-stop
+					},
+					func() { t.Error("onReady should not run after ctx cancel") },
+					func() {},
+				)
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("err=%v, want context.Canceled", err)
+				}
+				if abortCalls.Load() != 1 {
+					t.Fatalf("abortCalls=%d, want 1", abortCalls.Load())
+				}
+			})
+		}
+	})
+
+	t.Run("exiting before onReady returns error without deadlock", func(t *testing.T) {
+		err := runTrayLoop(
+			context.Background(),
+			0,
+			nil,
+			func(_, _ func()) {},
+			nil,
+			func() {},
+			func() {},
+		)
+		if err == nil {
+			t.Fatal("expected error when systray exited before ready")
+		}
+	})
+}
+
+func TestAbortUnreadyTrayBoundedRetryAndThreadPairing(t *testing.T) {
+	t.Run("retries WM_CLOSE and WM_QUIT until stop closes and calls Quit once", func(t *testing.T) {
+		stop := make(chan struct{})
+		var quitCalls, closeCalls, postQuitCalls atomic.Int32
+		abortUnreadyTrayWith(
+			stop,
+			10*time.Millisecond,
+			20,
+			func() { quitCalls.Add(1) },
+			func() (windows.Handle, error) { return windows.Handle(0x42), nil },
+			func(h windows.Handle) bool {
+				if h != 0x42 {
+					t.Errorf("unexpected hwnd %#x", h)
+				}
+				closeCalls.Add(1)
+				return true
+			},
+			func() uint32 { return 9999 },
+			func(tid uint32) bool {
+				if tid != 9999 {
+					t.Errorf("unexpected tid %d", tid)
+				}
+				if postQuitCalls.Add(1) >= 3 {
+					close(stop)
+					return true
+				}
+				return false
+			},
+		)
+		if quitCalls.Load() != 1 {
+			t.Fatalf("quitCalls=%d, want 1", quitCalls.Load())
+		}
+		if closeCalls.Load() != 3 || postQuitCalls.Load() != 3 {
+			t.Fatalf("closeCalls=%d postQuitCalls=%d, want 3 and 3", closeCalls.Load(), postQuitCalls.Load())
+		}
+	})
+
+	t.Run("stops at maxAttempts when stop never closes", func(t *testing.T) {
+		stop := make(chan struct{})
+		var quitCalls, postQuitCalls atomic.Int32
+		abortUnreadyTrayWith(
+			stop,
+			5*time.Millisecond,
+			4,
+			func() { quitCalls.Add(1) },
+			func() (windows.Handle, error) { return 0, errors.New("not ready") },
+			func(windows.Handle) bool { t.Error("should not post close without hwnd"); return false },
+			func() uint32 { return 1234 },
+			func(uint32) bool { postQuitCalls.Add(1); return false },
+		)
+		if quitCalls.Load() != 1 || postQuitCalls.Load() != 4 {
+			t.Fatalf("quitCalls=%d postQuitCalls=%d, want 1 and 4", quitCalls.Load(), postQuitCalls.Load())
+		}
+	})
+
+	t.Run("isolated locked OS thread receives retried WM_QUIT after queue creation", func(t *testing.T) {
+		type winMsg struct {
+			Hwnd    windows.Handle
+			Message uint32
+			WParam  uintptr
+			LParam  uintptr
+			Time    uint32
+			Pt      struct{ X, Y int32 }
+		}
+		peekMessageW := iconUser32.NewProc("PeekMessageW")
+		getMessageW := iconUser32.NewProc("GetMessageW")
+
+		tidReady := make(chan uint32, 1)
+		firstMiss := make(chan struct{}, 1)
+		loopDone := make(chan int32, 1)
+		stop := make(chan struct{})
+
+		go func() {
+			runtime.LockOSThread()
+			defer runtime.UnlockOSThread()
+
+			tid := windows.GetCurrentThreadId()
+			tidReady <- tid
+			// Wait until at least one PostThreadMessageW attempt has failed before
+			// creating the thread's message queue.
+			select {
+			case <-firstMiss:
+			case <-time.After(time.Second):
+			}
+			var msg winMsg
+			peekMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, 0)
+			r, _, _ := getMessageW.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+			close(stop)
+			loopDone <- int32(r)
+		}()
+
+		tid := <-tidReady
+		var attempts atomic.Int32
+		abortUnreadyTrayWith(
+			stop,
+			10*time.Millisecond,
+			50,
+			nil,
+			nil,
+			nil,
+			func() uint32 { return tid },
+			func(target uint32) bool {
+				attempts.Add(1)
+				ok := postThreadQuit(target)
+				if !ok {
+					select {
+					case firstMiss <- struct{}{}:
+					default:
+					}
+				}
+				return ok
+			},
+		)
+
+		select {
+		case ret := <-loopDone:
+			if ret != 0 {
+				t.Fatalf("GetMessageW returned %d, want 0 (WM_QUIT)", ret)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("isolated message loop did not exit on retried WM_QUIT")
+		}
+		if attempts.Load() < 1 {
+			t.Fatalf("expected at least 1 postThreadQuit attempt, got %d", attempts.Load())
+		}
+	})
+
+	t.Run("prepareTrayRun locks OS thread and cleanup unlocks idempotently", func(t *testing.T) {
+		prev := activeWinTrayRun.Load()
+		t.Cleanup(func() { activeWinTrayRun.Store(prev) })
+
+		errCh := make(chan error, 1)
+		go func() {
+			cleanup, _ := prepareTrayRun()
+			tid1 := windows.GetCurrentThreadId()
+			run := activeWinTrayRun.Load()
+			if run == nil {
+				cleanup()
+				errCh <- errors.New("activeWinTrayRun is nil after prepareTrayRun")
+				return
+			}
+			runtime.Gosched()
+			recordTrayMainThread()
+			tid2 := windows.GetCurrentThreadId()
+			gotTID := run.mainThreadID.Load()
+			cleanup()
+			cleanup() // idempotent
+			if tid1 != tid2 || gotTID != tid2 {
+				errCh <- fmt.Errorf("thread lock broken: tid1=%d tid2=%d stored=%d", tid1, tid2, gotTID)
+				return
+			}
+			if activeWinTrayRun.Load() != nil {
+				errCh <- errors.New("activeWinTrayRun not cleared after cleanup")
+				return
+			}
+			errCh <- nil
+		}()
+		if err := <-errCh; err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestBuildNotifyIconDataInvariants(t *testing.T) {
+	tips := []string{"", "FileTomb", "FileTomb (Paused)", strings.Repeat("墓", 200), strings.Repeat("😀", 100)}
+	icons := []windows.Handle{0, windows.Handle(0x1234)}
+	for _, visible := range []bool{true, false} {
+		for _, tip := range tips {
+			for _, hIcon := range icons {
+				data := buildNotifyIconData(windows.Handle(0x7777), traySyncState{
+					Visible: visible,
+					Tooltip: tip,
+					Icon:    hIcon,
+				})
+				if unsafe.Sizeof(uintptr(0)) == 8 && data.Size != 976 {
+					t.Fatalf("cbSize = %d, want 976", data.Size)
+				}
+				if data.ID != 100 || data.Callback != wmSystrayMessage || data.Mask != nisHidden {
+					t.Fatalf("unexpected base fields: id=%d cb=%#x mask=%#x", data.ID, data.Callback, data.Mask)
+				}
+				if data.Flags&(nifMessage|nifState) != (nifMessage | nifState) {
+					t.Fatalf("missing required NIF_MESSAGE|NIF_STATE flags: %#x", data.Flags)
+				}
+				if gotIconFlag := data.Flags&nifIcon != 0; gotIconFlag != (hIcon != 0) {
+					t.Fatalf("NIF_ICON=%v for hIcon=%#x", gotIconFlag, hIcon)
+				}
+				if gotTipFlag := data.Flags&nifTip != 0; gotTipFlag != (tip != "") {
+					t.Fatalf("NIF_TIP=%v for tip len=%d", gotTipFlag, len(tip))
+				}
+				if gotHidden := data.State == nisHidden; gotHidden != !visible {
+					t.Fatalf("hidden=%v for visible=%v", gotHidden, visible)
+				}
+				if data.Tip[len(data.Tip)-1] != 0 {
+					t.Fatalf("Tip not NUL-terminated for tip len=%d", len(tip))
+				}
+			}
+		}
 	}
 }
 

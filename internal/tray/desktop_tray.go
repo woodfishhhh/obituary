@@ -6,11 +6,13 @@ package tray
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/systray"
@@ -42,6 +44,8 @@ type menu struct {
 	activatePage                    chan string
 }
 
+var errTrayHostStopped = errors.New("tray startup stopped before taskbar became ready")
+
 // Run keeps the native loop on the main thread to meet its threading contract;
 // menu callbacks and the background service use Go goroutines.
 func Run(svc *lifecycle.Service, logger *log.Logger) error {
@@ -55,6 +59,8 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 	defer r.Close()
 	app.SetNotifier(newTrayNotifier(deliverNotification))
 	defer app.SetNotifier(nil)
+	cleanup, activate := prepareTrayRun()
+	defer cleanup()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	tuner := NewMemoryTuner()
@@ -66,21 +72,165 @@ func Run(svc *lifecycle.Service, logger *log.Logger) error {
 		default:
 		}
 	}
-	cleanup, activate := prepareTrayRun()
-	defer cleanup()
 	done := make(chan error, 1)
-	systray.Run(func() {
-		m := newMenu(r)
-		if activate != nil {
-			m.activate = activate
-		}
-		onTrayReady(ctx, cancel, m, logger)
-		tuner.StartIdleLoop(ctx, defaultFreeOSInterval)
-		go func() { done <- r.Run(ctx); systray.Quit() }()
-		go m.runLoop(ctx, trayLoopCancel(cancel), changed, logger)
-	}, cancel)
+	stopRequested := func() bool { return app.StopRequested(r.Service.Store.Home) }
+	entered, err := runTraySession(
+		ctx,
+		trayReadyTimeout,
+		logger,
+		waitForTrayHost,
+		stopRequested,
+		recordTrayMainThread,
+		systray.Run,
+		abortUnreadyTray,
+		func() {
+			m := newMenu(r)
+			if activate != nil {
+				m.activate = activate
+			}
+			onTrayReady(ctx, cancel, m, logger)
+			tuner.StartIdleLoop(ctx, defaultFreeOSInterval)
+			go func() { done <- r.Run(ctx); systray.Quit() }()
+			go m.runLoop(ctx, trayLoopCancel(cancel), changed, logger)
+		},
+		cancel,
+	)
+	if err != nil {
+		return err
+	}
+	if !entered {
+		return nil
+	}
 	cancel()
 	return <-done
+}
+
+func runTraySession(
+	ctx context.Context,
+	timeout time.Duration,
+	logger *log.Logger,
+	waitHost func(context.Context, func() bool, *log.Logger) error,
+	stopRequested func() bool,
+	onHostReady func(),
+	runSystray func(onReady, onExit func()),
+	abort func(<-chan struct{}),
+	onReady func(),
+	onExit func(),
+) (bool, error) {
+	if waitHost != nil {
+		if err := waitHost(ctx, stopRequested, logger); err != nil {
+			if errors.Is(err, errTrayHostStopped) {
+				return false, nil
+			}
+			return false, err
+		}
+	}
+	if onHostReady != nil {
+		onHostReady()
+	}
+	if err := runTrayLoop(ctx, timeout, logger, runSystray, abort, onReady, onExit); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// runTrayLoop guards systray.Run against native init failures (such as
+// fyne.io/systray on Windows failing its initial Shell_NotifyIconW(NIM_ADD)
+// during login boot, returning early without invoking onReady, and then
+// blocking indefinitely in nativeLoop).
+func runTrayLoop(
+	ctx context.Context,
+	timeout time.Duration,
+	logger *log.Logger,
+	runSystray func(onReady, onExit func()),
+	abort func(<-chan struct{}),
+	onReady func(),
+	onExit func(),
+) error {
+	readyCh := make(chan struct{})
+	stopWatch := make(chan struct{})
+	watchDone := make(chan struct{})
+
+	var (
+		mu      sync.Mutex
+		ready   bool
+		aborted bool
+		initErr error
+	)
+
+	if timeout > 0 || ctx.Done() != nil {
+		go func() {
+			defer close(watchDone)
+			var timer *time.Timer
+			var timeoutC <-chan time.Time
+			if timeout > 0 {
+				timer = time.NewTimer(timeout)
+				defer timer.Stop()
+				timeoutC = timer.C
+			}
+			select {
+			case <-readyCh:
+				return
+			case <-stopWatch:
+				return
+			case <-ctx.Done():
+				mu.Lock()
+				if ready {
+					mu.Unlock()
+					return
+				}
+				aborted = true
+				initErr = ctx.Err()
+				mu.Unlock()
+				if abort != nil {
+					abort(stopWatch)
+				}
+			case <-timeoutC:
+				mu.Lock()
+				if ready {
+					mu.Unlock()
+					return
+				}
+				aborted = true
+				initErr = fmt.Errorf("system tray did not become ready within %s", timeout)
+				mu.Unlock()
+				if logger != nil {
+					logger.Printf("tray: %v (Explorer taskbar unavailable); exiting for retry", initErr)
+				}
+				if abort != nil {
+					abort(stopWatch)
+				}
+			}
+		}()
+	} else {
+		close(watchDone)
+	}
+
+	runSystray(func() {
+		mu.Lock()
+		if ready || aborted {
+			mu.Unlock()
+			return
+		}
+		ready = true
+		close(readyCh)
+		mu.Unlock()
+		onReady()
+	}, onExit)
+
+	close(stopWatch)
+	<-watchDone
+
+	mu.Lock()
+	wasReady, err := ready, initErr
+	mu.Unlock()
+	if !wasReady {
+		if err != nil {
+			return err
+		}
+		return errors.New("system tray exited before becoming ready")
+	}
+	return nil
 }
 
 func newMenu(r *app.Resident) *menu {

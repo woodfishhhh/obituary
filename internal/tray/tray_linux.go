@@ -22,6 +22,7 @@ var icon []byte
 const (
 	localizeSetsPaused = false
 	refreshAfterPause  = true
+	trayReadyTimeout   = 0
 )
 
 func watcherAvailable() bool {
@@ -35,6 +36,14 @@ func watcherAvailable() bool {
 
 func setTrayIcon()              { systray.SetIcon(icon) }
 func setTrayTooltip(tip string) { systray.SetTooltip(tip) }
+func recordTrayMainThread()     {}
+func waitForTrayHost(_ context.Context, stopRequested func() bool, _ *log.Logger) error {
+	if stopRequested != nil && stopRequested() {
+		return errTrayHostStopped
+	}
+	return nil
+}
+func abortUnreadyTray(<-chan struct{}) {}
 
 func prepareTrayRun() (func(), chan struct{}) {
 	// Register Activate before systray.Run so ItemIsMenu is exported as false

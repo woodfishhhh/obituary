@@ -8,10 +8,14 @@ import (
 	"log"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"fyne.io/systray"
+	"github.com/woodfishhhh/obituary/internal/desktop"
 	"golang.org/x/sys/windows"
 )
 
@@ -25,14 +29,16 @@ var icon []byte
 const (
 	localizeSetsPaused = true
 	refreshAfterPause  = false
+	trayReadyTimeout   = 5 * time.Second
 )
 
 type winTrayRun struct {
-	hIcon   windows.Handle
-	loadErr error
-	syncer  *traySyncer
-	started atomic.Bool
-	done    chan struct{}
+	hIcon        windows.Handle
+	loadErr      error
+	mainThreadID atomic.Uint32
+	syncer       *traySyncer
+	started      atomic.Bool
+	done         chan struct{}
 }
 
 var activeWinTrayRun atomic.Pointer[winTrayRun]
@@ -58,6 +64,7 @@ func setTrayTooltipWithFallback(tip string, fallback func(string)) {
 }
 
 func prepareTrayRun() (func(), chan struct{}) {
+	runtime.LockOSThread()
 	hIcon, err := loadEmbeddedIcon(icon)
 	run := &winTrayRun{
 		hIcon:   hIcon,
@@ -70,14 +77,114 @@ func prepareTrayRun() (func(), chan struct{}) {
 			startWatchConfig: startTrayConfigWatcher,
 		}),
 	}
+	run.mainThreadID.Store(windows.GetCurrentThreadId())
 	activeWinTrayRun.Store(run)
+	var once sync.Once
 	return func() {
-		activeWinTrayRun.CompareAndSwap(run, nil)
-		if run.started.Load() {
-			<-run.done
-		}
-		destroyIcon(run.hIcon)
+		once.Do(func() {
+			defer runtime.UnlockOSThread()
+			activeWinTrayRun.CompareAndSwap(run, nil)
+			if run.started.Load() {
+				<-run.done
+			}
+			destroyIcon(run.hIcon)
+		})
 	}, nil
+}
+
+func recordTrayMainThread() {
+	if run := activeWinTrayRun.Load(); run != nil {
+		run.mainThreadID.Store(windows.GetCurrentThreadId())
+	}
+}
+
+func activeMainThreadID() uint32 {
+	if run := activeWinTrayRun.Load(); run != nil {
+		return run.mainThreadID.Load()
+	}
+	return 0
+}
+
+func waitForTrayHost(ctx context.Context, stopRequested func() bool, logger *log.Logger) error {
+	return waitForShellTray(ctx, defaultShellWaitTimeout, defaultShellWaitPoll, defaultShellSettleDelay, isShellTrayReady, stopRequested, logger)
+}
+
+func abortUnreadyTray(stop <-chan struct{}) {
+	abortUnreadyTrayWith(
+		stop,
+		defaultAbortRetryInterval,
+		defaultAbortMaxAttempts,
+		systray.Quit,
+		func() (windows.Handle, error) { return desktop.OwnWindow("SystrayClass") },
+		postWindowClose,
+		activeMainThreadID,
+		postThreadQuit,
+	)
+}
+
+func abortUnreadyTrayWith(
+	stop <-chan struct{},
+	interval time.Duration,
+	maxAttempts int,
+	quit func(),
+	findWindow func() (windows.Handle, error),
+	postClose func(windows.Handle) bool,
+	threadID func() uint32,
+	postQuit func(uint32) bool,
+) {
+	if stop != nil {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+	}
+	if quit != nil {
+		quit()
+	}
+	if stop != nil {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+	}
+	if maxAttempts <= 0 {
+		maxAttempts = defaultAbortMaxAttempts
+	}
+	if interval <= 0 {
+		interval = defaultAbortRetryInterval
+	}
+	nudge := func() {
+		if findWindow != nil && postClose != nil {
+			if hwnd, err := findWindow(); err == nil && hwnd != 0 {
+				_ = postClose(hwnd)
+			}
+		}
+		if threadID != nil && postQuit != nil {
+			if tid := threadID(); tid != 0 {
+				_ = postQuit(tid)
+			}
+		}
+	}
+	nudge()
+	if maxAttempts == 1 {
+		return
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for attempt := 1; attempt < maxAttempts; attempt++ {
+		if stop == nil {
+			<-ticker.C
+		} else {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+		}
+		nudge()
+	}
 }
 
 func trayLoopCancel(cancel context.CancelFunc) context.CancelFunc { return cancel }
@@ -85,14 +192,16 @@ func trayLoopCancel(cancel context.CancelFunc) context.CancelFunc { return cance
 func onTrayReady(ctx context.Context, _ context.CancelFunc, m *menu, logger *log.Logger) {
 	run := activeWinTrayRun.Load()
 	var onTaskbarCreated func()
+	swallowTaskbar := false
 	if run != nil {
 		if run.loadErr != nil {
 			logger.Printf("tray icon: load embedded icon: %v", run.loadErr)
 		}
 		run.syncer.cfg.logger = logger
 		onTaskbarCreated = run.syncer.notifyTaskbarCreated
+		swallowTaskbar = run.hIcon != 0
 	}
-	if _, err := installTrayHook(m.triggerOpenGUI, m.triggerBalloonClick, onTaskbarCreated); err != nil {
+	if _, err := installTrayHook(m.triggerOpenGUI, m.triggerBalloonClick, onTaskbarCreated, swallowTaskbar); err != nil {
 		logger.Printf("tray double-click: %v", err)
 	}
 	if run != nil && run.started.CompareAndSwap(false, true) {

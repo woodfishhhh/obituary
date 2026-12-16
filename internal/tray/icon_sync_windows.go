@@ -33,6 +33,12 @@ const (
 	smCyIcon   = 12
 	smCxSmIcon = 49
 	smCySmIcon = 50
+
+	wmNull          = 0x0000
+	wmClose         = 0x0010
+	wmQuit          = 0x0012
+	smtoBlock       = 0x0001
+	smtoAbortIfHung = 0x0002
 )
 
 var (
@@ -40,13 +46,22 @@ var (
 	createIconFromResourceEx = iconUser32.NewProc("CreateIconFromResourceEx")
 	destroyIconProc          = iconUser32.NewProc("DestroyIcon")
 	findWindowW              = iconUser32.NewProc("FindWindowW")
+	findWindowExW            = iconUser32.NewProc("FindWindowExW")
 	getSystemMetrics         = iconUser32.NewProc("GetSystemMetrics")
+	sendMessageTimeoutW      = iconUser32.NewProc("SendMessageTimeoutW")
+	postMessageW             = iconUser32.NewProc("PostMessageW")
+	postThreadMessageW       = iconUser32.NewProc("PostThreadMessageW")
 
 	shell32             = windows.NewLazySystemDLL("shell32.dll")
 	shellNotifyIconProc = shell32.NewProc("Shell_NotifyIconW")
 
 	defaultStartupDelays      = []time.Duration{2 * time.Second, 6 * time.Second, 15 * time.Second}
 	defaultTaskbarSettleDelay = 1500 * time.Millisecond
+	defaultShellWaitTimeout   = 30 * time.Second
+	defaultShellWaitPoll      = 250 * time.Millisecond
+	defaultShellSettleDelay   = 500 * time.Millisecond
+	defaultAbortRetryInterval = 100 * time.Millisecond
+	defaultAbortMaxAttempts   = 50
 )
 
 type traySyncState struct {
@@ -357,6 +372,150 @@ func findShellTrayWindow() uintptr {
 	return hwnd
 }
 
+func findTrayNotifyWindow(shellTray uintptr) uintptr {
+	if shellTray == 0 {
+		return 0
+	}
+	name, err := windows.UTF16PtrFromString("TrayNotifyWnd")
+	if err != nil {
+		return 0
+	}
+	hwnd, _, _ := findWindowExW.Call(shellTray, 0, uintptr(unsafe.Pointer(name)), 0)
+	return hwnd
+}
+
+func isWindowResponsive(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	var result uintptr
+	ok, _, _ := sendMessageTimeoutW.Call(hwnd, wmNull, 0, 0, smtoBlock|smtoAbortIfHung, 500, uintptr(unsafe.Pointer(&result)))
+	return ok != 0
+}
+
+func isShellTrayReady() bool {
+	hwnd := findShellTrayWindow()
+	return hwnd != 0 && findTrayNotifyWindow(hwnd) != 0 && isWindowResponsive(hwnd)
+}
+
+func postWindowClose(hwnd windows.Handle) bool {
+	if hwnd == 0 {
+		return false
+	}
+	ok, _, _ := postMessageW.Call(uintptr(hwnd), wmClose, 0, 0)
+	return ok != 0
+}
+
+func postThreadQuit(tid uint32) bool {
+	if tid == 0 {
+		return false
+	}
+	ok, _, _ := postThreadMessageW.Call(uintptr(tid), wmQuit, 0, 0)
+	return ok != 0
+}
+
+// waitForShellTray blocks (up to timeout) until Explorer's Shell_TrayWnd and
+// TrayNotifyWnd exist and respond to messages before systray.Run registers the
+// tray icon. On a warm desktop ready() succeeds immediately with zero delay.
+// It returns nil when ready, errTrayHostStopped when stopRequested or ctx
+// cancels the wait, or a non-nil error if timeout expires before Explorer is
+// ready.
+func waitForShellTray(
+	ctx context.Context,
+	timeout, poll, settle time.Duration,
+	ready func() bool,
+	stopRequested func() bool,
+	logger *log.Logger,
+) error {
+	if stopRequested != nil && stopRequested() {
+		logTrayf(logger, "tray: stop requested before taskbar check; exiting")
+		return errTrayHostStopped
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%w: %v", errTrayHostStopped, ctx.Err())
+	}
+	if ready == nil || ready() {
+		return nil
+	}
+	if poll <= 0 {
+		poll = 50 * time.Millisecond
+	}
+	started := time.Now()
+	logTrayf(logger, "tray: waiting for Explorer taskbar before registering icon")
+	deadline := time.NewTimer(timeout)
+	defer stopTimer(deadline)
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %v", errTrayHostStopped, ctx.Err())
+		case <-deadline.C:
+			if stopRequested != nil && stopRequested() {
+				logTrayf(logger, "tray: stop requested while waiting for Explorer taskbar; exiting")
+				return errTrayHostStopped
+			}
+			elapsed := time.Since(started).Round(time.Millisecond)
+			logTrayf(logger, "tray: Explorer taskbar not ready after %s; exiting for retry", elapsed)
+			return fmt.Errorf("Explorer taskbar not ready after %s", elapsed)
+		case <-ticker.C:
+			if stopRequested != nil && stopRequested() {
+				logTrayf(logger, "tray: stop requested while waiting for Explorer taskbar; exiting")
+				return errTrayHostStopped
+			}
+			if !ready() {
+				continue
+			}
+			if settle > 0 {
+				if err := waitShellSettle(ctx, settle, poll, stopRequested, logger); err != nil {
+					return err
+				}
+			}
+			logTrayf(logger, "tray: Explorer taskbar ready after %s", time.Since(started).Round(time.Millisecond))
+			return nil
+		}
+	}
+}
+
+func waitShellSettle(ctx context.Context, settle, poll time.Duration, stopRequested func() bool, logger *log.Logger) error {
+	settleTimer := time.NewTimer(settle)
+	defer stopTimer(settleTimer)
+	if stopRequested == nil {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %v", errTrayHostStopped, ctx.Err())
+		case <-settleTimer.C:
+			return nil
+		}
+	}
+	stopPoll := poll
+	if stopPoll <= 0 || stopPoll > 100*time.Millisecond {
+		stopPoll = 100 * time.Millisecond
+	}
+	if stopPoll > settle {
+		stopPoll = settle
+	}
+	ticker := time.NewTicker(stopPoll)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("%w: %v", errTrayHostStopped, ctx.Err())
+		case <-settleTimer.C:
+			if stopRequested() {
+				logTrayf(logger, "tray: stop requested while waiting for Explorer taskbar to settle; exiting")
+				return errTrayHostStopped
+			}
+			return nil
+		case <-ticker.C:
+			if stopRequested() {
+				logTrayf(logger, "tray: stop requested while waiting for Explorer taskbar to settle; exiting")
+				return errTrayHostStopped
+			}
+		}
+	}
+}
+
 func trayIconMetrics(metric func(int) int) (int, int) {
 	cx, cy := metric(smCxSmIcon), metric(smCySmIcon)
 	if cx <= 0 {
@@ -379,6 +538,10 @@ func loadEmbeddedIcon(ico []byte) (windows.Handle, error) {
 		v, _, _ := getSystemMetrics.Call(uintptr(index))
 		return int(int32(v))
 	})
+	return loadEmbeddedIconForSize(ico, cx, cy)
+}
+
+func loadEmbeddedIconForSize(ico []byte, cx, cy int) (windows.Handle, error) {
 	layer, err := selectIconLayer(ico, cx, cy)
 	if err != nil {
 		return 0, err

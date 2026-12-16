@@ -40,6 +40,7 @@ type trayWindowHook struct {
 	hwnd             windows.Handle
 	prev             uintptr
 	taskbarMsg       uint32
+	swallowTaskbar   bool
 	onDoubleClick    func()
 	onBalloonClick   func()
 	onTaskbarCreated func()
@@ -50,21 +51,22 @@ type trayWindowHook struct {
 // consumes the second click before Explorer can deliver WM_LBUTTONDBLCLK.
 // Subclassing our own process's SystrayClass window lets left double-click open
 // the window, NIN_BALLOONUSERCLICK open the latest notification's page, and
-// TaskbarCreated trigger an immediate full-state tray resync while right-click
-// continues opening the native popup menu.
-func installTrayHook(onDoubleClick, onBalloonClick, onTaskbarCreated func()) (func(), error) {
+// TaskbarCreated trigger an immediate full-state tray resync (intercepting
+// fyne.io/systray's blank-icon NIM_ADD when traySyncer owns the HICON) while
+// right-click continues opening the native popup menu.
+func installTrayHook(onDoubleClick, onBalloonClick, onTaskbarCreated func(), swallowTaskbar bool) (func(), error) {
 	hwnd, err := desktop.OwnWindow("SystrayClass")
 	if err != nil {
 		return nil, err
 	}
-	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, onTaskbarCreated)
+	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, onTaskbarCreated, swallowTaskbar)
 }
 
 func attachTrayHook(hwnd windows.Handle, onDoubleClick, onBalloonClick func()) (func(), error) {
-	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, nil)
+	return attachTrayHookWithTaskbar(hwnd, registerTaskbarCreatedMessage(), onDoubleClick, onBalloonClick, nil, false)
 }
 
-func attachTrayHookWithTaskbar(hwnd windows.Handle, taskbarMsg uint32, onDoubleClick, onBalloonClick, onTaskbarCreated func()) (func(), error) {
+func attachTrayHookWithTaskbar(hwnd windows.Handle, taskbarMsg uint32, onDoubleClick, onBalloonClick, onTaskbarCreated func(), swallowTaskbar bool) (func(), error) {
 	prev, err := getWindowProc(hwnd)
 	if err != nil {
 		return nil, err
@@ -74,6 +76,7 @@ func attachTrayHookWithTaskbar(hwnd windows.Handle, taskbarMsg uint32, onDoubleC
 		hwnd:             hwnd,
 		prev:             prev,
 		taskbarMsg:       taskbarMsg,
+		swallowTaskbar:   swallowTaskbar,
 		onDoubleClick:    onDoubleClick,
 		onBalloonClick:   onBalloonClick,
 		onTaskbarCreated: onTaskbarCreated,
@@ -89,6 +92,7 @@ func attachTrayHookWithTaskbar(hwnd windows.Handle, taskbarMsg uint32, onDoubleC
 			hwnd:             hwnd,
 			prev:             actualPrev,
 			taskbarMsg:       taskbarMsg,
+			swallowTaskbar:   swallowTaskbar,
 			onDoubleClick:    onDoubleClick,
 			onBalloonClick:   onBalloonClick,
 			onTaskbarCreated: onTaskbarCreated,
@@ -130,6 +134,10 @@ func traySubclassProc(hwnd windows.Handle, msg uint32, wParam, lParam uintptr) u
 		return ret
 	}
 	if dispatchTrayMessageWithBalloon(msg, lParam, hook.onDoubleClick, hook.onBalloonClick) {
+		return 0
+	}
+	if hook.taskbarMsg != 0 && msg == hook.taskbarMsg && hook.onTaskbarCreated != nil && hook.swallowTaskbar {
+		hook.onTaskbarCreated()
 		return 0
 	}
 	prev := hook.prev

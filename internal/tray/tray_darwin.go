@@ -21,12 +21,21 @@ var icon []byte
 const (
 	localizeSetsPaused = false
 	refreshAfterPause  = true
+	trayReadyTimeout   = 0
 )
 
-func watcherAvailable() bool                               { return true }
-func setTrayIcon()                                         { systray.SetTemplateIcon(icon, icon) }
-func setTrayTooltip(tip string)                            { systray.SetTooltip(tip) }
-func prepareTrayRun() (func(), chan struct{})              { return func() {}, nil }
+func watcherAvailable() bool                  { return true }
+func setTrayIcon()                            { systray.SetTemplateIcon(icon, icon) }
+func setTrayTooltip(tip string)               { systray.SetTooltip(tip) }
+func prepareTrayRun() (func(), chan struct{}) { return func() {}, nil }
+func recordTrayMainThread()                   {}
+func waitForTrayHost(_ context.Context, stopRequested func() bool, _ *log.Logger) error {
+	if stopRequested != nil && stopRequested() {
+		return errTrayHostStopped
+	}
+	return nil
+}
+func abortUnreadyTray(<-chan struct{})                     {}
 func trayLoopCancel(context.CancelFunc) context.CancelFunc { return nil }
 
 func onTrayReady(ctx context.Context, cancel context.CancelFunc, m *menu, _ *log.Logger) {

@@ -18,6 +18,15 @@ type RunRegistry = runkey.Registry
 
 func stopPath(home string) string { return filepath.Join(home, "obitd.stop") }
 
+// StopRequested reports whether the stop marker file exists for home.
+func StopRequested(home string) bool {
+	if home == "" {
+		return false
+	}
+	_, err := os.Stat(stopPath(home))
+	return err == nil
+}
+
 func clearStopRequest(home string) error {
 	// The watcher can see creation before WriteFile closes its handle. The
 	// writer removes the request after the resident exits, avoiding a Windows
