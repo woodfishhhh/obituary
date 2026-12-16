@@ -41,7 +41,7 @@ function parseFlags(text) {
   const section = text.split(/^Flags:\s*$/m)[1] ?? '';
   const result = [];
   for (const line of section.split('\n')) {
-    const match = line.match(/^\s{2,}(?:-([^,]),\s+)?(--[\w-]+)(?:\s+(\S+))?\s{2,}(.+)$/);
+    const match = line.match(/^\s{2,}(?:-([^,]),\s+)?(--[\w-]+)(?:\[=[^\]]+\])?(?:\s+(\S+))?\s{2,}(.+)$/);
     if (!match) continue;
     const [, short = '', long, type = 'bool', raw] = match;
     const defaultMatch = raw.match(/\(default ([^)]+)\)/);
