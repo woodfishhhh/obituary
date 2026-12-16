@@ -60,7 +60,7 @@ DMG 里的 app 没有 Developer ID 签名，也没有公证，所以第一次打
 
 登录之后菜单栏或托盘里没有文件墓碑的图标。随登录启动靠一个自启项：macOS 上是用户 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小窗口设置里的开关没开，或者 app 挪过位置、是在 DMG 里直接运行时开的，自启项里记的路径就失效了，登录时找不到程序。
 
-打开小窗口，在「设置 → 系统集成」里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项（Windows 上也会识别早期含空格未加引号的 `Run` 自启路径并按带引号格式规范写回；若个别系统状态检查异常，设置页只在对应条目展示内联告警而不影响其余设置）。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。Windows 11 早期版本若遇到登录同秒抢跑导致托盘空白占格，升级到 2.6.0 及以上即可解决。
+打开小窗口，在「设置 → 系统集成」里把「开机启动托盘」关掉再打开，让文件墓碑重写这一项（Windows 上也会识别早期含空格未加引号的 `Run` 自启路径并按带引号格式规范写回；若个别系统状态检查异常，设置页只在对应条目展示内联告警而不影响其余设置）。macOS 上运行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服务状态。Windows 10/11 若曾在登录开机或重启资源管理器后遇到托盘空白占格，升级到 2.8.2 及以上即可彻底解决（开机时自动等待任务栏就绪后再注册，资源管理器重启后也会自动补全图标）。
 
 ## Ubuntu：小窗口打不开，或没有托盘图标
 

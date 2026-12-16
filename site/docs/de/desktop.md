@@ -59,7 +59,7 @@ Das Symbol im Infobereich braucht einen Desktop, der StatusNotifierItem bereitst
 
 ## Das Symbol im Infobereich
 
-`obit init` richtet ein Symbol im Infobereich ein, das bei der Anmeldung erscheint. Das Symbol wird direkt im Arbeitsspeicher ohne temporäre Dateien unter `%TEMP%` geladen und über eine Single-Writer-Synchronisierung (inklusive Startwiederholungen und Explorer-Neustart-Erkennung) aktualisiert, damit unter Windows 11 beim Anmelden kein leeres Platzhaltersymbol entsteht. Ein Doppelklick auf das Symbol öffnet oder fokussiert direkt das kleine Fenster, ein Rechtsklick öffnet das Tray-Menü. Sein Menü bietet:
+`obit init` richtet ein Symbol im Infobereich ein, das bei der Anmeldung erscheint. Das Symbol wird direkt im Arbeitsspeicher ohne temporäre Dateien unter `%TEMP%` geladen, wartet beim Anmelden auf die Bereitschaft der Explorer-Taskleiste und synchronisiert über einen einzelnen Schreiber (samt Wiederherstellung nach einem Explorer-Neustart), damit unter Windows 10/11 weder ein leeres Platzhaltersymbol noch ein blockierter Hintergrundstart entsteht. Ein Doppelklick auf das Symbol öffnet oder fokussiert direkt das kleine Fenster, ein Rechtsklick öffnet das Tray-Menü. Sein Menü bietet:
 
 - die zuletzt begrabenen Einträge; klicke einen an, um ihn wiederzubeleben;
 - Einträge, die innerhalb der nächsten 24 Stunden ablaufen;

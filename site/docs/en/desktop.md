@@ -59,7 +59,7 @@ The tray needs a desktop that provides StatusNotifierItem, and GNOME does not by
 
 ## The Windows tray
 
-`obit init` starts a tray icon at login. The tray loads its icon in memory without writing temporary files to `%TEMP%` and uses single-writer synchronization (with startup retries and Explorer restart recovery) so Windows 11 sign-in boot races never leave a blank placeholder icon. Double-click the tray icon to open or focus the small window directly, and right-click it to open the tray menu. Its menu has:
+`obit init` starts a tray icon at login. The tray loads its icon in memory without writing temporary files to `%TEMP%`, waits for the Explorer taskbar to become ready at sign-in, and uses single-writer synchronization across Explorer restarts so Windows 10/11 boot races never leave a blank placeholder icon or stalled background startup. Double-click the tray icon to open or focus the small window directly, and right-click it to open the tray menu. Its menu has:
 
 - recent burials (click one to resurrect it);
 - items due within 24 hours;

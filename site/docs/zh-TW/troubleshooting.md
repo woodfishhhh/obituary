@@ -60,7 +60,7 @@ DMG 裡的 app 沒有 Developer ID 簽名，也沒有公證，所以第一次開
 
 登入之後選單列或系統匣裡沒有文件墓碑的圖示。隨登入啟動靠一個自動啟動項目：macOS 上是使用者 LaunchAgent `site.woodfish.obituary.tray.supervised`，Ubuntu 上是 `obituary-tray.service`。小視窗設定裡的開關沒開，或是 app 搬過位置、是在 DMG 裡直接執行時開啟的，項目裡記的路徑就失效了，登入時找不到程式。
 
-開啟小視窗，在「Settings → Integration」裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目（Windows 上也會辨識早期含空白未加引號的 `Run` 自啟路徑並以帶引號格式規範寫回；若個別系統狀態檢查異常，設定頁只會在該項目旁顯示內聯警示而不影響其他設定）。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。Windows 11 若曾因開機登入搶跑導致系統匣空白占格，升級到 2.6.0 或更新版本即可解決。
+開啟小視窗，在「Settings → Integration」裡把「Start the tray at sign-in」關掉再打開，讓文件墓碑重寫這個項目（Windows 上也會辨識早期含空白未加引號的 `Run` 自啟路徑並以帶引號格式規範寫回；若個別系統狀態檢查異常，設定頁只會在該項目旁顯示內聯警示而不影響其他設定）。macOS 上執行 `launchctl list | grep obituary`，能看到 `site.woodfish.obituary.tray.supervised`；Ubuntu 上 `systemctl --user status obituary-tray.service` 可查看服務狀態。Windows 10/11 若曾在開機登入或重啟檔案總管後遇到系統匣空白佔格，升級到 2.8.2 或更新版本即可徹底解決（開機時會先等工作列就緒再註冊，檔案總管重啟後也會自動恢復圖示）。
 
 ## Ubuntu：小視窗打不開，或沒有系統匣圖示
 

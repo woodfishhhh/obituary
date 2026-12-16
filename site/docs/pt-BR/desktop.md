@@ -59,7 +59,7 @@ A bandeja precisa de um desktop que ofereça StatusNotifierItem, e o GNOME não 
 
 ## Bandeja do sistema
 
-`obit init` configura o ícone da bandeja para aparecer no login. O ícone é carregado na memória sem gravar arquivos temporários em `%TEMP%` e usa sincronização de escritor único (com novas tentativas na inicialização e recuperação ao reiniciar o Explorer) para evitar ícones em branco no login do Windows 11. Um clique duplo com o botão esquerdo no ícone abre ou foca a pequena janela diretamente, e o clique direito abre o menu da bandeja. No menu, você pode:
+`obit init` configura o ícone da bandeja para aparecer no login. O ícone é carregado na memória sem gravar arquivos temporários em `%TEMP%`, aguarda a barra de tarefas do Explorador ficar pronta na inicialização e usa sincronização de escritor único quando o Explorador reinicia, evitando ícones em branco ou inicializações travadas no Windows 10/11. Um clique duplo com o botão esquerdo no ícone abre ou foca a pequena janela diretamente, e o clique direito abre o menu da bandeja. No menu, você pode:
 
 - ver os itens enterrados recentemente e clicar em um deles para ressuscitá-lo;
 - consultar itens que expiram nas próximas 24 horas;

@@ -60,7 +60,7 @@ DMG の app には Developer ID の署名がなく、公証もされていない
 
 ログインしても、メニューバーやトレイに FileTomb のアイコンが出ません。ログイン時の起動は、起動エントリに頼っています。macOS ではユーザーの LaunchAgent `site.woodfish.obituary.tray.supervised`、Ubuntu では `obituary-tray.service` です。小窓の Settings のスイッチがオフだったり、app を移動したり、DMG の中から直接実行している間にオンにしたりすると、エントリに記録されたパスが古くなり、ログイン時に何も見つからなくなります。
 
-小窓を開き、「Settings → Integration」で「Start the tray at sign-in」を一度オフにして、もう一度オンにしてください。FileTomb がエントリを書き直します（Windows ではスペースを含み引用符のない旧 `Run` 自動起動コマンドも認識して引用符付きで正規化し、一部の設定チェックに失敗しても他項目を止めずにその行へ「確認エラー」を表示します）。macOS では `launchctl list | grep obituary` に `site.woodfish.obituary.tray.supervised` が表示されるはずです。Ubuntu では `systemctl --user status obituary-tray.service` でサービスの状態を確認できます。Windows 11 でログイン直後の競合によりトレイが空白枠になった場合は、2.6.0 以降へ更新すると解消します。
+小窓を開き、「Settings → Integration」で「Start the tray at sign-in」を一度オフにして、もう一度オンにしてください。FileTomb がエントリを書き直します（Windows ではスペースを含み引用符のない旧 `Run` 自動起動コマンドも認識して引用符付きで正規化し、一部の設定チェックに失敗しても他項目を止めずにその行へ「確認エラー」を表示します）。macOS では `launchctl list | grep obituary` に `site.woodfish.obituary.tray.supervised` が表示されるはずです。Ubuntu では `systemctl --user status obituary-tray.service` でサービスの状態を確認できます。Windows 10/11 でログイン直後の競合やエクスプローラー再起動後にトレイが空白枠になった場合は、2.8.2 以降へ更新すると解消します（タスクバーの準備完了を待ってから登録し、エクスプローラー再起動時も自動でアイコンを復元します）。
 
 ## Ubuntu: 小窓が開かない、またはトレイアイコンがない
 

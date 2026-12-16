@@ -60,7 +60,7 @@ DMG 안의 app에는 Developer ID 서명이 없고 공증도 되어 있지 않�
 
 로그인한 뒤에도 메뉴 막대나 트레이에 FileTomb 아이콘이 없습니다. 로그인 시 시작은 시작 항목에 의존합니다. macOS에서는 사용자 LaunchAgent `site.woodfish.obituary.tray.supervised`, Ubuntu에서는 `obituary-tray.service`입니다. 작은 창 Settings의 스위치가 꺼져 있거나, app을 옮겼거나, DMG 안에서 직접 실행하는 동안 스위치를 켰다면, 항목에 기록된 경로가 낡아서 로그인할 때 아무것도 찾지 못합니다.
 
-작은 창을 열고 ‘Settings → Integration’에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요(Windows에서는 공백이 포함된 따옴표 없는 기존 `Run` 자동 시작 항목도 인식해 정규화해 기록하며, 개별 상태 점검이 실패해도 다른 설정을 막지 않고 해당 줄에만 ‘Check failed’ 경고를 표시합니다). macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요. Windows 11에서 로그인 직후 경합으로 트레이 아이콘이 빈 칸으로 남던 문제는 2.6.0 이상으로 업데이트하면 해결됩니다.
+작은 창을 열고 ‘Settings → Integration’에서 ‘Start the tray at sign-in’을 껐다가 다시 켜서 FileTomb가 항목을 다시 쓰게 하세요(Windows에서는 공백이 포함된 따옴표 없는 기존 `Run` 자동 시작 항목도 인식해 정규화해 기록하며, 개별 상태 점검이 실패해도 다른 설정을 막지 않고 해당 줄에만 ‘Check failed’ 경고를 표시합니다). macOS에서는 `launchctl list | grep obituary`에 `site.woodfish.obituary.tray.supervised`가 보여야 하고, Ubuntu에서는 `systemctl --user status obituary-tray.service`으로 서비스 상태를 확인하세요. Windows 10/11에서 로그인 직후 경합이나 탐색기 재시작 후 트레이 아이콘이 빈 칸으로 남던 문제는 2.8.2 이상으로 업데이트하면 해결됩니다(작업 표시줄 준비를 기다린 뒤 등록하며 탐색기 재시작 후에도 아이콘을 자동 복구합니다).
 
 ## Ubuntu: 작은 창이 열리지 않거나 트레이 아이콘이 없음
 

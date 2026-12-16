@@ -59,7 +59,7 @@ L’icône de notification nécessite un bureau qui fournisse StatusNotifierItem
 
 ## L’icône de notification
 
-`obit init` affiche une icône dans la zone de notification à l’ouverture de session. L’icône est chargée en mémoire sans écrire de fichiers temporaires dans `%TEMP%` et synchronisée par un rédacteur unique (avec nouvelles tentatives au démarrage et récupération au redémarrage de l’Explorateur) afin d’éviter toute icône vide sous Windows 11 à l’ouverture de session. Un double-clic gauche sur l’icône ouvre ou ramène directement au premier plan la petite fenêtre, et un clic droit ouvre le menu de la zone de notification. Son menu permet de :
+`obit init` affiche une icône dans la zone de notification à l’ouverture de session. L’icône est chargée en mémoire sans écrire de fichiers temporaires dans `%TEMP%`, attend que la barre des tâches de l’Explorateur soit prête au démarrage puis synchronise via un rédacteur unique lors des redémarrages de l’Explorateur, évitant ainsi toute icône vide ou blocage silencieux sous Windows 10/11. Un double-clic gauche sur l’icône ouvre ou ramène directement au premier plan la petite fenêtre, et un clic droit ouvre le menu de la zone de notification. Son menu permet de :
 
 - voir les derniers éléments enterrés et cliquer sur l’un d’eux pour le ressusciter ;
 - consulter les éléments qui expirent dans les 24 heures ;
