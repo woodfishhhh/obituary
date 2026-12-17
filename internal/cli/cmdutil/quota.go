@@ -6,7 +6,7 @@ import (
 
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/i18n"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // FormatQuotaOverflow renders a human- and AI-readable Plan A reminder when an
@@ -16,10 +16,11 @@ func FormatQuotaOverflow(l *i18n.Localizer, o *lifecycle.QuotaOverflow, dryRun b
 	if dryRun {
 		key = "cli.quota.overflow_dry_run"
 	}
+	unit := SizeUnit()
 	return l.Text(key, map[string]any{
 		"Path":       o.Path,
-		"Size":       textutil.Bytes(o.ItemBytes),
-		"Limit":      textutil.Bytes(o.MaxBytes),
+		"Size":       sizeunit.Format(o.ItemBytes, unit),
+		"Limit":      sizeunit.Format(o.MaxBytes, unit),
 		"ProposalID": o.ProposalID,
 	})
 }
@@ -35,11 +36,12 @@ func PrintQuotaEviction(w io.Writer, l *i18n.Localizer, ev *lifecycle.QuotaEvict
 		if dryRun {
 			key = "cli.quota.evicted_dry_run"
 		}
+		unit := SizeUnit()
 		fmt.Fprintln(w, l.Text(key, map[string]any{
-			"Limit": textutil.Bytes(ev.MaxBytes),
+			"Limit": sizeunit.Format(ev.MaxBytes, unit),
 			"Count": ev.PurgedCount,
-			"Freed": textutil.Bytes(ev.FreedBytes),
-			"Used":  textutil.Bytes(ev.AfterBytes),
+			"Freed": sizeunit.Format(ev.FreedBytes, unit),
+			"Used":  sizeunit.Format(ev.AfterBytes, unit),
 		}))
 	}
 	if ev.FailedCount > 0 {

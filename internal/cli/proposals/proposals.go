@@ -10,7 +10,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 func NewCmd() *cobra.Command {
@@ -46,8 +46,9 @@ func printProposals(proposals []ledger.Proposal) {
 		fmt.Println(cmdutil.Text("cli.proposals.no_pending_proposals"))
 		return
 	}
+	unit := cmdutil.SizeUnit()
 	for _, p := range proposals {
-		fmt.Printf("#%d %s  %s  %s, %s\n", p.ID, cmdutil.Localizer().Label(p.Kind), p.Project, cmdutil.Localizer().Count("cli.count.item", len(p.Candidates)), textutil.Bytes(p.Size()))
+		fmt.Printf("#%d %s  %s  %s, %s\n", p.ID, cmdutil.Localizer().Label(p.Kind), p.Project, cmdutil.Localizer().Count("cli.count.item", len(p.Candidates)), sizeunit.Format(p.Size(), unit))
 		for _, c := range p.Candidates {
 			rule := ""
 			if c.Reason != "" {
@@ -56,7 +57,7 @@ func printProposals(proposals []ledger.Proposal) {
 			if c.Rule != "" {
 				rule = cmdutil.Text("cli.proposals.by") + c.Rule
 			}
-			fmt.Printf("    %-5s %9s  %s%s\n", c.Lifespan, textutil.Bytes(c.Size), c.Path, rule)
+			fmt.Printf("    %-5s %9s  %s%s\n", c.Lifespan, sizeunit.Format(c.Size, unit), c.Path, rule)
 		}
 	}
 	fmt.Println(cmdutil.Text("cli.proposals.obit_approve_id_approves_the_displayed_action"))

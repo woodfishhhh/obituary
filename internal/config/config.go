@@ -15,6 +15,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/woodfishhhh/obituary/internal/i18n"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
 
@@ -113,9 +114,10 @@ type Notifications struct {
 	SpaceMilestoneMB int  `toml:"space_milestone_mb"`
 }
 
-// UI controls the language shared by CLI, native desktop and the window.
+// UI controls the language and display preferences shared by CLI, native desktop and the window.
 type UI struct {
 	Language string `toml:"language"`
+	SizeUnit string `toml:"size_unit"`
 	Tray     bool   `toml:"tray"`
 	Taskbar  bool   `toml:"taskbar"`
 }
@@ -144,7 +146,7 @@ func Default() Config {
 		Graveyard:     Graveyard{Mode: ModeGraveyard, RetentionDays: 7},
 		Explorer:      Explorer{Enabled: true},
 		Watch:         Watch{StableWindow: "10m", FileExpiry: "quiet"},
-		UI:            UI{Language: i18n.Auto, Tray: true, Taskbar: true},
+		UI:            UI{Language: i18n.Auto, SizeUnit: string(sizeunit.MB), Tray: true, Taskbar: true},
 		Update:        Update{Check: true},
 		Telemetry:     Telemetry{Enabled: true},
 		Hooks:         Hooks{SessionCleanup: true},
@@ -239,6 +241,9 @@ in_git = false
 # Language shared by CLI, native desktop and the window: "auto", "zh-CN", "zh-TW", "ja" or "en".
 # auto follows OBIT_LANG, locale environment variables and the OS UI language.
 language = "auto"
+# File size display unit: "mb" (decimal, 1000-based: KB/MB/GB) or "mib" (binary, 1024-based: KiB/MiB/GiB).
+# OBIT_SIZE_UNIT overrides this setting for a single process.
+size_unit = "mb"
 # Show the tray icon; background cleanup and update checks continue when hidden.
 tray = true
 # Show the management window in the taskbar.
@@ -296,7 +301,10 @@ func Parse(data []byte, path string) (Config, error) {
 		}
 		return Default(), fmt.Errorf("%s: %w", path, err)
 	}
-	return cfg, cfg.validate(path)
+	if err := cfg.validate(path); err != nil {
+		return Default(), err
+	}
+	return cfg, nil
 }
 
 func unknownKeys(path string, strict *toml.StrictMissingError) error {
@@ -366,10 +374,15 @@ func editDistance(a, b string) int {
 	return prev[len(b)]
 }
 
-func (c Config) validate(path string) error {
+func (c *Config) validate(path string) error {
 	if !i18n.Valid(c.UI.Language) {
 		return fmt.Errorf("%s: ui.language must be %q, %q, %q, %q or %q", path, i18n.Auto, i18n.Chinese, i18n.TraditionalChinese, i18n.Japanese, i18n.English)
 	}
+	unit, ok := sizeunit.Parse(c.UI.SizeUnit)
+	if !ok {
+		return fmt.Errorf("%s: ui.size_unit must be %q or %q", path, sizeunit.MB, sizeunit.MiB)
+	}
+	c.UI.SizeUnit = string(unit)
 	if c.CodexWindowsShell != "" && c.CodexWindowsShell != "bash" && c.CodexWindowsShell != "powershell" {
 		return fmt.Errorf("%s: codex_windows_shell must be %q or %q, or unset", path, "bash", "powershell")
 	}

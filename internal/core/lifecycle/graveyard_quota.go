@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 const (
@@ -175,30 +176,14 @@ func graveyardHash(st State) string {
 	return st.Graveyard.Hash
 }
 
-// formatQuotaBytes formats binary byte sizes identically to textutil.Bytes
-// without importing internal/textutil, which would form a POSIX test import
-// cycle via internal/testenv -> internal/runkey (runkey_unix.go) -> internal/core.
-func formatQuotaBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
-}
-
-func quotaProposalRule(itemBytes, maxBytes int64) string {
+func quotaProposalRule(itemBytes, maxBytes int64, unit sizeunit.Unit) string {
 	return fmt.Sprintf("单件体积 %s 超出墓地容量上限 %s，未移入墓地；请选择永久删除、延长、不再跟踪，或调高墓地容量上限",
-		formatQuotaBytes(itemBytes), formatQuotaBytes(maxBytes))
+		sizeunit.Format(itemBytes, unit), sizeunit.Format(maxBytes, unit))
 }
 
-func quotaOverflowDetail(path string, itemBytes, maxBytes int64) string {
+func quotaOverflowDetail(path string, itemBytes, maxBytes int64, unit sizeunit.Unit) string {
 	return fmt.Sprintf("%s (%s) exceeds graveyard capacity limit %s; left in place and moved to pending decisions without evicting existing graves; ask the user to decide in Obituary or raise graveyard.max_size; do not bypass Obituary with raw rm",
-		path, formatQuotaBytes(itemBytes), formatQuotaBytes(maxBytes))
+		path, sizeunit.Format(itemBytes, unit), sizeunit.Format(maxBytes, unit))
 }
 
 // checkBurialQuota enforces Plan A before an object enters the graveyard.
@@ -221,7 +206,7 @@ func (s *Service) checkBurialQuota(out Outcome, dryRun bool, reason string) (Out
 		MaxBytes:  s.GraveyardMaxBytes,
 	}
 	out.Action = ActionQuotaExceeded
-	out.Detail = quotaOverflowDetail(out.Path, itemSize, s.GraveyardMaxBytes)
+	out.Detail = quotaOverflowDetail(out.Path, itemSize, s.GraveyardMaxBytes, s.SizeUnit)
 	out.QuotaOverflow = overflow
 	if dryRun {
 		return out, true
@@ -276,7 +261,7 @@ func (s *Service) upsertQuotaProposal(st *State, item Item, cleanPath string, it
 		ItemBytes: itemBytes, MaxBytes: s.GraveyardMaxBytes, Reason: reason, IsDir: item.IsDir,
 	}
 	cand := Candidate{
-		Path: cleanPath, Lifespan: "quota", Rule: quotaProposalRule(itemBytes, s.GraveyardMaxBytes),
+		Path: cleanPath, Lifespan: "quota", Rule: quotaProposalRule(itemBytes, s.GraveyardMaxBytes, s.SizeUnit),
 		Size: itemBytes, Reason: "graveyard_capacity_exceeded",
 	}
 	watchID, watchBurial := s.quotaWatchReview()

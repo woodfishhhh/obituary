@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ChevronLeft, ChevronRight, Copy, Download, FileCode2, ShieldCheck, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText, useApi } from "../api";
+import { sizeUnit, useSizeUnitChoice } from "../bytes";
 import { lang, t } from "../i18n";
 import {
   BLOB_REVOKE_DELAY_MS,
@@ -172,6 +173,7 @@ export default function MonthlyReviewModal({
       });
   }, [open, api, onStateChange]);
 
+  const displaySizeUnit = useSizeUnitChoice()?.unit ?? sizeUnit();
   const cleanReview = useMemo(() => (state ? sanitizeMonthlyReview(state.review) : null), [state]);
   const labels = useMemo(
     () => (cleanReview ? buildLabels(cleanReview.year, cleanReview.month) : null),
@@ -179,7 +181,7 @@ export default function MonthlyReviewModal({
   );
   const svgMarkup = useMemo(
     () => (cleanReview && labels ? buildMonthlyCardSvg(cleanReview, labels) : ""),
-    [cleanReview, labels],
+    [cleanReview, labels, displaySizeUnit],
   );
   const svgDataUri = useMemo(
     () => (svgMarkup ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}` : ""),
@@ -187,7 +189,7 @@ export default function MonthlyReviewModal({
   );
   const shareText = useMemo(
     () => (cleanReview && labels ? formatMonthlyShareText(cleanReview, labels) : ""),
-    [cleanReview, labels],
+    [cleanReview, labels, displaySizeUnit],
   );
 
   async function selectMonth(monthKey?: string) {

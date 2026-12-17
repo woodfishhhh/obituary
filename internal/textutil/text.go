@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/core/lifespan"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // Count formats a count, optionally accepting an irregular plural.
@@ -27,16 +28,12 @@ func DueIn(left time.Duration) string {
 	return "in " + lifespan.FormatRemaining(left)
 }
 
-// Bytes formats a size with binary units, such as "1.5 MiB".
+// Bytes formats a size with FileTomb's default decimal units, such as "1.5 MB".
 func Bytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for m := n / unit; m >= unit; m /= unit {
-		div *= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
+	return sizeunit.Format(n, sizeunit.MB)
+}
+
+// BytesWith formats a size using the requested display unit.
+func BytesWith(n int64, unit sizeunit.Unit) string {
+	return sizeunit.Format(n, unit)
 }

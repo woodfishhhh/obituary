@@ -6,6 +6,7 @@ import (
 
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/i18n"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // PlanLanguageConfig reuses PlanGraveyardConfig's go-toml AST edits and the
@@ -15,6 +16,16 @@ func PlanLanguageConfig(path, language string) (Change, error) {
 		return Change{}, fmt.Errorf("ui.language must be %q, %q, %q, %q or %q", i18n.Auto, i18n.Chinese, i18n.TraditionalChinese, i18n.Japanese, i18n.English)
 	}
 	return planConfigValue(path, "ui", "language", strconv.Quote(language))
+}
+
+// PlanSizeUnitConfig validates and persists [ui] size_unit using canonical
+// values ("mb" or "mib").
+func PlanSizeUnitConfig(path, raw string) (Change, error) {
+	unit, ok := sizeunit.Parse(raw)
+	if !ok {
+		return Change{}, fmt.Errorf("ui.size_unit must be %q or %q", sizeunit.MB, sizeunit.MiB)
+	}
+	return planConfigValue(path, "ui", "size_unit", strconv.Quote(string(unit)))
 }
 
 // PlanSessionSummaryConfig sets [hooks] session_summary the same way.

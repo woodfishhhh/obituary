@@ -281,8 +281,13 @@ func TestStatsShowsGraveyardQuotaAndPendingReminder(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, err := clitest.Execute(t, NewCmd())
-	if err != nil || !strings.Contains(out, "2.0 KiB / 4.9 KiB") || !strings.Contains(out, "quota pending 1") {
+	if err != nil || !strings.Contains(out, "2.0 KB / 5.0 KB") || !strings.Contains(out, "quota pending 1") {
 		t.Fatalf("stats text missing quota usage/pending: %s %v", out, err)
+	}
+	t.Setenv("OBIT_SIZE_UNIT", "mib")
+	outMiB, _, err := clitest.Execute(t, NewCmd())
+	if err != nil || !strings.Contains(outMiB, "2.0 KiB / 4.9 KiB") {
+		t.Fatalf("stats text with OBIT_SIZE_UNIT=mib: %s %v", outMiB, err)
 	}
 	jsonOut, _, err := clitest.Execute(t, NewCmd(), "--json")
 	var got lifecycle.Summary

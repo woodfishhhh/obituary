@@ -18,6 +18,7 @@ FileTomb の設定は、設定ディレクトリにある `config.toml` に書�
 | `explorer.everywhere` | `false` | `true`、`false` |
 | `explorer.in_git` | `false` | `true`、`false` |
 | `ui.language` | `auto` | `auto`、`en`、`zh-CN`、`zh-TW`、`ja` |
+| `ui.size_unit` | `mb` | `mb`（既定、10 進法 1000：`KB`/`MB`/`GB`）、`mib`（2 進法 1024：`KiB`/`MiB`/`GiB`）；別名 `decimal` / `binary` |
 | `ui.tray` | `true` | `true`、`false` |
 | `ui.taskbar` | `true` | `true`、`false` |
 | `notifications.enabled` | `true` | `true`、`false` |
@@ -54,7 +55,7 @@ Windows、macOS（システムのごみ箱）、Linux では `graveyard.mode = "
 
 ## インターフェース
 
-`ui.language` は、コマンドライン、小窓、トレイ、コンテキストメニューの言語を決めます。現在は `en`、`zh-CN`、`zh-TW`、`ja` に対応しています。`auto` は、環境変数 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` の順に見て、最後にシステムの表示言語を見ます。`ui.tray` は、トレイアイコン（macOS ではメニューバーのアイコン）の表示を切り替えます。非表示にしても、バックグラウンドのクリーンアップと更新確認は続きます。`ui.taskbar` は Windows だけで有効で、小窓を開いている間にタスクバーのボタンを出すかどうかを決めます。
+`ui.language` は、コマンドライン、小窓、トレイ、コンテキストメニューの言語を決めます。現在は `en`、`zh-CN`、`zh-TW`、`ja` に対応しています。`auto` は、環境変数 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` の順に見て、最後にシステムの表示言語を見ます。`ui.size_unit` は、コマンドライン、小窓、バックグラウンド通知で使うファイルサイズ表示単位を決めます。既定は 10 進法の `mb`（1000 進：`B`、`KB`、`MB`、`GB`、`TB`、`PB`）で、2 進法の `mib`（1024 進：`B`、`KiB`、`MiB`、`GiB`、`TiB`、`PiB`）に切り替えられます。環境変数 `OBIT_SIZE_UNIT` で 1 回の実行だけ上書きできます。`ui.tray` は、トレイアイコン（macOS ではメニューバーのアイコン）の表示を切り替えます。非表示にしても、バックグラウンドのクリーンアップと更新確認は続きます。`ui.taskbar` は Windows だけで有効で、小窓を開いている間にタスクバーのボタンを出すかどうかを決めます。
 
 ## バックグラウンド通知
 
@@ -91,6 +92,7 @@ obit: config file has errors: …\config.toml:2: unknown key "graveyard.retentio
 obit config                  # ファイルの場所、データディレクトリ、有効な値
 obit config --create         # コメント付きの既定ファイルを書き出す
 obit config --language en    # 表示言語を保存する: auto、en、zh-CN、zh-TW、ja
+obit config --size-unit mib  # ファイルサイズ単位を保存する: mb（10 進法 1000、既定）または mib（2 進法 1024）
 obit config --max-size 5GB   # 墓地の容量上限を設定（--dry-run でプレビュー、--yes で確認省略）
 obit config telemetry off    # 使用統計をオフにする（on で再びオン）
 ```

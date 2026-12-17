@@ -118,6 +118,34 @@ func TestSessionSummaryConfigToggles(t *testing.T) {
 	}
 }
 
+func TestSizeUnitConfigPreservesSourceAndCanonicalizes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	original := "# keep\n[ui]\nlanguage = 'zh-CN'\n[graveyard]\nmode = 'recycle'\n"
+	writeIntegrationFile(t, path, original)
+	for _, tc := range []struct{ raw, want string }{
+		{"binary", "mib"}, {"decimal", "mb"}, {"MiB", "mib"}, {"MB", "mb"},
+	} {
+		change, err := PlanSizeUnitConfig(path, tc.raw)
+		if err != nil {
+			t.Fatalf("PlanSizeUnitConfig(%q): %v", tc.raw, err)
+		}
+		if err := Apply([]Change{change}); err != nil {
+			t.Fatalf("Apply(%q): %v", tc.raw, err)
+		}
+		data := read(t, path)
+		cfg, err := config.Parse([]byte(data), path)
+		if err != nil || cfg.UI.SizeUnit != tc.want {
+			t.Fatalf("size_unit %q: %q %+v %v", tc.raw, data, cfg.UI, err)
+		}
+		if !strings.Contains(data, "# keep") || cfg.UI.Language != "zh-CN" || cfg.Graveyard.Mode != "recycle" {
+			t.Fatalf("unrelated config lost: %q", data)
+		}
+	}
+	if _, err := PlanSizeUnitConfig(path, "kb"); err == nil {
+		t.Fatal("invalid size unit accepted")
+	}
+}
+
 func TestProposalModeAndCleanupConfig(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	for _, original := range []string{"", "# keep\n[graveyard]\nmode = 'recycle'\n"} {

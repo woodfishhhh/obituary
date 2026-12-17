@@ -260,6 +260,7 @@ obit add report.zip --at "2026-12-01 18:00"
 | `--help` | `-h` | `false` | config 的說明 |
 | `--language` | 無 | `""` | 設定語言：auto、en、zh-CN、zh-TW 或 ja |
 | `--max-size` | 無 | `""` | 設定墓地容量上限（例如 5GB、500MB；0 或 unlimited 表示不限制） |
+| `--size-unit` | 無 | `""` | 設定檔案大小顯示單位：mb（十進位 1000）或 mib（二進位 1024） |
 | `--yes` | 無 | `false` | 不提示確認即套用更低的 --max-size 並火化最早的墓地（agent 請先徵得使用者同意） |
 
 ### `obit config telemetry`

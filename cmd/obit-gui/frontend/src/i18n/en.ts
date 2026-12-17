@@ -591,6 +591,11 @@ export const en: Messages = {
   "colorMode.toggleSystemLight": "Current: System (Light) · Click to switch to Dark mode",
   "colorMode.toggleSystemDark": "Current: System (Dark) · Click to switch to Light mode",
   "lang.title": "Language",
+  "set.sizeUnit": "File size unit",
+  "set.sizeUnitDesc": "Decimal MB (base 1000) by default; switch to binary MiB (base 1024) for the window, notifications, and CLI",
+  "set.sizeUnitMb": "MB (1000)",
+  "set.sizeUnitMib": "MiB (1024)",
+  "set.sizeUnitChanged": "File size unit updated",
   "lang.system": "Follow system",
   "lang.systemIs": (name) => `The system is in ${name} now`,
   "lang.zh": "简体中文",
@@ -799,6 +804,7 @@ export const en: Messages = {
 
 
   "set.action.language": "Writes the interface language to config.toml; the tray and the right-click menu follow it.",
+  "set.action.sizeUnit": "Writes the file size display unit to config.toml; the window, notifications, and CLI follow it.",
   "set.action.graveyardMaxSize": "Writes [graveyard] max_size to config.toml; if current usage exceeds the new limit, oldest burials are cremated immediately.",
   "lang.change": "Change the interface language",
 

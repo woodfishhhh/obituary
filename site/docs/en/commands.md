@@ -260,6 +260,7 @@ Usage: `obit config [flags]`
 | `--help` | `-h` | `false` | help for config |
 | `--language` | none | `""` | set the language: auto, en, zh-CN, zh-TW or ja |
 | `--max-size` | none | `""` | set graveyard capacity limit (e.g. 5GB, 500MB, 0 or unlimited to disable) |
+| `--size-unit` | none | `""` | set the file size display unit: mb (decimal, 1000) or mib (binary, 1024) |
 | `--yes` | none | `false` | apply a lower --max-size and purge oldest graves without prompting (agents: ask the user first) |
 
 ### `obit config telemetry`

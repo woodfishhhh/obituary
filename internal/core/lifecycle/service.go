@@ -8,6 +8,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/extres"
 	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/docker"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 var (
@@ -81,6 +82,9 @@ type Service struct {
 	Retention time.Duration
 	// GraveyardMaxBytes caps local disk burials in the graveyard (0 means unlimited).
 	GraveyardMaxBytes int64
+	// SizeUnit selects decimal ("mb", default) or binary ("mib") formatting for
+	// human-readable lifecycle messages such as quota review descriptions.
+	SizeUnit sizeunit.Unit
 	// WatchStableWindow is the quiet interval for folder policies (10m if zero).
 	WatchStableWindow  time.Duration
 	WatchFileProposals bool // POSIX regular files require individual approval

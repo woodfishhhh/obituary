@@ -18,6 +18,7 @@ Le répertoire de configuration est `%APPDATA%\obituary` sous Windows, `~/Librar
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
 | `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
+| `ui.size_unit` | `mb` | `mb` (par défaut, décimal 1000 : `KB`/`MB`/`GB`), `mib` (binaire 1024 : `KiB`/`MiB`/`GiB`) ; alias `decimal`, `binary` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
 | `notifications.enabled` | `true` | `true`, `false` |
@@ -54,7 +55,7 @@ Les réglages `explorer.*` contrôlent la date dans le nom affiché par l’Expl
 
 ## Interface
 
-`ui.language` définit la langue de la ligne de commande, de la fenêtre, de l’icône de notification et du menu contextuel. Les langues prises en charge sont `en`, `zh-CN`, `zh-TW` et `ja`. `auto` consulte la variable d’environnement `OBIT_LANG`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, et enfin la langue d’interface du système. `ui.tray` affiche ou masque l’icône de notification (l’icône de la barre des menus sous macOS) ; masquée, elle laisse le nettoyage en arrière-plan et les vérifications de mise à jour se poursuivre. `ui.taskbar` ne s’applique qu’à Windows et décide si la fenêtre occupe un bouton de la barre des tâches tant qu’elle est ouverte.
+`ui.language` définit la langue de la ligne de commande, de la fenêtre, de l’icône de notification et du menu contextuel. Les langues prises en charge sont `en`, `zh-CN`, `zh-TW` et `ja`. `auto` consulte la variable d’environnement `OBIT_LANG`, puis `LC_ALL`, `LC_MESSAGES` et `LANG`, et enfin la langue d’interface du système. `ui.size_unit` définit l’unité d’affichage des tailles de fichiers dans la ligne de commande, la fenêtre et les notifications en arrière-plan : `mb` par défaut (base décimale 1000 : `B`, `KB`, `MB`, `GB`, `TB`, `PB`) ou `mib` (base binaire 1024 : `B`, `KiB`, `MiB`, `GiB`, `TiB`, `PiB`) ; `OBIT_SIZE_UNIT` la remplace pour un seul processus. `ui.tray` affiche ou masque l’icône de notification (l’icône de la barre des menus sous macOS) ; masquée, elle laisse le nettoyage en arrière-plan et les vérifications de mise à jour se poursuivre. `ui.taskbar` ne s’applique qu’à Windows et décide si la fenêtre occupe un bouton de la barre des tâches tant qu’elle est ouverte.
 
 ## Notifications en arrière-plan
 
@@ -91,6 +92,7 @@ Une valeur hors limites est signalée de la même façon, avec le réglage et ce
 obit config                  # emplacement du fichier, répertoire de données et valeurs en vigueur
 obit config --create         # écrit le fichier par défaut commenté
 obit config --language en    # enregistre la langue de l’interface : auto, en, zh-CN, zh-TW ou ja
+obit config --size-unit mib  # enregistre l’unité de taille : mb (décimal 1000, par défaut) ou mib (binaire 1024)
 obit config --max-size 5GB   # définit la limite de capacité du cimetière (--dry-run aperçu, --yes confirmation)
 obit config telemetry off    # désactive les statistiques d’utilisation (on les réactive)
 ```

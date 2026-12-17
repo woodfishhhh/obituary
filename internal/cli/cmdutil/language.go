@@ -4,7 +4,14 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/i18n"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
+
+// SizeUnit resolves the CLI display size unit without opening the ledger.
+func SizeUnit() sizeunit.Unit { return config.UISizeUnit() }
+
+// Bytes formats n using the active CLI display size unit.
+func Bytes(n int64) string { return sizeunit.Format(n, SizeUnit()) }
 
 // Language resolves the CLI language without opening the ledger. Hooks and
 // MCP do not call this helper because their output is a stable English API.

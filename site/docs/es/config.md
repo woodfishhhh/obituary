@@ -18,6 +18,7 @@ El directorio de configuración es `%APPDATA%\obituary` en Windows, `~/Library/A
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
 | `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
+| `ui.size_unit` | `mb` | `mb` (predeterminado, decimal 1000: `KB`/`MB`/`GB`), `mib` (binario 1024: `KiB`/`MiB`/`GiB`); alias `decimal`, `binary` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
 | `notifications.enabled` | `true` | `true`, `false` |
@@ -54,7 +55,7 @@ Los ajustes `explorer.*` controlan las fechas junto al nombre en el Explorador d
 
 ## Interfaz
 
-`ui.language` fija el idioma de la línea de comandos, la ventana, la bandeja y el menú contextual. Actualmente admite `en`, `zh-CN`, `zh-TW` y `ja`. `auto` mira la variable de entorno `OBIT_LANG`, luego `LC_ALL`, `LC_MESSAGES` y `LANG`, y por último el idioma de la interfaz del sistema. `ui.tray` muestra u oculta el icono de la bandeja (el de la barra de menús en macOS); si está oculto, la limpieza en segundo plano y las comprobaciones de actualización continúan. `ui.taskbar` solo se aplica a Windows y decide si la ventana ocupa un botón en la barra de tareas mientras está abierta.
+`ui.language` fija el idioma de la línea de comandos, la ventana, la bandeja y el menú contextual. Actualmente admite `en`, `zh-CN`, `zh-TW` y `ja`. `auto` mira la variable de entorno `OBIT_LANG`, luego `LC_ALL`, `LC_MESSAGES` y `LANG`, y por último el idioma de la interfaz del sistema. `ui.size_unit` define la unidad para mostrar tamaños de archivo en la línea de comandos, la ventana y las notificaciones en segundo plano: `mb` por defecto (base decimal 1000: `B`, `KB`, `MB`, `GB`, `TB`, `PB`) o `mib` (base binaria 1024: `B`, `KiB`, `MiB`, `GiB`, `TiB`, `PiB`); `OBIT_SIZE_UNIT` la anula para un solo proceso. `ui.tray` muestra u oculta el icono de la bandeja (el de la barra de menús en macOS); si está oculto, la limpieza en segundo plano y las comprobaciones de actualización continúan. `ui.taskbar` solo se aplica a Windows y decide si la ventana ocupa un botón en la barra de tareas mientras está abierta.
 
 ## Notificaciones en segundo plano
 
@@ -91,6 +92,7 @@ Un valor fuera de rango se notifica igual, con el ajuste y lo que admite, por ej
 obit config                  # ubicación del archivo, directorio de datos y valores en vigor
 obit config --create         # escribe el archivo predeterminado con comentarios
 obit config --language en    # guarda el idioma de la interfaz: auto, en, zh-CN, zh-TW o ja
+obit config --size-unit mib  # guarda la unidad de tamaño: mb (decimal 1000, predeterminado) o mib (binario 1024)
 obit config --max-size 5GB   # fija el límite de capacidad del cementerio (--dry-run previsualiza, --yes confirma)
 obit config telemetry off    # desactiva las estadísticas de uso (on las vuelve a activar)
 ```

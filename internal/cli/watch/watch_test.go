@@ -155,13 +155,18 @@ func TestWatchFilterFlagsListAndHelp(t *testing.T) {
 		t.Fatalf("unexpected size bounds: min=%d max=%d", policy.MinSizeBytes, policy.MaxSizeBytes)
 	}
 
-	// List prints filter summary in human output.
+	// List prints filter summary in human output (decimal MB by default, binary MiB when configured).
 	t.Setenv("OBIT_LANG", "en")
 	listOut, _, err := clitest.Execute(t, NewCmd(), "--list")
-	for _, want := range []string{"ignore-ext:", ".pdf", "only-ext:", ".exe", "size:", "1.0 KiB .. 500.0 MiB"} {
+	for _, want := range []string{"ignore-ext:", ".pdf", "only-ext:", ".exe", "size:", "1.0 KB .. 524.3 MB"} {
 		if err != nil || !strings.Contains(listOut, want) {
 			t.Fatalf("list missing %q: %s %v", want, listOut, err)
 		}
+	}
+	t.Setenv("OBIT_SIZE_UNIT", "mib")
+	listMiB, _, err := clitest.Execute(t, NewCmd(), "--list")
+	if err != nil || !strings.Contains(listMiB, "1.0 KiB .. 500.0 MiB") {
+		t.Fatalf("list with OBIT_SIZE_UNIT=mib missing binary range: %s %v", listMiB, err)
 	}
 
 	// Help exposes localized descriptions for all four filter flags.

@@ -350,6 +350,10 @@ obit daemon disable             # 撤掉定时任务和登录启动，并停掉�
 mode = "graveyard"      # 或 "recycle"：普通文件进系统回收站，目录进文件墓碑墓地，可用 obit resurrect 恢复
 retention_days = 7      # 墓地保留天数
 max_size = ""           # 可选墓地容量上限，如 "500MB"、"5GB"、"10GiB"；留空、"0" 或 "unlimited" 为不限制
+
+[ui]
+language = "auto"       # 界面语言："auto"、"en"、"zh-CN"、"zh-TW" 或 "ja"
+size_unit = "mb"        # 文件大小显示单位："mb"（默认，十进制 1000）或 "mib"（二进制 1024）；可用 obit config --size-unit 或 OBIT_SIZE_UNIT 切换
 ```
 
 设置 `max_size`（或运行 `obit config --max-size 5GB`）后，墓地只统计当前处于墓地状态的本地文件与目录（递归汇总真实字节数，不跟随符号链接；不含无磁盘载荷的容器项）：

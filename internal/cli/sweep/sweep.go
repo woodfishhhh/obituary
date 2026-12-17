@@ -10,7 +10,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 func NewCmd() *cobra.Command {
@@ -63,6 +63,7 @@ func printOutcomes(outcomes []lifecycle.Outcome, dryRun bool) {
 		fmt.Println(cmdutil.Text("cli.sweep.nothing_is_due"))
 	}
 	l := cmdutil.Localizer()
+	unit := cmdutil.SizeUnit()
 	verb := ""
 	if dryRun {
 		verb = cmdutil.Text("cli.preview.would_be")
@@ -71,7 +72,7 @@ func printOutcomes(outcomes []lifecycle.Outcome, dryRun bool) {
 		if o.QuotaOverflow != nil {
 			fmt.Fprintln(os.Stderr, cmdutil.FormatQuotaOverflow(l, o.QuotaOverflow, dryRun))
 		} else if o.Action == ledger.ActionPurged && o.Detail == ledger.PurgeBasisQuotaFIFO {
-			fmt.Printf("#%d %s%s %s (%s) [%s]\n", o.Item.ID, verb, l.Label(o.Action), o.Path, textutil.Bytes(o.Size), o.Detail)
+			fmt.Printf("#%d %s%s %s (%s) [%s]\n", o.Item.ID, verb, l.Label(o.Action), o.Path, sizeunit.Format(o.Size, unit), o.Detail)
 		} else {
 			fmt.Printf("#%d %s%s %s %s\n", o.Item.ID, verb, l.Label(o.Action), o.Path, o.Detail)
 		}

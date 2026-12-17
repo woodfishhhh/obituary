@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight, Filter, FolderLock, FolderOpen, Shield, X } from "lucide-react";
 import { useState } from "react";
+import { bytes } from "../format";
 import { t } from "../i18n";
 import type { WatchPolicy } from "../types";
 import {
@@ -10,7 +11,6 @@ import {
   draftToWatchFilters,
   INSTALLER_PRESET_EXTS,
   isWeChatMonthlyPath,
-  MIB,
   type WatchFilterDraft,
 } from "../watch_filter";
 import { Button } from "../ui";
@@ -32,19 +32,6 @@ export {
   watchFiltersEqual,
   type WatchFilterDraft,
 } from "../watch_filter";
-
-function formatFilterMb(bytes: number): string {
-  if (bytes >= 1024 * MIB) {
-    const gb = Math.round((bytes / (1024 * MIB)) * 10) / 10;
-    return `${gb} GB`;
-  }
-  if (bytes >= MIB) {
-    const mb = Math.round((bytes / MIB) * 10) / 10;
-    return `${mb} MB`;
-  }
-  const kb = Math.max(1, Math.round(bytes / 1024));
-  return `${kb} KB`;
-}
 
 export function WatchFilterBadges({ p }: { p: WatchPolicy }) {
   const ignoreDirs = p.ignoreDirs ?? [];
@@ -80,10 +67,10 @@ export function WatchFilterBadges({ p }: { p: WatchPolicy }) {
         </span>
       ) : null}
       {maxB > 0 ? (
-        <span className="tag ok">{t("filter.badgeMaxSize", formatFilterMb(maxB))}</span>
+        <span className="tag ok">{t("filter.badgeMaxSize", bytes(maxB))}</span>
       ) : null}
       {minB > 0 ? (
-        <span className="tag">{t("filter.badgeMinSize", formatFilterMb(minB))}</span>
+        <span className="tag">{t("filter.badgeMinSize", bytes(minB))}</span>
       ) : null}
     </>
   );

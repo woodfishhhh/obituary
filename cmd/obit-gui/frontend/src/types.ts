@@ -352,6 +352,9 @@ export interface Settings {
   // missing on an older backend.
   language?: "auto" | "zh-CN" | "zh-TW" | "ja" | "en" | string;
   effectiveLanguage?: "zh-CN" | "zh-TW" | "ja" | "en" | string;
+  // [ui] size_unit: "mb" (decimal, 1000-based, default) or "mib" (binary, 1024-based).
+  sizeUnit?: "mb" | "mib" | string;
+  effectiveSizeUnit?: "mb" | "mib" | string;
   // The user's common folders, offered for folder policies when present.
   downloads?: string;
   desktop?: string;
@@ -739,6 +742,7 @@ export interface Api {
   PlanPause(paused: boolean): Promise<Plan>;
   // Missing on an older backend.
   PlanLanguage?(language: string): Promise<Plan>;
+  PlanSizeUnit?(unit: string): Promise<Plan>;
   PlanSessionSummary?(enabled: boolean): Promise<Plan>;
   PlanSessionCleanup?(enabled: boolean): Promise<Plan>;
   PlanProposalMode?(mode: ProposalMode): Promise<Plan>;

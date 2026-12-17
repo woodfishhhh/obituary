@@ -7,7 +7,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // Every response is an object, including partial failures. Receipts survive
@@ -74,19 +74,21 @@ func mcpGraves(results []lifecycle.GraveResult, err error) mcpReply {
 
 func mcpQuotaOverflowMessage(results []lifecycle.GraveResult) string {
 	var parts []string
+	unit := cmdutil.SizeUnit()
 	for _, r := range results {
 		if r.QuotaOverflow == nil {
 			continue
 		}
 		o := r.QuotaOverflow
 		parts = append(parts, fmt.Sprintf("%s (%s) exceeds graveyard capacity limit %s; left safely in place and routed to pending decisions (#%d) without evicting existing graves; ask the user to decide in FileTomb or raise graveyard.max_size, and do not bypass FileTomb with raw rm",
-			o.Path, textutil.Bytes(o.ItemBytes), textutil.Bytes(o.MaxBytes), o.ProposalID))
+			o.Path, sizeunit.Format(o.ItemBytes, unit), sizeunit.Format(o.MaxBytes, unit), o.ProposalID))
 	}
 	return strings.Join(parts, "; ")
 }
 
 func mcpQuotaEvictionWarning(results []lifecycle.GraveResult) string {
 	var parts []string
+	unit := cmdutil.SizeUnit()
 	for _, r := range results {
 		ev := r.QuotaEviction
 		if ev == nil || (ev.PurgedCount == 0 && ev.FailedCount == 0) {
@@ -94,7 +96,7 @@ func mcpQuotaEvictionWarning(results []lifecycle.GraveResult) string {
 		}
 		if ev.PurgedCount > 0 {
 			parts = append(parts, fmt.Sprintf("Graveyard exceeded capacity limit %s: automatically purged %d oldest item(s) (freed %s), current usage %s / %s",
-				textutil.Bytes(ev.MaxBytes), ev.PurgedCount, textutil.Bytes(ev.FreedBytes), textutil.Bytes(ev.AfterBytes), textutil.Bytes(ev.MaxBytes)))
+				sizeunit.Format(ev.MaxBytes, unit), ev.PurgedCount, sizeunit.Format(ev.FreedBytes, unit), sizeunit.Format(ev.AfterBytes, unit), sizeunit.Format(ev.MaxBytes, unit)))
 		}
 		if ev.FailedCount > 0 {
 			parts = append(parts, fmt.Sprintf("%d oldest graveyard item(s) could not be purged right now and will be retried later", ev.FailedCount))

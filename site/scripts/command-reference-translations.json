@@ -622,6 +622,20 @@
         "ru": "Задать лимит объёма кладбища (например, 5GB, 500MB, 0 или unlimited для отключения)"
       }
     },
+    "--size-unit": {
+      "source": "set the file size display unit: mb (decimal, 1000) or mib (binary, 1024)",
+      "translations": {
+        "zh": "设置文件大小显示单位：mb（十进制 1000）或 mib（二进制 1024）",
+        "zh-TW": "設定檔案大小顯示單位：mb（十進位 1000）或 mib（二進位 1024）",
+        "ja": "ファイルサイズ表示単位を設定する：mb（10 進法 1000）または mib（2 進法 1024）",
+        "ko": "파일 크기 표시 단위를 설정합니다: mb(10진법 1000) 또는 mib(2진법 1024)",
+        "es": "Establecer la unidad de visualización del tamaño de archivo: mb (decimal, 1000) o mib (binario, 1024)",
+        "fr": "Définir l’unité d’affichage de la taille des fichiers : mb (décimal, 1000) ou mib (binaire, 1024)",
+        "de": "Einheit für Dateigrößen festlegen: mb (dezimal, 1000) oder mib (binär, 1024)",
+        "pt-BR": "Definir a unidade de exibição de tamanho de arquivo: mb (decimal, 1000) ou mib (binário, 1024)",
+        "ru": "Задать единицу отображения размера файлов: mb (десятичная, 1000) или mib (двоичная, 1024)"
+      }
+    },
     "--yes": {
       "source": "apply a lower --max-size and purge oldest graves without prompting (agents: ask the user first)",
       "translations": {

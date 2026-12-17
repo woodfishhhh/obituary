@@ -3,6 +3,8 @@ package textutil
 import (
 	"testing"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 func TestCount(t *testing.T) {
@@ -35,9 +37,14 @@ func TestDueIn(t *testing.T) {
 }
 
 func TestBytes(t *testing.T) {
-	for n, want := range map[int64]string{0: "0 B", 1023: "1023 B", 1024: "1.0 KiB", 1536: "1.5 KiB", 1 << 20: "1.0 MiB", 5 << 30: "5.0 GiB"} {
+	for n, want := range map[int64]string{0: "0 B", 999: "999 B", 1000: "1.0 KB", 1500: "1.5 KB", 1_000_000: "1.0 MB", 5_000_000_000: "5.0 GB"} {
 		if got := Bytes(n); got != want {
 			t.Errorf("Bytes(%d) = %q, want %q", n, got, want)
+		}
+	}
+	for n, want := range map[int64]string{0: "0 B", 1023: "1023 B", 1024: "1.0 KiB", 1536: "1.5 KiB", 1 << 20: "1.0 MiB", 5 << 30: "5.0 GiB"} {
+		if got := BytesWith(n, sizeunit.MiB); got != want {
+			t.Errorf("BytesWith(%d, MiB) = %q, want %q", n, got, want)
 		}
 	}
 }

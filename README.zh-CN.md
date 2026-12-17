@@ -105,6 +105,7 @@ Read https://filetomb.woodfish.site/agent-install.md and follow it to install Fi
 - 保存设置：运行 `obit config --language en` / `zh-CN` / `zh-TW` / `ja` / `auto`，或直接在设置页切换。
 - 自动选择：删除 `OBIT_LANG` 并保持 `ui.language = auto`；文件墓碑会依次检查配置、`LC_ALL`、`LC_MESSAGES`、`LANG` 和操作系统界面语言。
 - 适用范围：给人看的命令行输出、托盘、小窗口和资源管理器菜单均跟随该语言设置；Hook 和 MCP 协议文字保持英文且稳定。
+- 大小单位：命令行、小窗口与桌面通知默认使用十进制 `MB`（1000 进制）显示文件大小；运行 `obit config --size-unit mib`、设置 `OBIT_SIZE_UNIT=mib` 或在设置页切换即可改用二进制 `MiB`（1024 进制）。
 
 ## 快速上手
 

@@ -350,6 +350,10 @@ Data lives in `%LOCALAPPDATA%\obituary`: `store.json` (ledger), `audit.jsonl` (a
 mode = "graveyard"      # or "recycle": files go to the system Recycle Bin, directories to the graveyard for recovery with obit resurrect
 retention_days = 7      # days the graveyard keeps things
 max_size = ""           # optional graveyard capacity limit, e.g. "500MB", "5GB", "10GiB"; empty, "0" or "unlimited" disables it
+
+[ui]
+language = "auto"       # interface language: "auto", "en", "zh-CN", "zh-TW" or "ja"
+size_unit = "mb"        # file size display unit: "mb" (default, decimal 1000) or "mib" (binary 1024); switch via obit config --size-unit or OBIT_SIZE_UNIT
 ```
 
 When `max_size` is set (or via `obit config --max-size 5GB`), FileTomb tracks the disk usage of local file and directory burials currently in the graveyard (recursively summing actual bytes without following symbolic links; container burials without a disk payload are excluded):

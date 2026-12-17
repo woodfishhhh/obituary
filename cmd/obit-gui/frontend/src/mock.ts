@@ -194,7 +194,7 @@ export function createMockApi(scenario?: Scenario): Api {
     return "en";
   };
   const menuVariant = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("menu") ?? "";
-  const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sessionSummary: false, sessionCleanup: true, downloads: DL, desktop: DL.replace("Downloads", "Desktop"), screenshots: DL.replace("Downloads", "Pictures\\Screenshots"), trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
+  const settings: Settings = { capabilities: { contextMenu: true, taskbar: true, startMenu: true, desktopShortcut: true }, mode: "graveyard", retentionDays: 7, graveyardMaxSize: quotaDemo ? "500MB" : "", graveyardMaxBytes: quotaDemo ? 500 * MiB : 0, configPath: "C:\\Users\\me\\AppData\\Roaming\\obituary\\config.toml", contextMenuInstalled: true, contextMenuCurrent: menuVariant !== "legacy", contextMenuDetail: "", contextMenuMode: menuVariant === "classic-dev-off" || menuVariant === "legacy" ? "classic" : "win11_top_level", contextMenuFallbackReason: menuVariant === "classic-dev-off" ? "developer_mode_off" : "", isWindows11: true, developerMode: menuVariant !== "classic-dev-off", shellExtPresent: true, legacyMenuDetected: menuVariant === "legacy", autostart: true, paused: false, language: "auto", effectiveLanguage: windowsLanguage(), sizeUnit: "mb", effectiveSizeUnit: "mb", sessionSummary: false, sessionCleanup: true, downloads: DL, desktop: DL.replace("Downloads", "Desktop"), screenshots: DL.replace("Downloads", "Pictures\\Screenshots"), trayIcon: true, taskbar: true, startMenu: true, desktopShortcut: true,
     lifetime: selected === "empty" ? { buried: 0, buriedBytes: 0, purgedBytes: 0, resurrected: 0 } : { buried: 216, buriedBytes: 1_395_864_371, purgedBytes: 29_884_416, resurrected: 2 },
     notifications: { enabled: true, upcomingDigest: true, attentionAlerts: true, spaceMilestones: true, spaceMilestoneMb: 500 } };
   const watches: WatchPolicy[] = selected === "empty" ? [] : [{ id: 3, path: DL, lifespan: "2w", age: "first-seen", createdAt: at(-500), consent: "approved", rev: 1, approvedRev: 1 }];
@@ -819,6 +819,12 @@ export function createMockApi(scenario?: Scenario): Api {
           ? [{ target: "HKCU\\Software\\Classes\\*\\shell\\FileTomb (MUIVerb)", before: menuName(settings.effectiveLanguage ?? "zh-CN"), after: menuName(effective) }]
           : []),
       ], () => { settings.language = next; settings.effectiveLanguage = effective; });
+    },
+    PlanSizeUnit: (raw) => {
+      const next = raw.trim().toLowerCase() === "mib" || raw.trim().toLowerCase() === "binary" ? "mib" : "mb";
+      return plan("sizeUnit", next === (settings.sizeUnit ?? "mb") ? [] : [
+        { target: "[ui] size_unit", before: settings.sizeUnit ?? "mb", after: next },
+      ], () => { settings.sizeUnit = next; settings.effectiveSizeUnit = next; });
     },
     PlanSessionCleanup: (on) => plan("sessionCleanup", on === settings.sessionCleanup ? [] : [{ target: "[hooks] session_cleanup", before: String(settings.sessionCleanup), after: String(on) }], () => { settings.sessionCleanup = on; }),
     PlanSessionSummary: (on) => plan("sessionSummary", on === settings.sessionSummary ? [] : [{ target: "[hooks] session_summary", before: String(settings.sessionSummary), after: String(on) }], () => { settings.sessionSummary = on; }),

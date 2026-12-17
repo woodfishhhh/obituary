@@ -16,6 +16,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/nerdctl"
 	"github.com/woodfishhhh/obituary/internal/podman"
 	"github.com/woodfishhhh/obituary/internal/rules"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 	"github.com/woodfishhhh/obituary/internal/watch"
 	"github.com/woodfishhhh/obituary/internal/winfs"
@@ -60,6 +61,7 @@ func openService(withGuard bool) (*lifecycle.Service, error) {
 	svc := &lifecycle.Service{
 		Store: ledger.Store{Home: home}, FS: winfs.FS{},
 		Mode: cfg.Graveyard.Mode, Retention: cfg.Graveyard.Retention(), GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
+		SizeUnit:          sizeunit.Resolve(cfg.UI.SizeUnit),
 		WatchStableWindow: cfg.Watch.Stability(), WatchFileProposals: cfg.Watch.FileExpiry == "propose", SessionSummary: cfg.Hooks.SessionSummary,
 		SessionCleanup: cfg.Hooks.SessionCleanup, ProposalMode: cfg.Proposals.Mode,
 	}
@@ -93,6 +95,7 @@ func Configured(svc *lifecycle.Service) (*lifecycle.Service, config.Config, erro
 	svc = svc.WithContext(svc.Store.Context())
 	svc.Mode, svc.Retention = cfg.Graveyard.Mode, cfg.Graveyard.Retention()
 	svc.GraveyardMaxBytes = cfg.Graveyard.MaxBytes()
+	svc.SizeUnit = sizeunit.Resolve(cfg.UI.SizeUnit)
 	svc.WatchStableWindow = cfg.Watch.Stability()
 	svc.WatchFileProposals = cfg.Watch.FileExpiry == "propose"
 	svc.SessionSummary = cfg.Hooks.SessionSummary

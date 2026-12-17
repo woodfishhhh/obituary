@@ -18,6 +18,7 @@ Das Konfigurationsverzeichnis ist unter Windows `%APPDATA%\obituary`, unter macO
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
 | `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
+| `ui.size_unit` | `mb` | `mb` (Standard, dezimal 1000: `KB`/`MB`/`GB`), `mib` (binär 1024: `KiB`/`MiB`/`GiB`); Aliase `decimal`, `binary` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
 | `notifications.enabled` | `true` | `true`, `false` |
@@ -54,7 +55,7 @@ Die Einstellungen `explorer.*` steuern die Datumsanzeige im Windows-Explorer und
 
 ## Oberfläche
 
-`ui.language` legt die Sprache der Befehlszeile, des Fensters, des Infobereichs-Symbols und des Kontextmenüs fest. Derzeit werden `en`, `zh-CN`, `zh-TW` und `ja` unterstützt. `auto` sieht zuerst in die Umgebungsvariable `OBIT_LANG`, dann in `LC_ALL`, `LC_MESSAGES` und `LANG` und zuletzt auf die Oberflächensprache des Systems. `ui.tray` blendet das Symbol im Infobereich (unter macOS das Symbol in der Menüleiste) ein oder aus; ist es ausgeblendet, laufen die Bereinigung im Hintergrund und die Update-Prüfungen weiter. `ui.taskbar` gilt nur für Windows und bestimmt, ob das Fenster, solange es offen ist, eine Schaltfläche in der Taskleiste bekommt.
+`ui.language` legt die Sprache der Befehlszeile, des Fensters, des Infobereichs-Symbols und des Kontextmenüs fest. Derzeit werden `en`, `zh-CN`, `zh-TW` und `ja` unterstützt. `auto` sieht zuerst in die Umgebungsvariable `OBIT_LANG`, dann in `LC_ALL`, `LC_MESSAGES` und `LANG` und zuletzt auf die Oberflächensprache des Systems. `ui.size_unit` bestimmt die Einheit für Dateigrößen in der Befehlszeile, im Fenster und in Hintergrundbenachrichtigungen: standardmäßig dezimal `mb` (Basis 1000: `B`, `KB`, `MB`, `GB`, `TB`, `PB`) oder binär `mib` (Basis 1024: `B`, `KiB`, `MiB`, `GiB`, `TiB`, `PiB`); `OBIT_SIZE_UNIT` überschreibt die Einstellung für einen einzelnen Aufruf. `ui.tray` blendet das Symbol im Infobereich (unter macOS das Symbol in der Menüleiste) ein oder aus; ist es ausgeblendet, laufen die Bereinigung im Hintergrund und die Update-Prüfungen weiter. `ui.taskbar` gilt nur für Windows und bestimmt, ob das Fenster, solange es offen ist, eine Schaltfläche in der Taskleiste bekommt.
 
 ## Hintergrundbenachrichtigungen
 
@@ -91,6 +92,7 @@ Ein Wert außerhalb des Bereichs wird genauso gemeldet, mit der Einstellung und 
 obit config                  # Dateispeicherort, Datenverzeichnis und die geltenden Werte
 obit config --create         # schreibt die kommentierte Standarddatei
 obit config --language en    # speichert die Oberflächensprache: auto, en, zh-CN, zh-TW oder ja
+obit config --size-unit mib  # speichert die Größeneinheit: mb (dezimal 1000, Standard) oder mib (binär 1024)
 obit config --max-size 5GB   # legt eine Kapazitätsgrenze für den Friedhof fest (--dry-run Vorschau, --yes bestätigen)
 obit config telemetry off    # schaltet die Nutzungsstatistik aus (on schaltet sie wieder ein)
 ```

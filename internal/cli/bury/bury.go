@@ -7,7 +7,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 func NewCmd() *cobra.Command {
@@ -41,6 +41,7 @@ func NewCmd() *cobra.Command {
 				}
 			}
 			language := cmdutil.Localizer()
+			unit := cmdutil.SizeUnit()
 			reportErr := cmdutil.ReportBury(results, asJSON, func(r lifecycle.GraveResult) string {
 				if r.Action == ledger.ActionRecycled {
 					return language.Text("cli.bury.recycled", map[string]any{"Action": language.Label(r.Action), "Ref": r.Ref})
@@ -52,7 +53,7 @@ func NewCmd() *cobra.Command {
 					return fmt.Sprintf("%-8s %s", cmdutil.Column(language, language.Label(r.Action)), r.Ref)
 				}
 				return language.Text("cli.bury.buried", map[string]any{
-					"ID": r.Burial.ID, "Path": r.Burial.Path, "Size": textutil.Bytes(r.Burial.Size),
+					"ID": r.Burial.ID, "Path": r.Burial.Path, "Size": sizeunit.Format(r.Burial.Size, unit),
 					"PurgeAt": r.Burial.PurgeAt.Local().Format(cmdutil.TimeLayout),
 				})
 			})

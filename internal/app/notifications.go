@@ -22,7 +22,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/explorer"
 	"github.com/woodfishhhh/obituary/internal/i18n"
 	"github.com/woodfishhhh/obituary/internal/rules"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 const (
@@ -158,7 +158,8 @@ func evaluateLocked(svc *lifecycle.Service, cfg config.Config, state ledger.Stat
 		dirty = true
 	}
 	lang := i18n.Resolve(cfg.UI.Language, i18n.SystemLanguage)
-	sent, nextDirty, notifyErr := dispatchHighestPriority(svc, cfg, state, &ns, now, lang, notifier)
+	unit := sizeunit.Resolve(cfg.UI.SizeUnit)
+	sent, nextDirty, notifyErr := dispatchHighestPriority(svc, cfg, state, &ns, now, lang, unit, notifier)
 	if nextDirty {
 		dirty = true
 	}
@@ -170,7 +171,7 @@ func evaluateLocked(svc *lifecycle.Service, cfg config.Config, state ledger.Stat
 	return notifyErr
 }
 
-func dispatchHighestPriority(svc *lifecycle.Service, cfg config.Config, state ledger.State, ns *notificationState, now time.Time, lang i18n.Language, notifier Notifier) (sent, dirty bool, err error) {
+func dispatchHighestPriority(svc *lifecycle.Service, cfg config.Config, state ledger.State, ns *notificationState, now time.Time, lang i18n.Language, unit sizeunit.Unit, notifier Notifier) (sent, dirty bool, err error) {
 	if cfg.Notifications.AttentionAlerts {
 		sent, dirty, err = tryAttentionNotification(svc, state, ns, now, lang, notifier)
 		if sent || err != nil {
@@ -178,13 +179,13 @@ func dispatchHighestPriority(svc *lifecycle.Service, cfg config.Config, state le
 		}
 	}
 	if cfg.Notifications.UpcomingDigest {
-		sent, err = tryUpcomingNotification(state, ns, now, lang, notifier)
+		sent, err = tryUpcomingNotification(state, ns, now, lang, unit, notifier)
 		if sent || err != nil {
 			return sent, dirty, err
 		}
 	}
 	if cfg.Notifications.SpaceMilestones {
-		sent, err = tryMilestoneNotification(cfg, state.Stats.PurgedBytes, ns, now, lang, notifier)
+		sent, err = tryMilestoneNotification(cfg, state.Stats.PurgedBytes, ns, now, lang, unit, notifier)
 		if sent || err != nil {
 			return sent, dirty, err
 		}
@@ -208,7 +209,7 @@ func tryAttentionNotification(svc *lifecycle.Service, state ledger.State, ns *no
 	return false, false, nil
 }
 
-func tryUpcomingNotification(state ledger.State, ns *notificationState, now time.Time, lang i18n.Language, notifier Notifier) (bool, error) {
+func tryUpcomingNotification(state ledger.State, ns *notificationState, now time.Time, lang i18n.Language, unit sizeunit.Unit, notifier Notifier) (bool, error) {
 	if !upcomingDigestDue(ns.LastUpcomingAt, now) {
 		return false, nil
 	}
@@ -216,14 +217,14 @@ func tryUpcomingNotification(state ledger.State, ns *notificationState, now time
 	if count == 0 {
 		return false, nil
 	}
-	if err := notifier.Notify(buildUpcomingNotification(lang, count, totalBytes)); err != nil {
+	if err := notifier.Notify(buildUpcomingNotification(lang, unit, count, totalBytes)); err != nil {
 		return false, err
 	}
 	ns.LastUpcomingAt = now.UTC()
 	return true, nil
 }
 
-func tryMilestoneNotification(cfg config.Config, purgedBytes int64, ns *notificationState, now time.Time, lang i18n.Language, notifier Notifier) (bool, error) {
+func tryMilestoneNotification(cfg config.Config, purgedBytes int64, ns *notificationState, now time.Time, lang i18n.Language, unit sizeunit.Unit, notifier Notifier) (bool, error) {
 	mb := cfg.Notifications.SpaceMilestoneMB
 	if mb < 1 || mb > config.MaxNotificationMilestoneMB {
 		return false, nil
@@ -233,7 +234,7 @@ func tryMilestoneNotification(cfg config.Config, purgedBytes int64, ns *notifica
 	if delta < threshold || !milestoneDue(ns.LastMilestoneAt, now) {
 		return false, nil
 	}
-	if err := notifier.Notify(buildMilestoneNotification(lang, delta)); err != nil {
+	if err := notifier.Notify(buildMilestoneNotification(lang, unit, delta)); err != nil {
 		return false, err
 	}
 	ns.MilestoneBaselineBytes = purgedBytes
@@ -579,8 +580,8 @@ func buildAttentionNotification(lang i18n.Language, count int) Notification {
 	}
 }
 
-func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) Notification {
-	size := textutil.Bytes(totalBytes)
+func buildUpcomingNotification(lang i18n.Language, unit sizeunit.Unit, count int, totalBytes int64) Notification {
+	size := sizeunit.Format(totalBytes, unit)
 	switch lang {
 	case i18n.Chinese:
 		action := "可在托盘打开文件墓碑查看或续命"
@@ -632,8 +633,8 @@ func buildUpcomingNotification(lang i18n.Language, count int, totalBytes int64) 
 	}
 }
 
-func buildMilestoneNotification(lang i18n.Language, freedBytes int64) Notification {
-	size := textutil.Bytes(freedBytes)
+func buildMilestoneNotification(lang i18n.Language, unit sizeunit.Unit, freedBytes int64) Notification {
+	size := sizeunit.Format(freedBytes, unit)
 	switch lang {
 	case i18n.Chinese:
 		return Notification{

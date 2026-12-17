@@ -104,6 +104,7 @@ FileTomb は English（`en`）、簡体字中国語（`zh-CN`）、繁体字中�
 - 保存する：`obit config --language en` / `zh-CN` / `zh-TW` / `ja` / `auto` を実行するか、設定画面から選びます。
 - 自動選択：`OBIT_LANG` を削除して `ui.language = auto` にすると、設定、`LC_ALL`、`LC_MESSAGES`、`LANG`、OS の UI 言語を順に確認します。
 - 適用範囲：人向けの CLI 出力、トレイ、小さなウィンドウ、エクスプローラーメニューがこの言語設定に従います。Hook と MCP のプロトコル文字列は英語で安定しています。
+- サイズ単位：CLI・小さなウィンドウ・デスクトップ通知は既定で 10 進法の `MB`（1000 進）で表示します。`obit config --size-unit mib` の実行、`OBIT_SIZE_UNIT=mib` の設定、または設定画面から 2 進法の `MiB`（1024 進）へ切り替えられます。
 
 ## クイックスタート
 

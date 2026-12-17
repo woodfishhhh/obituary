@@ -16,6 +16,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/i18n"
 	"github.com/woodfishhhh/obituary/internal/integrate"
 	"github.com/woodfishhhh/obituary/internal/shortcut"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 type Settings struct {
@@ -49,6 +50,8 @@ type Settings struct {
 	PausedError               string                      `json:"pausedError,omitempty"`
 	Language                  string                      `json:"language"`
 	EffectiveLanguage         i18n.Language               `json:"effectiveLanguage"`
+	SizeUnit                  string                      `json:"sizeUnit"`
+	EffectiveSizeUnit         sizeunit.Unit               `json:"effectiveSizeUnit"`
 	SessionSummary            bool                        `json:"sessionSummary"`
 	SessionCleanup            bool                        `json:"sessionCleanup"`
 	ProposalMode              string                      `json:"proposalMode"` // [proposals] mode: automatic registration
@@ -114,6 +117,7 @@ func applyServiceConfig(base *lifecycle.Service, cfg config.Config) *lifecycle.S
 	// GUI session's delete mode until changed via PlanSettings.
 	cp.Retention = cfg.Graveyard.Retention()
 	cp.GraveyardMaxBytes = cfg.Graveyard.MaxBytes()
+	cp.SizeUnit = sizeunit.Resolve(cfg.UI.SizeUnit)
 	cp.WatchStableWindow = cfg.Watch.Stability()
 	cp.WatchFileProposals = cfg.Watch.FileExpiry == "propose"
 	cp.SessionSummary = cfg.Hooks.SessionSummary
@@ -150,6 +154,7 @@ func (a *API) Settings() (Settings, error) {
 		GraveyardMaxSize: cfg.Graveyard.MaxSize, GraveyardMaxBytes: cfg.Graveyard.MaxBytes(),
 		GraveCount: graveCount, GraveBytes: graveBytes,
 		Language: cfg.UI.Language, EffectiveLanguage: language,
+		SizeUnit: cfg.UI.SizeUnit, EffectiveSizeUnit: sizeunit.Resolve(cfg.UI.SizeUnit),
 		ConfigPath:           filepath.Join(a.deps.ConfigDir, "config.toml"),
 		ContextMenuInstalled: menu.Installed, ContextMenuCurrent: menu.Current, ContextMenuDetail: menu.Detail,
 		ContextMenuMode: menu.Mode, ContextMenuFallbackReason: menu.FallbackReason,

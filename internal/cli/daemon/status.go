@@ -11,7 +11,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
 
@@ -109,7 +109,8 @@ func printStatus(st DaemonStatus) {
 	}
 	fmt.Printf(cmdutil.Text("cli.daemon.status"), mode, running, st.Home, st.Tracked)
 	if st.GraveMaxBytes > 0 {
-		fmt.Printf(cmdutil.Text("cli.daemon.graveyard_quota"), textutil.Bytes(st.GraveBytes), textutil.Bytes(st.GraveMaxBytes))
+		unit := cmdutil.SizeUnit()
+		fmt.Printf(cmdutil.Text("cli.daemon.graveyard_quota"), sizeunit.Format(st.GraveBytes, unit), sizeunit.Format(st.GraveMaxBytes, unit))
 	}
 	if st.QuotaPendingCount > 0 {
 		fmt.Printf(cmdutil.Text("cli.daemon.quota_pending"), st.QuotaPendingCount)

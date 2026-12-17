@@ -235,7 +235,7 @@ func clearInheritedEnvironment() error {
 	for _, entry := range os.Environ() {
 		name, _, _ := strings.Cut(entry, "=")
 		upper := strings.ToUpper(name)
-		if strings.HasPrefix(upper, "GIT_") || upper == "OBIT_GUARD_RM" || upper == "OBIT_DISABLED" || upper == "OBIT_HOOK_AUDIT" || upper == "OBIT_SESSION_ID" || upper == "HERMES_DATA_DIR_SUFFIX" || upper == "OPENCODE_CONFIG" || upper == "OPENCLAW_CONFIG_PATH" || upper == "OPENCLAW_PROFILE" || upper == "PI_CONFIG_DIR" || upper == "CLAUDE_CODE_SESSION_ID" || upper == "CODEX_THREAD_ID" {
+		if strings.HasPrefix(upper, "GIT_") || upper == "OBIT_GUARD_RM" || upper == "OBIT_DISABLED" || upper == "OBIT_HOOK_AUDIT" || upper == "OBIT_SESSION_ID" || upper == "OBIT_SIZE_UNIT" || upper == "HERMES_DATA_DIR_SUFFIX" || upper == "OPENCODE_CONFIG" || upper == "OPENCLAW_CONFIG_PATH" || upper == "OPENCLAW_PROFILE" || upper == "PI_CONFIG_DIR" || upper == "CLAUDE_CODE_SESSION_ID" || upper == "CODEX_THREAD_ID" {
 			if err := os.Unsetenv(name); err != nil {
 				return err
 			}

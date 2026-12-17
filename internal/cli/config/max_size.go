@@ -12,7 +12,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/integrate"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 var isTerminal = func() bool { return cmdutil.IsTerminal(os.Stdin) }
@@ -88,15 +88,16 @@ func printMaxSizePreview(normalized string, ev lifecycle.QuotaEviction) {
 
 func printEvictionSummary(ev lifecycle.QuotaEviction) {
 	l := cmdutil.Localizer()
+	unit := cmdutil.SizeUnit()
 	fmt.Fprintln(os.Stderr, l.Text("cli.config.max_size_preview", map[string]any{
-		"Used":  textutil.Bytes(ev.BeforeBytes),
-		"Limit": textutil.Bytes(ev.MaxBytes),
+		"Used":  sizeunit.Format(ev.BeforeBytes, unit),
+		"Limit": sizeunit.Format(ev.MaxBytes, unit),
 		"Count": ev.PurgedCount,
-		"Freed": textutil.Bytes(ev.FreedBytes),
-		"After": textutil.Bytes(ev.AfterBytes),
+		"Freed": sizeunit.Format(ev.FreedBytes, unit),
+		"After": sizeunit.Format(ev.AfterBytes, unit),
 	}))
 	for _, item := range ev.Items {
-		fmt.Fprintf(os.Stderr, "  #%d  %s  (%s)\n", item.ID, item.Path, textutil.Bytes(item.Size))
+		fmt.Fprintf(os.Stderr, "  #%d  %s  (%s)\n", item.ID, item.Path, sizeunit.Format(item.Size, unit))
 	}
 	if ev.FailedCount > 0 {
 		fmt.Fprintln(os.Stderr, l.Text("cli.quota.eviction_partial_failed", map[string]any{

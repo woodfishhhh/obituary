@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import App, { type PageId } from "../App";
 import { ApiContext } from "../api";
 import { AppearanceContext } from "../appearance";
+import { parseSizeUnit, setSizeUnit, SizeUnitContext, type SizeUnit } from "../bytes";
 import { looks } from "../catalog";
 import { ColorModeProvider } from "../color_mode";
 import { fromTag, LangContext, setLang, type Lang } from "../i18n";
@@ -31,8 +32,11 @@ export default function Playground() {
   // Every frame shows the same language, to compare looks; C, D and G keep
   // their own copy in Chinese.
   const [language, setLanguage] = useState<Lang>("zh");
+  const [unit, setUnit] = useState<SizeUnit>("mb");
   setLang(language);
+  setSizeUnit(unit);
   const langChoice = useMemo(() => ({ lang: language, adopt: (tag?: string) => { const next = fromTag(tag); if (next) setLanguage(next); } }), [language]);
+  const sizeUnitChoice = useMemo(() => ({ unit, adopt: (raw?: string) => { const next = parseSizeUnit(raw); if (next) setUnit(next); } }), [unit]);
   const [solo, setSolo] = useState<string | null>(null);
   const [accent, setAccent] = useState("");
   const [radius, setRadius] = useState<number | null>(null);
@@ -74,12 +78,14 @@ export default function Playground() {
         <button type="button" className="pg-primary" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} 复制我的选择</button>
       </header>
       <LangContext.Provider value={langChoice}>
+      <SizeUnitContext.Provider value={sizeUnitChoice}>
       <div className={`pg-grid${solo ? " solo" : ""}`}>
         {shown.map((v) => (
           <Frame key={v.id} variant={v} page={page} scenario={scenario} overrides={overrides} solo={!!solo}
             onToggle={() => setSolo(solo ? null : v.id)} onLook={setSolo} />
         ))}
       </div>
+      </SizeUnitContext.Provider>
       </LangContext.Provider>
     </div>
   );

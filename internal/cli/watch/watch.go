@@ -14,7 +14,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/i18n"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 	folderwatch "github.com/woodfishhhh/obituary/internal/watch"
 )
@@ -302,13 +302,14 @@ func printPolicyFilters(p ledger.WatchPolicy) {
 }
 
 func formatSizeFilter(minBytes, maxBytes int64) string {
+	unit := cmdutil.SizeUnit()
 	switch {
 	case minBytes > 0 && maxBytes > 0:
-		return textutil.Bytes(minBytes) + " .. " + textutil.Bytes(maxBytes)
+		return sizeunit.Format(minBytes, unit) + " .. " + sizeunit.Format(maxBytes, unit)
 	case minBytes > 0:
-		return ">= " + textutil.Bytes(minBytes)
+		return ">= " + sizeunit.Format(minBytes, unit)
 	case maxBytes > 0:
-		return "<= " + textutil.Bytes(maxBytes)
+		return "<= " + sizeunit.Format(maxBytes, unit)
 	default:
 		return ""
 	}

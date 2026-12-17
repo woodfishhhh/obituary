@@ -18,6 +18,7 @@
 | `explorer.everywhere` | `false` | `true`、`false` |
 | `explorer.in_git` | `false` | `true`、`false` |
 | `ui.language` | `auto` | `auto`、`en`、`zh-CN`、`zh-TW`、`ja` |
+| `ui.size_unit` | `mb` | `mb`（默认，十进制 1000：`KB`/`MB`/`GB`）、`mib`（二进制 1024：`KiB`/`MiB`/`GiB`）；别名 `decimal` / `binary` |
 | `ui.tray` | `true` | `true`、`false` |
 | `ui.taskbar` | `true` | `true`、`false` |
 | `notifications.enabled` | `true` | `true`、`false` |
@@ -54,7 +55,7 @@ Windows 在资源管理器的显示名旁标出日期；Finder 和 Dolphin 使�
 
 ## 界面
 
-`ui.language` 管命令行、小窗口、托盘和右键菜单的语言，目前支持 `en`、`zh-CN`、`zh-TW` 和 `ja`；`auto` 依次看环境变量 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 和系统界面语言。`ui.tray` 控制托盘图标（macOS 上是菜单栏图标）的显示，隐藏之后后台清理和更新检查照常进行。`ui.taskbar` 只对 Windows 有效，决定小窗口打开时是否在任务栏占一个按钮。
+`ui.language` 管命令行、小窗口、托盘和右键菜单的语言，目前支持 `en`、`zh-CN`、`zh-TW` 和 `ja`；`auto` 依次看环境变量 `OBIT_LANG`、`LC_ALL`、`LC_MESSAGES`、`LANG` 和系统界面语言。`ui.size_unit` 控制文件大小的显示单位，默认为十进制 `mb`（1000 进制：`B`、`KB`、`MB`、`GB`、`TB`、`PB`），可设为 `mib`（1024 进制：`B`、`KiB`、`MiB`、`GiB`、`TiB`、`PiB`），命令行、小窗口和后台桌面通知同步生效；单次运行可用环境变量 `OBIT_SIZE_UNIT` 覆盖。`ui.tray` 控制托盘图标（macOS 上是菜单栏图标）的显示，隐藏之后后台清理和更新检查照常进行。`ui.taskbar` 只对 Windows 有效，决定小窗口打开时是否在任务栏占一个按钮。
 
 ## 后台通知
 
@@ -91,6 +92,7 @@ obit: 配置文件有错误：…\config.toml:2: unknown key "graveyard.retentio
 obit config                  # 文件位置、数据目录和当前生效的值
 obit config --create         # 写出带注释的默认文件
 obit config --language en    # 把界面语言写进配置：auto、en、zh-CN、zh-TW 或 ja
+obit config --size-unit mib  # 切换文件大小显示单位：mb（十进制 1000，默认）或 mib（二进制 1024）
 obit config --max-size 5GB   # 设置墓地容量上限（--dry-run 预演，--yes 非交互确认）
 obit config telemetry off    # 关闭使用统计（on 重新打开）
 ```

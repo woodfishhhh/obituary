@@ -104,6 +104,7 @@ FileTomb supports English (`en`), Simplified Chinese (`zh-CN`), Traditional Chin
 - Save it: run `obit config --language en`, `zh-CN`, `zh-TW`, `ja` or `auto`, or pick a language in Settings.
 - Automatic choice: remove `OBIT_LANG` and keep `ui.language = auto`; FileTomb checks the configuration, `LC_ALL`, `LC_MESSAGES`, `LANG` and the operating system UI language.
 - Scope: human-facing CLI output, tray, small window and Explorer menu follow this language setting. Hook and MCP protocol text stays English and stable.
+- Size unit: FileTomb displays file sizes in decimal `MB` (base 1000) by default across the CLI, small window and desktop notifications; run `obit config --size-unit mib`, set `OBIT_SIZE_UNIT=mib`, or switch in Settings to use binary `MiB` (base 1024).
 
 ## Quick start
 

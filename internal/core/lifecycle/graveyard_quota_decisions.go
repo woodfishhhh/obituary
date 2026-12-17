@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // ApproveQuotaProposal buries a quota-pending object once it fits within the
@@ -20,7 +22,7 @@ func (s *Service) ApproveQuotaProposal(p Proposal) (Outcome, error) {
 	}
 	if s.GraveyardMaxBytes > 0 && size > s.GraveyardMaxBytes {
 		return Outcome{Path: path, Action: ActionQuotaExceeded, Size: size}, fmt.Errorf("%s (%s) still exceeds graveyard capacity limit %s; raise graveyard.max_size, extend, reject, or explicitly confirm permanent deletion",
-			path, formatQuotaBytes(size), formatQuotaBytes(s.GraveyardMaxBytes))
+			path, sizeunit.Format(size, s.SizeUnit), sizeunit.Format(s.GraveyardMaxBytes, s.SizeUnit))
 	}
 	it, tracked, err := s.verifyQuotaTrackedItem(p)
 	if err != nil {

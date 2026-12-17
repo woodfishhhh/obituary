@@ -35,6 +35,35 @@ func TestConfigSetsLanguage(t *testing.T) {
 	}
 }
 
+func TestConfigSetsAndShowsSizeUnit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OBIT_CONFIG_DIR", dir)
+	out, _, err := clitest.Execute(t, NewCmd())
+	if err != nil || !strings.Contains(out, "size_unit = \"mb\"\neffective_size_unit = \"mb\"") {
+		t.Fatalf("default config size_unit: %s %v", out, err)
+	}
+	for _, tc := range []struct{ raw, want string }{
+		{"mib", "mib"}, {"decimal", "mb"}, {"binary", "mib"}, {"mb", "mb"},
+	} {
+		setOut, _, err := clitest.Execute(t, NewCmd(), "--size-unit", tc.raw)
+		data, readErr := os.ReadFile(filepath.Join(dir, "config.toml"))
+		if err != nil || readErr != nil || !strings.Contains(string(data), "size_unit = \""+tc.want+"\"") || !strings.Contains(setOut, "size_unit = \""+tc.want+"\"") {
+			t.Fatalf("size-unit %s: %s %v %v", tc.raw, setOut, err, readErr)
+		}
+	}
+	if _, _, err := clitest.Execute(t, NewCmd(), "--size-unit", "gb"); err == nil {
+		t.Fatal("invalid --size-unit accepted")
+	}
+	if _, _, err := clitest.Execute(t, NewCmd(), "--create", "--size-unit", "mib"); err == nil {
+		t.Fatal("--create --size-unit conflict accepted")
+	}
+	t.Setenv("OBIT_SIZE_UNIT", "mib")
+	out, _, err = clitest.Execute(t, NewCmd())
+	if err != nil || !strings.Contains(out, "size_unit = \"mb\"\neffective_size_unit = \"mib\"") {
+		t.Fatalf("env override effective_size_unit: %s %v", out, err)
+	}
+}
+
 func TestConfigTelemetrySwitch(t *testing.T) {
 	t.Setenv("OBIT_CONFIG_DIR", t.TempDir())
 	t.Setenv("OBIT_HOME", t.TempDir())

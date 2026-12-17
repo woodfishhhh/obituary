@@ -1,6 +1,7 @@
-import { AppWindow, Archive, CalendarClock, ClipboardList, Compass, FileCode2, FolderClock, Inbox, Info, Languages, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RotateCcw, SlidersHorizontal, Sparkles, Terminal, type LucideIcon } from "lucide-react";
+import { AppWindow, Archive, CalendarClock, ClipboardList, Compass, FileCode2, FolderClock, HardDrive, Inbox, Info, Languages, LayoutGrid, ListChecks, Monitor, MousePointerClick, PanelBottom, PauseCircle, Power, RotateCcw, SlidersHorizontal, Sparkles, Terminal, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { errorText, onboardingApi, useApi } from "../api";
+import { parseSizeUnit, useSizeUnitChoice } from "../bytes";
 import { useReopenOnboarding } from "../components/DropIngestModal";
 import FolderPolicySection from "../components/FolderPolicySection";
 import NotificationSettingsSection from "../components/NotificationSettingsSection";
@@ -24,7 +25,7 @@ import { modes } from "./Decisions";
 import GraveyardQuotaCard from "./settings/GraveyardQuotaCard";
 import { ContextMenuSetting, Life, Setting, Switch } from "./settings/SettingsControls";
 
-const actions = ["settings", "graveyardMaxSize", "contextMenu", "autostart", "pause", "language", "sessionSummary", "sessionCleanup", "proposalMode", "updateCheck", "trayIcon", "taskbar", "startMenu", "desktopShortcut"] as const;
+const actions = ["settings", "graveyardMaxSize", "contextMenu", "autostart", "pause", "language", "sizeUnit", "sessionSummary", "sessionCleanup", "proposalMode", "updateCheck", "trayIcon", "taskbar", "startMenu", "desktopShortcut"] as const;
 const actionText = (action: string) => ((actions as readonly string[]).includes(action) ? t(`set.action.${action as (typeof actions)[number]}`) : action);
 const EMPTY_POLICIES: WatchPolicy[] = [];
 const EMPTY_SCANS: WatchScanStatus[] = [];
@@ -77,6 +78,7 @@ export default function Settings() {
   const highlighted = highlight?.section ?? null;
   const tabButtonRefs = useRef<Partial<Record<SettingsTabId, HTMLButtonElement | null>>>({});
   const langChoice = useLangChoice();
+  const sizeUnitChoice = useSizeUnitChoice();
   const { data: release } = useLoad(() => (api.Update ? api.Update() : Promise.resolve(null)), [api]);
 
   const s = data?.[0];
@@ -315,6 +317,31 @@ export default function Settings() {
                     ]} />
                   </div>
                 </div>
+              ) : null}
+              {s.sizeUnit !== undefined && api.PlanSizeUnit ? (
+                <Setting icon={HardDrive} label={t("set.sizeUnit")} desc={t("set.sizeUnitDesc")}>
+                  <Seg<string>
+                    label={t("set.sizeUnit")}
+                    value={parseSizeUnit(s.sizeUnit) ?? "mb"}
+                    onChange={async (v) => {
+                      try {
+                        const plan = await api.PlanSizeUnit!(v);
+                        await apply(plan, t("set.sizeUnitChanged"), {
+                          after: async () => {
+                            const next = await api.Settings();
+                            sizeUnitChoice?.adopt(next.effectiveSizeUnit ?? next.sizeUnit ?? v);
+                          },
+                        });
+                      } catch (error) {
+                        toast(errorText(error), "error");
+                      }
+                    }}
+                    options={[
+                      ["mb", t("set.sizeUnitMb")],
+                      ["mib", t("set.sizeUnitMib")],
+                    ]}
+                  />
+                </Setting>
               ) : null}
               <Setting icon={Power} label={t("set.autostart")} desc={withInspectWarn(t("set.autostartDesc"), s.autostartError)}>
                 <Switch on={s.autostart} label={t("set.autostart")} onToggle={() => void runPlan(() => api.PlanAutostart(!s.autostart), s.autostart ? t("set.autostartOff") : t("set.autostartOn"))} />

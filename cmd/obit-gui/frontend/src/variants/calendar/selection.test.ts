@@ -226,19 +226,19 @@ test("purge confirmation totals compute exact count, container count and formatt
   // Even 1 item shows count and total size in danger copy
   const one = selectedGraveTotals(graves, [1]);
   assert.deepEqual(one, { count: 1, totalBytes: 100 * 1024 * 1024, containerCount: 0, allContainers: false });
-  assert.equal(zh["ask.purgeDangerBody"](one.count, bytes(one.totalBytes)), "将永久火化选中的 1 项（共 100 MB），删除后无法恢复。");
-  assert.equal(en["ask.purgeDangerBody"](one.count, bytes(one.totalBytes)), "This will permanently cremate 1 selected item (100 MB total). Deleted items cannot be recovered.");
+  assert.equal(zh["ask.purgeDangerBody"](one.count, bytes(one.totalBytes)), "将永久火化选中的 1 项（共 104.9 MB），删除后无法恢复。");
+  assert.equal(en["ask.purgeDangerBody"](one.count, bytes(one.totalBytes)), "This will permanently cremate 1 selected item (104.9 MB total). Deleted items cannot be recovered.");
 
   // Mixed files + Docker container calls out unknown container size explicitly
   const mixed = selectedGraveTotals(graves, [1, 2, 3]);
   assert.deepEqual(mixed, { count: 3, totalBytes: 184 * 1024 * 1024, containerCount: 1, allContainers: false });
   assert.equal(
     zh["ask.purgeDangerMixed"](mixed.count - mixed.containerCount, bytes(mixed.totalBytes), mixed.containerCount),
-    "将永久火化选中的 2 项文件/目录（共 184 MB），并移除 1 个大小未知的 Docker 容器，删除后无法恢复。",
+    "将永久火化选中的 2 项文件/目录（共 192.9 MB），并移除 1 个大小未知的 Docker 容器，删除后无法恢复。",
   );
   assert.equal(
     en["ask.purgeDangerMixed"](mixed.count - mixed.containerCount, bytes(mixed.totalBytes), mixed.containerCount),
-    "This will permanently cremate 2 selected items (184 MB total) and remove 1 Docker container (size unknown). Deleted items cannot be recovered.",
+    "This will permanently cremate 2 selected items (192.9 MB total) and remove 1 Docker container (size unknown). Deleted items cannot be recovered.",
   );
 
   // Container-only selection

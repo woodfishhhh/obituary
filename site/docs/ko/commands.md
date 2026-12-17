@@ -258,6 +258,7 @@ zsh 셸용 자동 완성 스크립트를 생성합니다.
 | `--help` | `-h` | `false` | config 도움말 |
 | `--language` | 없음 | `""` | 언어를 설정합니다: auto, en, zh-CN, zh-TW 또는 ja |
 | `--max-size` | 없음 | `""` | 묘지 용량 상한을 설정합니다(예: 5GB, 500MB, 0 또는 unlimited는 제한 없음) |
+| `--size-unit` | 없음 | `""` | 파일 크기 표시 단위를 설정합니다: mb(10진법 1000) 또는 mib(2진법 1024) |
 | `--yes` | 없음 | `false` | 확인 없이 더 낮은 --max-size를 적용하고 가장 오래된 묘지를 영구 삭제합니다(에이전트는 먼저 사용자에게 확인하세요) |
 
 ### `obit config telemetry`

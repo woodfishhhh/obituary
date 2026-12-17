@@ -260,6 +260,7 @@ Uso: `obit config [flags]`
 | `--help` | `-h` | `false` | Ajuda de config |
 | `--language` | nenhum | `""` | Definir o idioma: auto, en, zh-CN, zh-TW ou ja |
 | `--max-size` | nenhum | `""` | Definir o limite de capacidade do cemitério (ex.: 5GB, 500MB, 0 ou unlimited para desativar) |
+| `--size-unit` | nenhum | `""` | Definir a unidade de exibição de tamanho de arquivo: mb (decimal, 1000) ou mib (binário, 1024) |
 | `--yes` | nenhum | `false` | Aplicar um --max-size menor e excluir permanentemente as sepulturas mais antigas sem confirmar (agentes: perguntem primeiro ao usuário) |
 
 ### `obit config telemetry`

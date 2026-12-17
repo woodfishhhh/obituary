@@ -12,7 +12,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/core/lifespan"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 type GraveyardListing struct {
@@ -69,26 +69,27 @@ func NewCmd() *cobra.Command {
 }
 
 func printListing(listing GraveyardListing, scanErr error) error {
+	unit := cmdutil.SizeUnit()
 	for _, r := range listing.Restored {
 		fmt.Printf(cmdutil.Text("cli.graveyard.resurrected_recovered"), r.Burial.ID, r.Path)
 	}
 	if len(listing.Burials) == 0 && len(listing.Pending) == 0 && scanErr == nil {
 		fmt.Println(cmdutil.Text("cli.graveyard.empty"))
 		if listing.GraveMaxBytes > 0 {
-			fmt.Printf(cmdutil.Text("cli.graveyard.quota_usage"), textutil.Bytes(listing.GraveBytes), textutil.Bytes(listing.GraveMaxBytes))
+			fmt.Printf(cmdutil.Text("cli.graveyard.quota_usage"), sizeunit.Format(listing.GraveBytes, unit), sizeunit.Format(listing.GraveMaxBytes, unit))
 		}
 		return nil
 	}
 	w := cmdutil.Table(os.Stdout, cmdutil.Language())
 	fmt.Fprintln(w, cmdutil.Text("cli.graveyard.header"))
 	for _, b := range listing.Burials {
-		printBurial(w, b)
+		printBurial(w, b, unit)
 	}
 	if err := w.Flush(); err != nil {
 		return err
 	}
 	if listing.GraveMaxBytes > 0 {
-		fmt.Printf(cmdutil.Text("cli.graveyard.quota_usage"), textutil.Bytes(listing.GraveBytes), textutil.Bytes(listing.GraveMaxBytes))
+		fmt.Printf(cmdutil.Text("cli.graveyard.quota_usage"), sizeunit.Format(listing.GraveBytes, unit), sizeunit.Format(listing.GraveMaxBytes, unit))
 	}
 	fmt.Printf(cmdutil.Text("cli.daemon.pending_recovery"), len(listing.Pending))
 	for _, p := range listing.Pending {
@@ -104,7 +105,7 @@ func printListing(listing GraveyardListing, scanErr error) error {
 	return nil
 }
 
-func printBurial(w io.Writer, b ledger.Burial) {
+func printBurial(w io.Writer, b ledger.Burial, unit sizeunit.Unit) {
 	purge := cmdutil.Text("cli.time.in_prefix") + lifespan.FormatRemaining(time.Until(b.PurgeAt))
 	if b.PurgeIntent != nil {
 		retry := b.NextPurgeAttempt
@@ -117,7 +118,7 @@ func printBurial(w io.Writer, b ledger.Burial) {
 		purge = cmdutil.Text("cli.graveyard.never_identity_mismatch")
 	}
 	fmt.Fprintf(w, "#%d\t%s\t%s\t%s\t%s", b.ID, b.BuriedAt.Local().Format(cmdutil.TimeLayout),
-		purge, textutil.Bytes(b.Size), b.Path)
+		purge, sizeunit.Format(b.Size, unit), b.Path)
 	if len(b.Contains) > 0 {
 		fmt.Fprint(w, cmdutil.Text("cli.graveyard.contains"))
 		for _, id := range b.Contains {

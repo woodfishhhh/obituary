@@ -18,6 +18,7 @@ The configuration directory is `%APPDATA%\obituary` on Windows, `~/Library/Appli
 | `explorer.everywhere` | `false` | `true`, `false` |
 | `explorer.in_git` | `false` | `true`, `false` |
 | `ui.language` | `auto` | `auto`, `en`, `zh-CN`, `zh-TW`, `ja` |
+| `ui.size_unit` | `mb` | `mb` (default, decimal 1000: `KB`/`MB`/`GB`), `mib` (binary 1024: `KiB`/`MiB`/`GiB`); aliases `decimal`, `binary` |
 | `ui.tray` | `true` | `true`, `false` |
 | `ui.taskbar` | `true` | `true`, `false` |
 | `notifications.enabled` | `true` | `true`, `false` |
@@ -54,7 +55,7 @@ The `explorer.*` settings control Explorer display names on Windows and native d
 
 ## Interface
 
-`ui.language` sets the language of the command line, the window, the tray and the context menu. Currently `en`, `zh-CN`, `zh-TW` and `ja` are supported. `auto` looks at the environment variable `OBIT_LANG`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally the system's interface language. `ui.tray` shows or hides the tray icon (the menu bar icon on macOS); when it is hidden, background cleanup and update checks carry on. `ui.taskbar` applies to Windows only and decides whether the window takes a taskbar button while it is open.
+`ui.language` sets the language of the command line, the window, the tray and the context menu. Currently `en`, `zh-CN`, `zh-TW` and `ja` are supported. `auto` looks at the environment variable `OBIT_LANG`, then `LC_ALL`, `LC_MESSAGES` and `LANG`, and finally the system's interface language. `ui.size_unit` sets the file size display unit across the CLI, the window and background notifications: `mb` by default (decimal base 1000: `B`, `KB`, `MB`, `GB`, `TB`, `PB`) or `mib` (binary base 1024: `B`, `KiB`, `MiB`, `GiB`, `TiB`, `PiB`); `OBIT_SIZE_UNIT` overrides it for a single process. `ui.tray` shows or hides the tray icon (the menu bar icon on macOS); when it is hidden, background cleanup and update checks carry on. `ui.taskbar` applies to Windows only and decides whether the window takes a taskbar button while it is open.
 
 ## Background notifications
 
@@ -91,6 +92,7 @@ A value out of range is reported the same way, with the setting and what it allo
 obit config                  # file location, data directory and the values in force
 obit config --create         # write the commented default file
 obit config --language en    # save the interface language: auto, en, zh-CN, zh-TW or ja
+obit config --size-unit mib  # save the size display unit: mb (decimal 1000, default) or mib (binary 1024)
 obit config --max-size 5GB   # set a graveyard capacity limit (--dry-run previews, --yes confirms)
 obit config telemetry off    # turn usage statistics off (on turns them back on)
 ```

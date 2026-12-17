@@ -12,6 +12,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
 
@@ -610,17 +611,65 @@ func TestMilestoneOverflowBoundAndClickabilityCopy(t *testing.T) {
 	prevClick := supportsNotificationClick
 	t.Cleanup(func() { supportsNotificationClick = prevClick })
 	supportsNotificationClick = true
-	if n := buildUpcomingNotification("zh-CN", 2, 2048); !strings.Contains(n.Body, "点击查看或续命") {
+	if n := buildUpcomingNotification("zh-CN", sizeunit.MB, 2, 2048); !strings.Contains(n.Body, "点击查看或续命") || !strings.Contains(n.Body, "2.0 KB") {
 		t.Fatalf("clickable zh-CN copy = %q", n.Body)
 	}
-	if n := buildUpcomingNotification("en", 2, 2048); !strings.Contains(n.Body, "Click to review or extend.") {
+	if n := buildUpcomingNotification("en", sizeunit.MB, 2, 2048); !strings.Contains(n.Body, "Click to review or extend.") || !strings.Contains(n.Body, "2.0 KB") {
 		t.Fatalf("clickable en copy = %q", n.Body)
 	}
 	supportsNotificationClick = false
-	if n := buildUpcomingNotification("zh-CN", 2, 2048); strings.Contains(n.Body, "点击查看") || !strings.Contains(n.Body, "托盘") {
+	if n := buildUpcomingNotification("zh-CN", sizeunit.MiB, 2, 2048); strings.Contains(n.Body, "点击查看") || !strings.Contains(n.Body, "托盘") || !strings.Contains(n.Body, "2.0 KiB") {
 		t.Fatalf("non-clickable zh-CN copy must not promise click: %q", n.Body)
 	}
-	if n := buildUpcomingNotification("en", 2, 2048); strings.Contains(n.Body, "Click to") || !strings.Contains(n.Body, "tray") {
+	if n := buildUpcomingNotification("en", sizeunit.MiB, 2, 2048); strings.Contains(n.Body, "Click to") || !strings.Contains(n.Body, "tray") || !strings.Contains(n.Body, "2.0 KiB") {
 		t.Fatalf("non-clickable en copy must not promise click: %q", n.Body)
+	}
+}
+
+func TestNotificationSizeUnitDefaultMBAndSwitchMiB(t *testing.T) {
+	t.Setenv("OBIT_LANG", "")
+	// 566,755,328 bytes == 540.5 MiB == 566.8 MB.
+	const sampleBytes = int64(566_755_328)
+	if n := buildUpcomingNotification("zh-CN", sizeunit.MB, 5, sampleBytes); !strings.Contains(n.Body, "共 566.8 MB") {
+		t.Fatalf("default MB upcoming copy = %q", n.Body)
+	}
+	if n := buildUpcomingNotification("zh-CN", sizeunit.MiB, 5, sampleBytes); !strings.Contains(n.Body, "共 540.5 MiB") {
+		t.Fatalf("MiB upcoming copy = %q", n.Body)
+	}
+	if n := buildMilestoneNotification("zh-CN", sizeunit.MB, 540_500_000); !strings.Contains(n.Body, "540.5 MB") {
+		t.Fatalf("default MB milestone copy = %q", n.Body)
+	}
+	if n := buildMilestoneNotification("zh-CN", sizeunit.MiB, sampleBytes); !strings.Contains(n.Body, "540.5 MiB") {
+		t.Fatalf("MiB milestone copy = %q", n.Body)
+	}
+
+	// End-to-end EvaluateAndNotify respects cfg.UI.SizeUnit and OBIT_SIZE_UNIT.
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.Local)
+	file := filepath.Join(t.TempDir(), "soon.bin")
+	if err := os.WriteFile(file, make([]byte, 2000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc := newNotificationFixture(t, ledger.Stats{}, []ledger.Item{{ID: 1, Path: file, ExpiresAt: now.Add(2 * time.Hour)}}, nil)
+	spy := &spyNotifier{}
+	cfg := defaultNotifyConfig("zh-CN")
+	if err := EvaluateAndNotify(svc, cfg, now, spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 1 || !strings.Contains(spy.sent[0].Body, "2.0 KB") {
+		t.Fatalf("default upcoming notification should use decimal KB: %+v", spy.sent)
+	}
+	cfg.UI.SizeUnit = string(sizeunit.MiB)
+	if err := EvaluateAndNotify(svc, cfg, now.Add(25*time.Hour), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 2 || !strings.Contains(spy.sent[1].Body, "2.0 KiB") {
+		t.Fatalf("mib upcoming notification should use binary KiB: %+v", spy.sent)
+	}
+	t.Setenv(sizeunit.EnvVar, "mb")
+	if err := EvaluateAndNotify(svc, cfg, now.Add(50*time.Hour), spy); err != nil {
+		t.Fatal(err)
+	}
+	if len(spy.sent) != 3 || !strings.Contains(spy.sent[2].Body, "2.0 KB") {
+		t.Fatalf("OBIT_SIZE_UNIT=mb override failed: %+v", spy.sent)
 	}
 }

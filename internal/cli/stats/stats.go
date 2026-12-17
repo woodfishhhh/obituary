@@ -7,7 +7,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/guardrm"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 func NewCmd() *cobra.Command {
@@ -38,18 +38,19 @@ func NewCmd() *cobra.Command {
 				}{sum, guardCounts})
 			}
 			l := sum.Lifetime
+			unit := cmdutil.SizeUnit()
 			fmt.Printf(cmdutil.Text("cli.stats.tracked"), sum.Tracked)
 			if sum.NextDue != nil {
 				fmt.Printf(cmdutil.Text("cli.stats.next_due"), cmdutil.When(*sum.NextDue))
 			}
 			if sum.GraveMaxBytes > 0 {
 				if sum.GraveBytes != sum.GraveQuotaBytes {
-					fmt.Printf(cmdutil.Text("cli.stats.graveyard_quota_total"), sum.Graves, textutil.Bytes(sum.GraveQuotaBytes), textutil.Bytes(sum.GraveMaxBytes), textutil.Bytes(sum.GraveBytes))
+					fmt.Printf(cmdutil.Text("cli.stats.graveyard_quota_total"), sum.Graves, sizeunit.Format(sum.GraveQuotaBytes, unit), sizeunit.Format(sum.GraveMaxBytes, unit), sizeunit.Format(sum.GraveBytes, unit))
 				} else {
-					fmt.Printf(cmdutil.Text("cli.stats.graveyard_quota"), sum.Graves, textutil.Bytes(sum.GraveQuotaBytes), textutil.Bytes(sum.GraveMaxBytes))
+					fmt.Printf(cmdutil.Text("cli.stats.graveyard_quota"), sum.Graves, sizeunit.Format(sum.GraveQuotaBytes, unit), sizeunit.Format(sum.GraveMaxBytes, unit))
 				}
 			} else {
-				fmt.Printf(cmdutil.Text("cli.stats.graveyard"), sum.Graves, textutil.Bytes(sum.GraveBytes))
+				fmt.Printf(cmdutil.Text("cli.stats.graveyard"), sum.Graves, sizeunit.Format(sum.GraveBytes, unit))
 			}
 			if sum.NextPurge != nil {
 				fmt.Printf(cmdutil.Text("cli.stats.next_purge"), cmdutil.When(*sum.NextPurge))
@@ -57,9 +58,9 @@ func NewCmd() *cobra.Command {
 			if sum.QuotaPendingCount > 0 {
 				fmt.Printf(cmdutil.Text("cli.stats.quota_pending"), sum.QuotaPendingCount)
 			}
-			fmt.Printf(cmdutil.Text("cli.stats.buried"), l.Buried, textutil.Bytes(l.BuriedBytes))
-			fmt.Printf(cmdutil.Text("cli.stats.reclaimed"), l.Purged, textutil.Bytes(l.PurgedBytes))
-			fmt.Printf(cmdutil.Text("cli.stats.resurrected"), l.Resurrected, textutil.Bytes(l.ResurrectedBytes))
+			fmt.Printf(cmdutil.Text("cli.stats.buried"), l.Buried, sizeunit.Format(l.BuriedBytes, unit))
+			fmt.Printf(cmdutil.Text("cli.stats.reclaimed"), l.Purged, sizeunit.Format(l.PurgedBytes, unit))
+			fmt.Printf(cmdutil.Text("cli.stats.resurrected"), l.Resurrected, sizeunit.Format(l.ResurrectedBytes, unit))
 			fmt.Printf(cmdutil.Text("cli.stats.delete_commands_denied_delete_command_burials"), guardCounts.Denied, guardCounts.Buried)
 			if guardCounts.Oversized > 0 {
 				fmt.Printf(cmdutil.Text("cli.stats.delete_audit_lines_skipped_too_long"), guardCounts.Oversized)

@@ -11,7 +11,7 @@ import (
 	"github.com/woodfishhhh/obituary/internal/cli/cmdutil"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
-	"github.com/woodfishhhh/obituary/internal/textutil"
+	"github.com/woodfishhhh/obituary/internal/sizeunit"
 )
 
 // isTerminal is replaced in tests; piped input can never confirm a purge.
@@ -96,6 +96,7 @@ func report(results []lifecycle.GraveResult, err error, dryRun, asJSON bool) err
 	if dryRun {
 		verb = cmdutil.Text("cli.preview.would_be")
 	}
+	unit := cmdutil.SizeUnit()
 	reportErr := cmdutil.ReportGraves(results, asJSON, func(r lifecycle.GraveResult) string {
 		if r.Action == ledger.ActionResurrected {
 			if dryRun {
@@ -103,7 +104,7 @@ func report(results []lifecycle.GraveResult, err error, dryRun, asJSON bool) err
 			}
 			return fmt.Sprintf(cmdutil.Text("cli.purge.resurrected_confirmed"), r.Burial.ID, r.Path)
 		}
-		return fmt.Sprintf("#%d %s%s  %s  (%s)", r.Burial.ID, verb, cmdutil.Localizer().Label(r.Action), r.Burial.Path, textutil.Bytes(r.Burial.Size))
+		return fmt.Sprintf("#%d %s%s  %s  (%s)", r.Burial.ID, verb, cmdutil.Localizer().Label(r.Action), r.Burial.Path, sizeunit.Format(r.Burial.Size, unit))
 	})
 	if !asJSON {
 		l := cmdutil.Localizer()
