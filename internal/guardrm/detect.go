@@ -159,21 +159,9 @@ func commandSubstitutionEnd(s string, start int) int {
 	return -1
 }
 
-var bashContinuations = strings.NewReplacer("\\\r\n", " \r\n", "\\\n", " \n")
-
-func bashDeletion(s string) string {
-	found := bashDeletionIn(s)
-	// v3.14.1 continues a comment that ends in an escaped newline onto the
-	// next line, where Bash starts a new command: read the lines unjoined too.
-	if split := bashContinuations.Replace(s); found == "" && split != s && strings.Contains(s, "#") {
-		found = bashDeletionIn(split)
-	}
-	return found
-}
-
-// bashDeletionIn walks every simple command, including those in lists,
+// bashDeletion walks every simple command, including those in lists,
 // pipelines, subshells, substitutions, conditions, loops and functions.
-func bashDeletionIn(s string) string {
+func bashDeletion(s string) string {
 	if bracketDepth(s) > maxNesting {
 		return wordDeletion(s, false)
 	}
