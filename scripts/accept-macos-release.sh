@@ -185,9 +185,12 @@ sleep 2
 find "$data" -type f | sort
 [[ ! -e $keep && $(hash "$payload") == "$keep_hash" && $(hash "$restore") == "$restore_hash" ]]
 shasum -a 256 "$data/store.json" "$data/config.toml" "$payload" > "$ev/preserved.sha256"
-# A different ledger removes only the test installation, not the data under test.
+# Guard refuses burying bundles under /Applications; remove the test installation directly without touching the data under test.
 cp "$cli" "$RUNNER_TEMP/obit"
-OBIT_HOME="$RUNNER_TEMP/uninstall-data" OBIT_CONFIG_DIR="$RUNNER_TEMP/uninstall-config" "$RUNNER_TEMP/obit" bury "$app"
+! OBIT_HOME="$RUNNER_TEMP/uninstall-data" OBIT_CONFIG_DIR="$RUNNER_TEMP/uninstall-config" "$RUNNER_TEMP/obit" bury "$app"
+[[ -d $app ]]
+[[ $app == /Applications/FileTomb.app || $app == /Applications/Obituary.app ]]
+rm -rf "$app"
 [[ ! -e $app ]]
 shasum -a 256 -c "$ev/preserved.sha256"
 snap uninstalled
