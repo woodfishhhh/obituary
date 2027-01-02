@@ -427,8 +427,9 @@ export interface UpdateInfo {
   checkedAt?: string;
   error?: string;
   enabled: boolean;
-  channel: "scoop" | "winget" | "script" | "other" | string;
+  channel: "scoop" | "winget" | "homebrew" | "script" | "installer" | "appbundle" | "other" | string;
   command?: string;
+  cliSymlinkCommand?: string;
   // In-app update: whether this channel supports it, and how the last one went.
   canApply?: boolean;
   // A manual install that cannot update itself: the condition that fails
@@ -602,6 +603,7 @@ export interface RecoveryDiagnostics {
 
 export type HealthIssueId =
   | "daemon_stopped"
+  | "app_bundle_location"
   | "autostart_disabled"
   | "tray_stopped"
   | "missing_watch_dirs"
@@ -619,7 +621,16 @@ export interface HealthIssue {
   severity: "error" | "warning" | string;
   actionId?: string;
   canAutoRepair: boolean;
-  reasonCode?: "readonly" | "quota_tight" | "low_disk_space" | "store_error" | "supervision" | string;
+  reasonCode?:
+    | "readonly"
+    | "quota_tight"
+    | "low_disk_space"
+    | "store_error"
+    | "supervision"
+    | "readonly_volume"
+    | "translocation"
+    | "login_item_disabled"
+    | string;
   detail?: string;
   path?: string;
   paths?: string[];

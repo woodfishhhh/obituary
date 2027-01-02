@@ -4,7 +4,7 @@
 
 ## 세 플랫폼에서 되는 것
 
-작은 창, 트레이, 데스크톱 알림은 Windows, macOS, Ubuntu 24.04 모두에 있습니다. macOS와 Ubuntu의 데스크톱 버전은 아직 미리 보기입니다. 다른 Linux 배포판에는 데스크톱 버전이 없으므로 명령줄을 쓰세요.
+작은 창, 트레이, 데스크톱 알림은 Windows, macOS, Ubuntu 24.04 모두에 있습니다. Ubuntu 24.04 데스크톱 버전은 아직 미리 보기입니다. 다른 Linux 배포판에는 데스크톱 버전이 없으므로 명령줄을 쓰세요.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ Windows의 기존 예약 작업은 현재 설치용으로 생성한 정의와 �
 
 ## macOS 작은 창과 메뉴 막대 아이콘
 
-릴리스 페이지에서 유니버설 DMG(`FileTomb-<버전>-darwin-universal.dmg`)와 `checksums.txt`를 내려받고, SHA-256을 확인한 뒤 DMG를 엽니다. `FileTomb.app`을 응용 프로그램 폴더로 드래그하고(기존 `Obituary.app` 및 이전 LaunchAgent 레이블에서 원활하게 마이그레이션됩니다) DMG를 추출한 다음, 응용 프로그램 폴더에서 app을 여세요. 먼저 드래그해 두는 것은 로그인 시 시작 항목이 app의 위치를 기록하기 때문입니다. DMG 안에서 바로 실행하면 DMG를 추출하는 순간 그 위치가 사라집니다.
+릴리스 페이지에서 유니버설 DMG(`FileTomb-<버전>-darwin-universal.dmg`)와 `checksums.txt`를 내려받고, SHA-256을 확인한 뒤 DMG를 엽니다. DMG 안의 `Applications` 바로 가기를 이용해 `FileTomb.app`을 `/Applications` 또는 `~/Applications`로 드래그하고(기존 `Obituary.app` 및 이전 LaunchAgent 레이블에서 원활하게 마이그레이션됩니다) DMG를 추출한 다음 이동한 위치에서 여세요. `/Volumes/`나 읽기 전용 격리 경로(App Translocation)에서 직접 실행하면 상태 배너가 자동 시작과 업데이트를 켜기 전에 응용 프로그램 폴더로 옮기도록 안내합니다.
 
-app에는 작은 창, 메뉴 막대 아이콘, 함께 쓰는 `obit`과 `obitd`가 들어 있습니다. 작은 창의 Settings에서 ‘Start the tray at sign-in’을 켜면 FileTomb 전용 사용자 LaunchAgent가 설치되어 로그인할 때 메뉴 막대 아이콘이 나타납니다. 끄면 이 항목만 제거됩니다. `~/Applications/FileTomb.app`처럼 현재 사용자가 쓸 수 있는 위치에 둔 경우에는 Settings → About에서 바로 원자적 자체 업데이트도 지원합니다(DMG SHA-256 검증 및 실패 시 자동 롤백).
+app에는 작은 창, 메뉴 막대 아이콘, 함께 쓰는 `obit`과 `obitd`가 들어 있습니다. 처리할 항목이 있으면 메뉴 막대에 가벼운 배지(`· N`)를 표시하고, macOS 알림을 클릭하면 `FileTomb.app`의 해당 페이지(만료 예정, 확인 필요, 묘지)로 바로 이동합니다. 설정에서 로그인 시 트레이 시작을 켜면 FileTomb 전용 사용자 LaunchAgent가 설치됩니다. 시스템 설정 → 일반 → 로그인 항목 및 확장 프로그램에서 꺼져 있으면 `obitd.log`에 원인을 기록한 뒤 현재 세션 동안 직접 실행으로 폴백하며, 상태 진단에서도 ‘로그인 항목 꺼짐’과 ‘프로세스 중지’를 구분해 보여 줍니다.
+
+앱 내 원자적 자체 업데이트(DMG SHA-256 검증 및 실패 시 자동 롤백)는 앱이 있는 폴더에 현재 사용자가 쓸 수 있어야 동작합니다. 관리자 계정은 `/Applications/FileTomb.app`에서 바로 업데이트할 수 있고, 일반 계정은 `~/Applications/FileTomb.app`에 두면 권한 상승 없이 업데이트됩니다. Finder 빠른 동작이 설치되어 있으면 업데이트 후 현재 언어로 `.workflow` 안의 `obit` 경로도 자동으로 새로 고칩니다.
+
+- **Finder 빠른 동작 및 TCC 권한**: 우클릭 메뉴는 네이티브 Finder 빠른 동작(`com.apple.Automator.quickAction`)으로 등록되며 서비스 캐시를 자동 갱신하고 결과 알림을 띄웁니다. 데스크톱·다운로드·문서·외장 볼륨이 macOS TCC로 제한되면 공간 레이더와 `obit doctor`가 제한된 폴더를 표시하고 ‘개인정보 보호 및 보안’으로 바로 이동하는 버튼을 제공합니다.
+- **터미널 CLI(`obit`)**: 번들 내 `obit`은 기본 `PATH`에 추가되지 않으며 `.zshrc`도 자동으로 수정하지 않습니다. 설정 → 정보(About)에서 `~/.local/bin/obit`으로 심볼릭 링크를 만드는 한 줄 명령을 복사할 수 있습니다.
 
 `obit daemon enable`로 독립적인 만료 확인 작업을 설치합니다. 창이나 메뉴 막대 아이콘을 닫아도 이 작업은 유지됩니다.
 

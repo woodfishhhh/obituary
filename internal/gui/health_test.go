@@ -638,3 +638,60 @@ func TestHealthCheckAutostartUnsupportedPlanUsesResidentAutostart(t *testing.T) 
 		t.Fatalf("expected ErrUnsupported from autostart repair when unsupported, got res=%+v err=%v", res, err)
 	}
 }
+
+func TestHealthAppBundleLocationAndLoginItemDisabledDistinction(t *testing.T) {
+	a, _, env := fixtureWithHealth(t)
+	hooks := env.hooks()
+	hooks.BundleLocation = func(string) (string, string) {
+		return "readonly_volume", "/Volumes/FileTomb/FileTomb.app"
+	}
+	env.residentAutostart = false
+	hooks.planAutostart = func(runkey.Registry, string, string, string, bool) (*app.AutostartPlan, error) {
+		return &app.AutostartPlan{Before: "", After: ""}, nil
+	}
+	a.deps.Health = hooks
+
+	summary, err := a.HealthSummary()
+	if err != nil || summary.Healthy {
+		t.Fatalf("expected unhealthy summary for readonly volume bundle: %+v %v", summary, err)
+	}
+	loc, ok := findHealthIssue(summary, HealthAppBundleLocation)
+	if !ok || loc.ReasonCode != "readonly_volume" || loc.Path != "/Volumes/FileTomb/FileTomb.app" || loc.CanAutoRepair {
+		t.Fatalf("unexpected bundle location issue: %+v", loc)
+	}
+	autoIssue, ok := findHealthIssue(summary, HealthAutostartDisabled)
+	if !ok || autoIssue.CanAutoRepair {
+		t.Fatalf("autostart must not be auto-repairable from ephemeral volume: %+v", autoIssue)
+	}
+
+	// Distinguish macOS Login Item disabled from plain process-stopped.
+	hooks.BundleLocation = func(string) (string, string) { return "", "" }
+	env.residentAutostart = true
+	hooks.LoginItemDisabled = func(string) (bool, string) {
+		return true, "launchd login item disabled in System Settings"
+	}
+	env.daemonRunning = true
+	summary, err = a.HealthSummary()
+	if err != nil || summary.Healthy || summary.AutostartEnabled {
+		t.Fatalf("expected autostart disabled when login item turned off: %+v %v", summary, err)
+	}
+	if _, stopped := findHealthIssue(summary, HealthDaemonStopped); stopped {
+		t.Fatalf("daemon is running via fallback; should not report daemon_stopped: %+v", summary.Issues)
+	}
+	autoIssue, ok = findHealthIssue(summary, HealthAutostartDisabled)
+	if !ok || autoIssue.ReasonCode != "login_item_disabled" || autoIssue.CanAutoRepair {
+		t.Fatalf("unexpected login_item_disabled autostart issue: %+v", autoIssue)
+	}
+
+	// When daemon is also stopped while login item is disabled, daemon_stopped carries login_item_disabled
+	// and stays auto-repairable so one-click Fix can start direct --tray fallback.
+	env.daemonRunning = false
+	summary, err = a.HealthSummary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	daemonIssue, ok := findHealthIssue(summary, HealthDaemonStopped)
+	if !ok || daemonIssue.ReasonCode != "login_item_disabled" || !daemonIssue.CanAutoRepair {
+		t.Fatalf("unexpected daemon issue with login_item_disabled: %+v", daemonIssue)
+	}
+}

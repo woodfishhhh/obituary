@@ -15,9 +15,15 @@ import {
 export function healthBannerHeadline(issue: HealthIssue): string {
   switch (issue.id) {
     case "daemon_stopped":
-      return t("health.banner.daemonStopped");
+      return issue.reasonCode === "login_item_disabled"
+        ? t("health.banner.loginItemDisabled")
+        : t("health.banner.daemonStopped");
+    case "app_bundle_location":
+      return t("health.banner.appBundleLocation");
     case "autostart_disabled":
-      return t("health.banner.autostartDisabled");
+      return issue.reasonCode === "login_item_disabled"
+        ? t("health.banner.loginItemDisabled")
+        : t("health.banner.autostartDisabled");
     case "tray_stopped":
       return t("health.banner.trayStopped");
     case "missing_watch_dirs":

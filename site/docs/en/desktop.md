@@ -4,7 +4,7 @@ Resurrect files, approve proposals and change settings without the command line.
 
 ## What each of the three platforms has
 
-The window, the tray and desktop notifications exist on Windows, macOS and Ubuntu 24.04. The desktop editions for macOS and Ubuntu are previews for now. Other Linux distributions have no desktop edition and use the command line.
+The window, the tray and desktop notifications exist on Windows, macOS and Ubuntu 24.04. The Ubuntu 24.04 desktop edition is a preview for now; other Linux distributions have no desktop edition and use the command line.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ On Windows, an old scheduled task is migrated only if it matches the one FileTom
 
 ## macOS app and menu bar icon
 
-Download the universal DMG (`FileTomb-<version>-darwin-universal.dmg`) and `checksums.txt` from the release page, check the SHA-256, open the DMG, drag `FileTomb.app` into Applications (upgrades migrate cleanly from legacy `Obituary.app` and legacy LaunchAgent labels), eject the DMG, and open the app from Applications. Drag it out first because the login startup entry records where the app is, and an app run straight from the DMG is no longer there once the DMG is ejected.
+Download the universal DMG (`FileTomb-<version>-darwin-universal.dmg`) and `checksums.txt` from the release page, check the SHA-256, open the DMG, and drag `FileTomb.app` onto the `Applications` shortcut inside (or into `~/Applications`; upgrades migrate cleanly from legacy `Obituary.app` and legacy LaunchAgent labels), eject the DMG, and open the app from Applications. Drag it out first because the login startup entry records where the app lives; if opened directly from `/Volumes/` or a read-only macOS App Translocation path, the health banner prompts you to move it into `/Applications` or `~/Applications` before enabling startup or in-app updates.
 
-The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. Turning on "Start the tray at sign-in" in Settings installs FileTomb's own user LaunchAgent so that the menu bar icon appears when you sign in; turning it off removes only that entry. When `FileTomb.app` is installed in a user-writable folder (such as `~/Applications/FileTomb.app`), you can also update it atomically in place from Settings → About (verifies the DMG SHA-256 and rolls back automatically on failure).
+The app contains the window, the menu bar icon, and matching `obit` and `obitd` programs. The menu bar displays a lightweight pending badge (`· N`) when items need attention, and clicking a macOS notification jumps directly to the matching page in `FileTomb.app` (Expiring, Decisions, or Graveyard). Turning on "Start the tray at sign-in" in Settings installs FileTomb's own user LaunchAgent; if the background item is turned off in System Settings → General → Login Items & Extensions, FileTomb logs the reason to `obitd.log`, falls back to running the menu bar guard directly for the current session, and distinguishes "Login Item disabled" from "process stopped" in Protection Health.
+
+In-app atomic updates (verifying DMG SHA-256 with automatic rollback on failure) require the current user to have write permission on the app's parent folder: administrator accounts can update directly in `/Applications/FileTomb.app`, while standard (non-admin) accounts should place the app in `~/Applications/FileTomb.app`. When Finder Quick Actions are installed, self-update also refreshes their `.workflow` paths automatically in your current UI language.
+
+- **Finder Quick Actions and TCC permissions**: the right-click integration registers native Finder Quick Actions (`com.apple.Automator.quickAction`), refreshes the macOS services cache automatically, and shows a completion notification. When macOS TCC restricts Desktop, Downloads, Documents, or removable volumes, Space Radar and `obit doctor` highlight the blocked folders and offer a direct shortcut to System Settings → Privacy & Security.
+- **Terminal CLI (`obit`)**: the bundled `obit` binary is not placed on `PATH` and FileTomb never edits `.zshrc`; Settings → About provides a one-click copyable `ln -sf` command to symlink it into `~/.local/bin/obit`.
 
 Install the independent expiry job with `obit daemon enable`. Closing the window or the menu bar icon does not disable it.
 

@@ -68,7 +68,7 @@
 
 - **桌面用户（推荐）**：直接前往 [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) 或官网 [filetomb.woodfish.site](https://filetomb.woodfish.site)（提供国内镜像加速）下载对应安装包：
   - **Windows**：双击图形安装包 `FileTomb-Setup-<版本>-windows-amd64.exe`（免管理员权限，附带 30 秒新手引导）。
-  - **macOS**：下载通用 `.dmg`（含小窗口、菜单栏托盘、Finder 快速操作与日期标签）。
+  - **macOS**：下载通用 `.dmg`（内置 `Applications` 替身拖入即装），含小窗口、带待处理角标的菜单栏托盘、可点击跳转通知、Finder 快速操作、日期标签，以及「设置 → 关于」一键复制 `obit` CLI 软链引导。
   - **Linux**：Ubuntu 24.04 amd64 可直接安装 `.deb`（含小窗口、托盘与 Nautilus / Dolphin 菜单），其他发行版使用 `install.sh` 脚本。
 - **包管理器与脚本**：支持 WinGet（`winget install woodfishhhh.FileTomb`）、Scoop（`obituary`）、Homebrew（`woodfishhhh/tap/obituary`）、`install.ps1` / `install.sh`——详细命令、手动安装、更新和卸载见[安装文档](docs/install.md)。
 - **让 AI Agent 帮你装并接入**：把这句话发给你正在用的 agent，它会装好文件墓碑、接到自己身上，需要你拍板的地方会停下来问你：

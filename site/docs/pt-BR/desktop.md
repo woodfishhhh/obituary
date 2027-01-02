@@ -4,7 +4,7 @@ Você pode ressuscitar arquivos, aprovar propostas e alterar as configurações 
 
 ## O que cada uma das três plataformas oferece
 
-A janela, o ícone da bandeja e as notificações de desktop existem no Windows, no macOS e no Ubuntu 24.04. As edições de desktop para macOS e Ubuntu são, por enquanto, versões de pré-lançamento. Outras distribuições Linux não têm edição de desktop e usam a linha de comando.
+A janela, o ícone da bandeja e as notificações de desktop existem no Windows, no macOS e no Ubuntu 24.04. A edição de desktop para Ubuntu 24.04 é, por enquanto, uma versão de pré-lançamento; outras distribuições Linux não têm edição de desktop e usam a linha de comando.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ No Windows, uma tarefa antiga só é migrada se corresponder à definição cria
 
 ## Janela pequena e ícone da barra de menus no macOS
 
-Baixe o DMG universal (`FileTomb-<versão>-darwin-universal.dmg`) e o `checksums.txt` da página da versão, confira o SHA-256, abra o DMG, arraste o `FileTomb.app` para Aplicativos (atualizações migram automaticamente do `Obituary.app` e dos rótulos antigos do LaunchAgent), ejete o DMG e abra o app a partir de Aplicativos. Arraste primeiro porque a entrada de inicialização no login guarda onde o app está, e um app executado direto do DMG deixa de estar lá quando o DMG é ejetado.
+Baixe o DMG universal (`FileTomb-<versão>-darwin-universal.dmg`) e o `checksums.txt` da página da versão, confira o SHA-256, abra o DMG e arraste `FileTomb.app` para o atalho `Applications` incluído (ou para `~/Applications`; atualizações migram automaticamente do `Obituary.app` e dos rótulos antigos do LaunchAgent), ejete o DMG e abra o app a partir da pasta de Aplicativos. Se executado direto de `/Volumes/` ou de um caminho isolado somente leitura (App Translocation), o banner de integridade orienta mover o app para `/Applications` ou `~/Applications` antes de ativar a inicialização ou atualizações.
 
-O app contém a janela, o ícone da barra de menus e os programas `obit` e `obitd` que o acompanham. Ativar “Start the tray at sign-in” em Settings na janela instala o LaunchAgent de usuário do próprio FileTomb, para que o ícone da barra de menus apareça quando você fizer login; desativá-lo remove apenas essa entrada. Quando `FileTomb.app` está em uma pasta gravável pelo usuário (como `~/Applications/FileTomb.app`), também é possível atualizá-lo atomicamente em Settings → About (verifica o SHA-256 do DMG e reverte automaticamente em caso de falha).
+O app contém a janela, o ícone da barra de menus e os programas `obit` e `obitd` que o acompanham. A barra de menus exibe um indicador discreto (`· N`) quando há itens pendentes, e clicar em uma notificação do macOS abre diretamente a página correspondente no `FileTomb.app` (próximos, decisões ou cemitério). Ativar a inicialização no login instala o LaunchAgent do usuário; se o item em segundo plano estiver desativado em Ajustes do Sistema → Geral → Itens de Início e Extensões, o FileTomb registra o motivo em `obitd.log`, inicia o ícone da barra de menus diretamente na sessão atual e diferencia “item de início desativado” de “processo parado” no diagnóstico.
+
+A atualização atômica no app (verifica o SHA-256 do DMG e reverte automaticamente se falhar) exige permissão de escrita na pasta onde o app está: contas administradoras podem atualizar diretamente em `/Applications/FileTomb.app`, enquanto contas padrão devem usar `~/Applications/FileTomb.app`. Se as Ações Rápidas do Finder estiverem instaladas, a atualização também renova automaticamente os caminhos dos `.workflow` no idioma atual.
+
+- **Ações Rápidas do Finder e permissões TCC**: o menu de contexto registra Ações Rápidas nativas do Finder (`com.apple.Automator.quickAction`), atualiza o cache de serviços automaticamente e exibe notificação com o resultado. Quando o macOS TCC restringe Mesa, Downloads, Documentos ou volumes externos, o Radar de Espaço e o `obit doctor` destacam as pastas bloqueadas com atalho direto para Privacidade e Segurança.
+- **CLI no terminal (`obit`)**: o binário `obit` embutido não entra no `PATH` padrão e o FileTomb nunca altera seu `.zshrc`; em Settings → About há um comando `ln -sf` copiável em um clique para criar o link simbólico em `~/.local/bin/obit`.
 
 Instale a tarefa independente com `obit daemon enable`. Fechar a janela ou sair pelo ícone da barra de menus não desativa a tarefa.
 

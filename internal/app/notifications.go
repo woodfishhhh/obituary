@@ -69,7 +69,7 @@ func (f NotifyFunc) Notify(n Notification) error { return f(n) }
 var (
 	notifierMu                sync.RWMutex
 	activeNotifier            Notifier
-	supportsNotificationClick = runtime.GOOS == "windows"
+	supportsNotificationClick = runtime.GOOS == "windows" || runtime.GOOS == "darwin"
 )
 
 // SetNotifier registers the process-wide desktop notifier (typically by tray).

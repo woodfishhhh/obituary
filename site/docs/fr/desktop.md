@@ -4,7 +4,7 @@ Ressuscitez des fichiers, approuvez les propositions et modifiez les réglages s
 
 ## Ce que propose chacune des trois plateformes
 
-La fenêtre, l’icône de notification et les notifications de bureau existent sous Windows, macOS et Ubuntu 24.04. Les éditions de bureau pour macOS et Ubuntu sont pour l’instant des préversions. Les autres distributions Linux n’ont pas d’édition de bureau et utilisent la ligne de commande.
+La fenêtre, l’icône de notification et les notifications de bureau existent sous Windows, macOS et Ubuntu 24.04. L’édition de bureau pour Ubuntu 24.04 est pour l’instant une préversion ; les autres distributions Linux n’ont pas d’édition de bureau et utilisent la ligne de commande.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ Sous Windows, seules les anciennes tâches conformes à la définition créée p
 
 ## Petite fenêtre et icône de barre des menus sur macOS
 
-Téléchargez le DMG universel (`FileTomb-<version>-darwin-universal.dmg`) et `checksums.txt` depuis la page de la version, vérifiez le SHA-256, ouvrez le DMG, faites glisser `FileTomb.app` dans Applications (les mises à jour migrent automatiquement depuis `Obituary.app` et les anciens labels LaunchAgent), éjectez le DMG, puis ouvrez l’app depuis Applications. Faites-la glisser d’abord, parce que l’entrée de démarrage à l’ouverture de session enregistre l’emplacement de l’app, et une app lancée directement depuis le DMG n’y est plus une fois le DMG éjecté.
+Téléchargez le DMG universel (`FileTomb-<version>-darwin-universal.dmg`) et `checksums.txt` depuis la page de la version, vérifiez le SHA-256, ouvrez le DMG puis glissez `FileTomb.app` sur le raccourci `Applications` fourni (ou dans `~/Applications` ; les mises à jour migrent automatiquement depuis `Obituary.app` et les anciens labels LaunchAgent), éjectez le DMG et ouvrez l’app depuis Applications. Si l’app est lancée directement depuis `/Volumes/` ou un chemin isolé en lecture seule (App Translocation), le bandeau de santé vous invite à la déplacer dans `/Applications` ou `~/Applications` avant d’activer le démarrage automatique ou les mises à jour.
 
-L’app contient la fenêtre, l’icône de la barre des menus et les programmes `obit` et `obitd` qui l’accompagnent. Activer « Start the tray at sign-in » dans les Settings de la fenêtre installe le LaunchAgent utilisateur propre à FileTomb, pour que l’icône de la barre des menus apparaisse à l’ouverture de session ; le désactiver supprime uniquement cette entrée. Lorsqu’elle se trouve dans un dossier accessible en écriture à l’utilisateur (comme `~/Applications/FileTomb.app`), l’application peut aussi se mettre à jour de manière atomique depuis Settings → About (vérification SHA-256 du DMG et retour arrière automatique en cas d’échec).
+L’app contient la fenêtre, l’icône de la barre des menus et les programmes `obit` et `obitd` qui l’accompagnent. La barre des menus affiche un badge léger (`· N`) lorsqu’une action est attendue, et cliquer sur une notification macOS ouvre directement la page correspondante dans `FileTomb.app` (échéances, décisions ou cimetière). Activer le démarrage à l’ouverture de session installe le LaunchAgent utilisateur de FileTomb ; si l’élément d’arrière-plan est désactivé dans Réglages Système → Général → Ouverture et extensions, FileTomb consigne la raison dans `obitd.log`, bascule vers un lancement direct de l’icône pour la session en cours et distingue « élément d’ouverture désactivé » de « processus arrêté » dans le diagnostic de santé.
+
+La mise à jour atomique intégrée (vérification SHA-256 du DMG et retour arrière automatique en cas d’échec) exige les droits d’écriture sur le dossier parent : un compte administrateur peut mettre à jour directement dans `/Applications/FileTomb.app`, tandis qu’un compte standard devrait l’installer dans `~/Applications/FileTomb.app`. Si les Actions rapides du Finder sont installées, la mise à jour rafraîchit aussi automatiquement les chemins `.workflow` dans la langue courante.
+
+- **Actions rapides du Finder et permissions TCC** : l’intégration du clic droit enregistre des Actions rapides natives du Finder (`com.apple.Automator.quickAction`), actualise automatiquement le cache des services et affiche une notification de résultat. Si macOS TCC restreint Bureau, Téléchargements, Documents ou des volumes externes, Space Radar et `obit doctor` indiquent les dossiers bloqués avec un raccourci vers Confidentialité et sécurité.
+- **CLI dans le terminal (`obit`)** : le binaire `obit` intégré n’est pas ajouté au `PATH` et FileTomb ne modifie jamais `.zshrc` ; Settings → About propose une commande `ln -sf` à copier en un clic vers `~/.local/bin/obit`.
 
 Installez la tâche indépendante de vérification des échéances avec `obit daemon enable`. Fermer la fenêtre ou quitter l’icône de la barre des menus ne la désactive pas.
 

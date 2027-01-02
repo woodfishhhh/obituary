@@ -4,7 +4,7 @@ Dateien wiederbeleben, Vorschläge genehmigen und Einstellungen ändern geht auc
 
 ## Was jede der drei Plattformen bietet
 
-Fenster, Infobereichs-Symbol und Desktop-Benachrichtigungen gibt es unter Windows, macOS und Ubuntu 24.04. Die Desktop-Ausgaben für macOS und Ubuntu sind vorerst Vorabversionen. Andere Linux-Distributionen haben keine Desktop-Ausgabe und nutzen die Befehlszeile.
+Fenster, Infobereichs-Symbol und Desktop-Benachrichtigungen gibt es unter Windows, macOS und Ubuntu 24.04. Die Desktop-Ausgabe für Ubuntu 24.04 ist vorerst eine Vorabversion; andere Linux-Distributionen haben keine Desktop-Ausgabe und nutzen die Befehlszeile.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ Unter Windows werden nur alte Aufgaben migriert, die der für diese Installation
 
 ## Kleines Fenster und Menüsymbol unter macOS
 
-Lade das universelle DMG (`FileTomb-<Version>-darwin-universal.dmg`) und `checksums.txt` von der Release-Seite herunter, prüfe den SHA-256, öffne das DMG, ziehe `FileTomb.app` in „Programme“ (Upgrades migrieren nahtlos von `Obituary.app` und alten LaunchAgent-Labels), wirf das DMG aus und öffne die App aus „Programme“. Ziehe sie zuerst heraus, weil der Autostart-Eintrag bei der Anmeldung festhält, wo die App liegt, und eine direkt aus dem DMG gestartete App nach dem Auswerfen dort nicht mehr ist.
+Lade das universelle DMG (`FileTomb-<Version>-darwin-universal.dmg`) und `checksums.txt` von der Release-Seite herunter, prüfe den SHA-256, öffne das DMG und ziehe `FileTomb.app` auf die enthaltene `Applications`-Verknüpfung (oder in `~/Applications`; Upgrades migrieren nahtlos von `Obituary.app` und alten LaunchAgent-Labels), wirf das DMG aus und öffne die App aus dem Programme-Ordner. Wird die App direkt aus `/Volumes/` oder einem schreibgeschützten App-Translocation-Pfad gestartet, weist das Gesundheitsbanner darauf hin, sie zuerst nach `/Applications` oder `~/Applications` zu verschieben.
 
-Die App enthält das Fenster, das Menüsymbol und die dazugehörigen Programme `obit` und `obitd`. Schaltest du in den Settings des Fensters „Start the tray at sign-in“ ein, wird der eigene Benutzer-LaunchAgent von FileTomb installiert, damit das Menüsymbol bei der Anmeldung erscheint; schaltest du es aus, wird nur dieser Eintrag entfernt. Liegt `FileTomb.app` in einem für den Benutzer beschreibbaren Ordner (etwa `~/Applications/FileTomb.app`), lässt sich die App unter Settings → About auch atomar direkt aktualisieren (prüft DMG-SHA-256 und setzt bei Fehlern automatisch zurück).
+Die App enthält das Fenster, das Menüsymbol und die dazugehörigen Programme `obit` und `obitd`. Bei offenen Entscheidungen zeigt die Menüleiste einen kompakten Zähler (`· N`), und ein Klick auf eine macOS-Benachrichtigung öffnet direkt die passende Ansicht in `FileTomb.app` (Bald fällig, Entscheidungen oder Friedhof). Der Autostart-Schalter installiert den eigenen Benutzer-LaunchAgent; ist der Hintergrunddienst unter Systemeinstellungen → Allgemein → Anmeldeobjekte & Erweiterungen deaktiviert, protokolliert FileTomb den Grund in `obitd.log`, startet die Menüleiste direkt für die aktuelle Sitzung und unterscheidet in der Diagnose klar zwischen deaktiviertem Anmeldeobjekt und gestopptem Prozess.
+
+Das atomare In-App-Update (DMG-SHA-256-Prüfung und automatisches Rollback bei Fehlern) setzt Schreibrechte auf den übergeordneten Ordner voraus: Administratorkonten können direkt in `/Applications/FileTomb.app` aktualisieren, Standardkonten ohne Adminrechte sollten `~/Applications/FileTomb.app` verwenden. Sind Finder-Schnellaktionen installiert, aktualisiert das Update auch automatisch deren `.workflow`-Pfade in der aktuellen Sprache.
+
+- **Finder-Schnellaktionen und TCC-Berechtigungen**: Das Kontextmenü registriert native Finder-Schnellaktionen (`com.apple.Automator.quickAction`), aktualisiert den Dienst-Cache automatisch und meldet das Ergebnis per Benachrichtigung. Beschränkt macOS TCC Schreibtisch, Downloads, Dokumente oder externe Volumes, weisen Space Radar und `obit doctor` darauf hin und bieten einen Direktlink zu Datenschutz & Sicherheit.
+- **Terminal-CLI (`obit`)**: Das enthaltene `obit`-Programm liegt nicht im Standard-`PATH`, und FileTomb verändert niemals `.zshrc`; unter Settings → About lässt sich ein Einzeiler (`ln -sf`) zum Verknüpfen nach `~/.local/bin/obit` kopieren.
 
 Mit `obit daemon enable` installierst du den unabhängigen Prüfauftrag. Er läuft auch bei geschlossenem Fenster oder beendeter Menüleisten-App weiter.
 

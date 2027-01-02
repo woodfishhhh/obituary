@@ -11,6 +11,12 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 - 每一次签名请求都由下面的批准人逐个人工批准。
 - 程序里写有产品名「FileTomb 文件墓碑」和版本号，可以在文件属性的「详细信息」里看到。
 
+## macOS 签名边界与 SHA-256 核验
+
+- macOS 通用 DMG（`FileTomb-<版本>-darwin-universal.dmg`）和 `FileTomb.app` 目前使用本地 ad-hoc 签名（`codesign --sign -`），尚未附带 Apple Developer ID 签名与公证（Notarization）。
+- 打开或升级前，请从同一发布页下载 `checksums.txt` 并用 `shasum -a 256 -c` 校验 DMG 的 SHA-256 摘要；应用内原子自更新也会自动执行同等 SHA-256 校验。
+- 首次打开如被 Gatekeeper 拦截，请在「系统设置 → 隐私与安全性」点「仍要打开」放行（详见[桌面端说明](desktop#第一次打开未签名-app)）。由于每次新版本的 ad-hoc 签名哈希会变化，自更新后 macOS 可能会再次询问桌面、下载或外置宗卷的 TCC 文件夹访问权限。
+
 ## 团队和角色
 
 | 角色 | 成员 |

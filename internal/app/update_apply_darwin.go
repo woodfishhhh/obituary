@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/woodfishhhh/obituary/internal/config"
+	"github.com/woodfishhhh/obituary/internal/contextmenu"
 	"github.com/woodfishhhh/obituary/internal/update"
 )
 
@@ -74,6 +76,7 @@ func updateHooks(home, original string, relaunch bool, pid int) update.ApplyHook
 				migrateAutostartIfOwned(home, daemon),
 				migrateScheduleIfOwned(home, daemon),
 			)
+			refreshDarwinContextMenuBestEffort(home, exe, original)
 			if !restart {
 				return migErr
 			}
@@ -100,6 +103,47 @@ func resolveUpdatedDarwinDaemon(preferred, original string) string {
 		}
 	}
 	return darwinBundleDaemon(original)
+}
+
+func resolveUpdatedDarwinCLI(preferred, original string) string {
+	for _, candidate := range []string{preferred, original} {
+		path := darwinUpdaterCLI(candidate)
+		if _, err := os.Stat(path); err == nil {
+			return path
+		}
+	}
+	return darwinUpdaterCLI(original)
+}
+
+// refreshDarwinContextMenuBestEffort updates installed Finder Quick Actions to
+// point at the post-update obit CLI path using the current UI language without
+// ever blocking or failing an otherwise successful update.
+func refreshDarwinContextMenuBestEffort(home, preferred, original string) {
+	cli := resolveUpdatedDarwinCLI(preferred, original)
+	if cli == "" {
+		return
+	}
+	reg := contextmenu.UserRegistry()
+	lang := config.UILanguage()
+	st, err := contextmenu.InspectLanguage(reg, cli, lang)
+	if err != nil {
+		logSupervisionFailure(home, fmt.Errorf("inspect Finder quick actions after update: %w", err))
+		return
+	}
+	if !st.Installed || st.Current {
+		return
+	}
+	changes, err := contextmenu.PlanLanguage(reg, cli, false, lang)
+	if err != nil {
+		logSupervisionFailure(home, fmt.Errorf("plan Finder quick actions refresh after update: %w", err))
+		return
+	}
+	if len(changes) == 0 {
+		return
+	}
+	if err := contextmenu.Apply(reg, changes); err != nil {
+		logSupervisionFailure(home, fmt.Errorf("refresh Finder quick actions after update: %w", err))
+	}
 }
 
 func relaunchDarwinGUI(preferred, original string) error {

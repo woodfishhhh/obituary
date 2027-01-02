@@ -458,3 +458,28 @@ func TestMkdirRestoreParentHardeningAndAnchoredPrefixVerify(t *testing.T) {
 		t.Fatal("VerifyRestoreParentChainWithRebuilt accepted replaced directory inode")
 	}
 }
+
+func TestVerifyRestoreParentChainRejectsNonMountRootAndSymlinkRoot(t *testing.T) {
+	root := t.TempDir()
+	realRoot, err := Canonical(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(realRoot, "not-a-mount")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Passing a plain subdirectory (not a mount root) as the chain root must fail closed.
+	subID := posixID(t, sub)
+	if err := (FS{}).VerifyRestoreParentChain([]corefs.RestoreParentRecord{{Path: sub, Identity: subID}}); err == nil {
+		t.Fatal("VerifyRestoreParentChain accepted non-mount subdirectory as root")
+	}
+	// Passing a symlinked path as the chain root must fail closed.
+	link := filepath.Join(realRoot, "link-root")
+	if err := os.Symlink(sub, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := (FS{}).VerifyRestoreParentChain([]corefs.RestoreParentRecord{{Path: link, Identity: subID}}); err == nil {
+		t.Fatal("VerifyRestoreParentChain accepted symlink as root")
+	}
+}

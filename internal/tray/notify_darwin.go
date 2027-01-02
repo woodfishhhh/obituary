@@ -5,51 +5,74 @@ package tray
 /*
 #cgo darwin CFLAGS: -x objective-c -fobjc-arc
 #cgo darwin LDFLAGS: -framework Foundation -framework UserNotifications
-#import <UserNotifications/UserNotifications.h>
-#import <os/log.h>
 #include <stdlib.h>
 
-static void obitNotify(const char *title, const char *text) {
-    if (@available(macOS 10.14, *)) {
-        NSString *titleString = [NSString stringWithUTF8String:title];
-        NSString *textString = [NSString stringWithUTF8String:text];
-        UNMutableNotificationContent *content = [UNMutableNotificationContent new];
-        content.title = titleString;
-        content.body = textString;
-        content.sound = nil;
-        UNTimeIntervalNotificationTrigger *trigger = [UNTimeIntervalNotificationTrigger triggerWithTimeInterval:0.1 repeats:NO];
-        NSString *identifier = [[NSUUID UUID] UUIDString];
-        UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:trigger];
-        UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-        [center requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL granted, NSError *error) {
-            if (error) {
-                os_log_error(OS_LOG_DEFAULT, "obituary notification authorization: %{public}@ %ld %{public}@", error.domain, (long)error.code, error.localizedDescription);
-            } else if (granted) {
-                [center addNotificationRequest:request withCompletionHandler:^(NSError *err) {
-                    if (err) os_log_error(OS_LOG_DEFAULT, "obituary notification delivery: %{public}@ %ld %{public}@", err.domain, (long)err.code, err.localizedDescription);
-                }];
-            }
-        }];
-    }
-}
+extern void obitEnsureNotificationDelegate(void);
+extern void obitPostNotification(const char *title, const char *text, const char *page);
 */
 import "C"
 
 import (
+	"sync"
 	"unsafe"
 
 	"github.com/woodfishhhh/obituary/internal/app"
 )
 
-func showBalloon(title, text string) error {
+var (
+	darwinNotifyClickMu      sync.RWMutex
+	darwinNotifyClickHandler func(string)
+)
+
+func setDarwinNotificationClickHandler(fn func(string)) {
+	darwinNotifyClickMu.Lock()
+	darwinNotifyClickHandler = fn
+	darwinNotifyClickMu.Unlock()
+}
+
+func dispatchDarwinNotificationClick(raw string) bool {
+	page := normalizeNotificationPage(raw)
+	if page == "" {
+		return false
+	}
+	darwinNotifyClickMu.RLock()
+	handler := darwinNotifyClickHandler
+	darwinNotifyClickMu.RUnlock()
+	if handler == nil {
+		return false
+	}
+	handler(page)
+	return true
+}
+
+//export obitHandleDarwinNotificationClick
+func obitHandleDarwinNotificationClick(page *C.char) {
+	if page == nil {
+		return
+	}
+	dispatchDarwinNotificationClick(C.GoString(page))
+}
+
+func initDarwinNotifications(onClick func(string)) {
+	setDarwinNotificationClickHandler(onClick)
+	C.obitEnsureNotificationDelegate()
+}
+
+func postDarwinNotification(title, text, page string) error {
 	titlePtr := C.CString(title)
 	defer C.free(unsafe.Pointer(titlePtr))
 	textPtr := C.CString(text)
 	defer C.free(unsafe.Pointer(textPtr))
-	C.obitNotify(titlePtr, textPtr)
+	pagePtr := C.CString(normalizeNotificationPage(page))
+	defer C.free(unsafe.Pointer(pagePtr))
+	C.obitPostNotification(titlePtr, textPtr, pagePtr)
 	return nil
 }
 
+func showBalloon(title, text string) error {
+	return postDarwinNotification(title, text, "")
+}
+
 func deliverNotification(n app.Notification) error {
-	return showBalloon(n.Title, n.Body)
+	return postDarwinNotification(n.Title, n.Body, n.Page)
 }

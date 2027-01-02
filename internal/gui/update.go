@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"github.com/woodfishhhh/obituary/internal/app"
@@ -16,22 +17,23 @@ import (
 // manual install that cannot update itself, which update.Blocked* condition
 // fails and its detail, such as the missing file names.
 type UpdateInfo struct {
-	Current      string            `json:"current"`
-	Latest       string            `json:"latest,omitempty"`
-	Newer        bool              `json:"newer"`
-	Name         string            `json:"name,omitempty"`
-	Notes        string            `json:"notes,omitempty"`
-	URL          string            `json:"url,omitempty"`
-	Published    time.Time         `json:"published,omitzero"`
-	CheckedAt    time.Time         `json:"checkedAt,omitzero"`
-	Error        string            `json:"error,omitempty"`
-	Enabled      bool              `json:"enabled"`
-	Channel      string            `json:"channel"`
-	Command      string            `json:"command,omitempty"`
-	CanApply     bool              `json:"canApply"`
-	ApplyBlocked string            `json:"applyBlocked,omitempty"`
-	ApplyDetail  string            `json:"applyDetail,omitempty"`
-	LastApply    *update.LastApply `json:"lastApply,omitempty"`
+	Current           string            `json:"current"`
+	Latest            string            `json:"latest,omitempty"`
+	Newer             bool              `json:"newer"`
+	Name              string            `json:"name,omitempty"`
+	Notes             string            `json:"notes,omitempty"`
+	URL               string            `json:"url,omitempty"`
+	Published         time.Time         `json:"published,omitzero"`
+	CheckedAt         time.Time         `json:"checkedAt,omitzero"`
+	Error             string            `json:"error,omitempty"`
+	Enabled           bool              `json:"enabled"`
+	Channel           string            `json:"channel"`
+	Command           string            `json:"command,omitempty"`
+	CLISymlinkCommand string            `json:"cliSymlinkCommand,omitempty"`
+	CanApply          bool              `json:"canApply"`
+	ApplyBlocked      string            `json:"applyBlocked,omitempty"`
+	ApplyDetail       string            `json:"applyDetail,omitempty"`
+	LastApply         *update.LastApply `json:"lastApply,omitempty"`
 }
 
 type ApplyResult = update.ApplyResult
@@ -81,12 +83,17 @@ func (a *API) updateInfo(check bool) (UpdateInfo, error) {
 	}
 	ap := update.Review(a.deps.Executable, buildinfo.Version, state.Latest.Version)
 	newer := update.Newer(buildinfo.Version, state.Latest.Version)
+	cliLink := ""
+	if runtime.GOOS == "darwin" && ap.Channel == "appbundle" {
+		cliLink = update.AppBundleCLISymlinkCommand(a.deps.Executable)
+	}
 	return UpdateInfo{Current: buildinfo.Version, Latest: state.Latest.Version,
 		Newer: newer, Name: state.Latest.Name,
 		Notes: state.Latest.Notes, URL: state.Latest.URL, Published: state.Latest.PublishedAt,
 		CheckedAt: state.CheckedAt, Error: state.LastError, Enabled: cfg.Update.Check,
 		Channel: ap.Channel, Command: update.Command(ap.Channel, state.Latest.Version, a.deps.Executable),
-		CanApply: ap.Can, ApplyBlocked: ap.Blocked, ApplyDetail: ap.Detail, LastApply: last}, nil
+		CLISymlinkCommand: cliLink,
+		CanApply:          ap.Can, ApplyBlocked: ap.Blocked, ApplyDetail: ap.Detail, LastApply: last}, nil
 }
 
 func (a *API) PlanUpdateCheck(enabled bool) (Plan, error) {

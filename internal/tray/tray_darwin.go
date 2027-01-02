@@ -27,6 +27,7 @@ const (
 func watcherAvailable() bool                  { return true }
 func setTrayIcon()                            { systray.SetTemplateIcon(icon, icon) }
 func setTrayTooltip(tip string)               { systray.SetTooltip(tip) }
+func setTrayTitle(title string)               { systray.SetTitle(title) }
 func prepareTrayRun() (func(), chan struct{}) { return func() {}, nil }
 func recordTrayMainThread()                   {}
 func waitForTrayHost(_ context.Context, stopRequested func() bool, _ *log.Logger) error {
@@ -39,8 +40,10 @@ func abortUnreadyTray(<-chan struct{})                     {}
 func trayLoopCancel(context.CancelFunc) context.CancelFunc { return nil }
 
 func onTrayReady(ctx context.Context, cancel context.CancelFunc, m *menu, _ *log.Logger) {
+	initDarwinNotifications(m.triggerNotificationPage)
 	// systray drops clicks with no receiver. Quit must work during a menu refresh.
 	go func() {
+		defer setDarwinNotificationClickHandler(nil)
 		select {
 		case <-ctx.Done():
 		case <-m.quit.clicks():

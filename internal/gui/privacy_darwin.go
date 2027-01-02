@@ -10,12 +10,14 @@ import (
 const (
 	PrivacyFilesAndFoldersURI = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
 	PrivacyAllFilesURI        = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+	LoginItemsURI             = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
 )
 
 var (
 	allowedPrivacySettingsURIs = map[string]bool{
 		PrivacyFilesAndFoldersURI: true,
 		PrivacyAllFilesURI:        true,
+		LoginItemsURI:             true,
 	}
 	darwinOpenPrivacyURI = openPrivacyURIWithOpen
 )
@@ -29,6 +31,8 @@ func (a *API) OpenPrivacySettings(target string) error {
 		uri = PrivacyFilesAndFoldersURI
 	case "all", "full_disk", "Privacy_AllFiles", PrivacyAllFilesURI:
 		uri = PrivacyAllFilesURI
+	case "login_items", LoginItemsURI:
+		uri = LoginItemsURI
 	default:
 		return fmt.Errorf("privacy settings target %q is not allowed", target)
 	}

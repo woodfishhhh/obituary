@@ -79,8 +79,15 @@ codesign --force --sign - "$bundle/Contents/MacOS/obit"
 codesign --force --sign - "$bundle"
 codesign --verify --deep --strict "$bundle"
 
+dmg_stage="$work/dmg-stage"
+rm -rf "$dmg_stage"
+mkdir -p "$dmg_stage"
+ditto "$bundle" "$dmg_stage/FileTomb.app"
+ln -s /Applications "$dmg_stage/Applications"
+
 dmg="$out/FileTomb-${version}-darwin-universal.dmg"
-hdiutil create -volname FileTomb -srcfolder "$bundle" -ov -format UDZO "$dmg" >/dev/null
+hdiutil create -volname FileTomb -srcfolder "$dmg_stage" -ov -format UDZO "$dmg" >/dev/null
+rm -rf "$dmg_stage"
 hdiutil verify "$dmg" >/dev/null
 (cd "$out" && shasum -a 256 "$(basename "$dmg")" > checksums.txt)
 

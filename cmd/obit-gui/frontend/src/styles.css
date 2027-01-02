@@ -440,6 +440,9 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .about-progress progress { width: 100%; height: 6px; accent-color: var(--accent, currentColor); }
 .about-cmd { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); }
 .about-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12.5px; }
+.about-cli { display: grid; gap: 6px; padding-top: 12px; margin-top: 4px; border-top: 1px solid var(--line); }
+.about-cli-title { font-weight: 600; font-size: 13.5px; }
+.about-cli p { margin: 0; }
 .about-notes summary { cursor: pointer; color: var(--text-2); }
 .about-notes summary:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .about-notes-body { display: grid; gap: 4px; margin-top: 8px; max-height: 220px; overflow-y: auto; color: var(--text-2); font-size: 0.92em; }

@@ -34,6 +34,7 @@ type menuUI struct {
 	addItem      func(string, string) menuItem
 	addSeparator func()
 	tooltip      func(string)
+	title        func(string)
 	notify       func(title, text string) error
 }
 
@@ -109,16 +110,35 @@ func (m *menu) localizeRadar() {
 	m.radar.SetTooltip(m.openGUI.tooltip)
 }
 
+func (m *menu) setTitle(title string) {
+	if m.ui.title != nil {
+		m.ui.title(title)
+	}
+}
+
+func formatTrayBadge(total int) string {
+	if total <= 0 {
+		return ""
+	}
+	if total > 99 {
+		return "· 99+"
+	}
+	return fmt.Sprintf("· %d", total)
+}
+
 func (m *menu) refreshDecisions() {
 	decisions, diagnostics, err := m.resident.AttentionCounts()
 	if err != nil || decisions+diagnostics == 0 {
 		m.decisions.Hide()
+		m.setTitle("")
 		return
 	}
+	total := decisions + diagnostics
 	title, tooltip := decisionsBadgeTitle(m.language, decisions, diagnostics)
 	m.decisions.SetTitle(label(title))
 	m.decisions.SetTooltip(tooltip)
 	m.decisions.Show()
+	m.setTitle(formatTrayBadge(total))
 }
 
 func (m *menu) addOpenPageSubItem(ctx context.Context, parent menuItem, title, page string) {

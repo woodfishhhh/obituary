@@ -36,6 +36,7 @@ func watcherAvailable() bool {
 
 func setTrayIcon()              { systray.SetIcon(icon) }
 func setTrayTooltip(tip string) { systray.SetTooltip(tip) }
+func setTrayTitle(string)       {}
 func recordTrayMainThread()     {}
 func waitForTrayHost(_ context.Context, stopRequested func() bool, _ *log.Logger) error {
 	if stopRequested != nil && stopRequested() {

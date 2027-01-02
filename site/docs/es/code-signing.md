@@ -9,6 +9,12 @@
 - Cada solicitud de firma requiere la aprobación manual de una de las personas que figuran a continuación.
 - En Propiedades → Detalles figuran el nombre del producto «FileTomb 文件墓碑» y la versión.
 
+## Firma ad-hoc en macOS y verificación SHA-256
+
+- El DMG universal de macOS (`FileTomb-<versión>-darwin-universal.dmg`) y `FileTomb.app` utilizan actualmente firma ad-hoc (`codesign --sign -`), sin certificado Apple Developer ID ni notarización.
+- Antes de abrir o actualizar, descarga `checksums.txt` de la misma página de versión y verifica el resumen SHA-256 del DMG con `shasum -a 256 -c`; la actualización atómica integrada aplica la misma comprobación automáticamente.
+- En el primer inicio, aprueba la app en Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente (ver [guía de escritorio](desktop#primer-inicio-de-una-app-sin-firma)). Como el hash de la firma ad-hoc cambia en cada compilación, macOS puede pedir confirmar de nuevo los permisos TCC de carpetas tras una actualización.
+
 ## Funciones del equipo
 
 | Función | Miembros |

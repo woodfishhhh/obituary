@@ -90,6 +90,18 @@ test("macOS platform copy across all four languages contains zero Windows termin
     "rec.finderOwnedNote",
     "rec.finderFallbackOwned",
     "rec.ask.dismissFinder",
+    "upd.cliLinkTitle",
+    "upd.cliLinkDesc",
+    "health.banner.appBundleLocation",
+    "health.banner.loginItemDisabled",
+    "health.btn.openLoginItems",
+    "health.issue.bundle.title",
+    "health.issue.bundle.desc",
+    "health.issue.bundle.translocationDesc",
+    "health.issue.daemon.loginItemTitle",
+    "health.issue.daemon.loginItemDesc",
+    "health.issue.autostart.loginItemTitle",
+    "health.issue.autostart.loginItemDesc",
   ] as const;
 
   for (const [name, table] of [["zh-CN", zh], ["en", en], ["zh-TW", zhTW], ["ja", ja]] as const) {

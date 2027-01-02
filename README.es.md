@@ -67,7 +67,7 @@ Windows 10 / 11, macOS y Linux (x64 y ARM64).
 
 - **Usuarios de escritorio (recomendado):** descarga el instalador desde [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) o en [filetomb.woodfish.site](https://filetomb.woodfish.site):
   - **Windows:** instalador gráfico `FileTomb-Setup-<version>-windows-amd64.exe` (sin permisos de administrador, asistente inicial de 30 segundos).
-  - **macOS:** `.dmg` universal (ventana pequeña, bandeja en la barra de menús, Acciones rápidas de Finder y etiquetas de fecha).
+  - **macOS:** `.dmg` universal (arrastrar a `Applications`): ventana pequeña, bandeja en la barra de menús con insignia de pendientes, notificaciones clicables, Acciones rápidas de Finder, etiquetas de fecha y guía de enlace simbólico CLI en Settings → About.
   - **Linux:** paquete `.deb` para Ubuntu 24.04 amd64 (ventana, bandeja, acciones de Nautilus / Dolphin), o el script `install.sh` en otras distribuciones.
 - **Gestores de paquetes y scripts:** WinGet (`winget install woodfishhhh.FileTomb`), Scoop (`obituary`), Homebrew (`woodfishhhh/tap/obituary`), `install.ps1` / `install.sh` — instalación manual, actualización y desinstalación en la [guía de instalación](docs/install.en.md).
 - **Deja que tu agente de IA lo instale y conecte:** envíale esta frase; instalará FileTomb, se conectará y se detendrá cuando la decisión sea tuya:

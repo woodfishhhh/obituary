@@ -55,6 +55,16 @@ export default function About({ apply, switchFor }: {
     setFresh({ ...current, enabled: on });
   }
 
+  async function copyCLILink() {
+    if (!current.cliSymlinkCommand) return;
+    try {
+      await copyText(current.cliSymlinkCommand);
+      toast(t("upd.copied"));
+    } catch (error) {
+      toast(errorText(error), "error");
+    }
+  }
+
   return (
     <section className="card about" id="about" aria-label={t("upd.title")}>
       <div className="about-head">
@@ -78,6 +88,16 @@ export default function About({ apply, switchFor }: {
           <span className="setting-label">{t("upd.auto")}</span>
           <span className="setting-desc">{t("upd.autoDesc")}</span>
           {switchFor(info.enabled, t("upd.auto"), () => toggle(!info.enabled))}
+        </div>
+      ) : null}
+      {info.channel === "appbundle" && info.cliSymlinkCommand ? (
+        <div className="about-cli">
+          <div className="about-cli-title">{t("upd.cliLinkTitle")}</div>
+          <p className="hint">{t("upd.cliLinkDesc")}</p>
+          <div className="about-cmd">
+            <code>{info.cliSymlinkCommand}</code>
+            <Button kind="ghost" icon={Copy} onClick={copyCLILink}>{t("upd.copy")}</Button>
+          </div>
         </div>
       ) : null}
     </section>
