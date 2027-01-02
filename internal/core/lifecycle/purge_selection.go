@@ -74,20 +74,20 @@ func (s *Service) purgeLocked(run *purgeRun) error {
 	// scan protects every burial on that root, including explicit purge.
 	pending, _ := s.scanManifests(state)
 	blocked := s.blockedPurges(state, pending)
-	if !run.dryRun {
-		direct, files := s.partitionPurgeRequests(run, pending)
+	if !run.dryRun && run.refs == nil {
+		direct, files := s.partitionPurgeRequests(run)
 		for _, b := range direct {
 			if err := s.purgeRequestedBurial(run, state, b, pending, blocked[b.ID]); err != nil {
 				return err
 			}
 		}
-		opts := purgeBatchOptions{basis: purgeBasis(run.all, run.refs != nil), selected: run.refs != nil, background: run.background}
+		opts := purgeBatchOptions{basis: purgeBasis(run.all, false), background: run.background}
 		rows, err := s.purgeFileBatches(state, files, blocked, opts)
 		run.results = append(run.results, rows...)
 		if err != nil {
 			return err
 		}
-		if !run.all && run.refs == nil && s.GraveyardMaxBytes > 0 {
+		if !run.all && s.GraveyardMaxBytes > 0 {
 			return s.purgeQuotaLocked(run)
 		}
 		return nil
@@ -105,17 +105,9 @@ func (s *Service) purgeLocked(run *purgeRun) error {
 	return nil
 }
 
-func (s *Service) partitionPurgeRequests(run *purgeRun, pending []PendingGrave) (direct, files []Burial) {
-	restoreIDs := make(map[int64]bool)
-	if run.refs != nil {
-		for _, p := range pending {
-			if p.restore != nil && p.Burial != nil && run.selected[p.Burial.ID] {
-				restoreIDs[p.Burial.ID] = true
-			}
-		}
-	}
+func (s *Service) partitionPurgeRequests(run *purgeRun) (direct, files []Burial) {
 	for _, b := range run.requested {
-		if !b.IsFile() || restoreIDs[b.ID] {
+		if !b.IsFile() {
 			direct = append(direct, b)
 		} else {
 			files = append(files, b)

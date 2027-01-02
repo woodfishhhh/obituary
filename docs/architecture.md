@@ -228,7 +228,7 @@ flowchart TD
 
 - `Tick` = 收割 + 火化保留期已过的坟墓。统计在下葬时记大小，火化后计入「已腾出空间」。
 - **提前火化要用户确认。** 不带参数的 `obit purge` 和后台做同一件事，不问。`--all` 和显式的编号或原路径会越过保留期，所以命令行先按 `--dry-run` 列出要火化的坟，再问 `[y/N]`；不是终端时直接拒绝，要求 `--yes`，报错写明 agent 要先问用户（和 `trust`、`init`、`uninstall` 一样）。`--dry-run` 不问。后台 Tick 和 GUI 直接调用 `Service`，MCP 不提供火化工具，都不经过这道确认。
-- **火化意图**：purge 删除坟墓之前，先把经过核实的火化意图（`purgeIntent`）写进账本；账本里已经有意图（上一次可能没确认落盘）时，删除前用 `Store.Confirm` 再确认一次落盘，单个、前台批量（`obit purge --all` 与显式多编号）和后台批量火化都走同一套按批提交：前台按 `maxPendingAudit/2`（500）分批确认与提交，后台沿用 32 项 / 100 毫秒预算；全部失败或被阻塞的批次跳过无意义的 `Store.Confirm`，退避元数据在循环结束一次性批量写回（`reap` 恢复阻塞重试同理），避免大规模全量重写 `graveyard.*.json`；删除后在同一次提交里移除记录、结算统计、写入 purged 事件。提交失败后重试，看到意图且坟墓确实不在，就记为 purged，而不是 lost；火化未完成的记录不能复活，Tick 会按重试间隔续做（下一次到期时间按火化重试时间算，不再受原保留期限制）；`obit graveyard` 把它显示为 `purging (retry at …)` 并附上一次失败的原因，JSON / MCP 的 pending 状态为 `purging`，doctor 计入需要关注的记录（WARN）。
+- **火化意图**：purge 删除坟墓之前，先把经过核实的火化意图（`purgeIntent`）写进账本；账本里已经有意图（上一次可能没确认落盘）时，删除前用 `Store.Confirm` 再确认一次落盘，单个、前台批量（`obit purge` 与 `obit purge --all`）和后台批量火化都走同一套按批提交（显式 `<编号>...` 保持逐项顺序回执）：前台按 `maxPendingAudit/2`（500）分批确认与提交，后台沿用 32 项 / 100 毫秒预算；全部失败或被阻塞的批次跳过无意义的 `Store.Confirm`，退避元数据在循环结束一次性批量写回（`reap` 恢复阻塞重试同理），避免大规模全量重写 `graveyard.*.json`；删除后在同一次提交里移除记录、结算统计、写入 purged 事件。提交失败后重试，看到意图且坟墓确实不在，就记为 purged，而不是 lost；火化未完成的记录不能复活，Tick 会按重试间隔续做（下一次到期时间按火化重试时间算，不再受原保留期限制）；`obit graveyard` 把它显示为 `purging (retry at …)` 并附上一次失败的原因，JSON / MCP 的 pending 状态为 `purging`，doctor 计入需要关注的记录（WARN）。
 
 #### 编号与按路径查找
 

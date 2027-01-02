@@ -332,24 +332,26 @@ func (s *Service) checkNew(st *State, c *candidate, roots []resolvedGraveyardRoo
 		if it.Identity != nil && it.Identity.Matches(c.identity) {
 			return refuse()
 		}
-		path := it.Path
-		if it.Identity != nil && (scope != nil || it.Identity.SameVolume(c.identity)) {
-			current, err := s.LocateKnown(it.Path, *it.Identity)
-			if errors.Is(err, ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				if hlErr := s.checkNewLookupError(it, c, err); hlErr != nil {
-					return hlErr
-				}
-				continue
-			}
-			if samePath(it.Path, c.path) {
+		if it.Identity == nil || scope == nil && !it.Identity.SameVolume(c.identity) {
+			if overlapsPath(it.Path, c.path) {
 				return refuse()
 			}
-			path = current
+			continue
 		}
-		if overlapsPath(path, c.path) {
+		current, err := s.LocateKnown(it.Path, *it.Identity)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			if hlErr := s.checkNewLookupError(it, c, err); hlErr != nil {
+				return hlErr
+			}
+			continue
+		}
+		if samePath(it.Path, c.path) {
+			return refuse()
+		}
+		if overlapsPath(current, c.path) {
 			return refuse()
 		}
 	}
