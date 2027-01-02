@@ -37,7 +37,7 @@ func (s Store) prepareDataOwner(state *State) error {
 	data, err := root.ReadFile(DataOwnerFile)
 	if err == nil {
 		var owner dataOwner
-		if json.Unmarshal(data, &owner) != nil || owner.Owner != "obituary-data-v1" || owner.Directory != identity || owner.DataID == "" {
+		if json.Unmarshal(data, &owner) != nil || owner.Owner != "obituary-data-v1" || !matchingDataDirectory(owner.Directory, identity) || owner.DataID == "" {
 			// A copied, restored or moved data directory keeps working; it
 			// only loses the provenance --purge-data needs, so purge refuses.
 			return nil
@@ -110,8 +110,8 @@ func VerifyDataOwner(root *os.Root) error {
 	if err != nil {
 		return err
 	}
-	if owner.Owner != "obituary-data-v1" || owner.Directory != identity || owner.DataID == "" || owner.DataID != state.DataID || state.Version < 1 || state.Version > maxStateVersion || state.NextID < 1 {
-		return errors.New("data retained: directory marker and ledger ownership do not match")
+	if owner.Owner != "obituary-data-v1" || !matchingDataDirectory(owner.Directory, identity) || owner.DataID == "" || owner.DataID != state.DataID || state.Version < 1 || state.Version > maxStateVersion || state.NextID < 1 {
+		return fmt.Errorf("data retained: directory marker and ledger ownership do not match (recorded directory=%q dataId=%q, current directory=%q dataId=%q)", owner.Directory, owner.DataID, identity, state.DataID)
 	}
 	return nil
 }

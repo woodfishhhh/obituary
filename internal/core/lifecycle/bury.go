@@ -323,7 +323,7 @@ func (s *Service) matchesRecoveredBurial(ref string, b Burial, burials []Burial)
 		return false
 	}
 	id, err := s.FS.Identify(expanded)
-	return errors.Is(err, ErrNotFound) || err == nil && b.Identity != nil && id.Serial == b.Identity.Serial && id.FileID == b.Identity.FileID
+	return errors.Is(err, ErrNotFound) || err == nil && b.Identity != nil && b.Identity.Matches(id)
 }
 
 // Explicit requests wait briefly for background work, while Sweep stays

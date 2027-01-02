@@ -34,7 +34,7 @@ func (fs FS) readMetadata(path string) (MetadataStamp, error) {
 		// An inode-only stamp cannot authorize reuse of a cached Git answer.
 		return MetadataStamp{}, fmt.Errorf("persistent metadata identity unavailable: %w", corefs.ErrUnsupported)
 	}
-	return MetadataStamp{Serial: uint64(st.Dev), FileID: inodeBytes(&st), Size: uint64(st.Size), Modified: st.Mtim.Nano(), Directory: st.Mode&unix.S_IFMT == unix.S_IFDIR}, nil
+	return MetadataStamp{Serial: st.VolSerial, FileID: inodeBytes(&st), Size: uint64(st.Size), Modified: st.Mtim.Nano(), Directory: st.Mode&unix.S_IFMT == unix.S_IFDIR}, nil
 }
 
 func HardlinkNames(path string) ([]string, error) {

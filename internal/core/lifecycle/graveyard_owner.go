@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
 
@@ -127,8 +128,21 @@ func (s *Service) readGraveyardOwner(marker, home string) (*graveyardOwner, bool
 		same = same && recorded.Serial == id.Serial && recorded.FileID == id.FileID
 		owner.Version, owner.Identity = 1, recorded
 	}
+	if !legacy && !same && corefs.LegacyDarwinSerial(owner.Identity.Serial) && owner.Identity.Matches(id) {
+		sameName, nameErr := s.FS.SameName(owner.Path, home)
+		if nameErr != nil {
+			return nil, false, nameErr
+		}
+		if sameName {
+			same, legacy, owner.Identity = true, true, id
+		}
+	}
 	if !same {
-		return nil, false, fmt.Errorf("graveyard ledger key collision or data directory identity changed at %s: recorded home %q, current OBIT_HOME %q; after confirming ownership, remove %q to reclaim this root: %w", marker, owner.Path, home, marker, ErrUnsafe)
+		return nil, false, fmt.Errorf("graveyard ledger key collision or data directory identity changed at %s: recorded home %q (%s), current OBIT_HOME %q (%s); after confirming ownership, remove %q to reclaim this root: %w", marker, owner.Path, formatIdentity(owner.Identity), home, formatIdentity(id), marker, ErrUnsafe)
 	}
 	return &owner, legacy, nil
+}
+
+func formatIdentity(id Identity) string {
+	return fmt.Sprintf("volume=%q serial=%d (0x%x) fileId=%s", id.Volume, id.Serial, id.Serial, id.FileID)
 }

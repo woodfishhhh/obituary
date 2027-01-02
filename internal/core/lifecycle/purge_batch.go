@@ -7,14 +7,57 @@ import (
 	"time"
 )
 
-// Tick already owns graveyard.lock, excluding other burial/restore/purge
-// writers. Persist all verified intents before any deletion, then retire a
-// bounded prefix in one commit. Failed commits leave the existing purgeIntent
-// protocol sufficient to distinguish deleted content from a lost grave.
-func (s *Service) purgeExpiredBatches(state State, requested []Burial, blocked map[int64]string) (results []GraveResult, finalErr error) {
+const foregroundPurgeBatchSize = maxPendingAudit / 2
+
+type purgeBatchOptions struct {
+	basis      string
+	selected   bool
+	background bool
+}
+
+// Tick and foreground purge both own graveyard.lock, excluding other
+// burial/restore/purge writers. Persist all verified intents before any
+// deletion, then retire a bounded prefix in one commit. Failed/blocked entries
+// defer their backoff metadata to one trailing UpdateGraveyard instead of
+// rewriting the whole graveyard snapshot once per item or batch.
+func (s *Service) purgeExpiredBatches(state State, requested []Burial, blocked map[int64]string) ([]GraveResult, error) {
+	return s.purgeFileBatches(state, requested, blocked, purgeBatchOptions{basis: "retention elapsed", background: true})
+}
+
+func (s *Service) purgeFileBatches(state State, requested []Burial, blocked map[int64]string, opts purgeBatchOptions) (results []GraveResult, finalErr error) {
+	var retries []purgeRetry
+	retryIdx := make(map[int64]int)
+	flushRetries := func() error {
+		if len(retries) == 0 {
+			return nil
+		}
+		updated, err := s.retryPurges(retries)
+		if err != nil {
+			for _, item := range retries {
+				i := retryIdx[item.id]
+				results[i].Error = errors.Join(errors.New(results[i].Error), err).Error()
+			}
+			return err
+		}
+		for _, item := range retries {
+			i := retryIdx[item.id]
+			if cur, ok := updated[item.id]; ok {
+				*results[i].Burial = cur
+				if item.blocked && !cur.NextPurgeAttempt.IsZero() {
+					results[i].Error += "; next retry " + cur.NextPurgeAttempt.Format(time.RFC3339)
+				}
+			}
+		}
+		retries = nil
+		return nil
+	}
+	batchSize := foregroundPurgeBatchSize
+	if opts.background {
+		batchSize = sweepBatchSize
+	}
 	for len(requested) > 0 {
-		batch, tree := s.preparePurgePrefix(requested, state, blocked)
-		reserved, capacityErr, err := s.reservePurgeBatch(batch, tree)
+		batch, tree := s.preparePurgePrefixWith(requested, state, blocked, batchSize, opts.selected)
+		reserved, capacityErr, err := s.reservePurgeBatchWith(batch, tree, opts.basis)
 		if tree != nil {
 			tree.close()
 		}
@@ -23,45 +66,70 @@ func (s *Service) purgeExpiredBatches(state State, requested []Burial, blocked m
 				r.Action, r.Error = ActionNotExecuted, err.Error()
 				results = append(results, r)
 			}
-			return results, err // an unconfirmed intent never authorizes deletion
+			flushErr := flushRetries()
+			return results, errors.Join(err, flushErr) // an unconfirmed intent never authorizes deletion
 		}
 		batch = batch[:reserved]
-		processed := s.deletePurgePrefix(batch, state)
+		processed := s.deletePurgePrefixWith(batch, state, opts)
 		// Carry durable intents for the unprocessed suffix into its next pass.
 		for i := processed; i < reserved; i++ {
 			requested[i] = *batch[i].Burial
 		}
 		batch = batch[:processed]
 		auditCount := 0
-		if len(batch) > 0 {
+		if slicesHasPurgeCommit(batch) {
 			auditCount, err = s.commitPurgeBatch(batch)
-		}
-		if commitFailed(err) {
-			for i := range batch {
-				batch[i].Error = err.Error()
+			if commitFailed(err) {
+				flushErr := flushRetries()
+				for i := range batch {
+					batch[i].Error = err.Error()
+				}
+				return append(results, batch...), errors.Join(err, flushErr)
 			}
-			return append(results, batch...), err
+			results = append(results, batch...)
+			finalErr = errors.Join(finalErr, err)
+		} else {
+			for i := range batch {
+				r := batch[i]
+				if r.Error != "" {
+					retryIdx[r.Burial.ID] = len(results)
+					retries = append(retries, purgeRetry{id: r.Burial.ID, detail: r.Error, blocked: blocked[r.Burial.ID] != ""})
+				}
+				results = append(results, r)
+			}
 		}
-		results = append(results, batch...)
-		finalErr = errors.Join(finalErr, err)
 		requested = requested[processed:]
 		if capacityErr != nil {
-			return results, errors.Join(finalErr, capacityErr)
+			return results, errors.Join(finalErr, flushRetries(), capacityErr)
 		}
-		if auditCount >= maxPendingAudit-sweepBatchSize {
+		if auditCount >= maxPendingAudit-batchSize {
 			if err := s.Store.FlushAudit(); err != nil {
-				return results, errors.Join(finalErr, err)
+				return results, errors.Join(finalErr, flushRetries(), err)
 			}
 		}
 	}
-	return results, finalErr
+	return results, errors.Join(finalErr, flushRetries())
+}
+
+func slicesHasPurgeCommit(batch []GraveResult) bool {
+	for i := range batch {
+		if batch[i].Error == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // End the prefix at its first directory so only one potentially large inventory is live.
-func (s *Service) preparePurgePrefix(requested []Burial, state State, blocked map[int64]string) ([]GraveResult, *purgeInventory) {
-	batch := make([]GraveResult, 0, min(len(requested), sweepBatchSize))
+func (s *Service) preparePurgePrefixWith(requested []Burial, state State, blocked map[int64]string, limit int, selected bool) ([]GraveResult, *purgeInventory) {
+	batch := make([]GraveResult, 0, min(len(requested), limit))
 	for _, b := range requested[:cap(batch)] {
-		r := s.inspectExpiredPurge(b, state, blocked[b.ID])
+		var r GraveResult
+		if selected {
+			r = s.inspectPurgeBatchItem(b, state, blocked[b.ID], true)
+		} else {
+			r = s.inspectExpiredPurge(b, state, blocked[b.ID])
+		}
 		var tree *purgeInventory
 		if r.Action == "" && r.Error == "" {
 			var err error
@@ -77,7 +145,18 @@ func (s *Service) preparePurgePrefix(requested []Burial, state State, blocked ma
 	}
 	return batch, nil
 }
-func (s *Service) reservePurgeBatch(batch []GraveResult, tree *purgeInventory) (reserved int, capacityErr, err error) {
+
+func (s *Service) reservePurgeBatchWith(batch []GraveResult, tree *purgeInventory, basis string) (reserved int, capacityErr, err error) {
+	needsConfirm := false
+	for i := range batch {
+		if batch[i].Error == "" {
+			needsConfirm = true
+			break
+		}
+	}
+	if !needsConfirm {
+		return len(batch), nil, nil
+	}
 	err = s.Store.Confirm(func(st *State) error {
 		lostReservations := 0
 		for i := range batch {
@@ -99,7 +178,7 @@ func (s *Service) reservePurgeBatch(batch []GraveResult, tree *purgeInventory) (
 				if r.Action == ActionLost {
 					lostReservations++
 				} else {
-					intent := s.newPurgeIntent("retention elapsed")
+					intent := s.newPurgeIntent(basis)
 					st.Burials[idx].PurgeIntent, b.PurgeIntent = intent, intent
 				}
 			}
@@ -110,10 +189,10 @@ func (s *Service) reservePurgeBatch(batch []GraveResult, tree *purgeInventory) (
 	return reserved, capacityErr, err
 }
 
-func (s *Service) deletePurgePrefix(batch []GraveResult, state State) (processed int) {
+func (s *Service) deletePurgePrefixWith(batch []GraveResult, state State, opts purgeBatchOptions) (processed int) {
 	started := time.Now()
 	for i := range batch {
-		if processed > 0 && time.Since(started) >= sweepBatchWork {
+		if opts.background && processed > 0 && time.Since(started) >= sweepBatchWork {
 			break
 		}
 		r := &batch[i]
@@ -124,14 +203,26 @@ func (s *Service) deletePurgePrefix(batch []GraveResult, state State) (processed
 		}
 		// Verify again immediately before deletion; an earlier item's large
 		// tree must not turn the next item's verification into a stale check.
-		current := s.inspectExpiredPurge(*b, state, "")
-		if current.Error != "" {
-			*r = current
-			continue
-		}
-		if current.Action == ActionLost || current.Action == ActionPurged {
-			r.Action = ActionPurged
-			continue
+		if opts.selected {
+			current := s.inspectPurgeBatchItem(*b, state, "", true)
+			if current.Error != "" {
+				*r = current
+				continue
+			}
+			if current.Action == ActionLost || current.Action == ActionPurged {
+				r.Action = ActionPurged
+				continue
+			}
+		} else {
+			current := s.inspectExpiredPurge(*b, state, "")
+			if current.Error != "" {
+				*r = current
+				continue
+			}
+			if current.Action == ActionLost || current.Action == ActionPurged {
+				r.Action = ActionPurged
+				continue
+			}
 		}
 		if s.beforePurgeDelete != nil {
 			s.beforePurgeDelete()
@@ -194,6 +285,10 @@ func (s *Service) commitPurgeBatch(batch []GraveResult) (auditCount int, err err
 
 // A blank action means a verified, nonempty grave ready for a durable intent.
 func (s *Service) inspectExpiredPurge(b Burial, state State, blocked string) GraveResult {
+	return s.inspectPurgeBatchItem(b, state, blocked, false)
+}
+
+func (s *Service) inspectPurgeBatchItem(b Burial, state State, blocked string, selected bool) GraveResult {
 	r := GraveResult{Ref: fmt.Sprintf("#%d", b.ID), Burial: &b}
 	if b.IsExternal() {
 		r.Action, r.Error = ActionBlocked, fmt.Sprintf("#%d: external burial cannot use file batch purge", b.ID)
@@ -216,7 +311,7 @@ func (s *Service) inspectExpiredPurge(b Burial, state State, blocked string) Gra
 	} else if _, err := os.Lstat(dir); s.missingOnOnlineVolume(dir, err, burialVolume(b)) {
 		r.Action = ActionLost
 	} else if _, err := s.verifyGraveAt(b, dir); err != nil {
-		if !s.inspectEmptyPurge(&r, b, dir, err) {
+		if !s.inspectEmptyPurge(&r, b, dir, err, selected) {
 			return r
 		}
 	}
@@ -229,8 +324,8 @@ func (s *Service) inspectExpiredPurge(b Burial, state State, blocked string) Gra
 	return r
 }
 
-func (s *Service) inspectEmptyPurge(r *GraveResult, b Burial, dir string, err error) bool {
-	if !errors.Is(err, errEmptyGrave) || b.PurgeIntent == nil {
+func (s *Service) inspectEmptyPurge(r *GraveResult, b Burial, dir string, err error, selected bool) bool {
+	if !errors.Is(err, errEmptyGrave) || !selected && b.PurgeIntent == nil {
 		r.Error = "refusing to purge: " + err.Error()
 		return false
 	}

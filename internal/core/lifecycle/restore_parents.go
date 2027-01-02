@@ -188,7 +188,7 @@ func (s *Service) exactRestoreName(path string) (bool, error) {
 }
 
 func restoreParentIdentityMatches(recorded *BurialParent, id Identity) bool {
-	if id.Serial != recorded.Identity.Serial {
+	if !recorded.Identity.SameVolume(id) {
 		return false
 	}
 	if runtime.GOOS == "windows" && !recorded.Reparse {
@@ -215,7 +215,7 @@ func (s *Service) checkLegacyRestoreParent(dir string, recorded *BurialParent, i
 		return err
 	}
 	alias := !equal || !complete
-	if alias && (recorded == nil || id.Serial != recorded.Identity.Serial || id.FileID != recorded.Identity.FileID) {
+	if alias && (recorded == nil || !recorded.Identity.Matches(id)) {
 		return fmt.Errorf("legacy short-name parent %s cannot be verified; original long name is unavailable: %w", dir, ErrUnsafe)
 	}
 	return nil

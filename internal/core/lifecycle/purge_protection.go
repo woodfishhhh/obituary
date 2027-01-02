@@ -19,7 +19,7 @@ func (s *Service) inspectPurgeTree(b Burial, state State) (*purgeInventory, erro
 	if err != nil {
 		return nil, err
 	}
-	if id != *b.Identity {
+	if !b.Identity.Matches(id) {
 		return nil, ErrUnsafe
 	}
 	if !b.IsDir && !mode.IsDir() {
@@ -48,7 +48,7 @@ func (tree *purgeInventory) protect(items []Item) error {
 		if it.Identity == nil {
 			return fmt.Errorf("cannot exclude active item #%d without an identity", it.ID)
 		}
-		if it.Identity.Serial != tree.root.Serial {
+		if !it.Identity.SameVolume(tree.root) {
 			continue
 		}
 		if tree.lifespanSnapshot == nil {
@@ -82,7 +82,7 @@ func (s *Service) purgeVerified(b Burial) error {
 			if it.Identity == nil {
 				return fmt.Errorf("cannot exclude active item #%d without an identity", it.ID)
 			}
-			if it.Identity.Serial == b.GraveID.Serial {
+			if it.Identity.SameVolume(*b.GraveID) || b.GraveID.SameVolume(*it.Identity) {
 				ids[it.Identity.FileID] = true
 			}
 		}

@@ -25,6 +25,6 @@ func (backend FS) BurialEntry(parent fs.ReadDirFile, path string, dir corefs.Ide
 		return corefs.Identity{}, false, corefs.ErrUnsafe
 	}
 	id := inodeBytes(&st)
-	child := corefs.Identity{Volume: dir.Volume, Serial: st.Dev, FileID: hex.EncodeToString(id[:])}
+	child := corefs.Identity{Volume: dir.Volume, Serial: st.VolSerial, FileID: hex.EncodeToString(id[:])}
 	return child, isDir, nil
 }

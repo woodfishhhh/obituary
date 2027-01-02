@@ -329,11 +329,11 @@ func (s *Service) checkNew(st *State, c *candidate, roots []resolvedGraveyardRoo
 		refuse := func() error {
 			return lifespanConflict(c.path, it.ID)
 		}
-		if it.Identity != nil && *it.Identity == c.identity {
+		if it.Identity != nil && it.Identity.Matches(c.identity) {
 			return refuse()
 		}
 		path := it.Path
-		if it.Identity != nil && (scope != nil || it.Identity.Serial == c.identity.Serial) {
+		if it.Identity != nil && (scope != nil || it.Identity.SameVolume(c.identity)) {
 			current, err := s.LocateKnown(it.Path, *it.Identity)
 			if errors.Is(err, ErrNotFound) {
 				continue

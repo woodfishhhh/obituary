@@ -242,8 +242,8 @@ func (s *Service) verifyGraveAt(b Burial, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("#%d: grave %s: %w", b.ID, dir, err)
 	}
-	if got != *b.GraveID {
-		return "", fmt.Errorf("#%d: %s is no longer the grave Obituary made: %w", b.ID, dir, ErrUnsafe)
+	if !b.GraveID.Matches(got) {
+		return "", fmt.Errorf("#%d: %s is no longer the grave Obituary made (recorded %s, current %s): %w", b.ID, dir, formatIdentity(*b.GraveID), formatIdentity(got), ErrUnsafe)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -260,8 +260,8 @@ func (s *Service) verifyGraveAt(b Burial, dir string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("#%d: %w", b.ID, err)
 	}
-	if got != *b.Identity {
-		return "", fmt.Errorf("#%d: %s is not the object that was buried: %w", b.ID, b.Grave, ErrUnsafe)
+	if !b.Identity.Matches(got) {
+		return "", fmt.Errorf("#%d: %s is not the object that was buried (recorded %s, current %s): %w", b.ID, b.Grave, formatIdentity(*b.Identity), formatIdentity(got), ErrUnsafe)
 	}
 	return dir, nil
 }
@@ -478,5 +478,5 @@ func (s *Service) missingOnOnlineVolume(path string, err error, want *Identity) 
 		return false
 	}
 	got, volumeErr := s.FS.Identify(volume)
-	return volumeErr == nil && (want == nil || got.Serial == want.Serial)
+	return volumeErr == nil && (want == nil || corefs.SameVolume(want.Serial, got.Serial))
 }

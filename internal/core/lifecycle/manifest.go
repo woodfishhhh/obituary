@@ -49,7 +49,7 @@ func (s *Service) discardEmptyGrave(manifest string, b Burial) error {
 	if err != nil {
 		return err
 	}
-	if got != *b.GraveID {
+	if !b.GraveID.Matches(got) {
 		return fmt.Errorf("grave directory changed: %w", ErrUnsafe)
 	}
 	entries, err := os.ReadDir(dir)
@@ -202,7 +202,7 @@ func (s *Service) inspectUnrecordedManifest(p PendingGrave, m burialManifest) Pe
 	if err != nil {
 		return p.failedManifest(err)
 	}
-	if got != *b.GraveID {
+	if !b.GraveID.Matches(got) {
 		return p.failedManifest(errors.New("grave directory identity does not match the manifest"))
 	}
 	entries, err := os.ReadDir(dir)

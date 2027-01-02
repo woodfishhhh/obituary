@@ -8,10 +8,10 @@ import "golang.org/x/sys/unix"
 // handle's generation. Neither mtime nor ctime identifies an incarnation:
 // ordinary edits change both.
 type posixStat struct {
-	Dev, Ino, Nlink, Incarnation uint64
-	Mode, Uid                    uint32
-	Size                         int64
-	Mtim                         unix.Timespec
+	Dev, VolSerial, Ino, Nlink, Incarnation uint64
+	Mode, Uid                               uint32
+	Size                                    int64
+	Mtim                                    unix.Timespec
 }
 
 func birthNanos(sec int64, nsec int64) uint64 {
@@ -37,5 +37,5 @@ func statWithoutBirth(fd int, name string) (posixStat, error) {
 	} else {
 		err = unix.Fstatat(fd, name, &st, unix.AT_SYMLINK_NOFOLLOW)
 	}
-	return posixStat{Dev: uint64(st.Dev), Ino: st.Ino, Mode: uint32(st.Mode), Uid: st.Uid, Nlink: uint64(st.Nlink), Size: st.Size, Mtim: st.Mtim}, err
+	return posixStat{Dev: uint64(st.Dev), VolSerial: uint64(st.Dev), Ino: st.Ino, Mode: uint32(st.Mode), Uid: st.Uid, Nlink: uint64(st.Nlink), Size: st.Size, Mtim: st.Mtim}, err
 }

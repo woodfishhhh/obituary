@@ -48,7 +48,7 @@ func identity(st *posixStat, path string) (corefs.Identity, error) {
 		return corefs.Identity{}, fmt.Errorf("mount changed while identifying %s; retry", path)
 	}
 	id := inodeBytes(st)
-	return corefs.Identity{Volume: volume, Serial: uint64(st.Dev), FileID: hex.EncodeToString(id[:])}, nil
+	return corefs.Identity{Volume: volume, Serial: st.VolSerial, FileID: hex.EncodeToString(id[:])}, nil
 }
 
 func (fs FS) Identify(path string) (corefs.Identity, error) {

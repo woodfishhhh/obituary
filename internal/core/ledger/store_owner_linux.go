@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux
 
 package ledger
 
@@ -15,4 +15,8 @@ func dataDirectoryID(root *os.Root) (string, error) {
 	}
 	st := info.Sys().(*syscall.Stat_t)
 	return fmt.Sprintf("%x:%x", st.Dev, st.Ino), nil
+}
+
+func matchingDataDirectory(recorded, current string) bool {
+	return recorded == current
 }

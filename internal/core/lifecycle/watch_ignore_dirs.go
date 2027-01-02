@@ -167,7 +167,7 @@ func (s *Service) verifyRawAncestorChain(p WatchPolicy, rawPath, outsideReason s
 		if !info.IsDir() || isLink(info) || isReparse(info) {
 			return fmt.Errorf("ancestor directory is a symbolic link or junction: %w", ErrUnsafe)
 		}
-		if id.Serial != p.Identity.Serial {
+		if !p.Identity.SameVolume(id) && !id.SameVolume(p.Identity) {
 			return &RefusedError{Path: cur, Reason: "ancestor directory is on a different volume"}
 		}
 		if err := verifyNestedGitAncestor(p, rawPath, cur); err != nil {
@@ -218,7 +218,7 @@ func verifyWatchAncestorDirectory(p WatchPolicy, abs string, info os.FileInfo, i
 	if err != nil {
 		return err
 	}
-	if id.Serial != p.Identity.Serial {
+	if !p.Identity.SameVolume(id) && !id.SameVolume(p.Identity) {
 		return &RefusedError{Path: abs, Reason: "ancestor directory is on a different volume"}
 	}
 	return nil

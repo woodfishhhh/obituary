@@ -28,7 +28,7 @@ func (s *Service) checkDeparted(b Burial, inside map[string]bool) error {
 		if child.Identity == nil {
 			return ErrUnsafe
 		}
-		if child.Identity.Serial == b.Identity.Serial && inside[child.Identity.FileID] {
+		if child.Identity.SameVolume(*b.Identity) && inside[child.Identity.FileID] {
 			continue
 		}
 		current, e := s.FS.Locate(*child.Identity)
@@ -57,7 +57,7 @@ func reconcileChildren(st *State, b *Burial, inside map[string]bool) error {
 			return fmt.Errorf("contained #%d belongs to another object: %w", child.ID, ErrUnsafe)
 		}
 		known[child.ID] = true
-		if child.Identity.Serial == b.Identity.Serial && inside[child.Identity.FileID] {
+		if child.Identity.SameVolume(*b.Identity) && inside[child.Identity.FileID] {
 			contained = append(contained, child.ID)
 		}
 	}
@@ -65,7 +65,7 @@ func reconcileChildren(st *State, b *Burial, inside map[string]bool) error {
 		if known[it.ID] || it.ID == b.ID || it.IsExternal() {
 			continue
 		}
-		if it.Identity == nil || it.Identity.Serial == b.Identity.Serial && inside[it.Identity.FileID] {
+		if it.Identity == nil || it.Identity.SameVolume(*b.Identity) && inside[it.Identity.FileID] {
 			return fmt.Errorf("cannot confirm grave #%d with unaccounted active item #%d; retaining manifest", b.ID, it.ID)
 		}
 	}
@@ -345,13 +345,15 @@ func (s *Service) retryBlockedRecovery(r *recovery, st State) (warnings, fatal e
 		}
 		warnings = errors.Join(warnings, err)
 	}
+	var retries []purgeRetry
 	for _, b := range st.Burials {
 		if !r.blocked[b.ID] || b.PurgeAt.After(s.now()) || b.NextPurgeAttempt.After(s.now()) {
 			continue
 		}
-		if err := s.retryPurge(&b, r.details[b.ID]); err != nil {
-			return warnings, err
-		}
+		retries = append(retries, purgeRetry{id: b.ID, detail: r.details[b.ID]})
+	}
+	if _, err := s.retryPurges(retries); err != nil {
+		return warnings, err
 	}
 	return warnings, nil
 }
