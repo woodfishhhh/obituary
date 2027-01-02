@@ -62,7 +62,7 @@ func startAt(home, path string) error {
 	if darwinRunningCheck(home) {
 		return nil
 	}
-	if target := Autostart(); target != "" {
+	if target := managedAutostartFor(home); target != "" {
 		if err := startManagedTrayDarwin(home, target); err == nil {
 			return nil
 		} else {
@@ -70,6 +70,22 @@ func startAt(home, path string) error {
 		}
 	}
 	return startDirectTrayDarwin(home, path)
+}
+
+func managedAutostartFor(home string) string {
+	target := Autostart()
+	if target == "" {
+		return ""
+	}
+	cfg, err := userdirs.Config()
+	if err != nil {
+		return ""
+	}
+	data, err := readTrayLaunchd(target)
+	if err != nil || !trayLaunchdOwnedFor(data, home, cfg) {
+		return ""
+	}
+	return target
 }
 
 func startManagedTrayDarwin(home, target string) error {

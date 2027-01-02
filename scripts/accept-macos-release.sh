@@ -207,11 +207,13 @@ if hdiutil create -size 20m -fs APFS -volname ObitExtVol -ov "$ext_dmg" >/dev/nu
     [[ ! -e $ext_file ]]
     ext_mnt_real=$(cd "$ext_mnt" && pwd -P)
     OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" graveyard --json > "$ev/ext-graveyard.json"
+    ext_id=$(jq -er '.burials[0].id' "$ev/ext-graveyard.json")
     ext_grave=$(jq -er '.burials[0].grave' "$ev/ext-graveyard.json")
     [[ $ext_grave == "$ext_mnt_real/.obituary/graveyard/"* && $(hash "$ext_grave") == "$ext_hash" ]]
     jq -e '.burials[0].graveId.serial > 2147483647 and .burials[0].graveId.serial == .burials[0].identity.serial' "$ev/ext-graveyard.json"
-    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" resurrect --last
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" resurrect "$ext_id"
     [[ $(hash "$ext_file") == "$ext_hash" ]]
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" daemon stop || true
     hdiutil detach "$ext_mnt" >/dev/null 2>&1 || hdiutil detach -force "$ext_mnt" >/dev/null 2>&1
   else
     echo 'INFO: userland APFS DMG attach unavailable; cross-volume covered by Go unit tests'

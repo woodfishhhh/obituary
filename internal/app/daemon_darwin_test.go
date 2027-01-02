@@ -143,6 +143,10 @@ func TestDarwinStartAtFallsBackToDirectTrayWhenLaunchctlFails(t *testing.T) {
 	if !strings.Contains(string(logBytes), "falling back to direct tray launch") {
 		t.Fatalf("obitd.log = %q, want fallback message", string(logBytes))
 	}
+	// A plist owned by home must not be selected when starting a different isolated home.
+	if got := managedAutostartFor(filepath.Join(root, "other-data")); got != "" {
+		t.Fatalf("managedAutostartFor(other) = %q, want empty", got)
+	}
 }
 
 func TestDarwinLoginItemDisabledDetection(t *testing.T) {
