@@ -1320,4 +1320,35 @@ export const zhTW: Messages = {
   "set.readError": (e) => `讀取設定失敗：${e}`,
   "set.inspectWarnBadge": "狀態異常",
   "set.inspectWarn": (e) => `無法檢查目前狀態（不影響其他設定）：${e}`,
+
+  // ── macOS / Linux 跨平台分流與 TCC 隱私提示 ─────────────
+  showInFolderMac: "在 Finder 中顯示",
+  "up.quietAllMac": "在 Finder 右鍵檔案選擇「快速動作 → 文件墓碑」，或在設定裡替下載等資料夾加上政策，它們就會出現在這裡。",
+  "nt.quietAllMac": "在 Finder 右鍵檔案選擇「快速動作 → 文件墓碑」，或在設定裡替下載等資料夾加上政策，它們就會列在這裡。",
+  "vg.noLitAllMac": "在 Finder 右鍵檔案選擇「快速動作 → 文件墓碑」，或在設定裡替下載等資料夾加上政策，它們就會在這裡亮起來。",
+  "cal.upQuietTextMac": "在 Finder 右鍵檔案選擇「快速動作 → 文件墓碑」，或在設定裡替下載等資料夾加上政策，它就會排到下葬的那一天。",
+  "set.section.contextMenuMac": "Finder 快速動作",
+  "set.section.contextMenuLinux": "檔案管理員右鍵選單",
+  "set.action.contextMenuMac": "更新目前使用者 ~/Library/Services 下的 Finder「快速動作」工作流程，並自動重新整理系統服務。",
+  "set.action.contextMenuLinux": "更新目前使用者檔案管理員（Nautilus / Dolphin）的右鍵指令稿與選單項目。",
+  "set.menuDescMac": "在 Finder 右鍵「快速動作」中將檔案放進文件墓碑（1、7、30 天）、饒命，或立即下葬（可還原）",
+  "set.menuDescLinux": "在檔案管理員右鍵將檔案放進文件墓碑（1、7、30 天）、饒命，或立即下葬（可還原）",
+  "onb.menu.optionDescMac": "寫入 ~/Library/Services 的 Finder「快速動作」並立即重新整理服務快取，支援多選並顯示脫敏結果通知",
+  "onb.menu.readyMac": "已啟用 Finder「快速動作」，在 Finder 對任意檔案或資料夾點右鍵即可使用",
+  "onb.desktop.safeMac": "網頁捷徑與自訂資料夾圖示（.webloc / .inetloc / Icon）已自動保護，不會清理",
+  "rec.finderTitle": "Finder 標籤權限提示",
+  "rec.finderHint": "以下非受管資料夾因 macOS 隱私權或目錄權限限制，文件墓碑無法向其中的檔案同步到期標籤。",
+  "rec.finderReason": (count) => `向該資料夾同步 Finder 到期標籤已失敗 ${count} 次，且其中不含文件墓碑已寫入標籤。通常是監視資料夾中的檔案被移到了受保護資料夾。`,
+  "rec.finderOwnedNote": "此資料夾內仍包含文件墓碑寫入的 Finder 標籤，暫無法直接移除追蹤記錄。",
+  "rec.finderFallbackOwned": "此資料夾仍含有文件墓碑寫入的 Finder 標籤，暫無法直接忽略。請在系統設定中恢復目錄存取權限或移除標籤後再重新檢查。",
+  "rec.ask.dismissFinder": "停止對此資料夾同步 Finder 標籤？",
+  "rec.ask.dismissFinderBody": (dir, n) => (n > 0
+    ? `將取消「${dir}」中 ${n} 個已移出檔案的到期追蹤並清除告警；資料夾內所有原檔案皆完好保留、不會移動或刪除。`
+    : `將從 Finder 標籤同步清單中移除「${dir}」並立即消除告警；資料夾內所有原檔案皆完好保留。`),
+  "suggest.app.wecom": "企業微信接收檔案",
+  "radar.source.wecom": "企業微信",
+  "radar.permDenied": (n, sample) => (n > 1
+    ? `有 ${n} 個資料夾（如 ${sample}）因系統隱私權限受限未能讀取；授權後點「重新掃描」即可檢視。`
+    : `資料夾「${sample}」因系統隱私權限受限未能讀取；授權後點「重新掃描」即可檢視。`),
+  "radar.openPrivacy": "開啟隱私權設定",
 };

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
 import { useLoad, useRefresh } from "../hooks";
-import { lang, t } from "../i18n";
+import { lang, t, usePlatform } from "../i18n";
 import type { ExplorerPermissionConflict, GraveDiagnostic, RecoveryDiagnostics } from "../types";
 import { Button, NameCell, useConfirm, useToast } from "../ui";
 
@@ -51,6 +51,7 @@ function graveReason(g: GraveDiagnostic): string {
 
 export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope = "all" }: Props) {
   const api = useApi();
+  const platform = usePlatform();
   const { version, bump } = useRefresh();
   const confirm = useConfirm();
   const toast = useToast();
@@ -141,11 +142,12 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
 
   async function dismissExplorer(c: ExplorerPermissionConflict) {
     if (!api.DismissExplorerConflict) return;
+    const isMac = platform === "darwin";
     const ok = await confirm({
-      title: t("rec.ask.dismissExplorer"),
+      title: isMac ? t("rec.ask.dismissFinder") : t("rec.ask.dismissExplorer"),
       body: (
         <>
-          <p>{t("rec.ask.dismissExplorerBody", c.directory, c.items.length)}</p>
+          <p>{isMac ? t("rec.ask.dismissFinderBody", c.directory, c.items.length) : t("rec.ask.dismissExplorerBody", c.directory, c.items.length)}</p>
           {c.items.length > 0 ? (
             <ul>{c.items.map((it) => <li key={it.id}>{it.path}</li>)}</ul>
           ) : null}
@@ -227,15 +229,16 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
       ) : null}
 
       {conflicts.length > 0 ? (
-        <section className="rec-section" aria-label={t("rec.explorerTitle")}>
+        <section className="rec-section" aria-label={platform === "darwin" ? t("rec.finderTitle") : t("rec.explorerTitle")}>
           <div className="section-title rec-title">
             <FolderLock size={16} aria-hidden />
-            <span>{t("rec.explorerTitle")}</span>
+            <span>{platform === "darwin" ? t("rec.finderTitle") : t("rec.explorerTitle")}</span>
           </div>
-          <p className="hint">{t("rec.explorerHint")}</p>
+          <p className="hint">{platform === "darwin" ? t("rec.finderHint") : t("rec.explorerHint")}</p>
           <div className="card rec-card">
             {conflicts.map((c) => {
               const busy = busyKey === `exp-${c.directory}`;
+              const isMac = platform === "darwin";
               return (
                 <div key={c.directory} className="rec-item">
                   <div className="rec-head">
@@ -245,7 +248,9 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
                     </div>
                   </div>
                   <p className="rec-reason">
-                    {c.hasOwnedLabel ? t("rec.explorerOwnedNote") : t("rec.explorerReason", c.failureCount)}
+                    {c.hasOwnedLabel
+                      ? (isMac ? t("rec.finderOwnedNote") : t("rec.explorerOwnedNote"))
+                      : (isMac ? t("rec.finderReason", c.failureCount) : t("rec.explorerReason", c.failureCount))}
                   </p>
                   {c.items.length > 0 ? (
                     <div className="rec-files">
@@ -269,7 +274,7 @@ export default function RecoveryDiagnosticsCard({ diagnostics: supplied, scope =
                       </Button>
                     ) : (
                       <>
-                        <p className="hint rec-fallback">{c.hasOwnedLabel ? t("rec.explorerFallbackOwned") : t("rec.fallbackHint")}</p>
+                        <p className="hint rec-fallback">{c.hasOwnedLabel ? (isMac ? t("rec.finderFallbackOwned") : t("rec.explorerFallbackOwned")) : t("rec.fallbackHint")}</p>
                         <Button icon={RefreshCw} disabled={busy} onClick={bump}>
                           {t("rec.btn.refresh")}
                         </Button>

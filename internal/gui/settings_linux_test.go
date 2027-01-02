@@ -16,7 +16,7 @@ func TestLinuxSettingsExposeOnlyPortableEntryCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.Capabilities != (Capabilities{Recycle: true, ContextMenu: true}) {
+	if settings.Capabilities != (Capabilities{Platform: "linux", Recycle: true, ContextMenu: true}) {
 		t.Fatalf("Windows-only capabilities exposed on Linux: %+v", settings.Capabilities)
 	}
 	for _, plan := range []func(bool) (Plan, error){a.PlanTaskbar, a.PlanStartMenu, a.PlanDesktopShortcut, a.PlanTrayIcon} {

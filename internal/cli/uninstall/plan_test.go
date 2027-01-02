@@ -4,8 +4,10 @@ import "github.com/woodfishhhh/obituary/internal/testenv"
 
 import (
 	"errors"
+	"github.com/woodfishhhh/obituary/internal/app"
 	initcmd "github.com/woodfishhhh/obituary/internal/cli/init"
 	"github.com/woodfishhhh/obituary/internal/contextmenu"
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/integrate"
 	"os"
 	"path/filepath"
@@ -73,7 +75,33 @@ func TestUninstallSharedOwnersKeepsManualBoundary(t *testing.T) {
 	}
 }
 
+func TestPOSIXUninstallPlansAutostartAndSkipsUnsupported(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX tray startup uninstall coverage")
+	}
+	d, _, _ := fixture(t)
+	d.planAutostart = func(app.RunRegistry, string, string, string, bool) (*app.AutostartPlan, error) {
+		return nil, corefs.ErrUnsupported
+	}
+	if out, err := execute(t, d, "", "--dry-run"); err != nil || strings.Contains(out, "tray login startup") {
+		t.Fatalf("unsupported autostart should be skipped silently: %s %v", out, err)
+	}
+
+	plist := filepath.Join(os.Getenv("OBIT_USER_HOME"), "Library", "LaunchAgents", "site.woodfish.obituary.tray.supervised.plist")
+	d.planAutostart = func(_ app.RunRegistry, daemon, _, _ string, enabled bool) (*app.AutostartPlan, error) {
+		if enabled || filepath.Base(daemon) != "obitd" {
+			t.Fatalf("unexpected autostart plan call: daemon=%q enabled=%v", daemon, enabled)
+		}
+		return &app.AutostartPlan{Name: plist, Before: "<plist/>", After: ""}, nil
+	}
+	out, err := execute(t, d, "", "--dry-run")
+	if err != nil || !strings.Contains(out, plist) {
+		t.Fatalf("expected tray startup plist in dry-run plan, got: %s (err=%v)", out, err)
+	}
+}
+
 func TestReviewScheduleFailureStillRemovesIndependentMenu(t *testing.T) {
+
 	testenv.WindowsOnly(t, "Windows desktop shortcuts, Explorer menu, or Run registration")
 	d, _, _ := fixture(t)
 	exe, _ := d.executable.Path()

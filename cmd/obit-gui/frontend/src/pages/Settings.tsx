@@ -6,7 +6,7 @@ import { useReopenOnboarding } from "../components/DropIngestModal";
 import FolderPolicySection from "../components/FolderPolicySection";
 import NotificationSettingsSection from "../components/NotificationSettingsSection";
 import { useLoad, useRefresh } from "../hooks";
-import { t, useLangChoice } from "../i18n";
+import { normalizePlatform, t, useLangChoice, type Platform } from "../i18n";
 import { LangFlag } from "../i18n/flags";
 import { askDecisions, setAskDecisions } from "../prefs";
 import {
@@ -26,7 +26,13 @@ import GraveyardQuotaCard from "./settings/GraveyardQuotaCard";
 import { ContextMenuSetting, Life, Setting, Switch } from "./settings/SettingsControls";
 
 const actions = ["settings", "graveyardMaxSize", "contextMenu", "autostart", "pause", "language", "sizeUnit", "sessionSummary", "sessionCleanup", "proposalMode", "updateCheck", "trayIcon", "taskbar", "startMenu", "desktopShortcut"] as const;
-const actionText = (action: string) => ((actions as readonly string[]).includes(action) ? t(`set.action.${action as (typeof actions)[number]}`) : action);
+function actionText(action: string, platform: Platform) {
+  if (action === "contextMenu") {
+    if (platform === "darwin") return t("set.action.contextMenuMac");
+    if (platform === "linux") return t("set.action.contextMenuLinux");
+  }
+  return (actions as readonly string[]).includes(action) ? t(`set.action.${action as (typeof actions)[number]}`) : action;
+}
 const EMPTY_POLICIES: WatchPolicy[] = [];
 const EMPTY_SCANS: WatchScanStatus[] = [];
 
@@ -83,6 +89,7 @@ export default function Settings() {
 
   const s = data?.[0];
   const watches = data?.[1];
+  const platform = normalizePlatform(s?.capabilities?.platform ?? langChoice?.platform);
   const showContextMenu = Boolean(s && s.capabilities?.contextMenu !== false);
   const showTray = Boolean(s && s.capabilities?.trayVisibility !== false && s.trayIcon !== undefined && api.PlanTrayIcon);
   const showTaskbar = Boolean(s && s.capabilities?.taskbar !== false && s.taskbar !== undefined && api.PlanTaskbar);
@@ -175,7 +182,7 @@ export default function Settings() {
     if (!plan.changes.length) { toast(t("set.already")); return; }
     const ok = !ask || await confirm({
       title,
-      body: body ?? <><p>{actionText(plan.action)}</p><div className="diff">{plan.changes.map((c, i) => <Fragment key={i}><span className="diff-target">{c.target}</span><span>{c.before ? <s>{c.before}</s> : t("set.none")} → <b>{c.after || t("set.deleted")}</b></span></Fragment>)}</div></>,
+      body: body ?? <><p>{actionText(plan.action, platform)}</p><div className="diff">{plan.changes.map((c, i) => <Fragment key={i}><span className="diff-target">{c.target}</span><span>{c.before ? <s>{c.before}</s> : t("set.none")} → <b>{c.after || t("set.deleted")}</b></span></Fragment>)}</div></>,
       ok: t("set.apply"),
     });
     if (!ok) return;
@@ -399,7 +406,13 @@ export default function Settings() {
           <>
             {showContextMenu ? (
               <>
-                <div className="section-title">{t("set.section.contextMenu")}</div>
+                <div className="section-title">
+                  {platform === "darwin"
+                    ? t("set.section.contextMenuMac")
+                    : platform === "linux"
+                      ? t("set.section.contextMenuLinux")
+                      : t("set.section.contextMenu")}
+                </div>
                 <div className="card">
                   <ContextMenuSetting
                     s={s}

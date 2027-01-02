@@ -1323,6 +1323,37 @@ export const zh = {
   "set.readError": (e: string) => `读不到设置：${e}`,
   "set.inspectWarnBadge": "状态异常",
   "set.inspectWarn": (e: string) => `无法检查当前状态（不影响其他设置）：${e}`,
+
+  // ── macOS / Linux 跨平台分流与 TCC 隐私提示 ─────────────
+  showInFolderMac: "在访达中显示",
+  "up.quietAllMac": "在访达里右键文件选「快速操作 → 文件墓碑」，或在设置里给下载这类文件夹加策略，它们就会出现在这里。",
+  "nt.quietAllMac": "在访达里右键文件选「快速操作 → 文件墓碑」，或在设置里给下载这类文件夹加策略，它们就会列在这里。",
+  "vg.noLitAllMac": "在访达里右键文件选「快速操作 → 文件墓碑」，或在设置里给下载这类文件夹加策略，它们就会在这里亮起来。",
+  "cal.upQuietTextMac": "在访达里右键文件选「快速操作 → 文件墓碑」，或在设置里给下载这类文件夹加策略，它会排到下葬的那一天。",
+  "set.section.contextMenuMac": "访达快速操作",
+  "set.section.contextMenuLinux": "文件管理器右键菜单",
+  "set.action.contextMenuMac": "更新当前用户 ~/Library/Services 下的访达「快速操作」工作流，并自动刷新系统服务列表。",
+  "set.action.contextMenuLinux": "更新当前用户文件管理器（Nautilus / Dolphin）的右键脚本与菜单项。",
+  "set.menuDescMac": "在访达右键「快速操作」里把文件放进文件墓碑（1、7、30 天）、饶命，或现在埋掉（可恢复）",
+  "set.menuDescLinux": "在文件管理器里右键把文件放进文件墓碑（1、7、30 天）、饶命，或现在埋掉（可恢复）",
+  "onb.menu.optionDescMac": "写入 ~/Library/Services 访达「快速操作」并立即刷新服务缓存，支持多选并弹出脱敏结果通知",
+  "onb.menu.readyMac": "已启用访达「快速操作」，在访达对任意文件或文件夹点右键即可使用",
+  "onb.desktop.safeMac": "网页快捷方式与自定义文件夹图标（.webloc / .inetloc / Icon）已自动保护，不会清理",
+  "rec.finderTitle": "访达标签权限提示",
+  "rec.finderHint": "以下非托管文件夹因 macOS 隐私或目录权限限制，文件墓碑无法向其中的文件同步到期标签。",
+  "rec.finderReason": (count: number) => `向该文件夹同步访达到期标签已失败 ${count} 次，且其中不含文件墓碑已写入标签。通常是因为监视目录中的文件被移到了受保护目录。`,
+  "rec.finderOwnedNote": "该文件夹内仍包含文件墓碑写入的访达标签，暂不能直接移除追踪记录。",
+  "rec.finderFallbackOwned": "该文件夹仍含有文件墓碑写入的访达标签，暂无法直接忽略。请在系统设置中恢复目录访问权限或移除标签后再刷新检查。",
+  "rec.ask.dismissFinder": "停止对此文件夹同步访达标签？",
+  "rec.ask.dismissFinderBody": (dir: string, n: number) => (n > 0
+    ? `将取消「${dir}」中 ${n} 个已移出文件的过期追踪并清除该告警；文件夹里的所有原文件会完好保留、不会被移动或删除。`
+    : `将从访达标签同步列表中移除「${dir}」并立即消除告警；文件夹里的所有原文件会完好保留。`),
+  "suggest.app.wecom": "企业微信接收文件",
+  "radar.source.wecom": "企业微信",
+  "radar.permDenied": (n: number, sample: string) => (n > 1
+    ? `有 ${n} 个目录（如 ${sample}）因系统隐私权限受限未能读取；授权后点「重新扫描」即可查看。`
+    : `目录「${sample}」因系统隐私权限受限未能读取；授权后点「重新扫描」即可查看。`),
+  "radar.openPrivacy": "打开隐私设置",
 };
 
 export type Messages = {

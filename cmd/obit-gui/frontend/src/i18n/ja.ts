@@ -1311,4 +1311,35 @@ export const ja: Messages = {
   "set.readError": (e) => `設定を読み込めませんでした：${e}`,
   "set.inspectWarnBadge": "確認エラー",
   "set.inspectWarn": (e) => `現在の状態を確認できませんでした（他の設定はそのまま使えます）：${e}`,
+
+  // ── macOS / Linux プラットフォーム別文言・TCC 権限案内 ──
+  showInFolderMac: "Finder で表示",
+  "up.quietAllMac": "Finder でファイルを右クリックして「クイックアクション → FileTomb」を選ぶか、設定でダウンロード等のフォルダーポリシーを追加するとここに表示されます。",
+  "nt.quietAllMac": "Finder でファイルを右クリックして「クイックアクション → FileTomb」を選ぶか、設定でフォルダーポリシーを追加するとここに並びます。",
+  "vg.noLitAllMac": "Finder でファイルを右クリックして「クイックアクション → FileTomb」を選ぶか、設定でフォルダーポリシーを追加するとここに灯りがともります。",
+  "cal.upQuietTextMac": "Finder でファイルを右クリックして「クイックアクション → FileTomb」を選ぶか、設定でフォルダーポリシーを追加すると埋葬予定日に並びます。",
+  "set.section.contextMenuMac": "Finder クイックアクション",
+  "set.section.contextMenuLinux": "ファイルマネージャー右クリックメニュー",
+  "set.action.contextMenuMac": "現在のユーザーの ~/Library/Services 内の Finder クイックアクションを更新し、システムサービスを再読み込みします。",
+  "set.action.contextMenuLinux": "現在のユーザーのファイルマネージャー（Nautilus / Dolphin）右クリックメニューを更新します。",
+  "set.menuDescMac": "Finder の右クリック「クイックアクション」から FileTomb に追加（1・7・30日）、保護、または即時埋葬を実行",
+  "set.menuDescLinux": "ファイルマネージャーの右クリックから FileTomb に追加（1・7・30日）、保護、または即時埋葬を実行",
+  "onb.menu.optionDescMac": "~/Library/Services に Finder クイックアクションを作成してサービス一覧を即時更新し、実行結果の通知も表示します",
+  "onb.menu.readyMac": "Finder クイックアクションが有効です。Finder で任意のファイルやフォルダーを右クリックして利用できます",
+  "onb.desktop.safeMac": "Web ショートカットとカスタムフォルダアイコン（.webloc / .inetloc / Icon）は自動保護され整理対象外です",
+  "rec.finderTitle": "Finder タグ権限通知",
+  "rec.finderHint": "以下のフォルダーは macOS のプライバシーまたはフォルダ権限の制限により、期限日タグを同期できませんでした。",
+  "rec.finderReason": (count) => `このフォルダーへの Finder タグ同期が ${count} 回失敗し、FileTomb タグも含まれていません。監視フォルダーから保護フォルダーへ移動した際によく発生します。`,
+  "rec.finderOwnedNote": "このフォルダーに FileTomb の Finder タグが残っているため、追跡記録を直接削除できません。",
+  "rec.finderFallbackOwned": "このフォルダーに FileTomb の Finder タグが残っているため自動解除できません。システム設定で権限を許可するかタグを削除してから再確認してください。",
+  "rec.ask.dismissFinder": "このフォルダーへの Finder タグ同期を停止しますか？",
+  "rec.ask.dismissFinderBody": (dir, n) => (n > 0
+    ? `「${dir}」内の移動済み ${n} 件の期限追跡を解除して警告を消します。フォルダー内の元ファイルは移動も削除もされません。`
+    : `「${dir}」を Finder タグ同期対象から外して警告を消します。元ファイルはすべてそのまま残ります。`),
+  "suggest.app.wecom": "WeCom 受信ファイル",
+  "radar.source.wecom": "WeCom 受信",
+  "radar.permDenied": (n, sample) => (n > 1
+    ? `プライバシー権限の制限により ${n} 個のフォルダ（${sample} など）を読み取れませんでした。許可後に「再スキャン」を押してください。`
+    : `プライバシー権限の制限により「${sample}」を読み取れませんでした。許可後に「再スキャン」を押してください。`),
+  "radar.openPrivacy": "プライバシー設定を開く",
 };

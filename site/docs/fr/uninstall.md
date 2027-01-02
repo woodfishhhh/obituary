@@ -21,7 +21,9 @@ Sous macOS et Linux, FileTomb retire aussi les actions installées dans Finder, 
 
 Il ne touche qu’à ce qu’FileTomb a lui-même écrit. Une entrée que vous avez modifiée, ou laissée par une autre installation, est conservée telle quelle, et le plan indique laquelle et pourquoi. Là où il n’y a pas de terminal (un script, la ligne de commande d’un agent), ajoutez `--yes` ; sans cela, la commande s’arrête et vous dit qu’il lui faut un terminal.
 
-Trois choses ne sont pas faites pour vous. Les fichiers du programme se suppriment selon la manière dont vous avez installé (voir plus bas). Si vous avez installé des hooks au niveau d’un projet dans d’autres projets, lancez `obit uninstall` dans chacun d’eux avant de supprimer les programmes, sinon les hooks de ces projets échoueront parce que `obit` aura disparu. Enfin, sous macOS et Linux, l’entrée de démarrage de l’icône de notification ne figure pas dans la liste : avant de désinstaller, désactivez « Start the tray at sign-in » dans les Settings de la fenêtre, ce qui supprime l’entrée qu’FileTomb a écrite. Sous Windows, `obit uninstall` s’occupe du démarrage de l’icône, mais les raccourcis du menu Démarrer et du Bureau créés par `obit init` ne sont pas dans sa liste ; `obit init --uninstall` les supprime, sauf si vous ajoutez `--no-shortcuts`.
+Dans les versions de bureau, `obit uninstall` retire aussi l’entrée de démarrage à l’ouverture de session écrite par FileTomb (sous Windows, le LaunchAgent sous macOS et le paquet de bureau Ubuntu) ; les versions en ligne de commande seule (`install.sh` ou Homebrew) ne gèrent pas le démarrage de l’icône de bureau.
+
+Trois choses ne sont pas faites pour vous. Les fichiers du programme se suppriment selon la manière dont vous avez installé (voir plus bas). Si vous avez installé des hooks au niveau d’un projet dans d’autres projets, lancez `obit uninstall` dans chacun d’eux avant de supprimer les programmes, sinon les hooks de ces projets échoueront parce que `obit` aura disparu. Enfin, sous Windows, les raccourcis du menu Démarrer et du Bureau créés par `obit init` ne sont pas dans sa liste ; `obit init --uninstall` les supprime, sauf si vous ajoutez `--no-shortcuts`.
 
 ## Le cimetière, le registre et votre configuration
 
@@ -47,10 +49,10 @@ La façon de supprimer les programmes dépend de la façon dont vous les avez in
 | Le script d’installation Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, puis `scoop uninstall obituary` |
 | winget | `obit uninstall`, puis `winget uninstall woodfishhhh.FileTomb` |
-| La fenêtre macOS (DMG) | `obit uninstall` et désactiver « Start the tray at sign-in », puis glisser FileTomb.app d’Applications vers la Corbeille |
+| La fenêtre macOS (DMG) | `/Applications/FileTomb.app/Contents/MacOS/obit uninstall`, puis glisser FileTomb.app d’Applications vers la Corbeille |
 | Homebrew | `obit uninstall`, puis `brew uninstall --cask obituary` |
 | `install.sh` sous macOS ou Linux | `obit uninstall`, puis supprimer `obit` et `obitd` dans `~/.local/bin` |
-| Le paquet de bureau Ubuntu (`.deb`) | désactiver « Start the tray at sign-in » et quitter l’icône de notification, puis `sudo apt remove obituary-desktop` |
+| Le paquet de bureau Ubuntu (`.deb`) | `/usr/libexec/obituary/obit uninstall`, puis `sudo apt remove obituary-desktop` |
 
 L’app macOS et le `.deb` Ubuntu apportent chacun leur propre `obit`, mais ni l’un ni l’autre ne le place dans votre PATH. Si vous n’avez pas installé la ligne de commande séparément, lancez-le avec son chemin complet avant de désinstaller : `/Applications/FileTomb.app/Contents/MacOS/obit` pour l’app, `/usr/libexec/obituary/obit` pour le `.deb`. `apt remove` supprime les programmes de ce dossier et laisse votre cimetière, vos réglages et toute ligne de commande installée autrement.
 

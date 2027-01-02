@@ -3,7 +3,7 @@ import { Container, File, Folder, TriangleAlert, X, type LucideIcon } from "luci
 import { Component, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorText, useApi } from "./api";
 import { bytes, duration, lifeLeft, noteText, splitPath, when } from "./format";
-import { t } from "./i18n";
+import { t, usePlatform } from "./i18n";
 import type { SettingsNavRequest, SettingsTabId, SettingsTarget } from "./settings_tabs";
 import type { PageId } from "./shell";
 
@@ -286,12 +286,14 @@ export function useResurrectReport() {
   const api = useApi();
   const toast = useToast();
   const report = useBatch();
+  const platform = usePlatform();
   return (reply: { results: { ref: string; path?: string; detail?: string; error?: string }[]; error?: string }) => {
     const first = !reply.error && reply.results?.length === 1 && !reply.results[0].error ? reply.results[0] : undefined;
     if (first?.path) {
       const show = api.ShowInFolder;
       const msg = first.detail === EMPTY_GRAVE_MERGED_DETAIL ? t("grave.emptyMergedAt", first.path) : t("grave.backAt", first.path);
-      toast(msg, "", show ? { label: t("showInFolder"), run: () => show(first.path!).catch((e) => toast(errorText(e), "error")) } : undefined);
+      const showLabel = platform === "darwin" ? t("showInFolderMac") : t("showInFolder");
+      toast(msg, "", show ? { label: showLabel, run: () => show(first.path!).catch((e) => toast(errorText(e), "error")) } : undefined);
       return;
     }
     const results = reply.results ?? [];

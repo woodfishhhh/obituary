@@ -13,6 +13,7 @@ import (
 	initcmd "github.com/woodfishhhh/obituary/internal/cli/init"
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/contextmenu"
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
 	"github.com/woodfishhhh/obituary/internal/explorer"
@@ -76,8 +77,17 @@ func prepare(d dependencies) (*plan, error) {
 func (p *plan) prepareDesktop(d dependencies, exe string) error {
 	var err error
 	svc := p.svc
+	daemon := "obitd"
 	if runtime.GOOS == "windows" {
-		p.startup, err = app.PlanAutostart(d.runRegistry, filepath.Join(filepath.Dir(exe), "obitd.exe"), svc.Store.Home, p.config, false)
+		daemon += ".exe"
+	}
+	planStartup := d.planAutostart
+	if planStartup == nil {
+		planStartup = app.PlanAutostart
+	}
+	p.startup, err = planStartup(d.runRegistry, filepath.Join(filepath.Dir(exe), daemon), svc.Store.Home, p.config, false)
+	if errors.Is(err, corefs.ErrUnsupported) {
+		p.startup, err = nil, nil
 	}
 	if err != nil {
 		return err
@@ -154,7 +164,11 @@ func (p *plan) print(out io.Writer, purge bool) {
 	}
 	fmt.Fprintf(out, cmdutil.Text("cli.uninstall.stop_resident_tray_for"), p.schedule, p.svc.Store.Home)
 	if p.startup != nil && p.startup.Pending() {
-		fmt.Fprintf(out, cmdutil.Text("cli.uninstall.remove_hkcu_run"), p.startup.Name)
+		key := "cli.uninstall.remove_tray_startup"
+		if runtime.GOOS == "windows" {
+			key = "cli.uninstall.remove_hkcu_run"
+		}
+		fmt.Fprintf(out, cmdutil.Text(key), p.startup.Name)
 	}
 	if p.winMenu != nil && p.winMenu.SparseAction == "remove" {
 		fmt.Fprintln(out, cmdutil.Text("cli.uninstall.remove_sparse_package"), contextmenu.SparsePackageName, p.winMenu.SparseDir)

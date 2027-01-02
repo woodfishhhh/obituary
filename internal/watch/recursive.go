@@ -352,7 +352,7 @@ func (s *recursiveScan) nodeIsCleanableEmpty(node drillNode, entries []os.DirEnt
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || strings.EqualFold(name, "desktop.ini") || pathutil.IsExplorerMetadata(name) || !guard.IsSystemMetadata(name) {
+		if entry.IsDir() || strings.EqualFold(name, "desktop.ini") || strings.EqualFold(name, "Icon\r") || pathutil.IsExplorerMetadata(name) || !guard.IsSystemMetadata(name) {
 			return false, nil
 		}
 	}

@@ -1,7 +1,7 @@
-//go:build linux || darwin
+//go:build linux
 
 package gui
 
-import "errors"
+import "path/filepath"
 
-func revealPath(string) error { return errors.New("showing a file in its folder is Windows-only") }
+func revealPath(path string) error { return openDirectoryOS(filepath.Dir(path)) }

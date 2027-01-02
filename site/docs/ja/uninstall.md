@@ -21,7 +21,9 @@ macOS と Linux では、FileTomb が Finder、Nautilus、Dolphin に追加し�
 
 触れるのは、FileTomb 自身が書いたものだけです。あなたが編集したエントリや、ほかのインストールが残したエントリはそのまま残り、どれを残したかとその理由が計画に書かれます。ターミナルのない環境（スクリプトやエージェントのコマンドライン）では `--yes` を付けてください。付けないと、ターミナルが必要だと表示して止まります。
 
-自動では行われないことが 3 つあります。プログラムのファイルは、インストールした方法に合わせて削除します（下記）。ほかのプロジェクトにプロジェクト単位のフックを入れた場合は、プログラムを削除する前に、それぞれのプロジェクトで `obit uninstall` を実行してください。そうしないと、`obit` がなくなってそちらのフックが動かなくなります。そして macOS と Linux では、トレイの自動起動のエントリは一覧に含まれません。アンインストールの前に、小窓の Settings で「Start the tray at sign-in」をオフにしてください。FileTomb が書いたエントリが削除されます。Windows ではトレイの自動起動を `obit uninstall` が処理しますが、`obit init` が作ったスタートメニューとデスクトップのショートカットは一覧に入っていません。これらは `obit init --uninstall` で削除されますが、`--no-shortcuts` を付けると残せます。
+デスクトップ版の `obit uninstall` は、FileTomb 自身が書き込んだトレイのログイン時起動エントリ（Windows、macOS の LaunchAgent、Ubuntu デスクトップパッケージの自動起動）もあわせて削除します（`install.sh` や Homebrew の CLI 単体版はデスクトップトレイの自動起動を管理しません）。
+
+自動では行われないことが 3 つあります。プログラムのファイルは、インストールした方法に合わせて削除します（下記）。ほかのプロジェクトにプロジェクト単位のフックを入れた場合は、プログラムを削除する前に、それぞれのプロジェクトで `obit uninstall` を実行してください。そうしないと、`obit` がなくなってそちらのフックが動かなくなります。また Windows で `obit init` が作ったスタートメニューとデスクトップのショートカットは一覧に入っていません。これらは `obit init --uninstall` で削除されますが、`--no-shortcuts` を付けると残せます。
 
 ## 墓地、台帳、設定
 
@@ -47,10 +49,10 @@ obit uninstall --purge-data
 | Windows のインストールスクリプト | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` のあと `scoop uninstall obituary` |
 | winget | `obit uninstall` のあと `winget uninstall woodfishhhh.FileTomb` |
-| macOS の小窓（DMG） | `obit uninstall` を実行して「Start the tray at sign-in」をオフにし、「アプリケーション」の FileTomb.app をゴミ箱へドラッグ |
+| macOS の小窓（DMG） | `/Applications/FileTomb.app/Contents/MacOS/obit uninstall` を実行したあと、「アプリケーション」の FileTomb.app をゴミ箱へドラッグ |
 | Homebrew | `obit uninstall` のあと `brew uninstall --cask obituary` |
 | macOS と Linux の `install.sh` | `obit uninstall` のあと、`~/.local/bin` の `obit` と `obitd` を削除 |
-| Ubuntu のデスクトップパッケージ（`.deb`） | 「Start the tray at sign-in」をオフにしてトレイを終了し、`sudo apt remove obituary-desktop` |
+| Ubuntu のデスクトップパッケージ（`.deb`） | `/usr/libexec/obituary/obit uninstall` のあと `sudo apt remove obituary-desktop` |
 
 macOS の app と Ubuntu の `.deb` は、それぞれ独自の `obit` を含んでいますが、どちらも PATH には入りません。コマンドラインを別にインストールしていない場合は、アンインストールの前にフルパスで実行してください。app の中のものは `/Applications/FileTomb.app/Contents/MacOS/obit`、`.deb` のものは `/usr/libexec/obituary/obit` です。`apt remove` はそのフォルダーのプログラムを削除しますが、墓地、設定、ほかの方法で入れたコマンドラインには触れません。
 

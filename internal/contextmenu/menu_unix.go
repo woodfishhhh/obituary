@@ -3,14 +3,17 @@
 package contextmenu
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/woodfishhhh/obituary/internal/config"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
@@ -223,6 +226,31 @@ func (a menuAction) command(exe, selection string) string {
 		return exe + " context-menu " + a.id + " -- " + selection
 	}
 }
+
+const pbsExecutable = "/System/Library/CoreServices/pbs"
+const pbsUpdateTimeout = 2500 * time.Millisecond
+
+var darwinServicesUpdate = defaultDarwinServicesUpdate
+
+func defaultDarwinServicesUpdate() {
+	if os.Getenv("OBIT_TEST_NO_UPDATE") == "1" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), pbsUpdateTimeout)
+	defer cancel()
+	_ = exec.CommandContext(ctx, pbsExecutable, "-update").Run()
+}
+
+func (menuFiles) afterApply() {
+	if runtime.GOOS == "darwin" && darwinServicesUpdate != nil {
+		darwinServicesUpdate()
+	}
+}
+
+func (a menuAction) darwinCommand(exe, selection string) string {
+	return exe + " context-menu --notify " + a.id + " -- " + selection
+}
+
 func shellQuote(s string) string {
 	q := string(rune(39))
 	return q + strings.ReplaceAll(s, q, q+"\\"+q+q) + q

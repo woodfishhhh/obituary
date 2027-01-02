@@ -27,20 +27,26 @@ func TestUnixLegacy1xMenuMigration(t *testing.T) {
 	t.Run("darwin_removes_owned_legacy_workflows_and_preserves_edited", func(t *testing.T) {
 		home := filepath.Join(t.TempDir(), "user")
 		legacy := legacyDarwinMenuPaths(home)
-		if len(legacy) != 12 {
-			t.Fatalf("expected 12 legacy darwin files (6 workflows x 2), got %d", len(legacy))
+		// 6 1.x mark workflows + 12 v2.0 mark workflows + 16 unprefixed action workflows = 34 workflows (68 files).
+		if len(legacy) != 68 {
+			t.Fatalf("expected 68 legacy darwin files (34 workflows x 2), got %d", len(legacy))
 		}
 		reg := &memoryMenuRegistry{trees: map[string]Tree{}}
 		ownedPlist := legacy[0]
 		ownedWflow := legacy[1]
 		editedPlist := legacy[2]
 		editedWflow := legacy[3]
+		// Also include a v2.0-v2.8 unprefixed action workflow to prove v2.9 brand-prefix migration cleans it up.
+		v20UnprefixedPlist := filepath.Join(home, "Library", "Services", i18n.English.Text(i18n.BuryNow)+".workflow", "Contents", "Info.plist")
+		v20UnprefixedWflow := filepath.Join(home, "Library", "Services", i18n.English.Text(i18n.BuryNow)+".workflow", "Contents", "document.wflow")
 		reg.trees[ownedPlist] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><plist/>", 0600), "mode": "600"}}
 		reg.trees[ownedWflow] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow/>", 0600), "mode": "600"}}
+		reg.trees[v20UnprefixedPlist] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><plist/>", 0600), "mode": "600"}}
+		reg.trees[v20UnprefixedWflow] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow/>", 0600), "mode": "600"}}
 		reg.trees[editedPlist] = Tree{"": {"data": "<?xml version=\"1.0\"?><user-edited/>", "mode": "600"}}
 		reg.trees[editedWflow] = Tree{"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><wflow/>", 0600), "mode": "600"}}
 
-		wantPath := filepath.Join(home, "Library", "Services", i18n.English.Text(i18n.Mark)+" · "+i18n.English.Text(i18n.OneDay)+".workflow", "Contents", "Info.plist")
+		wantPath := filepath.Join(home, "Library", "Services", darwinMenuLabel(i18n.OneDay, i18n.English)+".workflow", "Contents", "Info.plist")
 		want := map[string]Tree{
 			wantPath: {"": {"data": stampedUnixMenu("<?xml version=\"1.0\"?><new/>", 0600), "mode": "600"}},
 		}
@@ -55,14 +61,14 @@ func TestUnixLegacy1xMenuMigration(t *testing.T) {
 		if _, err := ApplyWithReceipt(reg, changes); err != nil {
 			t.Fatalf("apply darwin migration: %v", err)
 		}
-		if reg.trees[ownedPlist] != nil || reg.trees[ownedWflow] != nil {
-			t.Fatalf("owned 1.x workflow survived upgrade: %v", reg.trees)
+		if reg.trees[ownedPlist] != nil || reg.trees[ownedWflow] != nil || reg.trees[v20UnprefixedPlist] != nil || reg.trees[v20UnprefixedWflow] != nil {
+			t.Fatalf("owned legacy/v2.0 workflow survived upgrade: %v", reg.trees)
 		}
 		if reg.trees[wantPath] == nil {
-			t.Fatalf("new 2.0 workflow was not installed")
+			t.Fatalf("new Quick Action workflow was not installed")
 		}
 		if reg.trees[editedPlist] == nil || reg.trees[editedWflow] == nil {
-			t.Fatalf("user-edited 1.x workflow bundle was not preserved")
+			t.Fatalf("user-edited legacy workflow bundle was not preserved")
 		}
 	})
 

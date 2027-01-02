@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,12 +20,21 @@ func (s *radarState) scanTempRoot(ctx context.Context) {
 		return
 	}
 	info, err := os.Stat(tempDir)
-	if err != nil || !info.IsDir() {
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(tempDir)
+		}
+		return
+	}
+	if !info.IsDir() {
 		return
 	}
 	s.roots = append(s.roots, tempDir)
 	entries, err := os.ReadDir(tempDir)
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(tempDir)
+		}
 		return
 	}
 	for _, entry := range entries {

@@ -33,7 +33,7 @@ func (g Guard) IsDesktopDir(path string) bool {
 // Desktop folder policy must never register or expire automatically.
 func IsDesktopShortcut(name string) bool {
 	switch strings.ToLower(filepath.Ext(filepath.Base(name))) {
-	case ".lnk", ".url", ".desktop", ".appref-ms":
+	case ".lnk", ".url", ".desktop", ".appref-ms", ".webloc", ".inetloc":
 		return true
 	default:
 		return false
@@ -41,12 +41,13 @@ func IsDesktopShortcut(name string) bool {
 }
 
 // IsSystemMetadata identifies non-Explorer OS-managed hidden folder metadata
-// files (.DS_Store, Thumbs.db) that a folder policy must never register or
-// expire automatically. Explorer metadata (desktop.ini) is checked separately
-// by pathutil.IsExplorerMetadata so each guard stays independently testable.
+// files (.DS_Store, Thumbs.db, macOS custom folder Icon\r) that a folder policy
+// must never register or expire automatically. Explorer metadata (desktop.ini)
+// is checked separately by pathutil.IsExplorerMetadata so each guard stays
+// independently testable.
 func IsSystemMetadata(name string) bool {
 	switch strings.ToLower(filepath.Base(name)) {
-	case ".ds_store", "thumbs.db":
+	case ".ds_store", "thumbs.db", "icon\r":
 		return true
 	default:
 		return false

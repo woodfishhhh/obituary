@@ -60,4 +60,23 @@ func TestTrayAutostartPlanPreviewAndLegacyMigration(t *testing.T) {
 	if err != nil || !migrated.Pending() || !strings.Contains(migrated.After, "FileTomb.app") {
 		t.Fatalf("migration plan=%+v err=%v", migrated, err)
 	}
+
+	fakeCtl := filepath.Join(root, "fake-launchctl")
+	if err := os.WriteFile(fakeCtl, []byte("#!/bin/sh\nif [ \"$1\" = \"print\" ]; then exit 0; fi\nexit 0\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldCtl := trayLaunchctlExecutable
+	t.Cleanup(func() { trayLaunchctlExecutable = oldCtl })
+	trayLaunchctlExecutable = fakeCtl
+
+	removePlan, err := PlanAutostart(nil, "/Applications/FileTomb.app/Contents/MacOS/obit", home, cfg, false)
+	if err != nil || !removePlan.Pending() || removePlan.After != "" {
+		t.Fatalf("remove plan=%+v err=%v", removePlan, err)
+	}
+	if err := removePlan.Apply(); err != nil {
+		t.Fatalf("remove apply: %v", err)
+	}
+	if _, err := os.Stat(removePlan.Name); !os.IsNotExist(err) {
+		t.Fatalf("plist remained after uninstall apply: %v", err)
+	}
 }

@@ -21,7 +21,9 @@ macOS와 Linux에서는 FileTomb가 Finder, Nautilus, Dolphin에 설치한 메�
 
 FileTomb가 직접 쓴 것만 건드립니다. 사용자가 고친 항목이나 다른 설치가 남긴 항목은 그대로 두며, 어느 항목을 왜 남겼는지 계획에 적혀 있습니다. 터미널이 없는 환경(스크립트, 에이전트의 명령줄)에서는 `--yes`를 붙여야 합니다. 없으면 터미널이 필요하다고 알리고 멈춥니다.
 
-대신 해 주지 않는 일이 세 가지 있습니다. 프로그램 파일은 설치한 방법에 맞게 지웁니다(아래 참고). 다른 프로젝트에 프로젝트 수준 훅을 설치했다면, 프로그램을 지우기 전에 각 프로젝트에서 `obit uninstall`을 실행하세요. 그러지 않으면 `obit`이 없어져 그쪽 훅이 동작하지 않습니다. 그리고 macOS와 Linux에서는 트레이의 자동 시작 항목이 목록에 없습니다. 제거하기 전에 작은 창의 Settings에서 ‘Start the tray at sign-in’을 끄세요. FileTomb가 쓴 항목이 지워집니다. Windows에서는 트레이의 자동 시작을 `obit uninstall`이 처리하지만, `obit init`이 만든 시작 메뉴와 바탕 화면 바로 가기는 목록에 없습니다. 이것들은 `obit init --uninstall`이 지우지만, `--no-shortcuts`를 붙이면 남겨 둡니다.
+데스크톱 빌드의 `obit uninstall`은 FileTomb가 작성한 트레이 로그인 자동 시작 항목(Windows, macOS LaunchAgent, Ubuntu 데스크톱 패키지)도 함께 제거합니다(`install.sh`나 Homebrew CLI 단독 빌드는 데스크톱 트레이 자동 시작을 관리하지 않습니다).
+
+대신 해 주지 않는 일이 세 가지 있습니다. 프로그램 파일은 설치한 방법에 맞게 지웁니다(아래 참고). 다른 프로젝트에 프로젝트 수준 훅을 설치했다면, 프로그램을 지우기 전에 각 프로젝트에서 `obit uninstall`을 실행하세요. 그러지 않으면 `obit`이 없어져 그쪽 훅이 동작하지 않습니다. 또한 Windows에서 `obit init`이 만든 시작 메뉴와 바탕 화면 바로 가기는 목록에 없습니다. 이것들은 `obit init --uninstall`이 지우지만, `--no-shortcuts`를 붙이면 남겨 둡니다.
 
 ## 묘지, 장부, 설정
 
@@ -47,10 +49,10 @@ FileTomb가 알아보는 파일만 지웁니다. 데이터 디렉터리에 다�
 | Windows 설치 스크립트 | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` 후 `scoop uninstall obituary` |
 | winget | `obit uninstall` 후 `winget uninstall woodfishhhh.FileTomb` |
-| macOS 작은 창(DMG) | `obit uninstall`을 실행하고 ‘Start the tray at sign-in’을 끈 뒤, 응용 프로그램 폴더의 FileTomb.app을 휴지통으로 드래그 |
+| macOS 작은 창(DMG) | `/Applications/FileTomb.app/Contents/MacOS/obit uninstall` 실행 후 응용 프로그램 폴더의 FileTomb.app을 휴지통으로 드래그 |
 | Homebrew | `obit uninstall` 후 `brew uninstall --cask obituary` |
 | macOS와 Linux의 `install.sh` | `obit uninstall` 후 `~/.local/bin`의 `obit`과 `obitd` 삭제 |
-| Ubuntu 데스크톱 패키지(`.deb`) | ‘Start the tray at sign-in’을 끄고 트레이를 종료한 뒤 `sudo apt remove obituary-desktop` |
+| Ubuntu 데스크톱 패키지(`.deb`) | `/usr/libexec/obituary/obit uninstall` 실행 후 `sudo apt remove obituary-desktop` |
 
 macOS app과 Ubuntu `.deb`는 각자 `obit`을 포함하지만 둘 다 PATH에는 넣지 않습니다. 명령줄을 따로 설치하지 않았다면 제거하기 전에 전체 경로로 실행하세요. app 안의 것은 `/Applications/FileTomb.app/Contents/MacOS/obit`, `.deb`의 것은 `/usr/libexec/obituary/obit`입니다. `apt remove`는 그 폴더의 프로그램을 지우지만 묘지, 설정, 다른 방법으로 설치한 명령줄은 건드리지 않습니다.
 

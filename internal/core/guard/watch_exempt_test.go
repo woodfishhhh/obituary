@@ -6,7 +6,7 @@ import (
 )
 
 func TestDesktopShortcutAndSystemMetadataClassification(t *testing.T) {
-	for _, name := range []string{"Chrome.lnk", "APP.LNK", "docs.url", "Steam.URL", "code.desktop", "ClickOnce.appref-ms"} {
+	for _, name := range []string{"Chrome.lnk", "APP.LNK", "docs.url", "Steam.URL", "code.desktop", "ClickOnce.appref-ms", "Apple.webloc", "DOCS.WEBLOC", "Feed.inetloc", "SHARE.INETLOC"} {
 		if !IsDesktopShortcut(name) {
 			t.Errorf("expected desktop shortcut to be protected: %q", name)
 		}
@@ -16,12 +16,12 @@ func TestDesktopShortcutAndSystemMetadataClassification(t *testing.T) {
 			t.Errorf("ordinary file misclassified as desktop shortcut: %q", name)
 		}
 	}
-	for _, name := range []string{".DS_Store", ".ds_store", "Thumbs.db", "THUMBS.DB"} {
+	for _, name := range []string{".DS_Store", ".ds_store", "Thumbs.db", "THUMBS.DB", "Icon\r", "icon\r"} {
 		if !IsSystemMetadata(name) {
 			t.Errorf("expected system metadata to be protected: %q", name)
 		}
 	}
-	for _, name := range []string{"desktop.txt", "thumbs.png", "notes.md"} {
+	for _, name := range []string{"desktop.txt", "thumbs.png", "notes.md", "Icon", "Icon.png"} {
 		if IsSystemMetadata(name) {
 			t.Errorf("ordinary file misclassified as system metadata: %q", name)
 		}

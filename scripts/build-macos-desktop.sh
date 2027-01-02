@@ -56,7 +56,11 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>$MACOSX_DEPLOYMENT_TARGET</string>
+<key>NSDesktopFolderUsageDescription</key><string>FileTomb inspects and moves expired Desktop items to the recoverable graveyard only when you register them, run Space Radar, or enable a Desktop folder policy.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>FileTomb inspects files or app receive folders in Documents only when you register them, run Space Radar, or enable a folder policy.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>FileTomb inspects and moves expired Downloads items to the recoverable graveyard only when you register them, run Space Radar, or enable a Downloads folder policy.</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSRemovableVolumesUsageDescription</key><string>FileTomb keeps a per-volume recoverable graveyard on external drives so expiring files on those drives can be buried and resurrected in place without copying.</string>
 </dict>
 </plist>
 PLIST

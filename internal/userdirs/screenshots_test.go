@@ -3,6 +3,7 @@ package userdirs
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -12,8 +13,12 @@ func TestScreenshotsUsesRedirectedHomeAndLocalizedFallback(t *testing.T) {
 
 	got, err := Screenshots()
 	wantDefault := filepath.Join(home, "Pictures", "Screenshots")
-	if err != nil || got != wantDefault {
-		t.Fatalf("default screenshots: got=%q want=%q err=%v", got, wantDefault, err)
+	wantInitial := wantDefault
+	if runtime.GOOS == "darwin" {
+		wantInitial = ""
+	}
+	if err != nil || got != wantInitial {
+		t.Fatalf("default screenshots: got=%q want=%q err=%v", got, wantInitial, err)
 	}
 
 	localized := filepath.Join(home, "Pictures", "屏幕截图")

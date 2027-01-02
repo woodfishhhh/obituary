@@ -174,6 +174,9 @@ func (s *Service) checkCleanableEmptyEntry(
 	if strings.EqualFold(name, "desktop.ini") || pathutil.IsExplorerMetadata(name) {
 		return Identity{}, &RefusedError{Path: dirPath, Reason: WatchEmptyDirRepopulatedReason}
 	}
+	if strings.EqualFold(name, "Icon\r") {
+		return Identity{}, &RefusedError{Path: dirPath, Reason: WatchEmptyDirRepopulatedReason}
+	}
 	if !guard.IsSystemMetadata(name) {
 		return Identity{}, &RefusedError{Path: dirPath, Reason: WatchEmptyDirRepopulatedReason}
 	}

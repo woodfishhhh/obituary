@@ -270,10 +270,8 @@ func TestScanSpaceRadarDiscoversAppFoldersAndRespectsWatchFiltersAndChatDBSafety
 	downloads := filepath.Join(userHome, "Downloads")
 	setIsolatedTempEnv(t, filepath.Join(root, "isolated-temp"))
 
-	// Build realistic WeChat 3.x and QQ FileRecv trees under isolated OBIT_USER_HOME.
-	wechatFileDir := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
-	wechatChatDB := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "Msg", "Multi", "MSG0.db")
-	qqFileRecv := filepath.Join(userHome, "Documents", "Tencent Files", "10001", "FileRecv")
+	// Build realistic WeChat and QQ receive trees under isolated OBIT_USER_HOME.
+	wechatFileDir, wechatChatDB, qqFileRecv := testWeChatAndQQDirs(userHome)
 
 	wechatOldVideo := filepath.Join(wechatFileDir, "2026-10", "demo-review.mp4")
 	wechatProtectedPDF := filepath.Join(wechatFileDir, "2026-10", "contract.pdf")

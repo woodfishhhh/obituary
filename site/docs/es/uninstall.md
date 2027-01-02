@@ -21,7 +21,9 @@ En macOS y Linux se quitan las acciones que FileTomb instaló en Finder, Nautilu
 
 Solo toca lo que escribió FileTomb. Una entrada que hayas editado, o una que dejó otra instalación, se conserva tal cual, y el plan dice cuál y por qué. Donde no hay terminal (un script, la línea de comandos de un agente) añade `--yes`; sin él, el comando se detiene y te dice que necesita una terminal.
 
-Hay tres cosas que no hace por ti. Los archivos del programa se eliminan según la forma en que instalaste (ver más abajo). Si instalaste hooks a nivel de proyecto en otros proyectos, ejecuta `obit uninstall` en cada uno de ellos antes de eliminar los programas, o los hooks de allí fallarán porque `obit` ya no existe. Y en macOS y Linux la entrada de inicio de la bandeja no está en la lista: antes de desinstalar, desactiva «Start the tray at sign-in» en Settings de la ventana, lo que borra la entrada que escribió FileTomb. En Windows `obit uninstall` se ocupa del inicio de la bandeja, pero los accesos directos del menú Inicio y del escritorio que creó `obit init` no están en su lista; `obit init --uninstall` los elimina, salvo que añadas `--no-shortcuts`.
+En las compilaciones de escritorio, `obit uninstall` también retira la entrada de inicio de sesión de la bandeja que escribió FileTomb (en Windows, el LaunchAgent de macOS y el paquete de escritorio de Ubuntu); las instalaciones solo de CLI (`install.sh` o Homebrew) no gestionan el inicio automático de la bandeja.
+
+Hay tres cosas que no hace por ti. Los archivos del programa se eliminan según la forma en que instalaste (ver más abajo). Si instalaste hooks a nivel de proyecto en otros proyectos, ejecuta `obit uninstall` en cada uno de ellos antes de eliminar los programas, o los hooks de allí fallarán porque `obit` ya no existe. Y en Windows los accesos directos del menú Inicio y del escritorio que creó `obit init` no están en su lista; `obit init --uninstall` los elimina, salvo que añadas `--no-shortcuts`.
 
 ## El cementerio, el registro y tu configuración
 
@@ -47,10 +49,10 @@ Cómo eliminas los programas depende de cómo los instalaste.
 | El script de instalación de Windows | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall` y luego `scoop uninstall obituary` |
 | winget | `obit uninstall` y luego `winget uninstall woodfishhhh.FileTomb` |
-| La ventana de macOS (DMG) | `obit uninstall` y desactiva «Start the tray at sign-in»; después arrastra FileTomb.app de Aplicaciones a la Papelera |
+| La ventana de macOS (DMG) | `/Applications/FileTomb.app/Contents/MacOS/obit uninstall` y después arrastra FileTomb.app de Aplicaciones a la Papelera |
 | Homebrew | `obit uninstall` y luego `brew uninstall --cask obituary` |
 | `install.sh` en macOS o Linux | `obit uninstall` y luego borra `obit` y `obitd` de `~/.local/bin` |
-| El paquete de escritorio de Ubuntu (`.deb`) | desactiva «Start the tray at sign-in», sal de la bandeja y ejecuta `sudo apt remove obituary-desktop` |
+| El paquete de escritorio de Ubuntu (`.deb`) | `/usr/libexec/obituary/obit uninstall` y luego `sudo apt remove obituary-desktop` |
 
 La app de macOS y el `.deb` de Ubuntu traen cada uno su propio `obit`, pero ninguno lo pone en tu PATH. Si no instalaste la línea de comandos por separado, ejecútalo con su ruta completa antes de desinstalar: `/Applications/FileTomb.app/Contents/MacOS/obit` en la app, `/usr/libexec/obituary/obit` en el `.deb`. `apt remove` borra los programas de esa carpeta y deja tu cementerio, tus ajustes y cualquier línea de comandos que instalaras de otra forma.
 

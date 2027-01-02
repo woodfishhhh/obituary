@@ -1,7 +1,10 @@
 package doctor
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -33,36 +36,59 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 	}
 	w := &WatchCheck{Policies: len(state.Watches), Exemptions: len(state.WatchExemptions)}
 	c.Watch = w
+	firstError, permDenied := collectWatchPolicyStats(state, w, watchPath)
+	collectWatchItemStats(state.Items, now, w)
+	c.Status, c.Detail = lang.formatWatchDiagnosis(w, firstError, permDenied)
+	return c
+}
+
+func collectWatchPolicyStats(state ledger.State, w *WatchCheck, watchPath func(ledger.WatchPolicy) (string, error)) (string, bool) {
 	activeByPolicy := watchItemsByPolicy(state.Items)
 	firstError := ""
+	permDenied := false
 	for _, policy := range state.Watches {
-		w.Exclusions += len(policy.Exclusions)
-		if policy.IsRecursive() {
-			w.Recursive++
-			if policy.CleanEmptyDirs {
-				w.CleanEmptyDirs++
-			}
-			if activeByPolicy[policy.ID] >= policy.EffectiveMaxItems() {
-				w.AtCap++
-			}
-		}
-		if policy.Consent == "pending" {
-			w.Pending++
-		}
-		path, err := watchPath(policy)
+		err := inspectOneWatchPolicy(policy, activeByPolicy[policy.ID], w, watchPath)
 		if err == nil {
-			var skips []lifecycle.WatchSkip
-			skips, err = lifecycle.WatchDownloadSkips(path)
-			w.Skipped = append(w.Skipped, skips...)
+			continue
 		}
-		if err != nil {
-			w.Unavailable++
-			if w.FirstUnavailable == "" {
-				w.FirstUnavailable, firstError = policy.Path, err.Error()
-			}
+		w.Unavailable++
+		permDenied = permDenied || errors.Is(err, os.ErrPermission)
+		if w.FirstUnavailable == "" {
+			w.FirstUnavailable, firstError = policy.Path, err.Error()
 		}
 	}
-	for _, item := range state.Items {
+	return firstError, permDenied
+}
+
+func inspectOneWatchPolicy(policy ledger.WatchPolicy, activeCount int, w *WatchCheck, watchPath func(ledger.WatchPolicy) (string, error)) error {
+	w.Exclusions += len(policy.Exclusions)
+	if policy.IsRecursive() {
+		countRecursiveWatchPolicy(policy, activeCount, w)
+	}
+	if policy.Consent == "pending" {
+		w.Pending++
+	}
+	path, err := watchPath(policy)
+	if err != nil {
+		return err
+	}
+	skips, skipErr := lifecycle.WatchDownloadSkips(path)
+	w.Skipped = append(w.Skipped, skips...)
+	return skipErr
+}
+
+func countRecursiveWatchPolicy(policy ledger.WatchPolicy, activeCount int, w *WatchCheck) {
+	w.Recursive++
+	if policy.CleanEmptyDirs {
+		w.CleanEmptyDirs++
+	}
+	if activeCount >= policy.EffectiveMaxItems() {
+		w.AtCap++
+	}
+}
+
+func collectWatchItemStats(items []ledger.Item, now time.Time, w *WatchCheck) {
+	for _, item := range items {
 		if lifecycle.IsEmptyDirWatchItem(item) {
 			w.EmptyDirItems++
 		}
@@ -73,29 +99,44 @@ func (lang diagnostics) diagnoseWatches(state ledger.State, err error, now time.
 			}
 		}
 	}
-	c.Detail = fmt.Sprintf(lang.Text("cli.doctor.pending_approval_older_than_day_still_awaiting", nil), lang.Count("cli.count.folder_policy", w.Policies), w.Pending, lang.Count("cli.count.unavailable_changed_folder", w.Unavailable), lang.Count("cli.count.exclusion", w.Exclusions), lang.Count("cli.count.exemption", w.Exemptions), lang.Count("cli.count.item", w.Unstable))
+}
+
+func (lang diagnostics) formatWatchDiagnosis(w *WatchCheck, firstError string, permDenied bool) (string, string) {
+	status := "PASS"
 	if w.Pending+w.Unavailable+w.Unstable+w.AtCap > 0 {
-		c.Status = "WARN"
+		status = "WARN"
 	}
+	detail := fmt.Sprintf(
+		lang.Text("cli.doctor.pending_approval_older_than_day_still_awaiting", nil),
+		lang.Count("cli.count.folder_policy", w.Policies),
+		w.Pending,
+		lang.Count("cli.count.unavailable_changed_folder", w.Unavailable),
+		lang.Count("cli.count.exclusion", w.Exclusions),
+		lang.Count("cli.count.exemption", w.Exemptions),
+		lang.Count("cli.count.item", w.Unstable),
+	)
 	if w.Recursive > 0 {
-		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_summary", nil), w.Recursive)
+		detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_summary", nil), w.Recursive)
 	}
 	if w.CleanEmptyDirs > 0 {
-		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_clean_empty_dirs", nil), w.CleanEmptyDirs, w.EmptyDirItems)
+		detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_clean_empty_dirs", nil), w.CleanEmptyDirs, w.EmptyDirItems)
 	}
 	if w.AtCap > 0 {
-		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_at_cap", nil), w.AtCap)
+		detail += fmt.Sprintf(lang.Text("cli.doctor.recursive_at_cap", nil), w.AtCap)
 	}
 	if w.Unavailable > 0 {
-		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.first_unavailable_reconnect_the_folder_or_review", nil), w.FirstUnavailable, firstError)
+		detail += fmt.Sprintf(lang.Text("cli.doctor.first_unavailable_reconnect_the_folder_or_review", nil), w.FirstUnavailable, firstError)
+		if permDenied && runtime.GOOS == "darwin" {
+			detail += lang.Text("cli.doctor.macos_tcc_hint", nil)
+		}
 	}
 	if w.Unstable > 0 {
-		c.Detail += lang.Text("cli.doctor.first_awaiting_stability", nil) + w.FirstUnstable + lang.Text("cli.doctor.check_for_unfinished_downloads_or_open_writers", nil)
+		detail += lang.Text("cli.doctor.first_awaiting_stability", nil) + w.FirstUnstable + lang.Text("cli.doctor.check_for_unfinished_downloads_or_open_writers", nil)
 	}
 	for _, skip := range w.Skipped {
-		c.Detail += fmt.Sprintf("; %s: %s; %s", skip.Path, skip.Reason, skip.Manage)
+		detail += fmt.Sprintf("; %s: %s; %s", skip.Path, skip.Reason, skip.Manage)
 	}
-	return c
+	return status, detail
 }
 
 func watchItemsByPolicy(items []ledger.Item) map[int64]int {

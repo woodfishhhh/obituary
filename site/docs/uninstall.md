@@ -21,7 +21,9 @@ obit uninstall                # 列出计划，确认后执行
 
 它只动文件墓碑自己写下的东西。你改动过的条目，或者别的安装留下的条目，会原样保留，计划里写着保留了哪一项、为什么。在没有终端的环境里（脚本、agent 的命令行）要加 `--yes`，否则它会提示需要终端。
 
-有三样它不会替你做。程序文件要按你的安装方式去删（见下文）。在别的项目里装过项目级 hook 的，要先到那些项目里各执行一次 `obit uninstall`，再删程序，不然那里的 hook 会因为找不到 `obit` 而失效。macOS 和 Linux 上的托盘自启项也不在清单里：卸载前先在小窗口的设置里关掉「开机启动托盘」，它会连同文件墓碑自己写的自启项一起撤掉；Windows 上托盘自启由 `obit uninstall` 负责。Windows 上 `obit init` 建的开始菜单和桌面快捷方式同样不在清单里，`obit init --uninstall` 会删掉它们，加上 `--no-shortcuts` 就留下。
+桌面版自带的 `obit uninstall` 还会一并撤掉文件墓碑自己写入的托盘登录自启项（Windows 的注册表/计划任务、macOS 的 LaunchAgent、Ubuntu 桌面包的自启项）；仅含命令行的独立安装（`install.sh` 或 Homebrew）不管理桌面托盘自启。
+
+有三样它不会替你做。程序文件要按你的安装方式去删（见下文）。在别的项目里装过项目级 hook 的，要先到那些项目里各执行一次 `obit uninstall`，再删程序，不然那里的 hook 会因为找不到 `obit` 而失效。Windows 上 `obit init` 建的开始菜单和桌面快捷方式同样不在清单里，`obit init --uninstall` 会删掉它们，加上 `--no-shortcuts` 就留下。
 
 ## 墓地、账本和配置
 
@@ -47,10 +49,10 @@ obit uninstall --purge-data
 | Windows 安装脚本 | `.\install.ps1 -Uninstall` |
 | Scoop | 先 `obit uninstall`，再 `scoop uninstall obituary` |
 | winget | 先 `obit uninstall`，再 `winget uninstall woodfishhhh.FileTomb` |
-| macOS 小窗口（DMG） | 先 `obit uninstall` 并关掉「开机启动托盘」，再把「应用程序」里的 FileTomb.app 拖进废纸篓 |
+| macOS 小窗口（DMG） | 先运行 `/Applications/FileTomb.app/Contents/MacOS/obit uninstall`，再把「应用程序」里的 FileTomb.app 拖进废纸篓 |
 | Homebrew | 先 `obit uninstall`，再 `brew uninstall --cask obituary` |
 | macOS 和 Linux 的 `install.sh` | 先 `obit uninstall`，再删 `~/.local/bin` 里的 `obit` 和 `obitd` |
-| Ubuntu 桌面包（`.deb`） | 先关掉「开机启动托盘」并退出托盘，再 `sudo apt remove obituary-desktop` |
+| Ubuntu 桌面包（`.deb`） | 先运行 `/usr/libexec/obituary/obit uninstall`，再 `sudo apt remove obituary-desktop` |
 
 macOS 的 app 和 Ubuntu 的 `.deb` 都自带 `obit`，但没有放进 PATH。没有另外装过命令行的话，卸载前用完整路径运行它：app 里的是 `/Applications/FileTomb.app/Contents/MacOS/obit`，`.deb` 装的是 `/usr/libexec/obituary/obit`。`apt remove` 会删掉那个文件夹里的程序，但不碰你的墓地、设置和用别的方式装的命令行。
 

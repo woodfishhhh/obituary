@@ -383,3 +383,63 @@ func TestNormKeyCaseSensitivityByPlatform(t *testing.T) {
 		t.Fatal("windows normKey must fold path case")
 	}
 }
+
+func TestScanRecognizesLocalizedScreenshotsAndScreenRecordings(t *testing.T) {
+	root := t.TempDir()
+	desktop := filepath.Join(root, "Desktop")
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+	old := now.Add(-35 * 24 * time.Hour)
+
+	matchedNames := []string{
+		"截圖 2026-10-01 下午3.00.00.png",
+		"スクリーンショット 2026-10-01 15.00.00.png",
+		"Screen Recording 2026-10-01 at 15.00.00.mov",
+		"录屏2026-10-01 15.00.00.mov",
+		"螢幕錄影 2026-10-01 下午3.00.00.mov",
+		"画面収録 2026-10-01 15.00.00.mp4",
+	}
+	for _, name := range matchedNames {
+		createAgedFile(t, filepath.Join(desktop, name), 4<<20, old)
+	}
+	// Ordinary video below largeMinBytes on Desktop must NOT be treated as a screen recording.
+	createAgedFile(t, filepath.Join(desktop, "vacation-clip.mov"), 20<<20, old)
+
+	rep := Scan(context.Background(), Options{
+		DesktopDir: desktop,
+		Now:        func() time.Time { return now },
+	})
+	if len(rep.Items) != len(matchedNames) || rep.Categories[CategoryScreenshots].Count != len(matchedNames) {
+		t.Fatalf("expected %d screenshot/recording items, got %d (%+v)", len(matchedNames), len(rep.Items), rep.Items)
+	}
+}
+
+func TestScanRecordsPermissionDeniedRootsWithoutFailingHealthyFolders(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("POSIX chmod 0000 permission-denied fixture")
+	}
+	root := t.TempDir()
+	downloads := filepath.Join(root, "Downloads")
+	desktop := filepath.Join(root, "Desktop")
+	now := time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC)
+
+	createAgedFile(t, filepath.Join(downloads, "installer.dmg"), 10<<20, now.Add(-15*24*time.Hour))
+	if err := os.MkdirAll(desktop, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(desktop, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(desktop, 0o700) })
+
+	rep := Scan(context.Background(), Options{
+		DownloadsDir: downloads,
+		DesktopDir:   desktop,
+		Now:          func() time.Time { return now },
+	})
+	if len(rep.Items) != 1 || rep.Categories[CategoryInstallers].Count != 1 {
+		t.Fatalf("expected healthy Downloads candidate to remain visible, got %+v", rep.Items)
+	}
+	if len(rep.PermissionDeniedRoots) != 1 || filepath.Clean(rep.PermissionDeniedRoots[0]) != filepath.Clean(desktop) {
+		t.Fatalf("expected Desktop in PermissionDeniedRoots, got %+v", rep.PermissionDeniedRoots)
+	}
+}

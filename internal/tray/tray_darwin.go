@@ -75,5 +75,5 @@ func startGUI(path string, args ...string) error {
 }
 
 func directoryCommand(path string) (*exec.Cmd, error) {
-	return exec.Command("/usr/bin/open", "-R", path), nil
+	return exec.Command("/usr/bin/open", path), nil
 }

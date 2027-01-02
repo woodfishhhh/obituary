@@ -3,14 +3,30 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
 )
 
 const daemonName = "obitd"
+
+func Running(home string) bool {
+	lockPath := filepath.Join(home, "obitd.lock")
+	if _, err := os.Lstat(lockPath); errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	release, ok, err := ledger.TryLockExclusive(lockPath)
+	if err != nil || !ok {
+		return err == nil && !ok
+	}
+	release()
+	return false
+}
 
 func detach(cmd *exec.Cmd) { cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} }
 

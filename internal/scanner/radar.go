@@ -6,6 +6,7 @@ package scanner
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -92,15 +93,16 @@ type CategorySummary struct {
 
 // Report is the JSON-ready result of one read-only radar scan.
 type Report struct {
-	Items          []Item                       `json:"items"`
-	TotalBytes     int64                        `json:"totalBytes"`
-	TotalCount     int                          `json:"totalCount"`
-	ScannedEntries int                          `json:"scannedEntries"`
-	DurationMs     int64                        `json:"durationMs"`
-	Truncated      bool                         `json:"truncated"`
-	IncludeTemp    bool                         `json:"includeTemp"`
-	Categories     map[Category]CategorySummary `json:"categories"`
-	ScannedRoots   []string                     `json:"scannedRoots"`
+	Items                 []Item                       `json:"items"`
+	TotalBytes            int64                        `json:"totalBytes"`
+	TotalCount            int                          `json:"totalCount"`
+	ScannedEntries        int                          `json:"scannedEntries"`
+	DurationMs            int64                        `json:"durationMs"`
+	Truncated             bool                         `json:"truncated"`
+	IncludeTemp           bool                         `json:"includeTemp"`
+	Categories            map[Category]CategorySummary `json:"categories"`
+	ScannedRoots          []string                     `json:"scannedRoots"`
+	PermissionDeniedRoots []string                     `json:"permissionDeniedRoots,omitempty"`
 }
 
 type scanRoot struct {
@@ -117,10 +119,12 @@ type radarState struct {
 	exclude     []string
 	appRootKeys map[string]struct{}
 	seenPaths   map[string]struct{}
+	deniedKeys  map[string]struct{}
 	candidates  []Item
 	scanned     int
 	truncated   bool
 	roots       []string
+	deniedRoots []string
 }
 
 // Scan inspects the configured user folders, pre-validated app receive
@@ -193,9 +197,23 @@ func newRadarState(opts Options) *radarState {
 		exclude:     exclude,
 		appRootKeys: map[string]struct{}{},
 		seenPaths:   map[string]struct{}{},
+		deniedKeys:  map[string]struct{}{},
 		candidates:  []Item{},
 		roots:       []string{},
 	}
+}
+
+func (s *radarState) recordPermissionDenied(path string) {
+	cleaned := cleanExistingPath(path)
+	if cleaned == "" {
+		return
+	}
+	key := normKey(cleaned)
+	if _, dup := s.deniedKeys[key]; dup {
+		return
+	}
+	s.deniedKeys[key] = struct{}{}
+	s.deniedRoots = append(s.deniedRoots, cleaned)
 }
 
 func (s *radarState) userRoots() []scanRoot {
@@ -212,7 +230,13 @@ func (s *radarState) userRoots() []scanRoot {
 			continue
 		}
 		info, err := os.Stat(cleaned)
-		if err != nil || !info.IsDir() {
+		if err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				s.recordPermissionDenied(cleaned)
+			}
+			continue
+		}
+		if !info.IsDir() {
 			continue
 		}
 		key := normKey(cleaned)
@@ -259,6 +283,9 @@ func (s *radarState) walkUserDir(ctx context.Context, dir, source string, depth 
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(dir)
+		}
 		return
 	}
 	if containsGitMarker(entries) {
@@ -384,15 +411,16 @@ func (s *radarState) buildReport(elapsed time.Duration) Report {
 		cats[it.Category] = sum
 	}
 	return Report{
-		Items:          items,
-		TotalBytes:     totalBytes,
-		TotalCount:     len(items),
-		ScannedEntries: s.scanned,
-		DurationMs:     elapsed.Milliseconds(),
-		Truncated:      s.truncated,
-		IncludeTemp:    s.opts.IncludeTemp,
-		Categories:     cats,
-		ScannedRoots:   s.roots,
+		Items:                 items,
+		TotalBytes:            totalBytes,
+		TotalCount:            len(items),
+		ScannedEntries:        s.scanned,
+		DurationMs:            elapsed.Milliseconds(),
+		Truncated:             s.truncated,
+		IncludeTemp:           s.opts.IncludeTemp,
+		Categories:            cats,
+		ScannedRoots:          s.roots,
+		PermissionDeniedRoots: s.deniedRoots,
 	}
 }
 
@@ -417,7 +445,7 @@ func classifyUserFile(name, source string, size int64, age time.Duration, extrac
 	if isArchiveExt(ext) && age >= archiveMinAge && size >= archiveMinBytes {
 		return CategoryArchives, "", true
 	}
-	if isImageExt(ext) && age >= screenshotMinAge && (source == "screenshots" || looksLikeScreenshotName(name)) {
+	if age >= screenshotMinAge && isScreenCaptureCandidate(name, ext, source) {
 		return CategoryScreenshots, "", true
 	}
 	if size >= largeMinBytes && age >= largeMinAge {
@@ -469,11 +497,47 @@ func isImageExt(ext string) bool {
 	}
 }
 
+func isScreenCaptureCandidate(name, ext, source string) bool {
+	if isImageExt(ext) {
+		return source == "screenshots" || looksLikeScreenshotName(name)
+	}
+	if isScreenRecordingExt(ext) {
+		return source == "screenshots" || looksLikeScreenRecordingName(name)
+	}
+	return false
+}
+
+func isScreenRecordingExt(ext string) bool {
+	switch ext {
+	case ".mov", ".mp4":
+		return true
+	default:
+		return false
+	}
+}
+
+func looksLikeScreenRecordingName(name string) bool {
+	lower := strings.ToLower(name)
+	for _, prefix := range []string{
+		"screen recording", "screen_recording",
+		"录屏", "螢幕錄影", "画面収録",
+	} {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func looksLikeScreenshotName(name string) bool {
+	if looksLikeScreenRecordingName(name) {
+		return true
+	}
 	lower := strings.ToLower(name)
 	for _, prefix := range []string{
 		"screenshot", "screen shot", "screen_shot",
-		"屏幕截图", "截屏", "截图", "snipaste_", "微信截图_", "qq截图",
+		"屏幕截图", "截屏", "截图", "截圖", "スクリーンショット",
+		"snipaste_", "微信截图_", "qq截图",
 	} {
 		if strings.HasPrefix(lower, prefix) {
 			return true

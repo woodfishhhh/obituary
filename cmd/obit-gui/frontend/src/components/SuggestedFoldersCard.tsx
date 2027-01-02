@@ -31,17 +31,19 @@ export function suggestedAge(folder: SuggestedFolder): string {
   if (folder.recommendedAge === "modified" || folder.recommendedAge === "first-seen") {
     return folder.recommendedAge;
   }
-  return folder.appKey === "wechat" ? "modified" : "first-seen";
+  return folder.appKey === "wechat" || folder.appKey === "wecom" ? "modified" : "first-seen";
 }
 
 export function suggestedSafeNote(folder: SuggestedFolder): string {
-  return folder.appKey === "wechat" ? t("suggest.safeNoteWeChat") : t("suggest.safeNote");
+  return folder.appKey === "wechat" || folder.appKey === "wecom" ? t("suggest.safeNoteWeChat") : t("suggest.safeNote");
 }
 
 export function suggestedAppTitle(appKey: string): string {
   switch (appKey) {
     case "wechat":
       return t("suggest.app.wechat");
+    case "wecom":
+      return t("suggest.app.wecom");
     case "qq":
       return t("suggest.app.qq");
     case "captures":
@@ -58,6 +60,7 @@ export function suggestedAppTitle(appKey: string): string {
 function appIcon(appKey: string) {
   switch (appKey) {
     case "wechat":
+    case "wecom":
       return MessageCircle;
     case "qq":
       return MessageSquare;

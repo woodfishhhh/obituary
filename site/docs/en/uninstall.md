@@ -21,7 +21,9 @@ On macOS and Linux it also removes the installed Finder, Nautilus and Dolphin ac
 
 It touches only what FileTomb itself wrote. An entry you edited, or one left by another installation, is kept as it is, and the plan says which one and why. Where there is no terminal (a script, an agent's command line) add `--yes`; without it the command stops and tells you it needs a terminal.
 
-Three things it does not do for you. The program files go the way you installed them (see below). If you installed project-level hooks in other projects, run `obit uninstall` in each of those projects before you remove the programs, or the hooks there will fail because `obit` is gone. And on macOS and Linux the tray's startup entry is not on the list: before uninstalling, turn off "Start the tray at sign-in" in the window's Settings, which removes the entry FileTomb wrote. On Windows `obit uninstall` handles the tray's startup itself, but the Start menu and desktop shortcuts that `obit init` created are not on its list; `obit init --uninstall` removes them, unless you add `--no-shortcuts`.
+Desktop builds of `obit uninstall` also remove the tray's login startup entry that FileTomb wrote (on Windows, macOS LaunchAgents, and the Ubuntu desktop package); standalone CLI-only builds (`install.sh` or Homebrew) do not manage desktop tray startup.
+
+Three things it does not do for you. The program files go the way you installed them (see below). If you installed project-level hooks in other projects, run `obit uninstall` in each of those projects before you remove the programs, or the hooks there will fail because `obit` is gone. And on Windows the Start menu and desktop shortcuts that `obit init` created are not on its list; `obit init --uninstall` removes them, unless you add `--no-shortcuts`.
 
 ## The graveyard, the ledger and your configuration
 
@@ -47,10 +49,10 @@ How you remove the programs depends on how you installed them.
 | The Windows install script | `.\install.ps1 -Uninstall` |
 | Scoop | `obit uninstall`, then `scoop uninstall obituary` |
 | winget | `obit uninstall`, then `winget uninstall woodfishhhh.FileTomb` |
-| The macOS window (DMG) | `obit uninstall` and turn off "Start the tray at sign-in", then drag FileTomb.app from Applications to the Trash |
+| The macOS window (DMG) | `/Applications/FileTomb.app/Contents/MacOS/obit uninstall`, then drag FileTomb.app from Applications to the Trash |
 | Homebrew | `obit uninstall`, then `brew uninstall --cask obituary` |
 | `install.sh` on macOS or Linux | `obit uninstall`, then delete `obit` and `obitd` from `~/.local/bin` |
-| The Ubuntu desktop package (`.deb`) | turn off "Start the tray at sign-in" and quit the tray, then `sudo apt remove obituary-desktop` |
+| The Ubuntu desktop package (`.deb`) | `/usr/libexec/obituary/obit uninstall`, then `sudo apt remove obituary-desktop` |
 
 The macOS app and the Ubuntu `.deb` each bring their own `obit`, but neither puts it on your PATH. If you have not installed the command line separately, run it by its full path before you uninstall: `/Applications/FileTomb.app/Contents/MacOS/obit` in the app, `/usr/libexec/obituary/obit` for the `.deb`. `apt remove` deletes the programs in that folder and leaves your graveyard, your settings and any command line you installed another way.
 

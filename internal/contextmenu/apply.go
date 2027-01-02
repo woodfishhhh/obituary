@@ -12,6 +12,19 @@ type ApplyReceipt struct {
 	Remaining []string `json:"remaining"`
 }
 
+type postApplier interface {
+	afterApply()
+}
+
+func notifyPostApply(reg Registry, applied int) {
+	if applied == 0 {
+		return
+	}
+	if hook, ok := reg.(postApplier); ok {
+		hook.afterApply()
+	}
+}
+
 func ApplyWithReceipt(reg Registry, changes []Change) (ApplyReceipt, error) {
 	receipt := ApplyReceipt{Applied: []string{}, Remaining: make([]string, 0, len(changes))}
 	for _, c := range changes {
@@ -27,11 +40,13 @@ func ApplyWithReceipt(reg Registry, changes []Change) (ApplyReceipt, error) {
 	}
 	for _, c := range changes {
 		if err := reg.CompareAndSwap(c); err != nil {
+			notifyPostApply(reg, len(receipt.Applied))
 			return receipt, fmt.Errorf("context menu %s: %w", c.Path, err)
 		}
 		receipt.Applied = append(receipt.Applied, c.Path)
 		receipt.Remaining = receipt.Remaining[1:]
 	}
+	notifyPostApply(reg, len(receipt.Applied))
 	return receipt, nil
 }
 
