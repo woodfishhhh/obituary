@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"github.com/woodfishhhh/obituary/internal/userdirs"
 )
@@ -66,4 +68,47 @@ func InspectDarwinTrayAutostart(home, config string) (DarwinTrayStartupStatus, e
 // DarwinTrayLaunchdService returns the launchctl service target for the signed-in user.
 func DarwinTrayLaunchdService(uid int) string {
 	return fmt.Sprintf("gui/%d/%s", uid, trayTaskName)
+}
+
+var darwinLaunchctlPrintDisabled = func(uid int) ([]byte, error) {
+	return exec.Command("launchctl", "print-disabled", fmt.Sprintf("gui/%d", uid)).CombinedOutput()
+}
+
+// DarwinLoginItemDisabled reports whether FileTomb's own tray LaunchAgent plist
+// exists for home, but launchd currently marks that login item disabled (such as
+// when turned off in macOS System Settings -> Login Items & Extensions).
+func DarwinLoginItemDisabled(home string) (bool, string) {
+	cfg, err := userdirs.Config()
+	if err != nil {
+		return false, ""
+	}
+	st, err := InspectDarwinTrayAutostart(home, cfg)
+	if err != nil || !st.Present || !st.SameScope {
+		return false, ""
+	}
+	out, err := darwinLaunchctlPrintDisabled(os.Getuid())
+	if err != nil {
+		return false, ""
+	}
+	if parseLaunchdDisabledService(string(out), trayTaskName) {
+		return true, "launchd login item " + trayTaskName + " is disabled in macOS Login Items"
+	}
+	return false, ""
+}
+
+func parseLaunchdDisabledService(output, label string) bool {
+	prefix := `"` + label + `"`
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if !strings.HasPrefix(trimmed, prefix) {
+			continue
+		}
+		_, rhs, ok := strings.Cut(trimmed, "=>")
+		if !ok {
+			continue
+		}
+		state := strings.TrimSpace(rhs)
+		return state == "disabled" || state == "true"
+	}
+	return false
 }

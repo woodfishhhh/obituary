@@ -13,10 +13,11 @@ import {
   Wrench,
   X,
 } from "lucide-react";
+import { errorText, useApi } from "../api";
 import { bytes } from "../format";
 import { t } from "../i18n";
 import type { HealthIssue } from "../types";
-import { Button, useFrame } from "../ui";
+import { Button, useFrame, useToast } from "../ui";
 import { useHealthGuard } from "./HealthGuardContext";
 import { listAutoRepairableIssues, sortHealthIssues } from "./health_guard_state";
 
@@ -24,6 +25,8 @@ function issueIcon(id: string) {
   switch (id) {
     case "daemon_stopped":
       return ShieldAlert;
+    case "app_bundle_location":
+      return HardDrive;
     case "autostart_disabled":
       return Power;
     case "tray_stopped":
@@ -40,9 +43,15 @@ function issueIcon(id: string) {
 function issueTitle(issue: HealthIssue): string {
   switch (issue.id) {
     case "daemon_stopped":
-      return t("health.issue.daemon.title");
+      return issue.reasonCode === "login_item_disabled"
+        ? t("health.issue.daemon.loginItemTitle")
+        : t("health.issue.daemon.title");
+    case "app_bundle_location":
+      return t("health.issue.bundle.title");
     case "autostart_disabled":
-      return t("health.issue.autostart.title");
+      return issue.reasonCode === "login_item_disabled"
+        ? t("health.issue.autostart.loginItemTitle")
+        : t("health.issue.autostart.title");
     case "tray_stopped":
       return t("health.issue.tray.title");
     case "missing_watch_dirs":
@@ -66,8 +75,17 @@ function issueTitle(issue: HealthIssue): string {
 function issueDesc(issue: HealthIssue): string {
   switch (issue.id) {
     case "daemon_stopped":
-      return t("health.issue.daemon.desc");
+      return issue.reasonCode === "login_item_disabled"
+        ? t("health.issue.daemon.loginItemDesc")
+        : t("health.issue.daemon.desc");
+    case "app_bundle_location":
+      return issue.reasonCode === "translocation"
+        ? t("health.issue.bundle.translocationDesc")
+        : t("health.issue.bundle.desc");
     case "autostart_disabled":
+      if (issue.reasonCode === "login_item_disabled") {
+        return t("health.issue.autostart.loginItemDesc");
+      }
       return issue.canAutoRepair ? t("health.issue.autostart.desc") : t("health.issue.autostart.manualDesc");
     case "tray_stopped":
       return t("health.issue.tray.desc");
@@ -113,6 +131,8 @@ export default function HealthGuardModal({
   onOpenChange: (open: boolean) => void;
   onOpenRadar?: () => void;
 }) {
+  const api = useApi();
+  const toast = useToast();
   const frame = useFrame();
   const { state, recheck, repair } = useHealthGuard();
 
@@ -241,7 +261,7 @@ export default function HealthGuardModal({
                       </>
                     ) : null}
 
-                    {issue.id === "vault_warning" && issue.path ? (
+                    {(issue.id === "vault_warning" || issue.id === "app_bundle_location") && issue.path ? (
                       <p className="health-card-detail">{issue.path}</p>
                     ) : null}
 
@@ -271,17 +291,34 @@ export default function HealthGuardModal({
                             </Button>
                           ) : null}
                         </>
-                      ) : issue.canAutoRepair && actionId ? (
-                        <Button
-                          kind="primary"
-                          icon={actionBusy ? undefined : Wrench}
-                          disabled={isBusy}
-                          onClick={() => void repair(actionId)}
-                        >
-                          {actionBusy ? <Loader2 size={14} className="health-spin" aria-hidden /> : null}
-                          <span>{actionBusy ? t("health.btn.fixing") : issueRepairLabel(issue)}</span>
-                        </Button>
-                      ) : null}
+                      ) : (
+                        <>
+                          {issue.canAutoRepair && actionId ? (
+                            <Button
+                              kind="primary"
+                              icon={actionBusy ? undefined : Wrench}
+                              disabled={isBusy}
+                              onClick={() => void repair(actionId)}
+                            >
+                              {actionBusy ? <Loader2 size={14} className="health-spin" aria-hidden /> : null}
+                              <span>{actionBusy ? t("health.btn.fixing") : issueRepairLabel(issue)}</span>
+                            </Button>
+                          ) : null}
+                          {issue.reasonCode === "login_item_disabled" && api.OpenPrivacySettings ? (
+                            <Button
+                              kind="ghost"
+                              disabled={isBusy}
+                              onClick={() => {
+                                void api.OpenPrivacySettings!("login_items").catch((err) => {
+                                  toast(errorText(err), "error");
+                                });
+                              }}
+                            >
+                              {t("health.btn.openLoginItems")}
+                            </Button>
+                          ) : null}
+                        </>
+                      )}
                     </div>
                   </section>
                 );

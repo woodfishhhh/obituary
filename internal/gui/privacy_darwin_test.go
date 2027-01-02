@@ -20,7 +20,10 @@ func TestOpenPrivacySettingsUsesStrictAllowlist(t *testing.T) {
 	if err := a.OpenPrivacySettings("Privacy_AllFiles"); err != nil {
 		t.Fatalf("Privacy_AllFiles failed: %v", err)
 	}
-	if len(opened) != 2 || opened[0] != PrivacyFilesAndFoldersURI || opened[1] != PrivacyAllFilesURI {
+	if err := a.OpenPrivacySettings("login_items"); err != nil {
+		t.Fatalf("login_items failed: %v", err)
+	}
+	if len(opened) != 3 || opened[0] != PrivacyFilesAndFoldersURI || opened[1] != PrivacyAllFilesURI || opened[2] != LoginItemsURI {
 		t.Fatalf("opened URIs = %v", opened)
 	}
 
@@ -34,7 +37,7 @@ func TestOpenPrivacySettingsUsesStrictAllowlist(t *testing.T) {
 			t.Fatalf("OpenPrivacySettings accepted non-allowlisted input %q", blocked)
 		}
 	}
-	if len(opened) != 2 {
+	if len(opened) != 3 {
 		t.Fatalf("blocked inputs reached launcher: %v", opened)
 	}
 }

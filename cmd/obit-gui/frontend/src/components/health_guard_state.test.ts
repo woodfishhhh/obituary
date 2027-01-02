@@ -67,6 +67,14 @@ test("banner stays hidden when healthy or unloaded, and prioritizes issues clean
     { id: "vault_warning", severity: "error", actionId: "open_vault_dir", canAutoRepair: false, reasonCode: "readonly" },
   ]);
   assert.deepEqual(selectBannerQuickAction(readonlyVault, true), { kind: "repair", actionId: "open_vault_dir" });
+
+  // Ephemeral DMG / translocation warning outranks non-auto autostart warning and offers no broken auto-repair.
+  const bundleLoc = makeSummary([
+    { id: "autostart_disabled", severity: "warning", actionId: "autostart_disabled", canAutoRepair: false, reasonCode: "login_item_disabled" },
+    { id: "app_bundle_location", severity: "warning", canAutoRepair: false, reasonCode: "readonly_volume", path: "/Volumes/FileTomb/FileTomb.app" },
+  ]);
+  assert.equal(selectPrimaryHealthIssue(bundleLoc)?.id, "app_bundle_location");
+  assert.deepEqual(selectBannerQuickAction(bundleLoc, true), { kind: "none" });
 });
 
 test("repair state machine discards stale fetches and never fakes success on failure", () => {

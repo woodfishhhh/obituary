@@ -244,6 +244,7 @@ func newMenu(r *app.Resident) *menu {
 		addItem:      func(title, tooltip string) menuItem { return nativeItem{systray.AddMenuItem(title, tooltip)} },
 		addSeparator: systray.AddSeparator,
 		tooltip:      setTrayTooltip,
+		title:        setTrayTitle,
 		notify:       showBalloon,
 	}, config.UILanguage)
 }
@@ -251,6 +252,17 @@ func newMenu(r *app.Resident) *menu {
 func (m *menu) triggerOpenGUI() {
 	select {
 	case m.activate <- struct{}{}:
+	default:
+	}
+}
+
+func (m *menu) triggerNotificationPage(page string) {
+	page = normalizeNotificationPage(page)
+	if page == "" {
+		return
+	}
+	select {
+	case m.activatePage <- page:
 	default:
 	}
 }

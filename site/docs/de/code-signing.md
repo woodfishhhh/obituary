@@ -9,6 +9,12 @@
 - Jede Signaturanfrage muss eine der unten aufgeführten Personen manuell freigeben.
 - Unter Eigenschaften → Details stehen der Produktname „FileTomb 文件墓碑“ und die Version.
 
+## Ad-hoc-Signatur unter macOS und SHA-256-Prüfung
+
+- Das universelle macOS-DMG (`FileTomb-<Version>-darwin-universal.dmg`) und `FileTomb.app` verwenden derzeit eine Ad-hoc-Signatur (`codesign --sign -`) ohne Apple-Developer-ID-Zertifikat oder Notarisierung.
+- Lade vor dem Öffnen oder Aktualisieren die Datei `checksums.txt` von derselben Release-Seite herunter und prüfe die SHA-256-Prüfsumme des DMG mit `shasum -a 256 -c`; das atomare In-App-Update führt dieselbe Prüfung automatisch aus.
+- Gib die App beim ersten Start unter Systemeinstellungen → Datenschutz & Sicherheit → Trotzdem öffnen frei (siehe [Desktop-Anleitung](desktop#erste-offnung-einer-unsignierten-app)). Da sich der CDHash einer Ad-hoc-Signatur mit jedem Build ändert, kann macOS nach einem Update erneut nach TCC-Ordnerberechtigungen fragen.
+
 ## Teamrollen
 
 | Rolle | Mitglieder |

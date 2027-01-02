@@ -12,6 +12,8 @@ func platformHealthHooks() HealthHooks {
 		ResidentAutostart: app.ResidentEnabled,
 		TraySupported:     app.DesktopSession,
 		TrayRunning:       defaultTrayRunning,
+		BundleLocation:    defaultBundleLocation,
+		LoginItemDisabled: defaultLoginItemDisabled,
 		ProbeVault:        defaultProbeVault,
 		OpenDir:           openDirectoryOS,
 	}

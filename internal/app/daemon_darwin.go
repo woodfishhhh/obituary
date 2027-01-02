@@ -51,33 +51,72 @@ func Start(home string) error {
 	return startAt(home, path)
 }
 
+var (
+	darwinManagedStartTimeout = 5 * time.Second
+	darwinDirectStartTimeout  = 5 * time.Second
+	darwinRunningCheck        = Running
+	darwinLaunchDirectTray    = launchDirectTrayDarwin
+)
+
 func startAt(home, path string) error {
-	if Running(home) {
+	if darwinRunningCheck(home) {
 		return nil
 	}
-	if target := Autostart(); target != "" {
-		if err := userTrayLaunchctl("print", trayLaunchdService()); err != nil {
-			var status *exec.ExitError
-			if !errors.As(err, &status) || status.ExitCode() != 113 {
-				return err
-			}
-			if err := userTrayLaunchctl("bootstrap", trayLaunchdDomain(), target); err != nil {
-				return err
-			}
-		} else if err := userTrayLaunchctl("kickstart", trayLaunchdService()); err != nil {
+	if target := managedAutostartFor(home); target != "" {
+		if err := startManagedTrayDarwin(home, target); err == nil {
+			return nil
+		} else {
+			logSupervisionFailure(home, fmt.Errorf("launchd tray start failed; falling back to direct tray launch: %w", err))
+		}
+	}
+	return startDirectTrayDarwin(home, path)
+}
+
+func managedAutostartFor(home string) string {
+	target := Autostart()
+	if target == "" {
+		return ""
+	}
+	cfg, err := userdirs.Config()
+	if err != nil {
+		return ""
+	}
+	data, err := readTrayLaunchd(target)
+	if err != nil || !trayLaunchdOwnedFor(data, home, cfg) {
+		return ""
+	}
+	return target
+}
+
+func startManagedTrayDarwin(home, target string) error {
+	if err := userTrayLaunchctl("print", trayLaunchdService()); err != nil {
+		var status *exec.ExitError
+		if !errors.As(err, &status) || status.ExitCode() != 113 {
 			return err
 		}
-		return waitFor(func() bool { return Running(home) }, 5*time.Second, "managed tray did not start")
+		if err := userTrayLaunchctl("bootstrap", trayLaunchdDomain(), target); err != nil {
+			return err
+		}
+	} else if err := userTrayLaunchctl("kickstart", trayLaunchdService()); err != nil {
+		return err
 	}
+	return waitFor(func() bool { return darwinRunningCheck(home) }, darwinManagedStartTimeout, "managed tray did not start")
+}
+
+func startDirectTrayDarwin(home, path string) error {
+	if err := darwinLaunchDirectTray(home, path); err != nil {
+		return err
+	}
+	return waitFor(func() bool { return darwinRunningCheck(home) }, darwinDirectStartTimeout, "daemon did not start")
+}
+
+func launchDirectTrayDarwin(home, path string) error {
 	cmd := exec.Command(path, append([]string{"--tray"}, daemonArgs(home)...)...)
 	detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("start %s: %w", path, err)
 	}
-	if err := cmd.Process.Release(); err != nil {
-		return err
-	}
-	return waitFor(func() bool { return Running(home) }, 5*time.Second, "daemon did not start")
+	return cmd.Process.Release()
 }
 
 func cancelPendingRestart(home string) error {

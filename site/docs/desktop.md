@@ -4,7 +4,7 @@
 
 ## 三个平台上有什么
 
-小窗口、托盘和桌面通知，Windows、macOS 和 Ubuntu 24.04 上都有。macOS 和 Ubuntu 的桌面版目前是预览版。其他 Linux 发行版没有桌面版，用命令行。
+小窗口、托盘和桌面通知，Windows、macOS 和 Ubuntu 24.04 上都有。Ubuntu 24.04 桌面版目前是预览版；其他 Linux 发行版没有桌面版，用命令行。
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ Windows 旧计划任务只有与文件墓碑为当前安装生成的定义一致
 
 ## macOS 小窗口和菜单栏图标
 
-从发布页下载通用 DMG（`FileTomb-<版本>-darwin-universal.dmg`）和 `checksums.txt`，核对 SHA-256 之后打开 DMG，把 `FileTomb.app` 拖进「应用程序」（升级旧版时会自动平滑迁移原 `Obituary.app` 与旧 LaunchAgent 标签），弹出 DMG，再从「应用程序」里打开它。先拖出来再打开，是因为登录启动项记的是 app 所在的位置，从 DMG 里直接运行的话，弹出 DMG 之后这个位置就不存在了。
+从发布页下载通用 DMG（`FileTomb-<版本>-darwin-universal.dmg`）和 `checksums.txt`，核对 SHA-256 之后打开 DMG，利用里面的 `Applications` 替身把 `FileTomb.app` 拖进 `/Applications` 或 `~/Applications`（升级旧版时会自动平滑迁移原 `Obituary.app` 与旧 LaunchAgent 标签），推出 DMG，再从应用程序目录打开。先拖出来再打开，是因为登录启动项记的是 app 所在的位置；如果直接从 `/Volumes/` 或 macOS 只读隔离路径（App Translocation）运行，顶部健康横幅会提醒你先移入应用程序目录再启用开机自启与自动更新。
 
-app 里有小窗口、菜单栏图标，以及配套的 `obit` 和 `obitd`。在设置页打开「开机启动托盘」，会安装文件墓碑自己的用户 LaunchAgent，让菜单栏图标随登录出现；关掉它，只移除这一项。放在当前用户可写目录（如 `~/Applications/FileTomb.app`）的应用包也支持在「设置 → 关于」里点击原子自更新（校验 DMG 的 SHA-256，失败自动回滚）。
+app 里有小窗口、菜单栏图标，以及配套的 `obit` 和 `obitd`。菜单栏会在有待处理事项时在图标旁显示轻角标（如 `· 2`），点开系统通知可直接跳到小窗口对应页面（即将下葬、待你决定或墓地）。在设置页打开「开机启动托盘」，会安装文件墓碑自己的用户 LaunchAgent；如果在「系统设置 → 通用 → 登录项与扩展」关闭了后台项目，启动时会写清 `obitd.log` 并回退为本次会话直接运行菜单栏守护，同时在健康诊断里区分「登录项已关闭」与「进程未运行」。
+
+原地原子自更新（校验 DMG 的 SHA-256，失败自动回滚）要求当前账号对 app 所在目录有写入权限：管理员账号放在 `/Applications/FileTomb.app` 即可直接更新；标准（非管理员）账号建议放到 `~/Applications/FileTomb.app` 以支持免提权自更新。更新完成后如果已安装 Finder 快速操作，会自动按当前语言刷新 `.workflow` 内的 `obit` 路径。
+
+- **Finder 快速操作与 TCC 权限**：右键菜单注册为原生 Finder 快速操作（`com.apple.Automator.quickAction`），安装或切换语言后自动刷新系统服务缓存并弹出操作结果通知。访问桌面、下载、文稿或外置宗卷时，macOS 会按 TCC 隐私规则要求授权；遇到权限受限时，空间雷达与 `obit doctor` 会标出受限目录并提供直达「系统设置 → 隐私与安全性」的入口。
+- **终端命令行（`obit`）**：应用包内的 `obit` 不在默认 `PATH` 里，也不自动改写 `.zshrc`；可在「设置 → 关于」一键复制软链命令，把它链接到 `~/.local/bin/obit`。
 
 运行 `obit daemon enable` 安装独立的到期检查任务。关闭窗口或菜单栏图标不影响这项任务。
 

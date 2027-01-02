@@ -17,6 +17,7 @@ const (
 	HealthDaemonStopped     = "daemon_stopped"
 	HealthAutostartDisabled = "autostart_disabled"
 	HealthTrayStopped       = "tray_stopped"
+	HealthAppBundleLocation = "app_bundle_location"
 	HealthMissingWatchDirs  = "missing_watch_dirs"
 	HealthVaultWarning      = "vault_warning"
 	HealthActionOpenVault   = "open_vault_dir"
@@ -48,6 +49,8 @@ type HealthHooks struct {
 	TraySupported     func() bool
 	TrayRunning       func(home string) bool
 	StartTray         func(home string) error
+	BundleLocation    func(exe string) (reason, bundle string)
+	LoginItemDisabled func(home string) (bool, string)
 	ProbeVault        func(home, graveyard string) VaultHealth
 	OpenDir           func(path string) error
 	planAutostart     func(store runkey.Registry, daemon, home, config string, enabled bool) (*app.AutostartPlan, error)
@@ -152,6 +155,12 @@ func overlayHealthHooks(dst, src *HealthHooks) {
 	if src.StartTray != nil {
 		dst.StartTray = src.StartTray
 	}
+	if src.BundleLocation != nil {
+		dst.BundleLocation = src.BundleLocation
+	}
+	if src.LoginItemDisabled != nil {
+		dst.LoginItemDisabled = src.LoginItemDisabled
+	}
 	if src.ProbeVault != nil {
 		dst.ProbeVault = src.ProbeVault
 	}
@@ -163,6 +172,14 @@ func overlayHealthHooks(dst, src *HealthHooks) {
 	}
 }
 
+type autostartHealth struct {
+	supported  bool
+	enabled    bool
+	reasonCode string
+	detail     string
+	repairable bool
+}
+
 func (a *API) inspectHealthLocked() HealthSummary {
 	hooks := a.resolveHealthHooks()
 	home := a.deps.Service.Store.Home
@@ -170,11 +187,15 @@ func (a *API) inspectHealthLocked() HealthSummary {
 
 	daemonSupported := hooks.DaemonSupported()
 	daemonRunning := daemonSupported && hooks.DaemonRunning(home)
-	autostartSupported, autostartEnabled, autostartDetail, autostartRepairable := a.checkAutostartStatus(hooks)
+	autostart := a.checkAutostartStatus(hooks)
+	bundleReason, bundlePath := a.checkBundleLocation(hooks)
+	if bundleReason != "" {
+		autostart.repairable = false
+	}
 	traySupported := hooks.TraySupported()
 	trayRunning := traySupported && hooks.TrayRunning(home)
 
-	issues := a.collectRuntimeIssues(home, hooks, cfg, daemonSupported, daemonRunning, autostartSupported, autostartEnabled, autostartDetail, autostartRepairable, traySupported, trayRunning)
+	issues := a.collectRuntimeIssues(home, hooks, cfg, daemonSupported, daemonRunning, autostart, bundleReason, bundlePath, traySupported, trayRunning)
 	if issue, ok := a.checkMissingWatchesIssue(watches); ok {
 		issues = append(issues, issue)
 	}
@@ -188,7 +209,7 @@ func (a *API) inspectHealthLocked() HealthSummary {
 	return HealthSummary{
 		Healthy:          len(issues) == 0,
 		DaemonRunning:    daemonRunning,
-		AutostartEnabled: autostartEnabled,
+		AutostartEnabled: autostart.enabled,
 		TraySupported:    traySupported,
 		TrayRunning:      trayRunning,
 		VaultPath:        vaultPath,
@@ -197,27 +218,43 @@ func (a *API) inspectHealthLocked() HealthSummary {
 	}
 }
 
+func (a *API) checkBundleLocation(hooks HealthHooks) (string, string) {
+	if hooks.BundleLocation == nil {
+		return "", ""
+	}
+	return hooks.BundleLocation(a.deps.Executable)
+}
+
 func (a *API) collectRuntimeIssues(
 	home string,
 	hooks HealthHooks,
 	cfg config.Config,
 	daemonSupported, daemonRunning bool,
-	autostartSupported, autostartEnabled bool,
-	autostartDetail string,
-	autostartRepairable bool,
+	autostart autostartHealth,
+	bundleReason, bundlePath string,
 	traySupported, trayRunning bool,
 ) []HealthIssue {
-	issues := make([]HealthIssue, 0, 5)
+	issues := make([]HealthIssue, 0, 6)
+	if bundleReason != "" {
+		issues = append(issues, HealthIssue{
+			ID:            HealthAppBundleLocation,
+			Severity:      "warning",
+			CanAutoRepair: false,
+			ReasonCode:    bundleReason,
+			Path:          bundlePath,
+		})
+	}
 	if daemonSupported && !daemonRunning {
 		issues = append(issues, buildDaemonIssue(home, hooks))
 	}
-	if autostartSupported && !autostartEnabled {
+	if autostart.supported && !autostart.enabled {
 		issues = append(issues, HealthIssue{
 			ID:            HealthAutostartDisabled,
 			Severity:      "warning",
 			ActionID:      HealthAutostartDisabled,
-			CanAutoRepair: autostartRepairable,
-			Detail:        autostartDetail,
+			CanAutoRepair: autostart.repairable,
+			ReasonCode:    autostart.reasonCode,
+			Detail:        autostart.detail,
 		})
 	}
 	if traySupported && daemonRunning && cfg.UI.Tray && !trayRunning {
@@ -249,6 +286,13 @@ func buildDaemonIssue(home string, hooks HealthHooks) HealthIssue {
 		ActionID:      HealthDaemonStopped,
 		CanAutoRepair: true,
 	}
+	if hooks.LoginItemDisabled != nil {
+		if disabled, detail := hooks.LoginItemDisabled(home); disabled {
+			issue.ReasonCode = "login_item_disabled"
+			issue.Detail = detail
+			return issue
+		}
+	}
 	if hooks.SupervisorProblem != nil {
 		if problem, err := hooks.SupervisorProblem(home); err == nil && problem != "" {
 			issue.ReasonCode = "supervision"
@@ -265,7 +309,7 @@ func resolvePlanAutostart(hooks HealthHooks) func(runkey.Registry, string, strin
 	return app.PlanAutostart
 }
 
-func (a *API) checkAutostartStatus(hooks HealthHooks) (supported, enabled bool, detail string, repairable bool) {
+func (a *API) checkAutostartStatus(hooks HealthHooks) autostartHealth {
 	home := a.deps.Service.Store.Home
 	planFn := resolvePlanAutostart(hooks)
 	a.mu.Lock()
@@ -276,14 +320,28 @@ func (a *API) checkAutostartStatus(hooks HealthHooks) (supported, enabled bool, 
 	resident := hooks.ResidentAutostart != nil && hooks.ResidentAutostart(home)
 	if err != nil {
 		if resident {
-			return true, true, "", true
+			return checkLoginItemOverride(home, hooks, autostartHealth{supported: true, enabled: true, repairable: true})
 		}
 		if errors.Is(err, corefs.ErrUnsupported) {
-			return false, false, "", false
+			return autostartHealth{}
 		}
-		return true, false, err.Error(), false
+		return autostartHealth{supported: true, detail: err.Error()}
 	}
-	return true, (plan != nil && plan.Before != "") || resident, "", true
+	enabled := (plan != nil && plan.Before != "") || resident
+	return checkLoginItemOverride(home, hooks, autostartHealth{supported: true, enabled: enabled, repairable: true})
+}
+
+func checkLoginItemOverride(home string, hooks HealthHooks, st autostartHealth) autostartHealth {
+	if !st.enabled || hooks.LoginItemDisabled == nil {
+		return st
+	}
+	if disabled, detail := hooks.LoginItemDisabled(home); disabled {
+		st.enabled = false
+		st.reasonCode = "login_item_disabled"
+		st.detail = detail
+		st.repairable = false
+	}
+	return st
 }
 
 func (a *API) checkMissingWatchesIssue(watches []ledger.WatchPolicy) (HealthIssue, bool) {

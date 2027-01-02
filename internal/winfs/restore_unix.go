@@ -260,14 +260,8 @@ func (fs FS) VerifyRestoreParentChainWithRebuilt(ordered []corefs.RestoreParentR
 }
 
 func (fs FS) openVerifiedRestorePrefixFD(ordered []corefs.RestoreParentRecord) (int, corefs.Identity, bool, error) {
-	root := filepath.VolumeName(ordered[0].Path) + string(filepath.Separator)
-	fd, err := unix.Open(root, restoreParentFlags, 0)
+	fd, lastID, err := fs.openRestorePrefixRoot(ordered[0])
 	if err != nil {
-		return -1, corefs.Identity{}, false, restoreParentChainError(ordered[0].Path, err)
-	}
-	lastID, err := fs.verifyRestoreParentHandleID(fd, ordered[0])
-	if err != nil {
-		unix.Close(fd)
 		return -1, corefs.Identity{}, false, err
 	}
 	reparseAncestor := false
@@ -287,6 +281,36 @@ func (fs FS) openVerifiedRestorePrefixFD(ordered []corefs.RestoreParentRecord) (
 		reparseAncestor = reparseAncestor || record.Reparse
 	}
 	return fd, lastID, reparseAncestor, nil
+}
+
+func (fs FS) openRestorePrefixRoot(record corefs.RestoreParentRecord) (int, corefs.Identity, error) {
+	root := filepath.Clean(record.Path)
+	if !filepath.IsAbs(root) || record.Reparse {
+		return -1, corefs.Identity{}, &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
+	}
+	if root != string(filepath.Separator) {
+		if real, err := Canonical(root); err != nil || filepath.Clean(real) != root {
+			return -1, corefs.Identity{}, &corefs.RestoreParentError{Kind: "link", Path: record.Path, Cause: corefs.ErrUnsafe}
+		}
+	}
+	fd, err := unix.Open(root, restoreParentFlags, 0)
+	if err != nil {
+		return -1, corefs.Identity{}, restoreParentChainError(record.Path, err)
+	}
+	lastID, err := fs.verifyRestoreParentHandleID(fd, record)
+	if err == nil && filepath.Clean(lastID.Volume) != root {
+		err = restoreParentChainError(record.Path, corefs.ErrUnsafe)
+	}
+	if err == nil && root != string(filepath.Separator) {
+		if pathErr := restoreParentPathMatches(fd, root); pathErr != nil {
+			err = restoreParentChainError(record.Path, pathErr)
+		}
+	}
+	if err != nil {
+		unix.Close(fd)
+		return -1, corefs.Identity{}, err
+	}
+	return fd, lastID, nil
 }
 
 func (fs FS) verifyRebuiltRestoreChild(fd int, parentSerial uint64, record corefs.RestoreParentRecord, wantID corefs.Identity, reparseAncestor bool) (int, corefs.Identity, error) {

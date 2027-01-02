@@ -82,6 +82,48 @@ func TestAppBundleChannelDetectionAndHomebrewPrecedence(t *testing.T) {
 	}
 }
 
+func TestAppBundleEphemeralLocationAndCLISymlinkCommand(t *testing.T) {
+	for _, tc := range []struct {
+		exe        string
+		wantReason string
+		wantBundle string
+		wantCmd    string
+	}{
+		{
+			exe:     "/Applications/FileTomb.app/Contents/MacOS/obit-gui",
+			wantCmd: "mkdir -p ~/.local/bin && ln -sf '/Applications/FileTomb.app/Contents/MacOS/obit' ~/.local/bin/obit",
+		},
+		{
+			exe:     "/Users/alice/Applications/FileTomb.app/Contents/MacOS/obit-gui",
+			wantCmd: "mkdir -p ~/.local/bin && ln -sf '/Users/alice/Applications/FileTomb.app/Contents/MacOS/obit' ~/.local/bin/obit",
+		},
+		{
+			exe:        "/Volumes/FileTomb/FileTomb.app/Contents/MacOS/obit-gui",
+			wantReason: "readonly_volume",
+			wantBundle: filepath.FromSlash("/Volumes/FileTomb/FileTomb.app"),
+			wantCmd:    "mkdir -p ~/.local/bin && ln -sf '/Applications/FileTomb.app/Contents/MacOS/obit' ~/.local/bin/obit",
+		},
+		{
+			exe:        "/private/var/folders/ab/cd/T/AppTranslocation/1234/d/FileTomb.app/Contents/MacOS/obit-gui",
+			wantReason: "translocation",
+			wantBundle: filepath.FromSlash("/private/var/folders/ab/cd/T/AppTranslocation/1234/d/FileTomb.app"),
+			wantCmd:    "mkdir -p ~/.local/bin && ln -sf '/Applications/FileTomb.app/Contents/MacOS/obit' ~/.local/bin/obit",
+		},
+		{
+			exe:     "/usr/local/bin/obit",
+			wantCmd: "",
+		},
+	} {
+		reason, bundle := AppBundleEphemeralLocation(tc.exe)
+		if reason != tc.wantReason || bundle != tc.wantBundle {
+			t.Fatalf("AppBundleEphemeralLocation(%q) = (%q, %q), want (%q, %q)", tc.exe, reason, bundle, tc.wantReason, tc.wantBundle)
+		}
+		if got := AppBundleCLISymlinkCommand(tc.exe); got != tc.wantCmd {
+			t.Fatalf("AppBundleCLISymlinkCommand(%q) = %q, want %q", tc.exe, got, tc.wantCmd)
+		}
+	}
+}
+
 func TestAppBundleBlockerWritableReadOnlyAndSymlink(t *testing.T) {
 	appsDir := filepath.Join(t.TempDir(), "Applications")
 	bundle := filepath.Join(appsDir, "FileTomb.app")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -610,6 +611,9 @@ func TestMilestoneOverflowBoundAndClickabilityCopy(t *testing.T) {
 	// Verify platform-honest copy when notification clicks are supported vs unsupported.
 	prevClick := supportsNotificationClick
 	t.Cleanup(func() { supportsNotificationClick = prevClick })
+	if want := runtime.GOOS == "windows" || runtime.GOOS == "darwin"; prevClick != want {
+		t.Fatalf("default supportsNotificationClick on %s = %v, want %v", runtime.GOOS, prevClick, want)
+	}
 	supportsNotificationClick = true
 	if n := buildUpcomingNotification("zh-CN", sizeunit.MB, 2, 2048); !strings.Contains(n.Body, "点击查看或续命") || !strings.Contains(n.Body, "2.0 KB") {
 		t.Fatalf("clickable zh-CN copy = %q", n.Body)

@@ -107,12 +107,12 @@ func waitTrayReadyAfterDaemonStart(home string, hooks HealthHooks) {
 }
 
 func (a *API) repairAutostartDisabled(hooks HealthHooks) (HealthRepairResult, error) {
-	supported, enabled, _, _ := a.checkAutostartStatus(hooks)
-	if !supported {
+	st := a.checkAutostartStatus(hooks)
+	if !st.supported {
 		err := fmt.Errorf("autostart is unsupported here: %w", corefs.ErrUnsupported)
 		return a.failedRepairResult(HealthAutostartDisabled, err), err
 	}
-	if enabled {
+	if st.enabled {
 		return HealthRepairResult{
 			ActionID: HealthAutostartDisabled,
 			Repaired: true,
@@ -123,7 +123,7 @@ func (a *API) repairAutostartDisabled(hooks HealthHooks) (HealthRepairResult, er
 	if err := a.applyAutostartEnable(hooks); err != nil {
 		return a.failedRepairResult(HealthAutostartDisabled, err), err
 	}
-	if _, enabledNow, _, _ := a.checkAutostartStatus(hooks); !enabledNow {
+	if !a.checkAutostartStatus(hooks).enabled {
 		err := errors.New("autostart is still inactive after applying configuration")
 		return a.failedRepairResult(HealthAutostartDisabled, err), err
 	}

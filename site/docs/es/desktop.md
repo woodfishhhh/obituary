@@ -4,7 +4,7 @@ Puedes resucitar archivos, aprobar propuestas y cambiar ajustes sin usar la lín
 
 ## Qué tiene cada una de las tres plataformas
 
-La ventana, la bandeja y las notificaciones de escritorio existen en Windows, macOS y Ubuntu 24.04. Las ediciones de escritorio para macOS y Ubuntu son, por ahora, versiones preliminares. Otras distribuciones de Linux no tienen edición de escritorio y usan la línea de comandos.
+La ventana, la bandeja y las notificaciones de escritorio existen en Windows, macOS y Ubuntu 24.04. La edición de escritorio para Ubuntu 24.04 es, por ahora, una versión preliminar; otras distribuciones de Linux no tienen edición de escritorio y usan la línea de comandos.
 
 | | Windows | macOS | Ubuntu 24.04 |
 | --- | --- | --- | --- |
@@ -28,9 +28,14 @@ En Windows solo se migran las tareas antiguas que coinciden con la definición c
 
 ## Ventana pequeña e icono de la barra de menús en macOS
 
-Descarga el DMG universal (`FileTomb-<versión>-darwin-universal.dmg`) y `checksums.txt` desde la página de la versión, comprueba el SHA-256, abre el DMG, arrastra `FileTomb.app` a Aplicaciones (las actualizaciones migran automáticamente desde `Obituary.app` y antiguas etiquetas LaunchAgent), expulsa el DMG y abre la app desde Aplicaciones. Arrástrala primero porque la entrada de inicio al iniciar sesión guarda dónde está la app, y una app ejecutada directamente desde el DMG ya no está allí cuando se expulsa.
+Descarga el DMG universal (`FileTomb-<versión>-darwin-universal.dmg`) y `checksums.txt` desde la página de la versión, comprueba el SHA-256, abre el DMG y arrastra `FileTomb.app` sobre el acceso directo `Applications` incluido (o a `~/Applications`; las actualizaciones migran automáticamente desde `Obituary.app` y antiguas etiquetas LaunchAgent), expulsa el DMG y abre la app desde Aplicaciones. Si se ejecuta directamente desde `/Volumes/` o una ruta aislada de solo lectura (App Translocation), el aviso de salud te indica moverla a `/Applications` o `~/Applications` antes de activar el inicio automático o las actualizaciones.
 
-La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. Al activar «Start the tray at sign-in» en Settings de la ventana se instala el LaunchAgent de usuario propio de FileTomb para que el icono de la barra de menús aparezca al iniciar sesión; al desactivarlo, se elimina solo esa entrada. Cuando `FileTomb.app` está en una carpeta con permisos de escritura para el usuario (como `~/Applications/FileTomb.app`), también puedes actualizarla de forma atómica desde Settings → About (verifica el SHA-256 del DMG y revierte si falla).
+La app contiene la ventana, el icono de la barra de menús y los programas `obit` y `obitd` que la acompañan. La barra de menús muestra una insignia ligera (`· N`) cuando hay elementos pendientes y hacer clic en una notificación de macOS abre directamente la página correspondiente en `FileTomb.app` (próximos, decisiones o cementerio). Activar el inicio al iniciar sesión en Settings instala el LaunchAgent de usuario de FileTomb; si el elemento en segundo plano está desactivado en Ajustes del Sistema → General → Ítems de inicio de sesión y extensiones, FileTomb registra el motivo en `obitd.log`, arranca directamente el icono de barra de menús para la sesión actual y distingue entre ítem de inicio desactivado y proceso detenido en el diagnóstico de salud.
+
+La actualización atómica en la app (verifica el SHA-256 del DMG y revierte automáticamente ante fallos) exige permiso de escritura en la carpeta padre: las cuentas de administrador pueden actualizar directamente en `/Applications/FileTomb.app`, mientras que las cuentas estándar deben colocarla en `~/Applications/FileTomb.app`. Si hay Acciones rápidas de Finder instaladas, la actualización refresca automáticamente las rutas de `.workflow` en tu idioma actual.
+
+- **Acciones rápidas de Finder y permisos TCC**: el menú contextual registra Acciones rápidas nativas de Finder (`com.apple.Automator.quickAction`), refresca automáticamente la caché de servicios y muestra una notificación de resultado. Si macOS TCC restringe Escritorio, Descargas, Documentos o volúmenes externos, Space Radar y `obit doctor` señalan las carpetas bloqueadas con un acceso directo a Privacidad y seguridad.
+- **CLI en terminal (`obit`)**: el binario `obit` incluido no se añade al `PATH` y FileTomb nunca modifica `.zshrc`; en Settings → About puedes copiar con un clic un comando `ln -sf` para enlazarlo en `~/.local/bin/obit`.
 
 Instala la tarea independiente con `obit daemon enable`. Cerrar la ventana o salir desde el icono de la barra de menús no desactiva esa tarea.
 

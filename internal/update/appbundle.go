@@ -67,6 +67,41 @@ func appBundleCLI(bundle string) string {
 	return filepath.Join(bundle, "Contents", "MacOS", "obit")
 }
 
+// AppBundleEphemeralLocation reports whether exe is running from a macOS .app
+// bundle inside a mounted volume (/Volumes/...) or Gatekeeper App Translocation
+// path (.../AppTranslocation/...), returning the reason code and bundle path.
+func AppBundleEphemeralLocation(exe string) (reason, bundle string) {
+	bundle, ok := appBundleRoot(exe)
+	if !ok {
+		return "", ""
+	}
+	slashed := strings.ToLower(filepath.ToSlash(filepath.Clean(bundle)))
+	if strings.Contains(slashed, "/apptranslocation/") {
+		return "translocation", bundle
+	}
+	if strings.HasPrefix(slashed, "/volumes/") {
+		return "readonly_volume", bundle
+	}
+	return "", ""
+}
+
+// AppBundleCLISymlinkCommand returns a single copyable shell command that
+// symlinks the app bundle's obit CLI into ~/.local/bin/obit without editing
+// shell startup files. Ephemeral DMG or translocated bundles fall back to the
+// standard /Applications/FileTomb.app path.
+func AppBundleCLISymlinkCommand(exe string) string {
+	bundle, ok := appBundleRoot(exe)
+	if !ok {
+		return ""
+	}
+	if reason, _ := AppBundleEphemeralLocation(exe); reason != "" {
+		bundle = "/Applications/FileTomb.app"
+	}
+	cli := filepath.ToSlash(appBundleCLI(bundle))
+	quoted := "'" + strings.ReplaceAll(cli, "'", `'\''`) + "'"
+	return "mkdir -p ~/.local/bin && ln -sf " + quoted + " ~/.local/bin/obit"
+}
+
 func appBundleBlocker(exe, current, goos, goarch string) (reason, detail string) {
 	if !stable(current) {
 		return BlockedDev, current

@@ -67,7 +67,7 @@ Windows 10 / 11、macOS、Linux（x64 と ARM64）に対応しています。
 
 - **デスクトップユーザー向け（おすすめ）：** [GitHub Releases](https://github.com/woodfishhhh/obituary/releases/latest) または公式サイト [filetomb.woodfish.site](https://filetomb.woodfish.site) から直接ダウンロード：
   - **Windows：** グラフィカルインストーラー `FileTomb-Setup-<version>-windows-amd64.exe`（管理者権限不要、30 秒の初回ガイド付き）。
-  - **macOS：** ユニバーサル `.dmg`（小さなウィンドウ、メニューバートレイ、Finder クイックアクション、日付タグ対応）。
+  - **macOS：** ユニバーサル `.dmg`（`Applications` へドラッグして導入）— 小さなウィンドウ、確認待ちバッジ付きメニューバートレイ、クリックで該当ページへ遷移する通知、Finder クイックアクション、日付タグ、「情報・更新」からの `obit` CLI リンク案内に対応。
   - **Linux：** Ubuntu 24.04 amd64 向け `.deb`（ウィンドウ、トレイ、Nautilus / Dolphin 連携）、その他のディストリビューションは `install.sh` スクリプト。
 - **パッケージマネージャーとスクリプト：** WinGet（`winget install woodfishhhh.FileTomb`）、Scoop（`obituary`）、Homebrew（`woodfishhhh/tap/obituary`）、`install.ps1` / `install.sh` — 手動インストール、更新、アンインストールは[インストールガイド](docs/install.en.md)をご覧ください。
 - **AI エージェントにインストールと接続を任せる：** 次の文を使っているエージェントに送ると、FileTomb をインストールして接続し、判断が必要な箇所で停止します。

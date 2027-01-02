@@ -54,6 +54,7 @@ func setTrayIconWithFallback(fallback func([]byte)) {
 }
 
 func setTrayTooltip(tip string) { setTrayTooltipWithFallback(tip, systray.SetTooltip) }
+func setTrayTitle(string)       {}
 
 func setTrayTooltipWithFallback(tip string, fallback func(string)) {
 	if run := activeWinTrayRun.Load(); run != nil {

@@ -9,6 +9,12 @@
 - 每項簽署要求都須由下表所列的核准人員手動核准。
 - 在檔案的「內容」→「詳細資料」中可以看到產品名稱「FileTomb 文件墓碑」和版本。
 
+## macOS 簽署邊界與 SHA-256 核驗
+
+- macOS 通用 DMG（`FileTomb-<版本>-darwin-universal.dmg`）與 `FileTomb.app` 目前採用本機 ad-hoc 簽署（`codesign --sign -`），尚未附帶 Apple Developer ID 憑證與公證（Notarization）。
+- 開啟或升級前，請從同一發行頁下載 `checksums.txt` 並以 `shasum -a 256 -c` 核對 DMG 的 SHA-256 摘要；應用程式內就地更新也會自動執行相同校驗。
+- 首次開啟若被 Gatekeeper 攔截，請至「系統設定 → 隱私權與安全性」點選「仍要打開」放行（見[桌面版說明](desktop#第一次開啟未簽名的-app)）。由於每次新版的 ad-hoc 簽署雜湊會變動，自更新後 macOS 可能再次詢問桌面、下載或外接卷宗的 TCC 資料夾權限。
+
 ## 團隊和角色
 
 | 角色 | 成員 |

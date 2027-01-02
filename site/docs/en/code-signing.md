@@ -9,6 +9,12 @@ Free code signing provided by [SignPath.io](https://about.signpath.io/), certifi
 - Every signing request is approved by hand by an approver listed below.
 - The programs carry the product name "FileTomb 文件墓碑" and the version, shown under Properties → Details.
 
+## macOS ad-hoc signing and SHA-256 verification
+
+- The macOS universal DMG (`FileTomb-<version>-darwin-universal.dmg`) and `FileTomb.app` currently use ad-hoc signing (`codesign --sign -`) without an Apple Developer ID certificate or notarization.
+- Before opening or upgrading, download `checksums.txt` from the same release page and verify the DMG digest with `shasum -a 256 -c`; in-app atomic updates enforce the same SHA-256 check automatically.
+- On first launch, approve the app through System Settings → Privacy & Security → Open Anyway (see [Desktop guide](desktop#first-opening-an-unsigned-app)). Because an ad-hoc code signature's CDHash changes across builds, macOS may ask to re-confirm TCC folder permissions (Desktop, Downloads, or removable volumes) after a self-update.
+
 ## Team roles
 
 | Role | Members |

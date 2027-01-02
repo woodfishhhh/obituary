@@ -47,16 +47,18 @@ export function rankHealthIssue(issue: HealthIssue): number {
   switch (issue.id) {
     case "daemon_stopped":
       return 0;
+    case "app_bundle_location":
+      return 1;
     case "vault_warning":
-      return issue.severity === "error" ? 1 : 5;
+      return issue.severity === "error" ? 2 : 6;
     case "tray_stopped":
-      return 2;
-    case "missing_watch_dirs":
       return 3;
-    case "autostart_disabled":
+    case "missing_watch_dirs":
       return 4;
+    case "autostart_disabled":
+      return 5;
     default:
-      return 6;
+      return 7;
   }
 }
 

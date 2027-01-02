@@ -25,6 +25,7 @@ shasum -a 256 -c "$ev/dmg.sha256"
 mkdir "$mnt"
 hdiutil attach "$file" -readonly -nobrowse -mountpoint "$mnt"
 ls -la "$mnt/"
+[[ -L "$mnt/Applications" && $(readlink "$mnt/Applications") == /Applications ]]
 snap mounted
 if [[ -d "$mnt/FileTomb.app" ]]; then
   bundle_name=FileTomb.app
@@ -146,6 +147,9 @@ if [[ -f $plist ]]; then
   sleep 2
   [[ ! -e $plist ]] || echo 'FAIL: plist still present'
   launchctl print "$svc" >/dev/null || echo "after toggle off: launchctl exit=$?"
+  # Re-enable so obit uninstall --yes verifies tray LaunchAgent teardown below.
+  click 'Start the tray at sign-in' || true
+  sleep 2
 else
   echo 'No login plist after attempted UI toggle'
   launchctl print "$svc" >/dev/null || echo "after attempted enable: launchctl exit=$?"
@@ -170,12 +174,64 @@ snap notification
 grep -F '[site.woodfish.obituary.tray] Requesting authorization' "$ev/notification.log"
 if grep -Eq 'hasError: 1|obituary notification (authorization|delivery):' "$ev/notification.log"; then exit 1; fi
 
+# mode = "recycle": verify real move to macOS Trash in an isolated home.
+recycle_data=$RUNNER_TEMP/recycle-data
+recycle_cfg=$RUNNER_TEMP/recycle-config
+mkdir -p "$recycle_data" "$recycle_cfg"
+printf '[graveyard]\nmode = "recycle"\n' > "$recycle_cfg/config.toml"
+recycle_name="obit-recycle-fixture-$(date +%s).txt"
+recycle_file="$HOME/$recycle_name"
+printf 'recycle mode fixture\n' > "$recycle_file"
+recycle_hash=$(hash "$recycle_file")
+OBIT_HOME="$recycle_data" OBIT_CONFIG_DIR="$recycle_cfg" "$cli" bury "$recycle_file"
+[[ ! -e $recycle_file ]]
+if [[ -r "$HOME/.Trash" ]]; then
+  trashed=("$HOME/.Trash/${recycle_name%.txt}"*.txt)
+  [[ ${#trashed[@]} -ge 1 && $(hash "${trashed[0]}") == "$recycle_hash" ]]
+  rm -f "${trashed[@]}"
+fi
+
+# Userland APFS disk image (no sudo): verify cross-volume graveyard and 64-bit persistent volume UUID serial.
+ext_dmg=$RUNNER_TEMP/obit-extvol.dmg
+ext_mnt=$RUNNER_TEMP/obit-extvol-mnt
+if hdiutil create -size 20m -fs APFS -volname ObitExtVol -ov "$ext_dmg" >/dev/null 2>&1; then
+  mkdir -p "$ext_mnt"
+  if hdiutil attach "$ext_dmg" -nobrowse -noautoopen -mountpoint "$ext_mnt" >/dev/null 2>&1; then
+    ext_data=$RUNNER_TEMP/ext-data
+    ext_cfg=$RUNNER_TEMP/ext-config
+    mkdir -p "$ext_data" "$ext_cfg"
+    ext_file="$ext_mnt/ext-fixture.txt"
+    printf 'cross-volume apfs fixture\n' > "$ext_file"
+    ext_hash=$(hash "$ext_file")
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" bury "$ext_file"
+    [[ ! -e $ext_file ]]
+    ext_mnt_real=$(cd "$ext_mnt" && pwd -P)
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" graveyard --json > "$ev/ext-graveyard.json"
+    ext_id=$(jq -er '.burials[0].id' "$ev/ext-graveyard.json")
+    ext_grave=$(jq -er '.burials[0].grave' "$ev/ext-graveyard.json")
+    [[ $ext_grave == "$ext_mnt_real/.obituary/graveyard/"* && $(hash "$ext_grave") == "$ext_hash" ]]
+    jq -e '.burials[0].graveId.serial > 2147483647 and .burials[0].graveId.serial == .burials[0].identity.serial' "$ev/ext-graveyard.json"
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" resurrect "$ext_id"
+    [[ $(hash "$ext_file") == "$ext_hash" ]]
+    OBIT_HOME="$ext_data" OBIT_CONFIG_DIR="$ext_cfg" "$cli" daemon stop || true
+    hdiutil detach "$ext_mnt" >/dev/null 2>&1 || hdiutil detach -force "$ext_mnt" >/dev/null 2>&1
+  else
+    echo 'INFO: userland APFS DMG attach unavailable; cross-volume covered by Go unit tests'
+  fi
+  rm -f "$ext_dmg"
+else
+  echo 'INFO: userland APFS DMG create unavailable; cross-volume covered by Go unit tests'
+fi
+
 if traypid=$(pgrep -xo obitd); then
   tray="tell application \"System Events\" to tell (first application process whose unix id is $traypid) to "
   ui -e "${tray}click menu bar item 1 of last menu bar" || true
   ui -e "${tray}click menu item \"Quit\" of menu 1 of menu bar item 1 of last menu bar" || true
   sleep 2
 fi
+"$cli" uninstall --yes
+[[ ! -e $plist ]]
+! launchctl print "$svc" >/dev/null 2>&1
 "$cli" daemon stop || true
 pkill -TERM -x obitd || true
 pkill -TERM -x obit-gui || true
