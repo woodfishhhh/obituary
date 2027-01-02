@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
 
@@ -63,7 +64,7 @@ func (s *Service) missingScopeForPath(path string, want *Identity) (string, stri
 		}
 		return vol, missingScopeGrave
 	}
-	if want != nil && want.Serial != 0 && got.Serial != want.Serial {
+	if want != nil && want.Serial != 0 && !corefs.SameVolume(want.Serial, got.Serial) {
 		return vol, missingScopeVolume
 	}
 	return vol, missingScopeGrave

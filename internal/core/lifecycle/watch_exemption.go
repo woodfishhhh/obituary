@@ -12,7 +12,7 @@ import (
 type WatchExemption = ledger.WatchExemption
 
 func sameWatchIdentity(a, b Identity) bool {
-	return a.Serial == b.Serial && a.FileID == b.FileID
+	return a.Matches(b) || b.Matches(a)
 }
 
 func watchByID(st *State, id int64) WatchPolicy {

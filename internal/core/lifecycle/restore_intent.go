@@ -12,6 +12,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 	"github.com/woodfishhhh/obituary/internal/core/ledger"
 	"github.com/woodfishhhh/obituary/internal/pathutil"
 )
@@ -27,7 +28,7 @@ func validRestoreParent(intent *restoreIntent, identity *Identity) bool {
 		return false
 	}
 	raw, err := hex.DecodeString(intent.Parent.FileID)
-	if err != nil || len(raw) != 16 || intent.Parent.Serial != identity.Serial || !samePath(intent.Parent.Volume, identity.Volume) {
+	if err != nil || len(raw) != 16 || !corefs.SameVolume(identity.Serial, intent.Parent.Serial) || !samePath(intent.Parent.Volume, identity.Volume) {
 		return false
 	}
 	return true
@@ -172,7 +173,7 @@ func (s *Service) inspectUncommittedRestore(p *PendingGrave) error {
 	if err != nil {
 		return err
 	}
-	if got != *b.GraveID {
+	if !b.GraveID.Matches(got) {
 		return errors.New("grave directory identity changed")
 	}
 	entries, err := os.ReadDir(dir)
@@ -209,7 +210,7 @@ func (s *Service) checkCommittedGrave(b Burial) error {
 	if err != nil {
 		return err
 	}
-	if got != *b.GraveID {
+	if !b.GraveID.Matches(got) {
 		return errors.New("grave directory identity changed")
 	}
 	entries, err := os.ReadDir(dir)

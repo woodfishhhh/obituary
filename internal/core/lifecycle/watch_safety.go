@@ -97,7 +97,7 @@ func (s *Service) resolveWatchPathFallback(storedPath string, targetID, scopeID 
 	if targetID == (Identity{}) {
 		return storedPath, nil
 	}
-	if scopeID != (Identity{}) && targetID.Serial != scopeID.Serial {
+	if scopeID != (Identity{}) && !scopeID.SameVolume(targetID) && !targetID.SameVolume(scopeID) {
 		return storedPath, nil
 	}
 	if got, err := s.FS.Identify(storedPath); err == nil && sameWatchIdentity(got, targetID) {

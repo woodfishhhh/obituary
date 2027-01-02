@@ -69,7 +69,7 @@ func (s *Service) currentBurialChildren(st *State, item Item, snap *lifespanSnap
 		if other.Identity == nil {
 			return nil, fmt.Errorf("cannot verify lifespan #%d without an identity; add its path again", other.ID)
 		}
-		if other.Identity.Serial == item.Identity.Serial {
+		if other.Identity.SameVolume(*item.Identity) {
 			active[other.Identity.FileID] = false
 		}
 	}
@@ -80,7 +80,7 @@ func (s *Service) currentBurialChildren(st *State, item Item, snap *lifespanSnap
 	var children []Item
 	for i := range st.Items {
 		other := &st.Items[i]
-		if other.ID == item.ID || other.Identity == nil || other.Identity.Serial != item.Identity.Serial || !inside[other.Identity.FileID] {
+		if other.ID == item.ID || other.Identity == nil || !other.Identity.SameVolume(*item.Identity) || !inside[other.Identity.FileID] {
 			continue
 		}
 		if other.ExpiresAt.After(snap.expires) {
@@ -199,7 +199,7 @@ func (s *Service) walkBurialTree(ctx context.Context, root string, id Identity, 
 			if err != nil {
 				return fmt.Errorf("inspect burial descendant %s: %v", path, err) //nolint:errorlint // An unsafe child must retry, not retire the parent's registration.
 			}
-			if child.Serial != id.Serial {
+			if !corefs.SameVolume(id.Serial, child.Serial) {
 				return fmt.Errorf("burial descendant is on another device: %s", path)
 			}
 			if descend {

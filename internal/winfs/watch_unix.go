@@ -47,7 +47,7 @@ func (fs FS) ObserveWatch(path string, hold bool) (corefs.WatchSnapshot, func(),
 
 // Compare kernel device/inode pairs, also for renamed files. The pinned move
 // separately checks the durable identity, including generation/birth time.
-func (FS) CheckWatchClosed(path string, id corefs.Identity, approved bool) error {
+func (fs FS) CheckWatchClosed(path string, id corefs.Identity, approved bool) error {
 	if len(id.FileID) != 32 {
 		return fmt.Errorf("invalid POSIX watch identity")
 	}
@@ -55,15 +55,15 @@ func (FS) CheckWatchClosed(path string, id corefs.Identity, approved bool) error
 	if err != nil {
 		return err
 	}
-	var st unix.Stat_t
-	if err := unix.Lstat(path, &st); err != nil {
+	st, err := fs.statAt(unix.AT_FDCWD, path)
+	if err != nil {
 		return err
 	}
-	if uint64(st.Dev) != id.Serial || st.Ino != ino || st.Mode&unix.S_IFMT != unix.S_IFREG {
+	if !corefs.SameVolume(id.Serial, st.VolSerial) || st.Ino != ino || st.Mode&unix.S_IFMT != unix.S_IFREG {
 		return fmt.Errorf("watched file changed before descriptor check")
 	}
-	private := privateWatchFile(st.Uid, uint32(os.Geteuid()), uint32(st.Mode))
-	err = checkOpenFiles(id.Serial, ino, st.Uid, private)
+	private := privateWatchFile(st.Uid, uint32(os.Geteuid()), st.Mode)
+	err = checkOpenFiles(st.Dev, ino, st.Uid, private)
 	return watchInventoryResult(approved, err)
 }
 

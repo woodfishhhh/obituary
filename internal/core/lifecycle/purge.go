@@ -77,19 +77,47 @@ func purgeBasis(all, selected bool) string {
 	return "retention elapsed"
 }
 
+type purgeRetry struct {
+	id      int64
+	detail  string
+	blocked bool
+}
+
 func (s *Service) retryPurge(b *Burial, detail string) error {
-	return s.Store.UpdateGraveyard(func(st *State) error {
-		if idx := st.BurialIndex(b.ID); idx >= 0 {
-			current := &st.Burials[idx]
-			if current.NextPurgeAttempt.After(s.now()) && current.LastPurgeError == detail {
-				*b = *current
-				return nil
+	updated, err := s.retryPurges([]purgeRetry{{id: b.ID, detail: detail}})
+	if err == nil {
+		if cur, ok := updated[b.ID]; ok {
+			*b = cur
+		}
+	}
+	return err
+}
+
+func (s *Service) retryPurges(pending []purgeRetry) (map[int64]Burial, error) {
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	updated := make(map[int64]Burial, len(pending))
+	now := s.now()
+	err := s.Store.UpdateGraveyard(func(st *State) error {
+		indexByID := make(map[int64]int, len(st.Burials))
+		for i := range st.Burials {
+			indexByID[st.Burials[i].ID] = i
+		}
+		for _, item := range pending {
+			idx, ok := indexByID[item.id]
+			if !ok {
+				continue
 			}
-			current.PurgeAttempts++
-			current.NextPurgeAttempt = s.now().Add(backoff(current.PurgeAttempts))
-			current.LastPurgeError = detail
-			*b = *current
+			current := &st.Burials[idx]
+			if !current.NextPurgeAttempt.After(now) || current.LastPurgeError != item.detail {
+				current.PurgeAttempts++
+				current.NextPurgeAttempt = now.Add(backoff(current.PurgeAttempts))
+				current.LastPurgeError = item.detail
+			}
+			updated[item.id] = *current
 		}
 		return nil
 	})
+	return updated, err
 }

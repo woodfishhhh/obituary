@@ -113,7 +113,7 @@ func (s *Service) inspectImmediate(ref string, force bool) (*candidate, error) {
 	if err != nil {
 		return c, err
 	}
-	if s.expectedIdentity != nil && c.identity != *s.expectedIdentity {
+	if s.expectedIdentity != nil && !s.expectedIdentity.Matches(c.identity) {
 		return nil, ErrProposalChanged
 	}
 	if c.identity.RequirePersistent() == nil {
@@ -133,7 +133,7 @@ func (s *Service) inspectImmediate(ref string, force bool) (*candidate, error) {
 		release()
 		return nil, err
 	}
-	if s.expectedIdentity != nil && c.identity != *s.expectedIdentity {
+	if s.expectedIdentity != nil && !s.expectedIdentity.Matches(c.identity) {
 		release()
 		return nil, ErrProposalChanged
 	}

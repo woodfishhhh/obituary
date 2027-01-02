@@ -20,7 +20,7 @@ func (backend FS) OpenBurialDirectory(path string, want corefs.Identity) (fs.Rea
 	if err == nil {
 		var got corefs.Identity
 		got, err = identity(&st, path)
-		if err == nil && got != want {
+		if err == nil && !want.Matches(got) {
 			err = corefs.ErrUnsafe
 		}
 	}

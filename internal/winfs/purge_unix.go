@@ -30,7 +30,7 @@ func (f FS) PurgeGrave(path string, want corefs.Identity, plan corefs.PurgePlan)
 	if err != nil {
 		return err
 	}
-	if st.Dev != want.Serial || purgeID(st) != want.FileID || !plan.ValidStage() {
+	if !want.Matches(corefs.Identity{Volume: want.Volume, Serial: st.VolSerial, FileID: purgeID(st)}) || !plan.ValidStage() {
 		return corefs.ErrUnsafe
 	}
 	tree := purgeTree{fs: f, root: root, stage: -1, plan: plan}
@@ -54,7 +54,7 @@ func (p *purgeTree) purgePayload() (err error) {
 	if err != nil {
 		return err
 	}
-	if st.Dev != p.plan.Object.Serial || purgeID(st) != p.plan.Object.FileID {
+	if !p.plan.Object.Matches(corefs.Identity{Volume: p.plan.Object.Volume, Serial: st.VolSerial, FileID: purgeID(st)}) {
 		return corefs.ErrUnsafe
 	}
 	if st.Mode&unix.S_IFMT != unix.S_IFDIR {
@@ -68,7 +68,7 @@ func (p *purgeTree) purgePayload() (err error) {
 	if statErr != nil {
 		return statErr
 	}
-	if stageStat.Dev != p.plan.Object.Serial || stageStat.Mode&0077 != 0 {
+	if !corefs.SameVolume(p.plan.Object.Serial, stageStat.VolSerial) || stageStat.Mode&0077 != 0 {
 		return corefs.ErrUnsafe
 	}
 	if err := p.plan.WithObject(purgeID(stageStat), stageStat.Incarnation == 0, nil); err != nil {
@@ -111,7 +111,7 @@ func (p *purgeTree) resumeStage() error {
 		if err != nil {
 			return err
 		}
-		if st.Dev != p.plan.Object.Serial || purgeID(st) != name && !p.plan.LegacyMembers[purgeID(st)] {
+		if !corefs.SameVolume(p.plan.Object.Serial, st.VolSerial) || purgeID(st) != name && !p.plan.LegacyMembers[purgeID(st)] {
 			return corefs.ErrUnsafe
 		}
 		return p.unlink(fd, name, st)
@@ -142,7 +142,7 @@ func (p *purgeTree) each(fd int, visit func(int, string) error) error {
 }
 
 func (p *purgeTree) entry(parent int, name string, st posixStat) error {
-	if st.Dev != p.plan.Object.Serial {
+	if !corefs.SameVolume(p.plan.Object.Serial, st.VolSerial) {
 		return corefs.ErrUnsafe
 	}
 	if st.Mode&unix.S_IFMT == unix.S_IFDIR {

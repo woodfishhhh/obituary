@@ -129,8 +129,11 @@ func (s *Service) settlementTarget(item Item, reason string) (Outcome, bool) {
 	if err != nil {
 		return failedMove(out, err), false
 	}
-	if id != *item.Identity {
+	if !item.Identity.Matches(id) {
 		return failedMove(out, errors.New("settlement target changed before inspection")), false
+	}
+	if id != *item.Identity {
+		item.Identity = &id
 	}
 	item.IsDir = item.IsDir || mode.IsDir()
 	out.Item = item
@@ -305,7 +308,7 @@ func (s *Service) locate(item Item) (target string, moved bool, verdict, detail 
 		return "", false, ActionRetry, err.Error()
 	}
 	current, statErr := s.FS.Identify(item.Path)
-	if statErr == nil && current == *item.Identity {
+	if statErr == nil && item.Identity.Matches(current) {
 		return item.Path, false, "", ""
 	}
 	if statErr != nil && errors.Is(statErr, ErrUnsafe) {

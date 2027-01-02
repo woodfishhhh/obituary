@@ -91,7 +91,7 @@ func (s *Service) checkCleanableEmptyHeader(
 	if !info.IsDir() || isLink(info) || isReparse(info) {
 		return fmt.Errorf("empty directory candidate is not an ordinary directory: %w", ErrUnsafe)
 	}
-	if id.Serial != p.Identity.Serial || sameWatchIdentity(id, p.Identity) || samePath(realPath, watchRoot) {
+	if (!p.Identity.SameVolume(id) && !id.SameVolume(p.Identity)) || sameWatchIdentity(id, p.Identity) || samePath(realPath, watchRoot) {
 		return &RefusedError{Path: realPath, Reason: WatchEmptyDirRepopulatedReason}
 	}
 	if err := s.checkCleanableEmptyBoundaries(st, p, realPath, rel, id, nested); err != nil {
@@ -201,7 +201,7 @@ func (s *Service) verifyCleanableMetadataFile(
 		}
 		return Identity{}, err
 	}
-	if cid.Serial != dirID.Serial || cid.RequirePersistent() != nil {
+	if !corefs.SameVolume(dirID.Serial, cid.Serial) || cid.RequirePersistent() != nil {
 		return Identity{}, &RefusedError{Path: dirPath, Reason: WatchEmptyDirRepopulatedReason}
 	}
 	if st != nil && (st.FindIdentity(cid) >= 0 || watchExempt(st, watchID, cid) || automaticallyKept(st, cid)) {

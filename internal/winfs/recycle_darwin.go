@@ -43,7 +43,7 @@ func (fs FS) Recycle(path string, want corefs.Identity) error {
 	if mode.IsDir() {
 		return fmt.Errorf("directories require the FileTomb graveyard: %w", corefs.ErrUnsafe)
 	}
-	if got != want {
+	if !want.Matches(got) {
 		return fmt.Errorf("%s is no longer the tracked object: %w", canonical, corefs.ErrUnsafe)
 	}
 	resulting, trashErr := trashDarwinItem(canonical)

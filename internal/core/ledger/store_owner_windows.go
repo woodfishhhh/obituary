@@ -23,3 +23,7 @@ func dataDirectoryID(root *os.Root) (string, error) {
 	err = windows.GetFileInformationByHandleEx(windows.Handle(f.Fd()), windows.FileIdInfo, (*byte)(unsafe.Pointer(&id)), uint32(unsafe.Sizeof(id)))
 	return fmt.Sprintf("%x:%x", id.Volume, id.File), err
 }
+
+func matchingDataDirectory(recorded, current string) bool {
+	return recorded == current
+}

@@ -61,10 +61,10 @@ func (s *Service) CheckObservation(row *Observation) error {
 	if err != nil {
 		return err
 	}
-	if got.Serial != row.Identity.Serial {
+	if !row.Identity.SameVolume(got) {
 		return fmt.Errorf("observed volume changed for %s; original volume may be offline", row.Path)
 	}
-	if got != *row.Identity {
+	if !row.Identity.Matches(got) {
 		return fmt.Errorf("observed object at %s changed; replacement left untouched: %w", row.Path, ErrUnsafe)
 	}
 	return nil

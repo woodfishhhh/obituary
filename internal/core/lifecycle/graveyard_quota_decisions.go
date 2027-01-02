@@ -274,7 +274,7 @@ func (s *Service) verifyQuotaLiveObject(path string, want Identity) error {
 	if err != nil {
 		return err
 	}
-	if got != want {
+	if !want.Matches(got) {
 		return fmt.Errorf("%s changed since review: %w", path, ErrProposalChanged)
 	}
 	return nil

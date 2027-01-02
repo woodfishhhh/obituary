@@ -147,7 +147,7 @@ func (fs FS) FindRestoredIn(path string, parent, source corefs.Identity) (string
 	}
 	defer opened.Close()
 	p := opened.(*restoreParent)
-	if p.id != parent {
+	if !parent.Matches(p.id) {
 		return "", fmt.Errorf("recorded restore parent is no longer at %s; identity lookup is unavailable; retain record", path)
 	}
 	return fs.findRestoredChild(p, source)
@@ -383,7 +383,7 @@ func (fs FS) verifyRestoreParentHandleID(fd int, record corefs.RestoreParentReco
 }
 
 func restoreIdentityMatches(want, got corefs.Identity) bool {
-	return want.Serial == got.Serial && want.RequirePersistent() == nil && got.RequirePersistent() == nil && want.FileID == got.FileID
+	return want.RequirePersistent() == nil && got.RequirePersistent() == nil && want.Matches(got)
 }
 
 func restoreParentChainError(path string, err error) error {

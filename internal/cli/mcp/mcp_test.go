@@ -545,7 +545,7 @@ func TestMCPMutations(t *testing.T) {
 			"./internal/core/lifecycle", "TestRestoreBeforeMoveDirectoryReplacement", "restoration entered replacement parent instead of pinned directory"},
 		{"restore-parent-ordinary-identity", "internal/core/lifecycle/restore_parents.go", "if runtime.GOOS == \"windows\" && !recorded.Reparse {", "if runtime.GOOS == \"windows\" && !recorded.Reparse && id.FileID == recorded.Identity.FileID {",
 			"./internal/core/lifecycle", "TestResurrectOrdinaryReplacement/false", "ordinary replacement blocked resurrection"},
-		{"restore-parent-volume", "internal/core/lifecycle/restore_parents.go", "if id.Serial != recorded.Identity.Serial {", "if false && id.Serial != recorded.Identity.Serial {",
+		{"restore-parent-volume", "internal/core/lifecycle/restore_parents.go", "if !recorded.Identity.SameVolume(id) {", "if false && !recorded.Identity.SameVolume(id) {",
 			"./internal/core/lifecycle", "TestResurrectRejectsChangedParentVolume", "changed parent volume allowed resurrection"},
 		{"mcp-offset-pagination", "internal/cli/mcp/pagination.go", "start := sort.Search(len(ids), func(i int) bool { return ids[i] > after })", "start := sort.Search(len(ids), func(i int) bool { return ids[i] > after }); start = min(int(after), total)",
 			"./internal/cli/mcp", "TestMCPGraveyardCursorSurvivesChanges/restore-read", "cursor skipped surviving burials"},

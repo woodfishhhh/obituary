@@ -73,7 +73,7 @@ func (s *Service) verifyAbandonedGrave(b Burial, p PendingGrave) error {
 	if err != nil {
 		return err
 	}
-	if got != *b.GraveID {
+	if !b.GraveID.Matches(got) {
 		return fmt.Errorf("grave directory identity changed: %w", ErrUnsafe)
 	}
 	entries, err := os.ReadDir(dir)

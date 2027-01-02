@@ -76,7 +76,7 @@ func (s *Service) preflightContained(st *State, item Item, real string, expires 
 		if other.Identity == nil {
 			current, err = s.FS.RealPath(other.Path)
 		} else {
-			if other.Identity.Serial != item.Identity.Serial {
+			if !other.Identity.SameVolume(*item.Identity) {
 				continue
 			}
 			current, err = s.LocateKnown(other.Path, *other.Identity)

@@ -46,7 +46,7 @@ func (fs FS) moveInto(path string, want corefs.Identity, parent *restoreParent, 
 }
 
 func (fs FS) moveFrom(from *restoreParent, old string, want corefs.Identity, parent *restoreParent, name string, restore bool) (string, error) {
-	if parent.id.Serial != want.Serial || from.id.Serial != want.Serial {
+	if parent.id.Serial != from.id.Serial || !corefs.SameVolume(want.Serial, parent.id.Serial) {
 		return "", fmt.Errorf("move parents are not on the object's device: %w", corefs.ErrUnsafe)
 	}
 	fd, before, err := fs.pinMoveSource(from, old, want)
@@ -101,7 +101,7 @@ func (fs FS) pinMoveSource(parent *restoreParent, name string, want corefs.Ident
 		err = ordinaryMoveObject(&st)
 	}
 	id := inodeBytes(&st)
-	if err == nil && (uint64(st.Dev) != want.Serial || hex.EncodeToString(id[:]) != want.FileID || parent.id.Volume != want.Volume) {
+	if err == nil && (!corefs.SameVolume(want.Serial, st.VolSerial) || hex.EncodeToString(id[:]) != want.FileID || parent.id.Volume != want.Volume) {
 		err = fmt.Errorf("source is no longer the tracked object; retry")
 	}
 	if err != nil {
@@ -161,7 +161,7 @@ func (fs FS) verifiedChildPath(parent *restoreParent, name string, want corefs.I
 		return ""
 	}
 	id, err = fs.Identify(path)
-	if err != nil || id != want {
+	if err != nil || !want.Matches(id) {
 		return ""
 	}
 	return path

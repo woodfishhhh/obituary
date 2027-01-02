@@ -17,7 +17,7 @@ import (
 // bounds entries and checks elapsed time between system calls.
 func (fs FS) FindRestoreDirectory(root corefs.RestoreParent, want corefs.Identity) string {
 	p, ok := root.(*restoreParent)
-	if !ok || p.id.Serial != want.Serial || want.RequirePersistent() != nil {
+	if !ok || !corefs.SameVolume(want.Serial, p.id.Serial) || want.RequirePersistent() != nil {
 		return ""
 	}
 	s := directorySearch{fs: fs, want: want, left: 512, until: time.Now().Add(100 * time.Millisecond)}
@@ -36,7 +36,7 @@ func (fs FS) FindRestoreDirectory(root corefs.RestoreParent, want corefs.Identit
 			continue
 		}
 		f := os.NewFile(uintptr(child), name)
-		if st, err := fs.statAt(child, ""); err == nil && st.Dev == want.Serial {
+		if st, err := fs.statAt(child, ""); err == nil && corefs.SameVolume(want.Serial, st.VolSerial) {
 			found = s.scan(f, filepath.Join(p.path, name), false)
 		}
 		f.Close()
@@ -47,7 +47,7 @@ func (fs FS) FindRestoreDirectory(root corefs.RestoreParent, want corefs.Identit
 	if back, err := fs.Identify(p.path); err != nil || back != p.id {
 		return ""
 	}
-	if back, err := fs.Identify(found); err != nil || back != want {
+	if back, err := fs.Identify(found); err != nil || !want.Matches(back) {
 		return ""
 	}
 	return found
@@ -76,7 +76,7 @@ func (s *directorySearch) scan(dir *os.File, path string, siblings bool) string 
 			}
 			s.left--
 			st, err := s.directoryStat(dir, path, name)
-			if err != nil || st.Dev != s.want.Serial {
+			if err != nil || !corefs.SameVolume(s.want.Serial, st.VolSerial) {
 				continue
 			}
 			id := inodeBytes(&st)

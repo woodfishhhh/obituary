@@ -23,6 +23,44 @@ type Identity struct {
 	FileID string `json:"fileId"` // 128-bit file ID, hex
 }
 
+// LegacyDarwinSerial reports whether s falls in Darwin's positive 32-bit dev_t
+// range assigned dynamically on mount before persistent volume UUID serials.
+func LegacyDarwinSerial(s uint64) bool {
+	return runtime.GOOS == "darwin" && s >= 0x01000000 && s <= 0x7fffffff
+}
+
+// SameVolume reports whether a recorded volume serial matches current, accepting
+// pre-UUID Darwin st_dev values only when current holds a persistent volume UUID
+// hash (upper 32 bits non-zero).
+func SameVolume(recorded, current uint64) bool {
+	if recorded == current {
+		return true
+	}
+	return LegacyDarwinSerial(recorded) && current>>32 != 0
+}
+
+// SameVolume reports whether id's volume matches current, accepting pre-UUID
+// Darwin st_dev serials only when the volume root also matches.
+func (id Identity) SameVolume(current Identity) bool {
+	if id.Serial == current.Serial {
+		return true
+	}
+	return LegacyDarwinSerial(id.Serial) && current.Serial>>32 != 0 && id.Volume == current.Volume
+}
+
+// Matches reports whether a recorded identity still identifies the live object
+// current. Pre-UUID Darwin st_dev serials match only when the volume root and
+// persistent 128-bit birth+inode FileID match identically.
+func (id Identity) Matches(current Identity) bool {
+	if id == current {
+		return true
+	}
+	if !id.SameVolume(current) {
+		return false
+	}
+	return id.FileID == current.FileID && current.RequirePersistent() == nil
+}
+
 // Normalized makes volume spelling independent of the caller's path casing.
 func (id Identity) Normalized() Identity {
 	if runtime.GOOS != "windows" {

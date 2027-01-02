@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	corefs "github.com/woodfishhhh/obituary/internal/core/fs"
 )
 
 // EmptyGraveMergedDetail is audited and returned when a buried empty watch
@@ -97,7 +99,7 @@ func (s *Service) canMergeExistingEmptyDirGrave(b Burial, parent RestoreParent) 
 		return false
 	}
 	got, err := s.FS.Identify(target)
-	if err != nil || got.Serial != parent.Identity().Serial {
+	if err != nil || !corefs.SameVolume(got.Serial, parent.Identity().Serial) {
 		return false
 	}
 	if _, err := s.verifyGrave(b); err != nil {

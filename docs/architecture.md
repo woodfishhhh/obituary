@@ -156,7 +156,8 @@ flowchart TD
 - 是不是数据目录所在的盘，按卷根的写法判断（`pathutil.VolumeRoot`；`\\?\` 写法先统一成普通写法），全程只做字符串运算。`\\localhost\C$\…`、SUBST 盘这类别名写法，各用自己卷根下带账本键的墓地，即使它物理上和数据目录在同一块盘上：不按身份换算成同一个墓地：卷序列号加根目录 ID 证明不了是同一块物理盘（克隆卷就会重复），换算会把两个账本的墓地合在一起，SUBST 盘上的复活也会失败。
 - 墓地根集合在一次操作里只算一次（`obit graveyard --json` 在 1k 条目时约 0.4 s）；解析失败（例如根还不存在）的不缓存，用到时重新解析，免得第一次下葬建出根之后还按「不存在」判断。
 - **账本键与归属标记**：账本键的算法保持不变（对 Unicode 小写后的路径求哈希；改算法会让用户名带大写非 ASCII 字母的用户找不到已有的跨卷坟墓），但 Unicode 小写会把 NTFS 上不同的名字（如 `K` 和开尔文符号）折叠成同一个键，所以每个跨卷墓地根旁边有一个归属标记 `<账本键>.owner`（`{"version":1,"path":…,"identity":{…}}`），记下数据目录本身的身份（卷序列号加 128 位文件 ID，路径只用于诊断）。
-  - 扫描、建坟、火化之前按身份核对，不按名字：大小写敏感目录里的 `Data` 和 `data`、`K` 和开尔文符号都是不同的数据目录；属于别的数据目录、或者数据目录被移动或从备份恢复而身份变了，就拒绝（`graveyard ledger key collision or data directory identity changed`），提示确认归属后删掉那个 `.owner` 文件重新认领。
+  - 扫描、建坟、火化之前按身份核对，不按名字：大小写敏感目录里的 `Data` 和 `data`、`K` 和开尔文符号都是不同的数据目录；属于别的数据目录、或者数据目录被移动或从备份恢复而身份变了，就拒绝（`graveyard ledger key collision or data directory identity changed`，错误信息同时打印期望与实际的 `volume` / `serial` / `fileId`），提示确认归属后删掉那个 `.owner` 文件重新认领。
+  - macOS 上 `st_dev` 会随重启漂移，因此卷序列号改为由 `ATTR_VOL_UUID` 派生的 64 位持久化值（高 32 位非零，与历史 32 位 `st_dev` 无交集；APFS firmlink 根 `/` 与 `/System/Volumes/Data` 同 `st_dev` 时统一取持久的 Data 卷 UUID，文件系统不提供 UUID 时回退 `st_dev`）；`.obituary-data` 同理。升级后遇到旧版 32 位 `st_dev` 的 `.owner`、`.obituary-data` 和账本记录时，仅在卷根、`FileID`（birth+inode，`.owner` 另要求路径名相同）和持久化标识全部一致时兼容并平滑升级（只读检查不改盘）。
   - 没有标记的旧根照常可读，下一次建坟时认领（`.owner.lock` 串行化首次认领）；早期开发版写的只有路径的标记，在名字相同、身份相符时升级成新格式；doctor 只读核对、不升级。
   - 一次 sweep 或 bury 调用内，对已经成功落盘确认的归属做缓存，同一个根不再重写；失败和未确认的不缓存。
 - **授权用的根比较**：凡是授权导入、清理、火化的墓地根比较（graveDir、inspectManifest、inspectCleanup），在 RealPath 之后要求名字和目录身份同时一致：名字按 Windows 的序数规则比较（`FS.SameName`，不用 Go 的 Unicode 折叠，否则 `K` 和开尔文符号会被当成一个），身份两边都用不跟随最后一级 reparse 的 `Identify`（跟随的话，最后一级 junction 会把两个不同的根解析成同一个目标）。数据目录本身经过 junction 是正常情况，RealPath 会还原它；墓地目录本身是 junction 时，两边是同一个 junction，也照常通过。
@@ -227,7 +228,7 @@ flowchart TD
 
 - `Tick` = 收割 + 火化保留期已过的坟墓。统计在下葬时记大小，火化后计入「已腾出空间」。
 - **提前火化要用户确认。** 不带参数的 `obit purge` 和后台做同一件事，不问。`--all` 和显式的编号或原路径会越过保留期，所以命令行先按 `--dry-run` 列出要火化的坟，再问 `[y/N]`；不是终端时直接拒绝，要求 `--yes`，报错写明 agent 要先问用户（和 `trust`、`init`、`uninstall` 一样）。`--dry-run` 不问。后台 Tick 和 GUI 直接调用 `Service`，MCP 不提供火化工具，都不经过这道确认。
-- **火化意图**：purge 删除坟墓之前，先把经过核实的火化意图（`purgeIntent`）写进账本；账本里已经有意图（上一次可能没确认落盘）时，删除前用 `Store.Confirm` 再确认一次落盘，单个和批量火化都一样；删除后在同一次提交里移除记录、结算统计、写入 purged 事件。提交失败后重试，看到意图且坟墓确实不在，就记为 purged，而不是 lost；火化未完成的记录不能复活，Tick 会按重试间隔续做（下一次到期时间按火化重试时间算，不再受原保留期限制）；`obit graveyard` 把它显示为 `purging (retry at …)` 并附上一次失败的原因，JSON / MCP 的 pending 状态为 `purging`，doctor 计入需要关注的记录（WARN）。
+- **火化意图**：purge 删除坟墓之前，先把经过核实的火化意图（`purgeIntent`）写进账本；账本里已经有意图（上一次可能没确认落盘）时，删除前用 `Store.Confirm` 再确认一次落盘，单个、前台批量（`obit purge` 与 `obit purge --all`）和后台批量火化都走同一套按批提交（显式 `<编号>...` 保持逐项顺序回执）：前台按 `maxPendingAudit/2`（500）分批确认与提交，后台沿用 32 项 / 100 毫秒预算；全部失败或被阻塞的批次跳过无意义的 `Store.Confirm`，退避元数据在循环结束一次性批量写回（`reap` 恢复阻塞重试同理），避免大规模全量重写 `graveyard.*.json`；删除后在同一次提交里移除记录、结算统计、写入 purged 事件。提交失败后重试，看到意图且坟墓确实不在，就记为 purged，而不是 lost；火化未完成的记录不能复活，Tick 会按重试间隔续做（下一次到期时间按火化重试时间算，不再受原保留期限制）；`obit graveyard` 把它显示为 `purging (retry at …)` 并附上一次失败的原因，JSON / MCP 的 pending 状态为 `purging`，doctor 计入需要关注的记录（WARN）。
 
 #### 编号与按路径查找
 

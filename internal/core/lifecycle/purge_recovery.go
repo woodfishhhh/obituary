@@ -161,7 +161,7 @@ func (s *Service) verifiedBurialDirs(st State) map[int64]verifiedGraveDir {
 			continue
 		}
 		got, err := s.FS.Identify(dir)
-		if err != nil || got != *b.GraveID {
+		if err != nil || !b.GraveID.Matches(got) {
 			continue
 		}
 		realDir, err := s.FS.RealPath(dir)
@@ -179,7 +179,7 @@ func allowedGraveDirsForVolume(dirs map[int64]verifiedGraveDir, target Burial) [
 	}
 	out := make([]string, 0, len(dirs))
 	for _, entry := range dirs {
-		if entry.burial.GraveID != nil && entry.burial.GraveID.Serial == target.GraveID.Serial {
+		if entry.burial.GraveID != nil && (entry.burial.GraveID.SameVolume(*target.GraveID) || target.GraveID.SameVolume(*entry.burial.GraveID)) {
 			out = append(out, entry.realDir)
 		}
 	}
@@ -234,7 +234,7 @@ func (c *hardlinkScanCtx) walk(path string) {
 		c.out.err = err
 		return
 	}
-	if id.Serial != c.burial.GraveID.Serial {
+	if !c.burial.GraveID.SameVolume(id) {
 		c.out.incomplete = true
 		return
 	}
@@ -492,7 +492,7 @@ func (s *Service) verifyNoActiveItemsInHardlinkedGrave(b Burial) error {
 			if it.Identity == nil {
 				return fmt.Errorf("cannot exclude active item #%d without an identity", it.ID)
 			}
-			if it.Identity.Serial == b.GraveID.Serial && found[it.Identity.FileID] {
+			if (it.Identity.SameVolume(*b.GraveID) || b.GraveID.SameVolume(*it.Identity)) && found[it.Identity.FileID] {
 				return fmt.Errorf("grave contains protected active item #%d", it.ID)
 			}
 		}
@@ -509,7 +509,7 @@ func collectGraveFileIDs(inspector corefs.HardlinkInspector, path string, serial
 	if err != nil {
 		return err
 	}
-	if id.Serial != serial {
+	if !corefs.SameVolume(serial, id.Serial) {
 		return ErrUnsafe
 	}
 	found[id.FileID] = true
@@ -542,7 +542,7 @@ func (s *Service) purgeVerifiedWithHardlinks(b Burial, allowedDirs []string) err
 			if it.Identity == nil {
 				return fmt.Errorf("cannot exclude active item #%d without an identity", it.ID)
 			}
-			if it.Identity.Serial == b.GraveID.Serial {
+			if it.Identity.SameVolume(*b.GraveID) || b.GraveID.SameVolume(*it.Identity) {
 				ids[it.Identity.FileID] = true
 			}
 		}
@@ -637,7 +637,7 @@ func (s *Service) cleanEmptyPurgeStage(dir string, b Burial) error {
 	}
 	stagePath := filepath.Join(dir, stage)
 	id, mode, err := s.FS.Inspect(stagePath)
-	if err != nil || !mode.IsDir() || mode&(fs.ModeSymlink|fs.ModeIrregular) != 0 || b.GraveID == nil || id.Serial != b.GraveID.Serial {
+	if err != nil || !mode.IsDir() || mode&(fs.ModeSymlink|fs.ModeIrregular) != 0 || b.GraveID == nil || !b.GraveID.SameVolume(id) {
 		return fmt.Errorf("#%d: unsafe purge staging directory %s: %w", b.ID, stage, ErrUnsafe)
 	}
 	stageEntries, err := os.ReadDir(stagePath)
