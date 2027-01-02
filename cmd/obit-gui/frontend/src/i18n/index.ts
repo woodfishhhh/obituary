@@ -67,8 +67,33 @@ export function cacheLang(next: Lang) {
 
 // The window's language, and how the 语言 setting hands it the backend's
 // new effectiveLanguage after a change is applied.
-export interface LangChoice { lang: Lang; contextMenu?: boolean; adopt: (effectiveLanguage?: string) => void }
+export type Platform = "windows" | "darwin" | "linux";
+
+export function normalizePlatform(raw?: string): Platform {
+  if (raw === "darwin" || raw === "linux") return raw;
+  return "windows";
+}
+
+export interface LangChoice {
+  lang: Lang;
+  platform?: Platform;
+  contextMenu?: boolean;
+  adopt: (effectiveLanguage?: string) => void;
+}
 export const LangContext = createContext<LangChoice | null>(null);
 export const useLangChoice = () => useContext(LangContext);
-export const useTrackingHint = (key: "up.quietAll" | "cal.upQuietText" | "nt.quietAll" | "vg.noLitAll") =>
-  t(useLangChoice()?.contextMenu ? key : "up.quietCLI");
+export const usePlatform = (): Platform => useLangChoice()?.platform ?? "windows";
+
+const MAC_TRACKING_HINT_KEYS = {
+  "up.quietAll": "up.quietAllMac",
+  "cal.upQuietText": "cal.upQuietTextMac",
+  "nt.quietAll": "nt.quietAllMac",
+  "vg.noLitAll": "vg.noLitAllMac",
+} as const;
+
+export const useTrackingHint = (key: "up.quietAll" | "cal.upQuietText" | "nt.quietAll" | "vg.noLitAll") => {
+  const choice = useLangChoice();
+  if (!choice?.contextMenu) return t("up.quietCLI");
+  if (choice.platform === "darwin") return t(MAC_TRACKING_HINT_KEYS[key]);
+  return t(key);
+};

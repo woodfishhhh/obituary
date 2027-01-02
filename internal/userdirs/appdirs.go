@@ -20,7 +20,12 @@ import (
 // so slow or network-backed directories never stall the settings screen.
 const DefaultProbeTimeout = 1500 * time.Millisecond
 
-const maxShallowEntries = 50_000
+const (
+	maxShallowEntries              = 50_000
+	maxWildcardDirsPerLevel        = 128
+	maxExpandedPathsPerCandidate   = 32
+	maxWildcardScanEntriesPerLevel = 512
+)
 
 // SuggestedFolder describes a discovered high-churn app receive/download
 // directory that can be safely managed by FileTomb without touching chat logs.
@@ -118,36 +123,56 @@ func collectSuggestedFolders(ctx context.Context, candidates []probeCandidate, s
 }
 
 func expandCandidatePaths(ctx context.Context, c probeCandidate) ([]string, error) {
-	if c.wildcardDepth < 0 {
+	if c.wildcardDepth < 0 && !slices.Contains(c.segments, "*") {
 		if resolved, ok := verifyOrdinaryChildChain(c.root, c.segments...); ok {
 			return []string{resolved}, nil
 		}
 		return nil, nil
 	}
-	parentSegs := c.segments[:c.wildcardDepth]
-	tailSegs := c.segments[c.wildcardDepth+1:]
-	parentDir, ok := verifyOrdinaryChildChain(c.root, parentSegs...)
-	if !ok {
-		return nil, nil
-	}
-	accounts, err := readImmediateAccountDirs(ctx, parentDir)
-	if err != nil {
-		return nil, err
-	}
 	var matched []string
-	for _, name := range accounts {
-		if err := ctx.Err(); err != nil {
-			return matched, err
+	err := expandWildcardSegments(ctx, c.root, nil, c.segments, &matched)
+	return matched, err
+}
+
+func expandWildcardSegments(ctx context.Context, root string, prefix, remaining []string, matched *[]string) error {
+	if len(*matched) >= maxExpandedPathsPerCandidate {
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	starIdx := slices.Index(remaining, "*")
+	if starIdx < 0 {
+		segs := append(slices.Clone(prefix), remaining...)
+		if resolved, ok := verifyOrdinaryChildChain(root, segs...); ok {
+			*matched = append(*matched, resolved)
 		}
-		segs := make([]string, 0, len(parentSegs)+1+len(tailSegs))
-		segs = append(segs, parentSegs...)
-		segs = append(segs, name)
-		segs = append(segs, tailSegs...)
-		if resolved, ok := verifyOrdinaryChildChain(c.root, segs...); ok {
-			matched = append(matched, resolved)
+		return nil
+	}
+	parentSegs := append(slices.Clone(prefix), remaining[:starIdx]...)
+	parentDir := root
+	if len(parentSegs) > 0 {
+		var ok bool
+		parentDir, ok = verifyOrdinaryChildChain(root, parentSegs...)
+		if !ok {
+			return nil
 		}
 	}
-	return matched, nil
+	dirs, err := readImmediateAccountDirs(ctx, parentDir)
+	if err != nil {
+		return err
+	}
+	tail := remaining[starIdx+1:]
+	for _, name := range dirs {
+		if len(*matched) >= maxExpandedPathsPerCandidate {
+			return nil
+		}
+		nextPrefix := append(slices.Clone(parentSegs), name)
+		if err := expandWildcardSegments(ctx, root, nextPrefix, tail, matched); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func readImmediateAccountDirs(ctx context.Context, parentDir string) ([]string, error) {
@@ -157,14 +182,19 @@ func readImmediateAccountDirs(ctx context.Context, parentDir string) ([]string, 
 	}
 	defer f.Close()
 	var names []string
-	for {
+	scanned := 0
+	for scanned < maxWildcardScanEntriesPerLevel && len(names) < maxWildcardDirsPerLevel {
 		if err := ctx.Err(); err != nil {
 			return names, err
 		}
-		entries, err := f.ReadDir(256)
+		entries, err := f.ReadDir(128)
 		for _, e := range entries {
+			scanned++
 			if e.IsDir() && !isExcludedAccountContainer(e.Name()) {
 				names = append(names, e.Name())
+				if len(names) >= maxWildcardDirsPerLevel {
+					break
+				}
 			}
 		}
 		if err != nil {
@@ -177,11 +207,15 @@ func readImmediateAccountDirs(ctx context.Context, parentDir string) ([]string, 
 
 func isExcludedAccountContainer(name string) bool {
 	switch strings.ToLower(name) {
-	case "", ".", "..", ".git", "all users", "all_users", "applet", "wmpf", "backup", "temp", "config", "default", "public":
+	case "", ".", "..", ".git", "all users", "all_users", "applet", "wmpf", "backup", "temp", "config", "default", "public", "db_storage", "nt_db", "database", "databases":
 		return true
 	default:
 		return false
 	}
+}
+
+func isMonthlyReceiveApp(appKey string) bool {
+	return appKey == "wechat" || appKey == "wecom"
 }
 
 func verifyOrdinaryChildChain(root string, segments ...string) (string, bool) {
@@ -241,7 +275,7 @@ func shallowFolderStats(ctx context.Context, dir, appKey string) (int, int64, bo
 	if err != nil || !ok {
 		return 0, 0, false, err
 	}
-	if appKey != "wechat" || len(monthDirs) == 0 {
+	if !isMonthlyReceiveApp(appKey) || len(monthDirs) == 0 {
 		return count, total, true, nil
 	}
 	slices.Sort(monthDirs)
@@ -280,7 +314,9 @@ func readTopLevelStats(ctx context.Context, dir, appKey string, seen *int) (int,
 					count++
 					total += info.Size()
 				}
-			} else if appKey == "wechat" && e.IsDir() && isYearMonthDir(e.Name()) {
+				continue
+			}
+			if isMonthlyReceiveApp(appKey) && e.IsDir() && isYearMonthDir(e.Name()) {
 				monthDirs = append(monthDirs, e.Name())
 			}
 		}

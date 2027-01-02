@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 )
 
 type GUICheck struct {
@@ -16,26 +17,69 @@ type GUICheck struct {
 }
 
 func (lang diagnostics) diagnoseGUI(daemon string, daemonErr error, version func(string) string) DoctorCheck {
-	if runtime.GOOS == "linux" && runtime.GOARCH == "amd64" {
-		if daemonErr == nil {
-			path := filepath.Join(filepath.Dir(daemon), "obit-gui")
-			if lang.regularFile(path) == nil {
-				return DoctorCheck{Name: "gui", Status: "PASS", Detail: lang.Text("cli.doctor.desktop_companion", nil) + path}
-			}
-		}
-		return DoctorCheck{Name: "gui", Status: "INFO", Detail: lang.Text("cli.doctor.the_optional_ubuntu_desktop_package_provides_the", nil)}
-	}
-	if runtime.GOOS != "windows" {
+	switch {
+	case runtime.GOOS == "linux" && runtime.GOARCH == "amd64":
+		return lang.diagnoseLinuxGUI(daemon, daemonErr)
+	case runtime.GOOS == "darwin":
+		return lang.diagnoseDarwinGUI(daemon, daemonErr, version)
+	case runtime.GOOS != "windows":
 		return DoctorCheck{Name: "gui", Status: "INFO", Detail: lang.Text("cli.doctor.use_the_cli_on_this_platform", nil)}
 	}
-	g := &GUICheck{Path: filepath.Join(filepath.Dir(daemon), "obit-gui.exe"), DaemonPath: daemon}
+	guiPath := filepath.Join(filepath.Dir(daemon), "obit-gui.exe")
+	return lang.checkCompanionGUI(
+		guiPath,
+		daemon,
+		daemonErr,
+		lang.Text("cli.doctor.reinstall_obit_gui_exe_alongside_obitd_exe", nil),
+		lang.Text("cli.doctor.place_obit_gui_exe_in_the_same", nil)+filepath.Dir(daemon),
+		version,
+	)
+}
+
+func (lang diagnostics) diagnoseLinuxGUI(daemon string, daemonErr error) DoctorCheck {
+	if daemonErr == nil {
+		path := filepath.Join(filepath.Dir(daemon), "obit-gui")
+		if lang.regularFile(path) == nil {
+			return DoctorCheck{Name: "gui", Status: "PASS", Detail: lang.Text("cli.doctor.desktop_companion", nil) + path}
+		}
+	}
+	return DoctorCheck{Name: "gui", Status: "INFO", Detail: lang.Text("cli.doctor.the_optional_ubuntu_desktop_package_provides_the", nil)}
+}
+
+func (lang diagnostics) diagnoseDarwinGUI(daemon string, daemonErr error, version func(string) string) DoctorCheck {
+	guiPath, inBundle := darwinCompanionGUIPath(daemon)
+	if !inBundle && (daemonErr != nil || lang.regularFile(guiPath) != nil) {
+		return DoctorCheck{Name: "gui", Status: "INFO", Detail: lang.Text("cli.doctor.macos_desktop_optional", nil)}
+	}
+	missingHint := lang.Text("cli.doctor.place_obit_gui_in_bundle", nil) + filepath.Dir(guiPath)
+	return lang.checkCompanionGUI(guiPath, daemon, daemonErr, missingHint, missingHint, version)
+}
+
+func darwinCompanionGUIPath(daemon string) (string, bool) {
+	dir := filepath.Dir(daemon)
+	slashed := filepath.ToSlash(dir)
+	for _, suffix := range []string{
+		"/Helpers/FileTomb Menu.app/Contents/MacOS",
+		"/Helpers/Obituary Menu.app/Contents/MacOS",
+	} {
+		if len(slashed) > len(suffix) && strings.EqualFold(slashed[len(slashed)-len(suffix):], suffix) {
+			outer := filepath.FromSlash(slashed[:len(slashed)-len(suffix)])
+			return filepath.Join(outer, "MacOS", "obit-gui"), true
+		}
+	}
+	inBundle := strings.HasSuffix(strings.ToLower(slashed), ".app/contents/macos")
+	return filepath.Join(dir, "obit-gui"), inBundle
+}
+
+func (lang diagnostics) checkCompanionGUI(guiPath, daemon string, daemonErr error, daemonHint, missingHint string, version func(string) string) DoctorCheck {
+	g := &GUICheck{Path: guiPath, DaemonPath: daemon}
 	c := DoctorCheck{Name: "gui", Status: "WARN", GUI: g}
 	if daemonErr != nil {
-		c.Detail = lang.Text("cli.doctor.cannot_verify_gui_companion", nil) + daemonErr.Error() + lang.Text("cli.doctor.reinstall_obit_gui_exe_alongside_obitd_exe", nil)
+		c.Detail = lang.Text("cli.doctor.cannot_verify_gui_companion", nil) + daemonErr.Error() + daemonHint
 		return c
 	}
 	if err := lang.regularFile(g.Path); err != nil {
-		c.Detail = err.Error() + lang.Text("cli.doctor.place_obit_gui_exe_in_the_same", nil) + filepath.Dir(daemon)
+		c.Detail = err.Error() + missingHint
 		return c
 	}
 	g.Version, g.DaemonVersion = version(g.Path), version(daemon)

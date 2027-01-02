@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,9 +53,9 @@ func (a *API) scanSpaceRadar(opts SpaceRadarOptions) (SpaceRadarReport, error) {
 	appRoots := discoverRadarAppRoots(probeCtx, snap)
 	cancelProbe()
 	scanOpts := scanner.Options{
-		DownloadsDir:   downloadsFolder(),
-		DesktopDir:     desktopFolder(),
-		ScreenshotsDir: screenshotsFolder(),
+		DownloadsDir:   radarUserDir(userdirs.Downloads),
+		DesktopDir:     radarUserDir(userdirs.Desktop),
+		ScreenshotsDir: radarUserDir(userdirs.Screenshots),
 		AppRoots:       appRoots,
 		TempDir:        os.TempDir(),
 		IncludeTemp:    opts.IncludeTemp,
@@ -66,6 +67,24 @@ func (a *API) scanSpaceRadar(opts SpaceRadarOptions) (SpaceRadarReport, error) {
 		Now:            nowFn,
 	}
 	return scanner.Scan(context.Background(), scanOpts), nil
+}
+
+func radarUserDir(resolve func() (string, error)) string {
+	path, err := resolve()
+	if err != nil || path == "" {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			return path
+		}
+		return ""
+	}
+	if !info.IsDir() {
+		return ""
+	}
+	return path
 }
 
 func discoverRadarAppRoots(ctx context.Context, snap *radarSnapshot) []scanner.AppRoot {

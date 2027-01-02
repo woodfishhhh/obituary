@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -40,7 +41,13 @@ func (s *radarState) resolveAppRoots() []validatedAppRoot {
 			continue
 		}
 		info, err := os.Lstat(cleaned)
-		if err != nil || !info.IsDir() || isLinkOrReparse(info) {
+		if err != nil {
+			if errors.Is(err, os.ErrPermission) {
+				s.recordPermissionDenied(cleaned)
+			}
+			continue
+		}
+		if !info.IsDir() || isLinkOrReparse(info) {
 			continue
 		}
 		key := normKey(cleaned)
@@ -60,6 +67,8 @@ func normalizeAppKey(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "wechat":
 		return "wechat"
+	case "wecom":
+		return "wecom"
 	case "qq":
 		return "qq"
 	case "captures":
@@ -86,8 +95,8 @@ func (s *radarState) scanAppRoots(ctx context.Context, roots []validatedAppRoot)
 			return
 		}
 		s.roots = append(s.roots, root.path)
-		if root.appKey == "wechat" {
-			s.walkWeChatRoot(ctx, root.path)
+		if root.appKey == "wechat" || root.appKey == "wecom" {
+			s.walkWeChatRoot(ctx, root.path, root.appKey)
 			continue
 		}
 		s.walkAppDir(ctx, root.path, root.appKey, 1)
@@ -97,12 +106,18 @@ func (s *radarState) scanAppRoots(ctx context.Context, roots []validatedAppRoot)
 // walkWeChatRoot strictly stays inside the WeChat received-files root and at
 // most one YYYY-MM month subdirectory layer, never traversing chat databases
 // or arbitrary nested subdirectories.
-func (s *radarState) walkWeChatRoot(ctx context.Context, dir string) {
+func (s *radarState) walkWeChatRoot(ctx context.Context, dir, appKey string) {
 	if s.stopped(ctx) {
 		return
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil || containsGitMarker(entries) {
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(dir)
+		}
+		return
+	}
+	if containsGitMarker(entries) {
 		return
 	}
 	siblings := buildSiblingDirIndex(entries)
@@ -117,18 +132,18 @@ func (s *radarState) walkWeChatRoot(ctx context.Context, dir string) {
 			monthDirs = append(monthDirs, name)
 			continue
 		}
-		s.visitAppFile(ctx, dir, name, "wechat", siblings, siblingCache)
+		s.visitAppFile(ctx, dir, name, appKey, siblings, siblingCache)
 	}
 	slices.Sort(monthDirs)
 	for i := len(monthDirs) - 1; i >= 0; i-- {
 		if s.stopped(ctx) {
 			return
 		}
-		s.walkWeChatMonthDir(ctx, filepath.Join(dir, monthDirs[i]))
+		s.walkWeChatMonthDir(ctx, filepath.Join(dir, monthDirs[i]), appKey)
 	}
 }
 
-func (s *radarState) walkWeChatMonthDir(ctx context.Context, dir string) {
+func (s *radarState) walkWeChatMonthDir(ctx context.Context, dir, appKey string) {
 	if s.isStaticExcluded(dir) {
 		return
 	}
@@ -140,7 +155,13 @@ func (s *radarState) walkWeChatMonthDir(ctx context.Context, dir string) {
 		return
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil || containsGitMarker(entries) {
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(dir)
+		}
+		return
+	}
+	if containsGitMarker(entries) {
 		return
 	}
 	siblings := buildSiblingDirIndex(entries)
@@ -149,7 +170,7 @@ func (s *radarState) walkWeChatMonthDir(ctx context.Context, dir string) {
 		if !s.tick(ctx) {
 			return
 		}
-		s.visitAppFile(ctx, dir, entry.Name(), "wechat", siblings, siblingCache)
+		s.visitAppFile(ctx, dir, entry.Name(), appKey, siblings, siblingCache)
 	}
 }
 
@@ -158,7 +179,13 @@ func (s *radarState) walkAppDir(ctx context.Context, dir, appKey string, depth i
 		return
 	}
 	entries, err := os.ReadDir(dir)
-	if err != nil || containsGitMarker(entries) {
+	if err != nil {
+		if errors.Is(err, os.ErrPermission) {
+			s.recordPermissionDenied(dir)
+		}
+		return
+	}
+	if containsGitMarker(entries) {
 		return
 	}
 	siblings := buildSiblingDirIndex(entries)

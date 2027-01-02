@@ -45,8 +45,13 @@ export function ContextMenuSetting({ s, onToggle, onUpgradeOrRefresh, onOpenDevS
   const isWin11MissingDll = s.contextMenuInstalled && s.isWindows11 && s.contextMenuFallbackReason === "missing_dll" && !s.legacyMenuDetected;
   const isWin11ReadyToUpgrade = s.contextMenuInstalled && s.isWindows11 && s.contextMenuMode === "classic" && !s.legacyMenuDetected && Boolean(s.developerMode) && Boolean(s.shellExtPresent);
 
+  const platform = s.capabilities?.platform;
   let badge: { text: string; tone: "" | "ok" | "warn" } | null = null;
-  let text = t("set.menuDesc");
+  let text = platform === "darwin"
+    ? t("set.menuDescMac")
+    : platform === "linux"
+      ? t("set.menuDescLinux")
+      : t("set.menuDesc");
   if (s.contextMenuError) {
     badge = { text: t("set.inspectWarnBadge"), tone: "warn" };
     text = t("set.inspectWarn", s.contextMenuError);

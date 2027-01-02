@@ -13,28 +13,28 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func (lang diagnostics) diagnoseStartup(string, string) DoctorCheck {
-	if runtime.GOOS != "darwin" {
-		return DoctorCheck{Name: "tray-startup", Status: "INFO", Detail: lang.Text("cli.doctor.tray_startup_and_explorer_labels_are_windows", nil)}
-	}
-	if path := cmdutil.RunnerAutostart(); path != "" {
-		return DoctorCheck{Name: "tray-startup", Status: "PASS", Detail: lang.Text("cli.doctor.tray_starts_at_login", nil) + path}
-	}
-	return DoctorCheck{Name: "tray-startup", Status: "WARN", Detail: lang.Text("cli.doctor.tray_login_startup_is_absent_enable_it", nil)}
-}
-
 func (lang diagnostics) diagnoseRunner(home string) DoctorCheck {
 	c := DoctorCheck{Name: "runner", Status: "WARN", Detail: lang.Text("cli.doctor.no_user_timer_serves_this_data_directory", nil)}
 	if runtime.GOOS == "darwin" {
 		c.Detail = lang.Text("cli.doctor.no_launchd_user_agent_serves_this_data", nil)
 	}
-	if cmdutil.RunnerInstalled() {
-		target, err := cmdutil.RunnerTarget()
-		if err != nil {
-			c.Detail = err.Error()
-		} else if cmdutil.RunnerServes(home) {
-			c.Status, c.Detail = "PASS", lang.Text("cli.doctor.user_timer_serves_this_data_directory", nil)+target
+	running := cmdutil.RunnerRunning(home)
+	if !cmdutil.RunnerInstalled() {
+		if running {
+			c.Status, c.Detail = "PASS", lang.Text("cli.doctor.resident_daemon_serves_this_data_directory", nil)
 		}
+		return c
+	}
+	target, err := cmdutil.RunnerTarget()
+	switch {
+	case err != nil:
+		c.Detail = err.Error()
+	case cmdutil.RunnerServes(home):
+		c.Status, c.Detail = "PASS", lang.Text("cli.doctor.user_timer_serves_this_data_directory", nil)+target
+		return c
+	}
+	if running {
+		c.Detail += lang.Text("cli.doctor.a_resident_daemon_currently_serves_this_directory", nil)
 	}
 	return c
 }
@@ -57,6 +57,9 @@ func (lang diagnostics) diagnoseData(home string) DoctorCheck {
 	}
 	if err != nil {
 		c.Status, c.Detail = "FAIL", err.Error()
+		if runtime.GOOS == "darwin" && errors.Is(err, os.ErrPermission) {
+			c.Detail += lang.Text("cli.doctor.macos_tcc_hint", nil)
+		}
 	}
 	return c
 }

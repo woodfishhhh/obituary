@@ -1325,4 +1325,35 @@ export const en: Messages = {
   "set.readError": (e) => `Could not read settings: ${e}`,
   "set.inspectWarnBadge": "Check failed",
   "set.inspectWarn": (e) => `Could not inspect current state (other settings still work): ${e}`,
+
+  // ── macOS / Linux platform-specific copy & TCC notice ───
+  showInFolderMac: "Reveal in Finder",
+  "up.quietAllMac": "Right-click a file in Finder and choose Quick Actions → FileTomb, or add a folder policy (such as Downloads) in Settings; it will show up here.",
+  "nt.quietAllMac": "Right-click a file in Finder and choose Quick Actions → FileTomb, or add a folder policy (such as Downloads) in Settings; it will appear here.",
+  "vg.noLitAllMac": "Right-click a file in Finder and choose Quick Actions → FileTomb, or add a folder policy (such as Downloads) in Settings; its lamp then lights up here.",
+  "cal.upQuietTextMac": "Right-click a file in Finder and choose Quick Actions → FileTomb, or add a folder policy (such as Downloads) in Settings; it then sits on the day it will be buried.",
+  "set.section.contextMenuMac": "Finder Quick Actions",
+  "set.section.contextMenuLinux": "File manager context menu",
+  "set.action.contextMenuMac": "Updates Finder Quick Action workflows in ~/Library/Services (current user only) and refreshes system services.",
+  "set.action.contextMenuLinux": "Updates right-click menu scripts for Nautilus and Dolphin in your user data folder.",
+  "set.menuDescMac": "Right-click in Finder → Quick Actions to set a 1, 7 or 30-day lifespan, spare forever, or bury now (recoverable)",
+  "set.menuDescLinux": "Right-click in your file manager to add files to FileTomb (1, 7 or 30 days), spare forever, or bury now (recoverable)",
+  "onb.menu.optionDescMac": "Installs Finder Quick Actions in ~/Library/Services and refreshes macOS services immediately, with result notifications",
+  "onb.menu.readyMac": "Finder Quick Actions are active—right-click any file or folder in Finder to use FileTomb",
+  "onb.desktop.safeMac": "Web shortcuts and custom folder icons (.webloc / .inetloc / Icon) are protected automatically and never cleared.",
+  "rec.finderTitle": "Finder tag permission notice",
+  "rec.finderHint": "FileTomb could not sync Finder expiry tags in these unmanaged folders due to macOS privacy or folder permissions.",
+  "rec.finderReason": (count) => `Syncing Finder tags failed ${plural(count, "1 time", `${count} times`)}, and the folder has no FileTomb tags. This usually happens when tracked files from a watched folder are moved into a protected folder.`,
+  "rec.finderOwnedNote": "This folder still contains FileTomb Finder tags and cannot be dropped automatically.",
+  "rec.finderFallbackOwned": "This folder still contains FileTomb Finder tags and cannot be dismissed automatically. Restore folder access in System Settings or clear those tags, then refresh.",
+  "rec.ask.dismissFinder": "Stop syncing Finder tags here?",
+  "rec.ask.dismissFinderBody": (dir, n) => (n > 0
+    ? `This stops tracking ${plural(n, "1 moved file", `${n} moved files`)} in “${dir}” and clears this warning. All original files remain completely untouched.`
+    : `This removes “${dir}” from the Finder tag sync index and clears this warning. All original files remain completely untouched.`),
+  "suggest.app.wecom": "WeCom Received Files",
+  "radar.source.wecom": "WeCom",
+  "radar.permDenied": (n, sample) => (n > 1
+    ? `${n} folders (including ${sample}) could not be read due to folder privacy permissions. Grant access, then click Rescan.`
+    : `“${sample}” could not be read due to folder privacy permissions. Grant access, then click Rescan.`),
+  "radar.openPrivacy": "Open Privacy Settings",
 };

@@ -2,6 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import {
   Archive,
   Clock,
+  ExternalLink,
   File,
   Folder,
   FolderOpen,
@@ -18,7 +19,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { errorText, useApi } from "../api";
 import { bytes, splitPath } from "../format";
 import { useRefresh } from "../hooks";
-import { t } from "../i18n";
+import { t, usePlatform } from "../i18n";
 import type { SpaceRadarItem } from "../types";
 import { Button, Empty, useBatch, useFrame, useResurrectReport, useToast } from "../ui";
 import { countRenamedResurrections } from "../variants/calendar/selection";
@@ -71,6 +72,8 @@ function appSourceLabel(appKey?: string): string | null {
   switch (appKey) {
     case "wechat":
       return t("radar.source.wechat");
+    case "wecom":
+      return t("radar.source.wecom");
     case "qq":
       return t("radar.source.qq");
     case "captures":
@@ -94,6 +97,8 @@ export default function SpaceRadarModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const api = useApi();
+  const platform = usePlatform();
+  const isMac = platform === "darwin";
   const frame = useFrame();
   const toast = useToast();
   const reportBatch = useBatch();
@@ -154,6 +159,20 @@ export default function SpaceRadarModal({
 
   const { report, category, includeTemp, scanning, scanError, selected, busyAction, deleteMode } = state;
   const items = report?.items ?? [];
+  const deniedRoots = report?.permissionDeniedRoots ?? [];
+  const canOpenPrivacy = isMac && Boolean(api.OpenPrivacySettings);
+
+  async function handleOpenPrivacy() {
+    if (!api.OpenPrivacySettings) return;
+    const target = deniedRoots.some((p) => p.includes("/Library/Containers/"))
+      ? "Privacy_AllFiles"
+      : "Privacy_FilesAndFolders";
+    try {
+      await api.OpenPrivacySettings(target);
+    } catch (err) {
+      toast(errorText(err), "error");
+    }
+  }
   const visibleItems = useMemo(() => visibleRadarItems(report, category), [report, category]);
   const selectedItems = useMemo(
     () => selectedVisibleItems(report, category, selected),
@@ -401,6 +420,25 @@ export default function SpaceRadarModal({
             </div>
           </div>
 
+          {!scanning && !scanError && deniedRoots.length > 0 ? (
+            <div className="radar-perm-banner" role="status">
+              <TriangleAlert size={14} className="radar-perm-icon" aria-hidden />
+              <span className="radar-perm-text">
+                {t("radar.permDenied", deniedRoots.length, deniedRoots[0])}
+              </span>
+              {canOpenPrivacy ? (
+                <button
+                  type="button"
+                  className="radar-perm-btn"
+                  onClick={() => void handleOpenPrivacy()}
+                >
+                  <ExternalLink size={12} aria-hidden />
+                  <span>{t("radar.openPrivacy")}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
           {!scanning && !scanError && visibleItems.length > 0 ? (
             <div className="radar-select-bar">
               <div className="radar-select-actions">
@@ -463,6 +501,7 @@ export default function SpaceRadarModal({
                   <RadarRow
                     key={item.path}
                     item={item}
+                    revealLabel={isMac ? t("showInFolderMac") : t("showInFolder")}
                     checked={selected.has(item.path)}
                     disabled={busyAction !== null}
                     onToggle={() => setState((prev) => toggleRadarItem(prev, item.path))}
@@ -516,12 +555,14 @@ export default function SpaceRadarModal({
 
 function RadarRow({
   item,
+  revealLabel,
   checked,
   disabled,
   onToggle,
   onReveal,
 }: {
   item: SpaceRadarItem;
+  revealLabel: string;
   checked: boolean;
   disabled: boolean;
   onToggle: () => void;
@@ -572,8 +613,8 @@ function RadarRow({
         <button
           type="button"
           className="radar-reveal-btn"
-          title={t("showInFolder")}
-          aria-label={t("showInFolder")}
+          title={revealLabel}
+          aria-label={revealLabel}
           onClick={(e) => {
             e.stopPropagation();
             onReveal();

@@ -7,7 +7,7 @@ import { cachedSizeUnit, cacheSizeUnit, parseSizeUnit, setSizeUnit, SizeUnitCont
 import { looks } from "./catalog";
 import { applyRootColorMode, ColorModeProvider, initRootColorMode, useColorMode } from "./color_mode";
 import { effectiveDarkForVariant } from "./color_mode_state";
-import { cachedLang, cacheLang, fromTag, LangContext, setLang, systemLang, t, type Lang } from "./i18n";
+import { cachedLang, cacheLang, fromTag, LangContext, normalizePlatform, setLang, systemLang, t, type Lang, type Platform } from "./i18n";
 import "./styles.css";
 import type { Variant } from "./theme";
 
@@ -27,12 +27,14 @@ function Root() {
   const [current, setCurrent] = useState<Lang | null>(null);
   const [unit, setUnit] = useState<SizeUnit>(() => cachedSizeUnit() ?? "mb");
   const [contextMenu, setContextMenu] = useState(false);
+  const [platform, setPlatform] = useState<Platform>("windows");
   useEffect(() => {
     let live = true;
     api.Settings().then(
       (s) => {
         if (live) {
           setContextMenu(s.capabilities?.contextMenu === true);
+          setPlatform(normalizePlatform(s.capabilities?.platform));
           const nextUnit = parseSizeUnit(s.effectiveSizeUnit ?? s.sizeUnit) ?? "mb";
           cacheSizeUnit(nextUnit);
           setUnit(nextUnit);
@@ -48,9 +50,10 @@ function Root() {
   useEffect(() => { if (current) document.title = t("brand"); }, [current]);
   const langChoice = useMemo(() => ({
     lang: current ?? systemLang(),
+    platform,
     contextMenu,
     adopt: (tag?: string) => { const next = fromTag(tag); if (next) { cacheLang(next); setCurrent(next); } },
-  }), [current, contextMenu]);
+  }), [current, platform, contextMenu]);
   const sizeUnitChoice = useMemo(() => ({
     unit,
     adopt: (raw?: string) => { const next = parseSizeUnit(raw); if (next) { cacheSizeUnit(next); setUnit(next); } },

@@ -4,7 +4,7 @@ import { en } from "./i18n/en.ts";
 import { ja } from "./i18n/ja.ts";
 import { zh } from "./i18n/zh-CN.ts";
 import { zhTW } from "./i18n/zh-TW.ts";
-import { fromTag, toTag } from "./i18n/index.ts";
+import { fromTag, normalizePlatform, toTag } from "./i18n/index.ts";
 
 test("calendar metadata keeps a visible separator after the source", () => {
   assert.equal(en["cal.meta"]("Manual", "24 hours"), "Manual,\u00a0lifespan 24 hours");
@@ -64,4 +64,40 @@ test("BCP 47 language tags normalize across zh-CN, zh-TW, ja, and en", () => {
   assert.equal(toTag("zh-TW"), "zh-TW");
   assert.equal(toTag("ja"), "ja");
   assert.equal(toTag("en"), "en");
+});
+
+test("macOS platform copy across all four languages contains zero Windows terminology leaks", () => {
+  assert.equal(normalizePlatform("darwin"), "darwin");
+  assert.equal(normalizePlatform("linux"), "linux");
+  assert.equal(normalizePlatform("windows"), "windows");
+  assert.equal(normalizePlatform(undefined), "windows");
+
+  const forbidden = /资源管理器|注册表|显示更多选项|檔案總管|登錄機碼|顯示更多選項|エクスプローラー|レジストリ|その他のオプションを表示|\bExplorer\b|\bregistry\b|Show more options|desktop\.ini/i;
+  const macKeys = [
+    "showInFolderMac",
+    "up.quietAllMac",
+    "nt.quietAllMac",
+    "vg.noLitAllMac",
+    "cal.upQuietTextMac",
+    "set.section.contextMenuMac",
+    "set.action.contextMenuMac",
+    "set.menuDescMac",
+    "onb.menu.optionDescMac",
+    "onb.menu.readyMac",
+    "onb.desktop.safeMac",
+    "rec.finderTitle",
+    "rec.finderHint",
+    "rec.finderOwnedNote",
+    "rec.finderFallbackOwned",
+    "rec.ask.dismissFinder",
+  ] as const;
+
+  for (const [name, table] of [["zh-CN", zh], ["en", en], ["zh-TW", zhTW], ["ja", ja]] as const) {
+    for (const key of macKeys) {
+      assert.equal(forbidden.test(table[key]), false, `${name}.${key} leaked Windows term: ${table[key]}`);
+    }
+    assert.equal(forbidden.test(table["rec.finderReason"](3)), false, `${name}.rec.finderReason leaked Windows term`);
+    assert.equal(forbidden.test(table["rec.ask.dismissFinderBody"]("/Users/demo/Desktop", 2)), false, `${name}.rec.ask.dismissFinderBody leaked Windows term`);
+    assert.equal(forbidden.test(table["rec.ask.dismissFinderBody"]("/Users/demo/Desktop", 0)), false, `${name}.rec.ask.dismissFinderBody(0) leaked Windows term`);
+  }
 });

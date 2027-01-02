@@ -51,6 +51,15 @@ func TestDiscoverSuggestedFoldersExcludesChatDBsAndIdentifiesReceiveDirs(t *test
 	qqFileRecv := filepath.Join(docs, "Tencent Files", "12345", "FileRecv")
 	captures := filepath.Join(videos, "Captures")
 	if runtime.GOOS == "darwin" {
+		// On macOS, ~/Documents/WeChat Files is a Windows path and must NOT be probed.
+		if err := os.MkdirAll(wechatFile, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(wechatFile, "win-only.pdf"), []byte("ignored"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wechatFile = filepath.Join(home, "Library", "Containers", "com.tencent.xinWeChat", "Data", "Library", "Application Support", "com.tencent.xinWeChat", "2.0b4.0.9", "acc_hash", "Message", "MessageTemp", "sess_hash", "File")
+		qqFileRecv = filepath.Join(home, "Library", "Containers", "com.tencent.qq", "Data", "Library", "Application Support", "QQ", "nt_qq_12345", "nt_data", "File")
 		captures = filepath.Join(videos, "Screen Recordings")
 	}
 	telegram := filepath.Join(downloads, "Telegram Desktop")
@@ -304,4 +313,73 @@ func createTestDirLink(t *testing.T, linkPath, target string) bool {
 		}
 	}
 	return false
+}
+
+func TestDiscoverSuggestedFoldersDarwinContainersAndCap(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS sandbox container layouts")
+	}
+	home := t.TempDir()
+	t.Setenv("OBIT_USER_HOME", home)
+
+	containers := filepath.Join(home, "Library", "Containers")
+	wechat4 := filepath.Join(containers, "com.tencent.xinWeChat", "Data", "Documents", "xwechat_files", "wxid_mac4", "msg", "file")
+	wechat4DB := filepath.Join(containers, "com.tencent.xinWeChat", "Data", "Documents", "xwechat_files", "wxid_mac4", "db_storage")
+	qqLegacy := filepath.Join(containers, "com.tencent.qq", "Data", "Library", "Application Support", "QQ", "98765", "FileRecv")
+	qqDB := filepath.Join(containers, "com.tencent.qq", "Data", "Library", "Application Support", "QQ", "nt_qq_98765", "nt_db")
+	wecomMonth := filepath.Join(containers, "com.tencent.WeWorkMac", "Data", "Documents", "Profiles", "prof_01", "Caches", "Files", "2026-12")
+
+	for _, dir := range []string{wechat4, wechat4DB, qqLegacy, qqDB, wecomMonth} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(wechat4, "deck.pdf"), make([]byte, 128), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wechat4DB, "message.sqlite3-wal"), []byte("db"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(qqLegacy, "demo.dmg"), make([]byte, 256), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wecomMonth, "spec.docx"), make([]byte, 512), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Create 60 WeChat 3.x session MessageTemp/<hash>/File folders to verify expansion cap.
+	wechat3MsgTemp := filepath.Join(containers, "com.tencent.xinWeChat", "Data", "Library", "Application Support", "com.tencent.xinWeChat", "2.0b4.0.9", "acc01", "Message", "MessageTemp")
+	for i := range 60 {
+		sessFile := filepath.Join(wechat3MsgTemp, "sess_"+string(rune('a'+i/26))+string(rune('a'+i%26)), "File")
+		if err := os.MkdirAll(sessFile, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := DiscoverSuggestedFolders(context.Background())
+	if err != nil {
+		t.Fatalf("DiscoverSuggestedFolders: %v", err)
+	}
+	byPath := make(map[string]SuggestedFolder, len(got))
+	wechat3Count := 0
+	for _, f := range got {
+		byPath[f.Path] = f
+		if strings.Contains(f.Path, "MessageTemp") {
+			wechat3Count++
+		}
+	}
+	if wechat3Count != maxExpandedPathsPerCandidate {
+		t.Fatalf("expected WeChat 3.x MessageTemp expansion capped at %d, got %d", maxExpandedPathsPerCandidate, wechat3Count)
+	}
+	if _, ok := byPath[wechat4]; !ok {
+		t.Fatalf("missing WeChat 4.x container path %s", wechat4)
+	}
+	if _, ok := byPath[qqLegacy]; !ok {
+		t.Fatalf("missing legacy QQ path %s", qqLegacy)
+	}
+	wecomRoot := filepath.Dir(wecomMonth)
+	wf, ok := byPath[wecomRoot]
+	if !ok || wf.AppKey != "wecom" || wf.FileCount != 1 || wf.TotalBytes != 512 {
+		t.Fatalf("unexpected WeCom folder stats: ok=%v folder=%+v", ok, wf)
+	}
 }

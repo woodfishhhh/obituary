@@ -21,6 +21,7 @@ type dependencies struct {
 	executable      cmdutil.Executable
 	runRegistry     runkey.Registry
 	menuRegistry    contextmenu.Registry
+	planAutostart   func(app.RunRegistry, string, string, string, bool) (*app.AutostartPlan, error)
 	previewSchedule func(string, string, string) string
 	removeSchedule  func() error
 	stop            func(string) error

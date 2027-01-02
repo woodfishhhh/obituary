@@ -302,7 +302,7 @@ export interface WatchUpdateRequest {
 
 export interface SuggestedFolder {
   id: string;
-  appKey: "wechat" | "qq" | "captures" | "telegram" | "feishu" | string;
+  appKey: "wechat" | "wecom" | "qq" | "captures" | "telegram" | "feishu" | string;
   path: string;
   recommendedDays: number;
   recommendedAge?: "first-seen" | "modified" | string;
@@ -316,6 +316,7 @@ export type ContextMenuFallbackReason = "" | "win10" | "developer_mode_off" | "m
 
 export interface Settings {
   capabilities?: {
+    platform?: "windows" | "darwin" | "linux" | string;
     recycle?: boolean;
     trayVisibility?: boolean;
     contextMenu: boolean;
@@ -544,6 +545,7 @@ export interface SpaceRadarReport {
   includeTemp: boolean;
   categories: Record<SpaceRadarCategory, SpaceRadarCategorySummary>;
   scannedRoots: string[];
+  permissionDeniedRoots?: string[];
 }
 
 export interface GraveDiagnostic {
@@ -738,6 +740,7 @@ export interface Api {
   PlanGraveyardMaxSize?(maxSize: string): Promise<Plan>;
   PlanContextMenu(enabled: boolean): Promise<Plan>;
   OpenDeveloperSettings?(): Promise<void>;
+  OpenPrivacySettings?(target?: string): Promise<void>;
   PlanAutostart(enabled: boolean): Promise<Plan>;
   PlanPause(paused: boolean): Promise<Plan>;
   // Missing on an older backend.
@@ -778,6 +781,7 @@ export interface Api {
 }
 
 export interface OnboardingState {
+  platform?: "windows" | "darwin" | "linux" | string;
   shouldShow: boolean;
   forced: boolean;
   completed: boolean;

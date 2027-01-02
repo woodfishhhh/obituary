@@ -34,6 +34,29 @@ var unixLegacyActions = []unixLegacyAction{
 	{"policy", i18n.FolderPolicy},
 }
 
+var darwinAllActions = []unixLegacyAction{
+	{"1d", i18n.OneDay},
+	{"7d", i18n.SevenDays},
+	{"30d", i18n.ThirtyDays},
+	{"spare", i18n.SpareForever},
+	{"bury", i18n.BuryNow},
+	{"resurrect", i18n.ResurrectLatest},
+	{"policy", i18n.FolderPolicy},
+}
+
+func darwinMenuPrefix(lang i18n.Language) string {
+	switch lang {
+	case i18n.Chinese, i18n.TraditionalChinese:
+		return "文件墓碑"
+	default:
+		return "FileTomb"
+	}
+}
+
+func darwinMenuLabel(key i18n.Key, lang i18n.Language) string {
+	return darwinMenuPrefix(lang) + " · " + lang.Text(key)
+}
+
 func (a unixLegacyAction) legacyLabel(lang i18n.Language) string {
 	if strings.HasSuffix(a.id, "d") {
 		return legacyUnixMarkLabels[lang] + " · " + lang.Text(a.key)
@@ -41,25 +64,40 @@ func (a unixLegacyAction) legacyLabel(lang i18n.Language) string {
 	return lang.Text(a.key)
 }
 
-func (a unixLegacyAction) currentLabel(lang i18n.Language) string {
+func (a unixLegacyAction) v20Label(lang i18n.Language) string {
 	if strings.HasSuffix(a.id, "d") {
 		return lang.Text(i18n.Mark) + " · " + lang.Text(a.key)
 	}
 	return lang.Text(a.key)
 }
 
-// legacyDarwinMenuPaths enumerates the 1.x Finder .workflow paths whose labels
-// changed in v2.0.0 so upgrades remove owned legacy workflows cleanly.
+// legacyDarwinMenuPaths enumerates owned 1.x and v2.0-v2.8 Finder .workflow
+// paths whose labels changed when Quick Actions adopted unified brand prefixes.
 func legacyDarwinMenuPaths(home string) []string {
+	current := map[string]bool{}
+	for _, lang := range i18n.SupportedLanguages() {
+		for _, a := range darwinAllActions {
+			current[darwinMenuLabel(a.key, lang)] = true
+		}
+	}
+	seen := map[string]bool{}
 	var paths []string
+	addLabel := func(label string) {
+		if label == "" || current[label] || seen[label] {
+			return
+		}
+		seen[label] = true
+		dir := filepath.Join(home, "Library", "Services", label+".workflow", "Contents")
+		paths = append(paths, filepath.Join(dir, "Info.plist"), filepath.Join(dir, "document.wflow"))
+	}
 	for _, lang := range []i18n.Language{i18n.English, i18n.Chinese} {
 		for _, a := range unixLegacyActions {
-			label := a.legacyLabel(lang)
-			if label == a.currentLabel(lang) {
-				continue
-			}
-			dir := filepath.Join(home, "Library", "Services", label+".workflow", "Contents")
-			paths = append(paths, filepath.Join(dir, "Info.plist"), filepath.Join(dir, "document.wflow"))
+			addLabel(a.legacyLabel(lang))
+		}
+	}
+	for _, lang := range i18n.SupportedLanguages() {
+		for _, a := range darwinAllActions {
+			addLabel(a.v20Label(lang))
 		}
 	}
 	return paths

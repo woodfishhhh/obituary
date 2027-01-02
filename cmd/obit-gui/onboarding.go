@@ -43,6 +43,7 @@ type onboardingRecord struct {
 // OnboardingState describes whether the first-run 30-second wizard should open
 // and provides prefilled defaults plus right-click menu readiness.
 type OnboardingState struct {
+	Platform              string `json:"platform,omitempty"`
 	ShouldShow            bool   `json:"shouldShow"`
 	Forced                bool   `json:"forced"`
 	Completed             bool   `json:"completed"`
@@ -139,6 +140,7 @@ func (o *Onboarding) buildOnboardingState(rec onboardingRecord, hasRecord bool, 
 		shouldShow = false
 	}
 	return OnboardingState{
+		Platform:              settings.Capabilities.Platform,
 		ShouldShow:            shouldShow,
 		Forced:                o.forced,
 		Completed:             hasRecord && rec.Completed,

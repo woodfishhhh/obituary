@@ -3,7 +3,7 @@ import { Check, ChevronDown, ExternalLink, FolderClock, FolderPlus, Monitor, Mou
 import { useEffect, useMemo, useState } from "react";
 import { errorText, listSuggestedFolders, onboardingApi, useApi } from "../api";
 import { bytes, lifespanText } from "../format";
-import { t } from "../i18n";
+import { normalizePlatform, t, usePlatform } from "../i18n";
 import type { OnboardingState, Settings, SuggestedFolder } from "../types";
 import { Button, useToast } from "../ui";
 import { resolveModalVisibility } from "./space_radar_state";
@@ -205,14 +205,18 @@ export default function OnboardingWizard({
     }
   }
 
+  const hostPlatform = usePlatform();
+  const isMac = normalizePlatform(state.platform ?? hostPlatform) === "darwin";
   const menuOptionDesc = t("onb.menu.optionDesc");
-  const menuDesc = menuReadyTop
-    ? t("onb.menu.readyWin11")
-    : state.isWindows11 && state.developerMode && state.shellExtPresent
-      ? t("onb.menu.optionDescWin11")
-      : state.isWindows11
-        ? t("onb.menu.optionDescClassic")
-        : "";
+  const menuDesc = isMac
+    ? (menuReadyAny ? t("onb.menu.readyMac") : t("onb.menu.optionDescMac"))
+    : menuReadyTop
+      ? t("onb.menu.readyWin11")
+      : state.isWindows11 && state.developerMode && state.shellExtPresent
+        ? t("onb.menu.optionDescWin11")
+        : state.isWindows11
+          ? t("onb.menu.optionDescClassic")
+          : "";
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) void handleSkip(); }}>
@@ -314,7 +318,7 @@ export default function OnboardingWizard({
                 {hasDesktop ? (
                   <>
                     <span className="onb-path" title={state.desktopPath}>{state.desktopPath}</span>
-                    <span className="onb-safe">{t("onb.desktop.safe")}</span>
+                    <span className="onb-safe">{isMac ? t("onb.desktop.safeMac") : t("onb.desktop.safe")}</span>
                   </>
                 ) : (
                   <span className="onb-safe">{t("onb.desktop.missing")}</span>

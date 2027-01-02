@@ -4,20 +4,8 @@ package app
 
 import (
 	"os"
-	"path/filepath"
 	"time"
-
-	"github.com/woodfishhhh/obituary/internal/core/ledger"
 )
-
-func Running(home string) bool {
-	release, ok, err := ledger.TryLockExclusive(filepath.Join(home, "obitd.lock"))
-	if err != nil || !ok {
-		return err == nil && !ok
-	}
-	release()
-	return false
-}
 
 func Stop(home string) error {
 	if !Running(home) {

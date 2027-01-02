@@ -17,7 +17,6 @@ func ResidentEnabled(string) bool { return false }
 
 func cancelPendingRestart(string) error { return nil }
 
-func Running(string) bool { return false }
 func Start(string) error {
 	return fmt.Errorf("resident mode is unavailable; use obit daemon enable for a user timer: %w", corefs.ErrUnsupported)
 }
@@ -38,8 +37,8 @@ func Serve(*lifecycle.Service, *log.Logger) error { return Start("") }
 
 type AutostartPlan struct{ Name, Before, After string }
 
-func (*AutostartPlan) Pending() bool { return false }
-func (*AutostartPlan) Apply() error  { return corefs.ErrUnsupported }
+func (p *AutostartPlan) Pending() bool { return p.Before != p.After }
+func (*AutostartPlan) Apply() error    { return corefs.ErrUnsupported }
 func PlanAutostart(RunRegistry, string, string, string, bool) (*AutostartPlan, error) {
 	return nil, corefs.ErrUnsupported
 }

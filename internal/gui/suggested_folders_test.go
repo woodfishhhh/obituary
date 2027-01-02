@@ -4,19 +4,33 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/woodfishhhh/obituary/internal/core/guard"
 	"github.com/woodfishhhh/obituary/internal/winfs"
 )
 
+func testWeChatAndQQDirs(userHome string) (wechatFile, wechatChatDB, qqRecv string) {
+	if runtime.GOOS == "darwin" {
+		containers := filepath.Join(userHome, "Library", "Containers")
+		wechatFile = filepath.Join(containers, "com.tencent.xinWeChat", "Data", "Documents", "xwechat_files", "wxid_demo", "msg", "file")
+		wechatChatDB = filepath.Join(containers, "com.tencent.xinWeChat", "Data", "Documents", "xwechat_files", "wxid_demo", "db_storage", "message_0.sqlite")
+		qqRecv = filepath.Join(containers, "com.tencent.qq", "Data", "Library", "Application Support", "QQ", "nt_qq_12345", "nt_data", "File")
+		return wechatFile, wechatChatDB, qqRecv
+	}
+	wechatFile = filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
+	wechatChatDB = filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "Msg", "Multi", "MSG0.db")
+	qqRecv = filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	return wechatFile, wechatChatDB, qqRecv
+}
+
 func TestSuggestedFoldersMergesWatchesAndFiltersGuardRefusals(t *testing.T) {
 	a, root := fixture(t)
 	userHome := filepath.Join(root, "user")
 	t.Setenv("OBIT_USER_HOME", userHome)
 
-	wechatFile := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
-	qqRecv := filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	wechatFile, _, qqRecv := testWeChatAndQQDirs(userHome)
 	telegram := filepath.Join(userHome, "Downloads", "Telegram Desktop")
 	for _, dir := range []string{wechatFile, qqRecv, telegram} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -77,8 +91,7 @@ func TestSuggestedFoldersAllowsNestedGitInsideReceiveArchive(t *testing.T) {
 	userHome := filepath.Join(root, "user")
 	t.Setenv("OBIT_USER_HOME", userHome)
 
-	wechatFile := filepath.Join(userHome, "Documents", "WeChat Files", "wxid_demo", "FileStorage", "File")
-	qqRecv := filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	wechatFile, _, qqRecv := testWeChatAndQQDirs(userHome)
 	// Received extracted repo inside a month folder must NOT hide WeChat or block QQ.
 	nestedGit := filepath.Join(wechatFile, "2025-11", "demo", ".git")
 	for _, dir := range []string{nestedGit, qqRecv} {
@@ -105,7 +118,7 @@ func TestSuggestedFoldersExcludesNestedChildrenOfWatchedDownloads(t *testing.T) 
 	downloads := filepath.Join(userHome, "Downloads")
 	telegram := filepath.Join(downloads, "Telegram Desktop")
 	feishu := filepath.Join(downloads, "Feishu")
-	qqRecv := filepath.Join(userHome, "Documents", "Tencent Files", "12345", "FileRecv")
+	_, _, qqRecv := testWeChatAndQQDirs(userHome)
 	for _, dir := range []string{telegram, feishu, qqRecv} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)

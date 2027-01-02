@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -86,6 +87,18 @@ func TestEmptyDirDirectRegisterRejectsDesktopIniAndSubdir(t *testing.T) {
 	}
 	if err := f.svc.RegisterWatchChild(p, iconDir); err == nil {
 		t.Fatal("RegisterWatchChild accepted directory containing desktop.ini")
+	}
+	if runtime.GOOS != "windows" {
+		macIconDir := filepath.Join(root, "mac-custom-icon")
+		if err := os.MkdirAll(macIconDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(macIconDir, "Icon\r"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.svc.RegisterWatchChild(p, macIconDir); err == nil {
+			t.Fatal("RegisterWatchChild accepted directory containing macOS Icon\\r")
+		}
 	}
 	parent := filepath.Join(root, "parent-with-child")
 	if err := os.MkdirAll(filepath.Join(parent, "empty-child"), 0o755); err != nil {

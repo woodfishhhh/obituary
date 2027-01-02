@@ -388,8 +388,16 @@ func (lang diagnostics) diagnoseHookLog(home string, now time.Time, protectedRoo
 	}
 	c.Detail = fmt.Sprintf(lang.Text("cli.doctor.error_lines_in_the_last_hours_including", nil), c.Errors)
 	if permission != "" {
-		c.Detail += lang.Text("cli.doctor.a_hook_account_reported_denied_access", nil) + hook.PermissionHint
-		c.Detail += fmt.Sprintf(lang.Text("cli.doctor.latest_denied_access_at", nil), permissionAt.Format(time.RFC3339), permission, hook.PermissionReportHint)
+		c.Detail += lang.formatPermissionHookLogDetail(permissionAt, permission)
 	}
 	return c
+}
+
+func (lang diagnostics) formatPermissionHookLogDetail(permissionAt time.Time, permission string) string {
+	detail := lang.Text("cli.doctor.a_hook_account_reported_denied_access", nil) + hook.PermissionHint
+	detail += fmt.Sprintf(lang.Text("cli.doctor.latest_denied_access_at", nil), permissionAt.Format(time.RFC3339), permission, hook.PermissionReportHint)
+	if runtime.GOOS == "darwin" {
+		detail += lang.Text("cli.doctor.macos_tcc_hint", nil)
+	}
+	return detail
 }

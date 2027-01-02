@@ -5,15 +5,19 @@ import (
 	"path/filepath"
 )
 
-func screenshotsUnderPictures(pictures string) string {
-	candidates := []string{
-		filepath.Join(pictures, "Screenshots"),
-		filepath.Join(pictures, "屏幕截图"),
-	}
-	for _, p := range candidates {
+func existingScreenshotsUnderPictures(pictures string) string {
+	for _, name := range []string{"Screenshots", "屏幕截图"} {
+		p := filepath.Join(pictures, name)
 		if info, err := os.Stat(p); err == nil && info.IsDir() {
 			return p
 		}
 	}
-	return candidates[0]
+	return ""
+}
+
+func screenshotsUnderPictures(pictures string) string {
+	if found := existingScreenshotsUnderPictures(pictures); found != "" {
+		return found
+	}
+	return filepath.Join(pictures, "Screenshots")
 }
